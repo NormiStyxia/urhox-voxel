@@ -1,6 +1,7 @@
 // 剑特效面片：一张扁平的卡通刀光，硬边、几档蓝白色阶、沿挥砍方向拉长的条纹。
-// 顶点色不是颜色而是数据：r = 寿命进度 0..1，g = 形状（0 刀光带 / 0.5 尖刺爆闪 / 1 梭形薄片），
+// 顶点色不是颜色而是数据：r = 寿命进度 0..1，g = 形状（0 刀光带 / 0.25 破风锥壳 / 0.5 尖刺爆闪 / 1 梭形薄片），
 // b = 随机种子，a = 亮度。刀光带的 UV.x 是沿轨迹的米数，UV.y 是 0 内缘 .. 1 外缘。
+// 锥壳的 UV.x 同样是沿路径的米数，UV.y 是绕轴一圈 0..1；它读真实法线算掠射角。
 shader_type spatial;
 render_mode shading_model_unlit, blend_mix, cull_disabled, depth_draw_never;
 
@@ -42,7 +43,7 @@ void fragment() {
     float power = COLOR.a;
     float keep = 0.0;
     float k = 0.0;
-    if (shape < 0.25) {
+    if (shape < 0.125) {
         // 刀光带：出生时整片发白，前 40% 寿命保持完整；之后内侧被条纹撕开，往外缘退，最后只剩外缘一线
         float t = clamp((age - 0.4) / 0.6, 0.0, 1.0);
         float s = floor(UV.x * 36.0) / 36.0;
@@ -53,6 +54,21 @@ void fragment() {
         k = v + (streak - 0.5) * 0.28 - t * 0.45 + (1.0 - smoothstep(0.0, 0.14, age)) * 0.6;
         // 最外一格压成蓝色描边，白芯在浅色地面上才读得出来
         k = mix(k, 0.3, step(1.0 - 1.5 / cells, v));
+    } else if (shape < 0.375) {
+        // 破风锥壳：掠射角（轮廓）处最亮，正对视线的壳面镂空，所以侧看是一圈描边的锥形，
+        // 顺着突进方向看是一圈圈套着的环。前 40% 寿命完整，之后条纹从壳面向轮廓收，最后只剩轮廓一线。
+        float t = clamp((age - 0.4) / 0.6, 0.0, 1.0);
+        vec3 view = normalize(CAMERA_POSITION_WORLD - VERTEX);
+        float rim = 1.0 - abs(dot(normalize(NORMAL), view));
+        rim = floor(rim * 9.0 + 0.5) / 9.0;
+        float s = floor(UV.x * 24.0) / 24.0;
+        float v = floor(UV.y * 16.0) / 16.0;
+        float streak = vnoise(vec2(s * 2.6 + seed * 17.0, v * 9.0)) * 0.7
+                     + vnoise(vec2(s * 8.0 + seed * 5.0, v * 17.0 + 3.1)) * 0.3;
+        keep = smoothstep(-0.03, 0.03, rim + streak * 0.3 + power * 0.12 - (0.42 + t * 1.1));
+        k = rim * 0.8 + power * 0.3 + (streak - 0.5) * 0.25 - t * 0.45 + (1.0 - smoothstep(0.0, 0.14, age)) * 0.5;
+        // 最外一阶压成蓝色描边，白芯在亮背景上才读得出来
+        k = mix(k, 0.3, step(0.95, rim));
     } else if (shape < 0.75) {
         // 尖刺爆闪：长短交替的尖角，寿命后段从中心向外掏空
         float c = cells * 0.75;

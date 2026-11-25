@@ -45,6 +45,7 @@ end
 local C={}; C.__index=C
 C.COMBO_LENGTH=Data.ComboLength
 local BUFFER=.160
+C.THRUST_DAMAGE=1.8
 local RING_EVENT={material='stone',kind='dust'}
 -- Immutable after module initialization. Special outcomes inherit the source
 -- stop; a weak point/kill does not silently upgrade the approved 40/80ms.
@@ -213,6 +214,14 @@ function C:Play(id,fadeIn,entryFrom)
     self.whoosh,self.whooshTime=false,0
     if id:find('sword_light_',1,true) or id=='sword_heavy_release' then
         self.swingSerial=self.swingSerial+1
+        if id=='sword_heavy_release' then
+            -- Released in the air: the body hangs level from the coil to the
+            -- end of the dash, and the dash ignores ground probes.
+            self.thrustAir=self.onGround==false
+            self.thrustHover=self.thrustAir
+            if self.thrustAir then self.airThrustUsed=true end
+            if self.rig.ThrustWindup then self.rig:ThrustWindup() end
+        end
     elseif id=='bow_draw' then
         self.bowFullAt=nil
         self:StopDrawSound(); self.drawSound=self:Sound('bow_draw')
@@ -226,7 +235,6 @@ function C:Play(id,fadeIn,entryFrom)
     self.previousHit=nil
     self.motionDebt=0
     self.hitForward=(id:find('sword_light_',1,true) or id=='sword_heavy_release') and self.moveDir or nil
-    self.cut=0 -- hit windows opened by this clip (cross slash has two)
     self.state.SetBusy(true)
     return true
 end
@@ -253,6 +261,7 @@ function C:Cancel(reason,keepProtection)
     end
     self.buffer,self.pending,self.clip,self.handle=nil,nil,nil,nil
     self.motionDebt=0
+    self.thrustHover=false
     self.pendingFire=nil
     self.drawElapsed,self.power=0,0
     self.trailUntil=0
@@ -302,6 +311,7 @@ function C:SoftStop(reason)
     self.hitOpen,self.hitPending,self.cancelOpen=false,false,false
     self.hitQueryDone=false;self.environmentActive=false
     self.motion,self.motionDebt,self.motionScale=Vector3.ZERO,0,1
+    self.thrustHover=false
     self.buffer,self.pending=nil,nil
     -- Moving out of recovery keeps the chain alive for the usual window; a jump resets it.
     if reason=='jump' then self.combo,self.comboUntil=0,nil
@@ -328,6 +338,10 @@ end
 function C:Facing()
     if self.clip=='bow_release' then return self.bowPoseFacing end
     return self.clip and (self.clip:find('sword_light_',1,true) or self.clip=='sword_heavy_release') and self.moveDir or nil
+end
+-- Airborne thrust: gravity is suspended from the coil to the end of the dash.
+function C:Hovering()
+    return self.thrustHover==true and self.clip=='sword_heavy_release'
 end
 function C:Action(kind,axis,entryFrom)
     if self.dead then return false,'dead' end
@@ -370,11 +384,15 @@ function C:Action(kind,axis,entryFrom)
         self.drawElapsed,self.power=0,0
         self.drawFullReached,self.fireCrystal,self.fireCharge=false,false,nil
         return self:Play('bow_draw')
-    elseif kind=='heavy' and self.stamina:Spend('heavy') then
+    elseif kind=='heavy' then
+        -- One thrust per airborne stretch; landing re-arms it. An unpaid
+        -- thrust does nothing (the bar flashes), so Q keeps its cooldown.
+        if self.onGround==false and self.airThrustUsed then return false,'air-used' end
+        if not self.stamina:Spend('heavy') then return false,'stamina' end
         self.autoFire=false; self.combo=0
         return self:Play('sword_heavy_release') and self:LimitLunge('sword_heavy_release')
     else
-        -- Light stage; also the fallback when a cross slash cannot be paid for.
+        -- Light stage.
         if self.comboUntil and self.age>self.comboUntil then self.combo=0 end
         self.comboUntil=nil
         self.combo=self.combo%C.COMBO_LENGTH+1
@@ -389,6 +407,7 @@ function C:LimitLunge(id)
     local total=0
     for _,m in ipairs(Data.Clips[id].motion) do total=total+m.forward end
     if total<=0 then return true end
+    if id=='sword_heavy_release' then return self:LimitThrust(total) end
     local target=self.strikeTarget
     if not target and self.o.enemies then
         local _,nearest=C.SelectMeleeTarget(self.o.position(),self.moveDir or self.o.forward(),self.o.enemies(),self.o.cast)
@@ -398,6 +417,26 @@ function C:LimitLunge(id)
         local p=self.o.position()
         local dx,dz=target.position.x-p.x,target.position.z-p.z
         self.motionScale=math.max(0,math.min(1,(math.sqrt(dx*dx+dz*dz)-STOP_GAP)/total))
+    end
+    return true
+end
+-- The thrust travels far beyond the assist range: stop STOP_GAP short of the
+-- first enemy inside the dash corridor, so the head of the strike lands on it.
+local THRUST_CORRIDOR=1.2
+function C:LimitThrust(total)
+    if not self.o.enemies then return true end
+    local p=self.o.position()
+    local d=self.moveDir or Flat(self.o.forward(),Vector3.FORWARD)
+    for _,enemy in ipairs(self.o.enemies()) do
+        local q=enemy.position
+        if q and enemy.active~=false and not enemy.dead and math.abs(q.y-p.y)<=2.5 then
+            local dx,dz=q.x-p.x,q.z-p.z
+            local along=dx*d.x+dz*d.z
+            local side=math.abs(dx*d.z-dz*d.x)
+            if along>0 and along<=total+STOP_GAP and side<=THRUST_CORRIDOR then
+                self.motionScale=math.min(self.motionScale,math.max(0,(along-STOP_GAP)/total))
+            end
+        end
     end
     return true
 end
@@ -460,7 +499,7 @@ function C:Feedback(enemy,info,result,weak,arrow)
     e.resolved,e.presentationConsumed,e.player=result.resolved~=false,false,false
     local f=info.dir or Vector3.FORWARD
     local x,y,z
-    if arrow then x,y,z=f.x,f.y,f.z
+    if arrow or info.thrust then x,y,z=f.x,f.y,f.z
     elseif e.combo==3 or e.combo==C.COMBO_LENGTH then x,y,z=f.x*.3,-1,f.z*.3
     else
         local sign=e.combo==2 and -1 or 1
@@ -472,6 +511,7 @@ function C:Feedback(enemy,info,result,weak,arrow)
     local profile=Profile(e,info,arrow)
     e.profileId,e.flash,e.flashPeak=profile.id,profile.flash,profile.peak
     e.kind,e.enemy='hit',enemy
+    e.thrust=info.thrust==true
     if self.observe then self.observe('hit',{clip=info.clip,damage=e.damage,weapon=e.weapon,enemy=enemy,age=self.age}) end
     self.lastHitAt,self.lastHitWeak=self.age,e.weak
     if self.state.Log then self.state.Log('hit:'..tostring(enemy.id)..':'..tostring(e.part),
@@ -556,22 +596,16 @@ function C:Events()
         if e.handle==self.handle then
         if self.observe then self.observe('event',{name=e.name,clip=e.clip,t=e.t,age=self.age}) end
         if e.name=='hit_on' and e.clip==self.clip and IsMeleeAttack(e.clip) then
-            self.cut=(self.cut or 0)+1
-            if self.cut>1 then
-                -- Cross slash second cut: fresh targets, hitstop group and whoosh.
-                self.swingSerial=self.swingSerial+1
-                for key in pairs(self.damaged) do self.damaged[key]=nil end
-                local sound=self.soundOpts
-                sound.pos,sound.tier,sound.pitch=self.o.position(),3,.82
-                self:Sound('sword_whoosh',sound);sound.pitch,sound.tier=nil,nil
-            end
             self.hitOpen,self.hitPending,self.hitClip=true,true,e.clip
             self.hitQueryDone=false
             self.environmentActive=false
-            if self.rig.BeginSlash then self.rig:BeginSlash(self.combo,e.clip=='sword_heavy_release') end
             self.hitForward=self.hitForward or Flat(self.moveDir or self.o.forward(),Vector3.FORWARD)
+            local thrust=e.clip=='sword_heavy_release'
+            if self.rig.BeginSlash then self.rig:BeginSlash(self.combo,thrust,self.hitForward) end
+            if thrust and self.rig.ThrustLaunch then self.rig:ThrustLaunch(self.o.position(),self.hitForward,not self.thrustAir) end
         elseif e.name=='hit_off' then
             self.hitOpen=false; self.trailUntil=self.age+.06
+            if e.clip=='sword_heavy_release' then self.thrustHover=false end
             local stage=COMBO[self.combo]
             if stage and stage.id==e.clip then
                 local clip=Data.Clips[e.clip]
@@ -656,6 +690,8 @@ function C:Update(dt,controls)
     local foot=self.o.locomotion
     if foot then foot:Begin(dt,controls,self) end
     self.inputAxis=controls.axis
+    self.onGround=controls.onGround
+    if controls.onGround~=false then self.airThrustUsed=false end
     self.age=self.age+dt; self.invuln=math.max(0,self.invuln-dt)
     if self.state.InCombat() and self:WeaponInHand() then
         -- Sword rests low along the forearm; bow keeps the neutral stance.
@@ -763,7 +799,7 @@ function C:Update(dt,controls)
     self.motion=moveDir*metres
     if (attacking or not self.clip) and self.o.attackMotion and metres>0 then
         local stopped,debt
-        self.motion,stopped,debt=self.o.attackMotion(self.motion)
+        self.motion,stopped,debt=self.o.attackMotion(self.motion,self.clip=='sword_heavy_release' and self.thrustAir)
         self.motionDebt=not stopped and (debt or 0) or 0
         self.motionChecked=true -- already footprint/wall checked, do not re-run endpoint guard
     end
@@ -837,9 +873,11 @@ function C.MeleeZone(id,position,forward,reach,slam,out)
     out.origin=Vector3(position.x+forward.x*offset,position.y,position.z+forward.z*offset)
     out.source=Vector3(position.x,position.y+.9,position.z)
     out.forward=forward
-    local cross=id=='sword_heavy_release'
-    out.radius=(slam and 2 or (cross and 2.3 or (stage and stage.radius or 1.8)))*math.max(.1,reach or 1)
-    out.angle=slam and 90 or (cross and 170 or (stage and stage.angle or 120))
+    -- Thrust: a front half-disc around the moving body, queried every frame of
+    -- the dash, so the union is a corridor along the whole path.
+    local thrust=id=='sword_heavy_release'
+    out.radius=(slam and 2 or (thrust and 1.6 or (stage and stage.radius or 1.8)))*math.max(.1,reach or 1)
+    out.angle=slam and 90 or (thrust and 180 or (stage and stage.angle or 120))
     out.low,out.high=-.3,2
     return out
 end
@@ -889,8 +927,10 @@ function C:AfterPose()
     local environmentSwing,environmentHandle=self.swingSerial,self.handle
     local zone=self:StrikeZones()
     -- Expensive enemy/LOS/environment queries run once per hit window. The
-    -- second cross-slash hit opens a fresh window and therefore runs once again.
-    if self.hitQueryDone then
+    -- thrust moves through its targets, so it re-queries every frame of the
+    -- dash; the per-swing damaged table still settles each target once.
+    local thrust=self.hitClip=='sword_heavy_release'
+    if self.hitQueryDone and not (thrust and self.hitOpen) then
         self.hitPending=false
         return
     end
@@ -918,9 +958,9 @@ function C:AfterPose()
             if fresh and stats.passive=='wind' then self.windUsed=true end
             local dm,pm=Catalog.Passive(stats.passive,{combo=self.combo,staggered=enemy.state=='STAGGER',
                 unaware=not enemy.aggro,sprintFresh=fresh})
-            local info={dmg=(stats.attack or 10)*(heavy and 1.3 or stage.damage)*dm,
-                poise=(stats.poise or 6)*(heavy and 1.6 or stage.poise)*pm,
-                knockback=stage.knockback,
+            local info={dmg=(stats.attack or 10)*(heavy and C.THRUST_DAMAGE or stage.damage)*dm,
+                poise=(stats.poise or 6)*(heavy and 2 or stage.poise)*pm,
+                knockback=heavy and .45 or stage.knockback,thrust=heavy,
                 part=part,material=contact.shape.material or 'soft',normal=contact.normal,
                 deferPresentation=type(enemy.OnHitEvent)=='function',full=heavy and self.releaseFull==true,
                 swingId='sword:'..self.swingSerial,tier=heavy and 'heavy' or stage.tier,kind='sword',clip=self.hitClip,pos=contact.pos,dir=direction,source='player',heavy=heavy,combo=self.combo}

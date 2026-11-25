@@ -72,7 +72,7 @@ m=New(); assert(m:Swap()); Tick(.41)
 assert(State.GetWeapon()=='bow' and State.TransitionRemaining()==0 and not m.clip,'weapon_ready completes swap')
 -- Sword heavy is Q only: attack is always a light stage; Q fires the cross slash at once.
 m=New(); Tick(.01,{attack=true}); assert(m.clip and m.clip:find('sword_light_',1,true),'attack stays a light stage')
-m=New(); assert(m:Action('heavy') and m.clip=='sword_heavy_release','Q fires the cross slash directly')
+m=New(); assert(m:Action('heavy') and m.clip=='sword_heavy_release','Q fires the thrust directly')
 S.near(m.stamina.value,m.stamina.max-25,1e-6)
 Tick(.02); assert(m.clip=='sword_heavy_release','release after firing changes nothing')
 m=New(); m:Play('getup'); Tick(.46)
@@ -88,7 +88,7 @@ local t,events=C.SeekPreview(preview,'sword_light_1',.20,4/30)
 S.near(t,.20); assert(C.PreviewPhase('sword_light_1',t)=='active' and events:find('hit_on',1,true))
 t,events=C.SeekPreview(preview,'sword_light_1',.10,.18)
 assert(C.PreviewPhase('sword_light_1',t)=='anticipation' and not events:find('hit_on',1,true))
-t,events=C.SeekPreview(preview,'sword_heavy_release',11/30,.33) -- second cut's hit_on
+t,events=C.SeekPreview(preview,'sword_heavy_release',.12,.09) -- the thrust's hit_on
 assert(C.PreviewPhase('sword_heavy_release',t)=='active' and events:find('hit_on',1,true))
 assert(preview.queueCount==0,'seek drains preview events without firing gameplay')
 

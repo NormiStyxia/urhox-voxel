@@ -21,8 +21,9 @@ assert(#query(sphere(math.sin(angle),1,math.cos(angle),.05))==0)
 assert(#query(sphere(0,2.1,1,.1))==1 and #query(sphere(0,2.11,1,.1))==0)
 assert(#query(sphere(0,-.4,1,.1))==1 and #query(sphere(0,-.41,1,.1))==0)
 assert(#query(sphere(0,1,-1,.3))==0,'ordinary attacks cannot hit behind')
-assert(#query(sphere(0,1,-1,.3),'sword_heavy_release')==0,'cross slash is a wide front sector, not a spin')
-assert(#query(sphere(1.6,1,.6,.1),'sword_heavy_release')==1,'cross slash covers 170 degrees out to 2.3m')
+assert(#query(sphere(0,1,-1,.3),'sword_heavy_release')==0,'thrust zone is a front half-disc, never behind')
+assert(#query(sphere(1.6,1,0,.1),'sword_heavy_release')==1,'thrust half-disc reaches 1.6m to either side of the path')
+assert(#query(sphere(0,1,1.8,.1),'sword_heavy_release')==0,'one frame of the thrust zone is short; the dash sweeps it')
 assert(#query(sphere(0,1,2.3,.1),'sword_light_3')==1,'third zone shifts forward .4')
 assert(#query(sphere(0,1,2.31,.1),'sword_light_3')==0)
 assert(#query(sphere(0,1,2.4,.1),'sword_light_1',1.3)==1,'reach applied once to radius')
@@ -78,11 +79,49 @@ local function Run(fps,wall)
         assert(m:Action('heavy'))
         for _=1,fps do tick() end
     end
-    assert((damage.sword_heavy_release or 0)==(wall and 0 or 52),'cross slash: two cuts of 13 per action, from real geometry')
-    assert(#events==(wall and 0 or 7),'HitEvent remains once per real settlement (one per cut)')
+    assert((damage.sword_heavy_release or 0)==(wall and 0 or 36),'thrust: one settlement of 18 per action, from real geometry')
+    assert(#events==(wall and 0 or 5),'HitEvent remains once per real settlement')
     return position
 end
 Run(60,false);Run(30,false);Run(10,false);Run(60,true)
+-- Thrust dash: a far target in the corridor is reached (stop 1m short, then
+-- struck), a target the path passes beside is struck on the way, each once.
+for _,fps in ipairs({60,20}) do
+    local position=Vector3.ZERO
+    local far=C.NewTrainingDummy(Vector3(0,0,4.5));far.id='far'
+    local side=C.NewTrainingDummy(Vector3(1.3,0,2.0));side.id='side'
+    local behind=C.NewTrainingDummy(Vector3(0,0,-1.5));behind.id='behind'
+    local hits={}
+    local rig={SetActive=function()end,SetPose=function()end,GetStats=function()return {attack=10,speed=1,reach=1,poise=6}end}
+    State.Configure{rig=rig};State.Enter();State.FinishTransition();State.Activity(true)
+    local m=C.New{anim=A.New(S.anim.character(),nil),state=State,rig=rig,
+        position=function()return position end,forward=function()return Vector3.FORWARD end,
+        enemies=function()return {far,side,behind}end}
+    m.observe=function(kind,e)if kind=='hit' then hits[e.enemy.id]=(hits[e.enemy.id] or 0)+1 end end
+    assert(m:Action('heavy'))
+    for _=1,fps do m:Update(1/fps,{allowed=true,onGround=true});position=position+m.motion;m:AfterPose();State.Update(1/fps) end
+    S.near(math.floor(position.z*100+.5)/100,3.5)
+    assert(hits.far==1 and hits.side==1 and hits.behind==nil,'corridor sweep: far and passed targets once, nothing behind')
+end
+-- No target: the full authored distance; air thrust once per jump; no stamina, no thrust.
+do
+    local position=Vector3.ZERO
+    local rig={SetActive=function()end,SetPose=function()end,GetStats=function()return {attack=10,speed=1,reach=1,poise=6}end}
+    State.Configure{rig=rig};State.Enter();State.FinishTransition();State.Activity(true)
+    local air={}
+    local m=C.New{anim=A.New(S.anim.character(),nil),state=State,rig=rig,
+        position=function()return position end,forward=function()return Vector3.FORWARD end,enemies=function()return {}end,
+        attackMotion=function(motion,a) air[#air+1]=a;return motion,false,0 end}
+    m:Update(1/60,{allowed=true,onGround=false})
+    assert(m:Action('heavy') and m:Hovering(),'air thrust hangs from the coil')
+    for _=1,60 do m:Update(1/60,{allowed=true,onGround=false});position=position+m.motion end
+    S.near(math.floor(position.z*100+.5)/100,5)
+    assert(air[1]==true and not m:Hovering(),'air dash uses the air path, gravity back after the dash')
+    m.stamina.value=m.stamina.max
+    assert(not m:Action('heavy'),'one thrust per airborne stretch')
+    m:Update(1/60,{allowed=true,onGround=true})
+    assert(m:Action('heavy') and not m:Hovering(),'landing re-arms it; a grounded thrust never hovers')
+end
 -- Actual active window follows controller translation after hit_on and freezes
 -- the attack facing, instead of using a stale world-space root or rotating bone.
 local pos=Vector3.ZERO;local yaw=Vector3.FORWARD

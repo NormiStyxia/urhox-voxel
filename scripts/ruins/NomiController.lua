@@ -286,6 +286,20 @@ function N:Move(dt, f, r, run, jump, aiming, combat)
     local k = 1 - math.exp(-response * (onGround and 1 or AIR_CONTROL) * dt)
     self.vel = self.vel:Lerp(want, k)
     cc.desiredVelocity = Vector3(self.vel.x, 0, self.vel.z)
+    -- Airborne thrust hangs level: no gravity and no leftover vertical speed
+    -- while it is on; the native factor returns the frame it ends.
+    local hover=combat and combat.hover==true
+    if hover then
+        if not self.hovering then
+            local velocity=cc:GetLinearVelocity()
+            cc:SetLinearVelocity(Vector3(velocity.x,0,velocity.z))
+        end
+        cc.gravityFactor=0
+        self.vel=Vector3.ZERO
+    elseif self.hovering then
+        cc.gravityFactor=self.baseGravityFactor*(self.playerTimeScale or 1)
+    end
+    self.hovering=hover
     if combat then
         -- Animation supplies metres, never teleports the actor. The controller
         -- still resolves walls/steps. Sample the entire path, not only its end.
@@ -575,11 +589,30 @@ function N:UpdateCombatPreview(dt,view,orbit)
     self.combatCameraOrigin=self.node.worldPosition+Vector3(0,1.2,0)
     self:ApplyCombatOffset(Vector3.ZERO)
 end
-function N:ClipAttackMotion(motion)
+function N:ClipAttackMotion(motion,air)
+    if air then return self:ClipAirMotion(motion) end
     if not self.cc.onGround then return Vector3.ZERO end
     -- Rebuilt bridges are real collision ground even inside Terrain's void mask.
     -- Use the same <=.10m footprint/slope/wall sweep as the accepted slide.
     return self:ClipSlideMotion(motion,8)
+end
+-- Airborne dash (thrust released in the air): no footprint to follow, so only
+-- walls stop it. Three horizontal rays (shin, waist, head) along the step; the
+-- capsule stops a radius short of the nearest hit.
+function N:ClipAirMotion(motion)
+    local flat=Vector3(motion.x,0,motion.z)
+    local length=flat:Length()
+    if length<1e-6 then return Vector3.ZERO,false,0 end
+    local dir=flat/length
+    local p=self.node.worldPosition
+    local margin=(self.cc.radius or .32)+.05
+    local allowed=length
+    for level=1,3 do
+        local h=level==1 and .25 or (level==2 and self.cc.height*.5 or self.cc.height-.10)
+        local hit=self:SlideRay(Ray(p+Vector3(0,h,0),dir),length+margin)
+        if hit then allowed=math.min(allowed,math.max(0,hit.distance-margin)) end
+    end
+    return dir*allowed,allowed<length-1e-6,0
 end
 function N:ApplyCombatOffset(offset)
     local cn=self:CameraNode()

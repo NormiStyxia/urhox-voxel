@@ -633,11 +633,28 @@ function Rig:SetTrail(on)
 end
 
 --- Borrowed synchronous HitEvent; only scalar state is retained.
-function Rig:BeginSlash(combo,heavy)
+---@param dir Vector3|nil Thrust direction (flat); unused by ordinary slashes.
+function Rig:BeginSlash(combo,heavy,dir)
     if self.trailEnabled and self.swordVfx then
-        self.swordVfx:Begin(heavy and "cross" or (combo==5 and "moon" or (combo==4 and "heavy" or "light")))
+        self.swordVfx:Begin(heavy and "thrust" or (combo==5 and "moon" or (combo==4 and "heavy" or "light")),dir)
     end
     self.wingGlow=math.max(self.wingGlow or 0,heavy and 1 or .8)
+end
+--- Thrust coil: the whole blade lights up and the tip glints before the launch.
+function Rig:ThrustWindup()
+    if self.disposed or self.pose~='hand' or self.active~='sword' or not self.swordVfx or not self.trailEnabled then return false end
+    local pivot=self.entries.sword.pivot
+    self.swordVfx:ChargeBurst(pivot:LocalToWorld(self.bladeRoot),pivot:LocalToWorld(self.bladeTip))
+    self.wingGlow=1
+    return true
+end
+--- Thrust launch: a grounded push-off kicks dust from behind the feet.
+---@param feet Vector3
+---@param dir Vector3
+---@param grounded boolean
+function Rig:ThrustLaunch(feet,dir,grounded)
+    if self.disposed or self.pose~='hand' or not self.trailEnabled or not grounded then return false end
+    return ImpactFX.Play(self.scene,'thrustDust',feet-dir*.25,Vector3.UP)
 end
 function Rig:ImpactFx(position,forward)
     if self.pose=='hand' and self.swordVfx then self.swordVfx:GroundWave(position,forward) end
@@ -654,10 +671,15 @@ function Rig:HitImpulse(event)
     self.hitAngle=math.max(self.hitAngle,strong and 1.5 or .8)
     self.hitSign=event.combo==2 and 1 or -1
     self.wingGlow=1
-    if event.attackKind=='sword' and self.trailEnabled and self.entries.sword.mesh.blueprint.config.modelId=='wing' then
+    if event.thrust and self.trailEnabled then
+        -- Thrust pierces along the dash: particles spray forward and burst outward.
+        ImpactFX.Play(self.scene,'swordThrust',event.pos,event.dir)
+    elseif event.attackKind=='sword' and self.trailEnabled and self.entries.sword.mesh.blueprint.config.modelId=='wing' then
         ImpactFX.Sword(self.scene,event)
     end
-    if self.trailEnabled and self.swordVfx then self.swordVfx:Contact(event.pos,strong or event.critical or event.killed) end
+    if self.trailEnabled and self.swordVfx then
+        self.swordVfx:Contact(event.pos,strong or event.critical or event.killed,event.thrust and event.dir or nil)
+    end
     self:UpdateHitImpulse() -- AfterPose runs after Rig.Update; show on contact frame.
     return true
 end

@@ -92,7 +92,7 @@ do
  local r=Rig.New(sc,Mock.World(sc),Mock.Nomi(sc))
  r:SetPose('hand');for _=1,12 do r:Update(1/60) end
  r:BeginSlash(5,false);assert(r.swordVfx.kind=='moon')
- r:BeginSlash(nil,true);assert(r.swordVfx.kind=='cross')
+ r:BeginSlash(nil,true,Vector3.FORWARD);assert(r.swordVfx.kind=='thrust' and r.swordVfx.thrust.live)
  r:SetTrail(false)
  r:ImpactFx(Vector3.ZERO,Vector3.FORWARD)
  assert(r.swordVfx:Count('wave')==2,'ground impact remains with decorative trails disabled')

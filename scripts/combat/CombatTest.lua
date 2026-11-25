@@ -71,10 +71,10 @@ function T:Finish()
         self:Result('combo_all_hit',self.hits.sword_light_1==1 and self.hits.sword_light_2==1 and self.hits.sword_light_3==1 and self.hits.sword_light_4==1 and self.hits.sword_light_5==1,
             string.format('stage1=%.3f stage2=%.3f stage3=%.3f',self.damage.sword_light_1 or 0,self.damage.sword_light_2 or 0,self.damage.sword_light_3 or 0))
     elseif s.id:find('heavy_',1,true)==1 then
-        -- Cross slash: two cuts, each settles once at 1.3x attack.
+        -- Thrust: one dash window, the target settles once at THRUST_DAMAGE.
         local damage=self.damage.sword_heavy_release or 0
-        local expected=m.rig:GetStats().attack*1.3*2
-        self:Result(s.id,(self.hits.sword_heavy_release or 0)==2 and math.abs(damage-expected)<.01,
+        local expected=m.rig:GetStats().attack*require('combat.CombatMoves').THRUST_DAMAGE
+        self:Result(s.id,(self.hits.sword_heavy_release or 0)==1 and math.abs(damage-expected)<.01,
             string.format('damage=%.3f expected=%.3f hit_on=%.4f',damage,expected,self.hitTimes.sword_heavy_release or -1))
     else
         local shot=self.shots[1]; local tier=s.id:sub(7)
@@ -107,7 +107,7 @@ function T:Input(dt,allowed)
         if self.phase==require('combat.AnimClips').ComboLength and not neutral.attackTap and not m.clip and t>.2 then self:Finish(); self:Next() end
     elseif s.id:find('heavy_',1,true)==1 then
         if not self.released then
-            -- Sword heavy is Q: one press fires the cross slash.
+            -- Sword heavy is Q: one press fires the thrust.
             self.released=true; m:Action('heavy')
         elseif not m.clip then self:Finish(); self:Next() end
     else

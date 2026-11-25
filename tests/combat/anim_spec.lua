@@ -186,11 +186,13 @@ test("uncontrolled bones untouched and root offset does not accumulate",function
         sameRotation(c.bones.cloak.rotation,Quaternion(17,2,3))
     end
 end)
-test("cross slash torso swings left then right, never a full turn",function()
+test("thrust coils back, drives the hand out level and leans into the dash",function()
     local id="sword_heavy_release";local dur=D.Clips[id].dur
-    assert(A.DebugSample(id,.17).body[2]<-20,"first cut carries the torso left")
-    assert(A.DebugSample(id,.44).body[2]>20,"second cut carries it back right")
-    for i=0,100 do assert(math.abs(A.DebugSample(id,dur*i/100).body[2])<=45) end
+    local function hand(t) return A.DebugSample(id,t)._ik.arm_right.authored end
+    assert(hand(.10)[3]<.15 and hand(.10)[2]<1.0,"coil draws the hand in low beside the hip")
+    assert(hand(.20)[3]>.7 and hand(.20)[2]>1.1,"launch holds the arm level in front of the chest")
+    assert(A.DebugSample(id,.20).body[1]>20,"torso leans into the dash")
+    for i=0,100 do assert(math.abs(A.DebugSample(id,dur*i/100).body[2])<=25,"no wind-up spin") end
     near(A.DebugSample(id,dur).body[2],0)
 end)
 test("weapon pose and state buffers reuse tables",function()
@@ -224,11 +226,12 @@ test("R1 move timings and cancel windows are authored once",function()
         near(c.events[1].t*c.dur,v[2]);near(c.events[2].t*c.dur,v[3]);near(c.events[3].t*c.dur,v[4])
         near(c.trail[2],v[3]+.06)
     end
-    -- Cross slash: two hit windows inside one clip, then a cancellable recovery.
-    local cross=D.Clips.sword_heavy_release;near(cross.dur,.96)
-    local want={{"hit_on",.10},{"hit_off",.19},{"hit_on",.36},{"hit_off",.46},{"cancel_open",.60},{"cancel_close",.96}}
-    for i,e in ipairs(want) do assert(cross.events[i][1]==e[1]);near(cross.events[i].t*cross.dur,e[2],1e-9) end
-    near(cross.phases.active[1],.10);near(cross.phases.active[2],.46)
+    -- Thrust: one hit window spanning the dash, then a cancellable recovery.
+    local thrust=D.Clips.sword_heavy_release;near(thrust.dur,.70)
+    local want={{"hit_on",.10},{"hit_off",.30},{"cancel_open",.46},{"cancel_close",.70}}
+    assert(#thrust.events==#want)
+    for i,e in ipairs(want) do assert(thrust.events[i][1]==e[1]);near(thrust.events[i].t*thrust.dur,e[2],1e-9) end
+    near(thrust.phases.active[1],.10);near(thrust.phases.active[2],.30)
     near(D.Clips.hit_light.dur,.24);near(D.Clips.hit_heavy.dur,.42)
     near(D.Clips.knockdown.dur,.55);near(D.Clips.getup.dur,.45)
 end)
@@ -401,13 +404,7 @@ test("path endpoints, explicit arc sweep, windup and overshoot",function()
         near(distance(A.DebugSample(v[1],v[3])._ik.arm_right.authored,v[5]),0)
         local a=new();a:Play(v[1]);near(a:GetMotion(1),v[7])
     end
-    local a=new();a:Play("sword_heavy_release");near(a:GetMotion(1),1.05)
-    near(D.Clips.sword_heavy_release.handPath.arm_right.amplitude,160)
-    -- X: cut 1 runs right->left and high->low, cut 2 left->right and high->low.
-    local function hand(t) return A.DebugSample("sword_heavy_release",t)._ik.arm_right.authored end
-    local a1,b1,a2,b2=hand(.10),hand(.19),hand(.36),hand(.46)
-    assert(a1[1]>.3 and b1[1]<-.3 and a1[2]>b1[2]+.6,"first diagonal")
-    assert(a2[1]<-.3 and b2[1]>.3 and a2[2]>b2[2]+.3,"second diagonal")
+    local a=new();a:Play("sword_heavy_release");near(a:GetMotion(1),D.Thrust.distance)
 end)
 test("all IK samples remain finite and hit the rigid arm sphere",function()
     for _,id in ipairs({"sword_light_1","sword_light_2","sword_light_3","sword_heavy_release","bow_draw","bow_hold","bow_release"}) do

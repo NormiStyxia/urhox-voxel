@@ -9,6 +9,7 @@ local paths = {
     focus = 'Effects/WeaponImpact/Focus.effect',
     wave = 'Effects/WeaponImpact/Wave.effect',
     sand = 'Effects/WeaponImpact/Sand.effect',
+    burst = 'Effects/WeaponImpact/Burst.effect',
 }
 
 -- Count per contact, lifetime in seconds, particle dimensions in metres,
@@ -24,6 +25,16 @@ M.profiles = {
         {shape='flash', count=1, life=.12, size={.72,.72,.72}, tint={2.1,3.1,3.8}},
         {shape='sparks', count=12, life=.22, size={.042,.34,.04}, tint={1.0,2.5,3.4}},
         {shape='chips', count=6, life=.34, size={.05,.028,.10}, tint={.65,.87,1}},
+    },
+    -- Thrust contact: white core flash, a full sphere of streaks, and a
+    -- forward cone of sparks along the dash axis (emitter +Y = axis).
+    swordThrust = {
+        {shape='flash', count=1, life=.12, size={.95,.95,.95}, tint={2.2,3.0,3.8}},
+        {shape='burst', count=18, life=.22, size={.04,.32,.04}, tint={1.1,2.4,3.4}},
+        {shape='sparks', count=12, life=.26, size={.045,.42,.045}, tint={1.4,2.6,3.6}},
+    },
+    thrustDust = {
+        {shape='dust', count=8, life=.42, size={.24,.24,.24}, tint={.56,.52,.46}},
     },
     swordHeavy = {
         {shape='sparks', count=7, life=.20, size={.04,.24,.04}, tint={2.3,1.65,.80}},

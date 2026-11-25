@@ -758,7 +758,7 @@ local function StartCombat()
             if not nomi_.cc.onGround then return end
             CombatMoves.EmitImpactRing(combatParticles_,hitParticleOwner_,pos,dir)
         end,
-        attackMotion=function(motion) return nomi_:ClipAttackMotion(motion) end,
+        attackMotion=function(motion,air) return nomi_:ClipAttackMotion(motion,air) end,
         aimPitch=function()return nomi_.camPitch end,
         intent=function() local a=math.rad(nomi_.camYaw);return Vector3(math.sin(a),0,math.cos(a)) end,
         assist=function(intent,selectTarget)
@@ -1917,6 +1917,7 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
             options.sprinting=foot_ and foot_:IsRunning()
             options.fast=foot_ and foot_:IsSprinting()
             options.facing,options.motionChecked=combatMoves_:Facing(),combatMoves_.motionChecked
+            options.hover=combatMoves_:Hovering()
             nomi_:Move(dt,allowed and f or 0,allowed and r or 0,allowed and not combatInputBlocked and combatControls.runIntent==true,
                 combatControls.jump,
                 aiming,options)

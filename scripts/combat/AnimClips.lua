@@ -241,26 +241,28 @@ for _,row in ipairs(LIGHT) do
     -- Long recovery melts into the combat stance instead of snapping at the end.
     C.Clips[row.id].fadeOut=RECOVERY_FADE
 end
--- Cross slash (交叉连斩): forehand diagonal (upper right -> lower left), the
--- wrist rolls back over the left shoulder, backhand diagonal (upper left ->
--- lower right). Two hit windows; the ribbons cross into an X.
-local CROSS_DUR=.96
-local CROSS={0,.10,.19,.36,.46,CROSS_DUR} -- ready, cut1 on, cut1 off, cut2 on, cut2 off, end
-C.CrossCuts={{on=.10,contact=.15,off=.19},{on=.36,contact=.42,off=.46}}
+-- Thrust (破风突刺, Q): the blade is drawn in to the right hip, snaps out
+-- level in front of the chest and the body is carried ~5m forward behind it,
+-- then the wrist drops into the low guard. One hit window covers the dash.
+local THRUST_DUR=.70
+local THRUST={0,.06,.10,.20,.34,THRUST_DUR} -- ready, coil, launch (hit_on), mid-dash, dash end, end
+-- Clip seconds; distance in metres (CombatMoves stops it short of a target).
+C.Thrust={on=.10,off=.30,cancel=.46,distance=5.0}
 attack({
-    id="sword_heavy_release",dur=CROSS_DUR,layer=L.ATTACK,weaponType="sword",
-    phases=phases(CROSS_DUR,.10,.46),
-    events={{t=.10/CROSS_DUR,"hit_on"},{t=.19/CROSS_DUR,"hit_off"},{t=.36/CROSS_DUR,"hit_on"},
-        {t=.46/CROSS_DUR,"hit_off"},{t=.60/CROSS_DUR,"cancel_open"},{t=1,"cancel_close"}},
-    root={{0,-.15},{.10/CROSS_DUR,-.10},{.19/CROSS_DUR,-.17},{.30/CROSS_DUR,-.10},{.36/CROSS_DUR,-.09},
-        {.46/CROSS_DUR,-.19},{.62/CROSS_DUR,-.14},{1,0}},
-}, CROSS,
-    {{-8,38,0},{6,30,0},{18,-35,0},{6,-42,0},{20,32,0},{6,0,0}},
-    {{-160,35,60},{-145,45,65},{-70,-20,70},{-150,-30,40},{-70,20,60},{-65,0,12}},
-    {{-90,15,-15},{-40,-5,-30},{-15,15,-45},{-30,-10,-25},{-20,10,-50},{0,0,-8}},
-    {{-28,0,-5},{-18,0,-5},{-26,0,0},{-20,0,0},{-30,0,0},{0,0,0}},
+    id="sword_heavy_release",dur=THRUST_DUR,layer=L.ATTACK,weaponType="sword",
+    phases=phases(THRUST_DUR,.10,.30),
+    events={{t=.10/THRUST_DUR,"hit_on"},{t=.30/THRUST_DUR,"hit_off"},
+        {t=.46/THRUST_DUR,"cancel_open"},{t=1,"cancel_close"}},
+    -- Sink into the coil, stay low through the dash, rise in the recovery.
+    root={{0,-.04},{.10/THRUST_DUR,-.16},{.20/THRUST_DUR,-.20},{.34/THRUST_DUR,-.18},{.50/THRUST_DUR,-.12},{1,0}},
+}, THRUST,
+    {{6,0,0},{6,22,0},{6,8,0},{6,-6,0},{6,-4,0},{6,0,0}},
+    {{-65,0,12},{-65,0,12},{-65,0,12},{-65,0,12},{-65,0,12},{-65,0,12}}, -- replaced by the hand-path IK
+    -- Free hand swings back for balance as the sword arm drives forward.
+    {{0,0,-8},{-20,0,-30},{30,0,-35},{45,0,-40},{30,0,-30},{0,0,-8}},
+    {{0,0,0},{-20,0,0},{-40,0,0},{-45,0,0},{-30,0,0},{0,0,0}},
     {{{0,0,0},{0,0,0}},{{0,0,0},{0,0,0}},{{0,0,0},{0,0,0}},{{0,0,0},{0,0,0}},
-     {{0,0,0},{0,0,0}},{{0,0,0},STANCE_EULER}})
+     {{0,0,0},STANCE_EULER},{{0,0,0},STANCE_EULER}})
 -- Five-stage catalogue: gameplay and presentation read these same rows.
 C.Combo={
     {id="sword_light_1",damage=1,poise=1,radius=1.8,angle=120,offset=0,profile="light_1",tier="light",knockback=.1,pitch=1},
@@ -514,41 +516,29 @@ moonPath[7].t0=moonEnd+.10/moonDur
 
 local heavy=C.Clips.sword_heavy_release
 do
-    local D=CROSS_DUR
-    local cut1=arc({.62,1.72,.05},{-.52,.68,.70},160,"xz")
-    local cut2=arc({-.48,1.06,.64},{.60,.62,.70},-130,"xz")
-    local over1,wind2,over2=arcPoint(cut1,1.08),arcPoint(cut2,-.14),arcPoint(cut2,1.08)
-    heavy.handPath={arm_right={space="body_feet",amplitude=160,windup=.12,overshoot=.08,pole={1,.2,-.4},segments={
-        bez(0,.07/D,{.65,1.55,-.20},arcPoint(cut1,-.12),{.72,1.78,-.12},"inQuad"),
-        arcPart(cut1,.07/D,.10/D,-.12,0,"inQuad"),
-        arcPart(cut1,.10/D,.15/D,0,.72,"inCubic"),
-        arcPart(cut1,.15/D,.19/D,.72,1,"outCubic"),
-        arcPart(cut1,.19/D,.23/D,1,1.08,"outQuad"),
-        -- Wrist rolls back up across the chest to the left shoulder.
-        bez(.23/D,.33/D,over1,wind2,{-.70,.80,.80},"inOutCubic"),
-        arcPart(cut2,.33/D,.36/D,-.14,0,"inQuad"),
-        arcPart(cut2,.36/D,.42/D,0,.72,"inCubic"),
-        arcPart(cut2,.42/D,.46/D,.72,1,"outCubic"),
-        arcPart(cut2,.46/D,.50/D,1,1.08,"outQuad"),
-        bez(.50/D,.74/D,over2,LOW_GUARD,{(over2[1]+LOW_GUARD[1])*.5+.10,math.min(over2[2],LOW_GUARD[2])-.05,(over2[3]+LOW_GUARD[3])*.5+.05},"outCubic"),
-        bez(.74/D,1,LOW_GUARD,LOW_GUARD,LOW_GUARD)}}}
+    local D=THRUST_DUR
+    -- Coil: hand drawn in beside the right hip (kept in front of the shoulder
+    -- plane: crossing it flips the arm twist). Thrust: arm level in front of
+    -- the chest, held there while the body is carried, then sinks to the guard.
+    local coil,out,held={.38,.95,.06},{.18,1.30,.80},{.16,1.28,.86}
+    heavy.handPath={arm_right={space="body_feet",pole={1,-.4,-.3},segments={
+        bez(0,.10/D,LOW_GUARD,coil,{.42,.82,.12},"outQuad"),
+        bez(.10/D,.16/D,coil,out,{.40,1.05,.50},"outCubic"),
+        bez(.16/D,.32/D,out,held,{.17,1.29,.83}),
+        bez(.32/D,.52/D,held,LOW_GUARD,{.34,1.00,.70},"outCubic"),
+        bez(.52/D,1,LOW_GUARD,LOW_GUARD,LOW_GUARD)}}}
     heavy.fadeOut=RECOVERY_FADE
-    -- Lower radial origin (waist): a hand at chest height still holds the
-    -- blade on a steep diagonal, so both cuts read as the strokes of an X.
-    heavy.bladePath={mode="radial",origin={0,.75,0},side="arm_right",settle={.50/D,.66/D,SETTLE_DIR,1.2}}
-    heavy.motion={{t0=.08,t1=.20,forward=.45},{t0=.33,t1=.48,forward=.60}}
+    -- Radial origin behind the shoulder: the coiled blade points forward-down,
+    -- the extended blade points straight along the dash.
+    heavy.bladePath={mode="radial",origin={.25,1.15,-.55},side="arm_right",settle={.36/D,.56/D,SETTLE_DIR,1.2}}
+    heavy.motion={{t0=.08,t1=C.Thrust.off,forward=C.Thrust.distance}}
     heavy.continuous=true
-    heavy.trail={.10,.52}
-    -- Elbow whips straight on each contact and cocks again for the second cut.
+    heavy.trail={.10,.34}
+    -- Elbow cocks in the coil and snaps straight on the launch.
     heavy.elbow={
-        arm_right={{0,-80},{.08/D,-70,"inQuad"},{.15/D,-4,"outCubic"},{.22/D,-18,"outQuad"},
-            {.32/D,-95,"inOutCubic"},{.36/D,-70,"inQuad"},{.42/D,-4,"outCubic"},{.50/D,-14,"outQuad"},{1,-22,"smoothStep"}},
-        arm_left={{0,-40},{.15/D,-50},{.30/D,-70},{.42/D,-45},{1,-25,"smoothStep"}}}
+        arm_right={{0,-30},{.10/D,-100,"outQuad"},{.17/D,-5,"outExpo"},{.32/D,-8},{.52/D,-22,"outQuad"},{1,-22,"smoothStep"}},
+        arm_left={{0,-25},{.10/D,-60},{.30/D,-40},{1,-25,"smoothStep"}}}
 end
--- Torso: loaded right -> cut across to the left -> stays wound left for the
--- backhand -> drives across to the right -> settles. Bounded, no full turn.
-local heavyYaw={38,30,-35,-42,32,0}
-for i,yaw in ipairs(heavyYaw) do heavy.keys.body[i][2][2]=yaw end
 for _,id in ipairs({"sword_light_1","sword_light_2","sword_light_3","sword_light_4","sword_light_5","sword_heavy_release"}) do
     local c=C.Clips[id]
     -- Torso arrives before the blade, with finite acceleration at contact.
@@ -571,8 +561,8 @@ end
 -- Light rows author their own crouch/hop root; lean pitch is shared here.
 local LEAN={sword_light_1={6,-6,4,26,22,6},sword_light_2={6,14,10,-6,-8,6},
     sword_light_3={6,-4,18,30,26,6},sword_light_4={6,10,4,12,10,6},
-    sword_light_5={6,18,30,48,42,10},sword_heavy_release={-8,10,26,10,28,6}}
-local DIP={sword_heavy_release=-.19}
+    sword_light_5={6,18,30,48,42,10},sword_heavy_release={6,-8,24,30,22,6}}
+local DIP={}
 for id,lean in pairs(LEAN) do
     local c=C.Clips[id]
     for i,pitch in ipairs(lean) do

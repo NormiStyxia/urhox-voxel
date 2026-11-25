@@ -20,12 +20,13 @@ run(m,.6,{allowed=true,heavy=true});assert(m.clip==nil,'right button does nothin
 m=New();m:Update(.01,{allowed=true,attack=true});assert(m.clip=='sword_light_1','press is a light stage')
 run(m,.15,{allowed=true,attack=true});m:Update(.01,{allowed=true,attack=false})
 assert(m.clip=='sword_light_1','short press is a light attack')
--- Holding attack never upgrades to the cross slash; Q does (checked above in the stamina section).
+-- Holding attack never upgrades to the thrust; Q does (checked above in the stamina section).
 m=New();m:Update(.01,{allowed=true,attackTap=true});assert(m.clip=='sword_light_1')
 run(m,.42,{allowed=true,attack=true});assert(m.clip~='sword_heavy_release','held attack stays a light stage')
--- Stamina: an unaffordable Q cross slash falls back to a light stage.
-m=New();m.stamina.value=10;m:Action('heavy')
-assert(m.clip=='sword_light_1' and m.stamina.value==10 and m.stamina.denyAt==m.stamina.clock,'no stamina, no cross slash (bar flashes)')
+-- Stamina: an unaffordable Q thrust does nothing (and so keeps the skill cooldown).
+m=New();m.stamina.value=10
+assert(not m:Action('heavy'))
+assert(m.clip==nil and m.stamina.value==10 and m.stamina.denyAt==m.stamina.clock,'no stamina, no thrust (bar flashes)')
 -- 2) Recovery is inertia: idle plays it out, any intent ends it.
 -- CombatMoves.Play runs sword light clips at a .90 clock, so clip-time windows
 -- are converted to real seconds before driving Update.

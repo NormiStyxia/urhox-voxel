@@ -204,3 +204,58 @@ assert(#fx.items<=Vfx.MAX_ITEMS)
 fx:Clear();assert(nodes(scene)==built,'no node is created after construction')
 fx:Dispose()
 print('PASS sword sheet vfx: full crescent behind the blade, lingers then tail-first decay, hit follows the swing, forward ground front, budgets')
+
+-- 破风锥（突刺）：头部贴着剑尖，尾巴从出发点尖起，最老的先散；命中沿突进轴贯穿。
+do
+    local tf=Vfx.New(scene,{worldRight=Vector3(0,0,-1),worldUp=Vector3(0,1,0),worldDirection=Vector3(1,0,0)}) -- 侧面机位
+    local function wakeVerts()
+        local list={}
+        for _,v in ipairs(drawn(tf)) do if math.abs(v.color.g-.25)<1e-6 then list[#list+1]=v end end
+        return list
+    end
+    tf:Begin('thrust',Vector3(0,0,1))
+    assert(tf.kind=='thrust' and tf.thrust.live and tf.vertices==0,'nothing before the blade is sampled')
+    -- 剑身沿 +Z 平举，剑尖在 z=tip，15 帧冲出 5 米
+    local function blade(z) tf:Sample(Vector3(0,1.2,z-.8),Vector3(0,1.2,z)) end
+    blade(.8)
+    assert(tf:Count('thrust')==2,'launch: tip pop + backward kick ring at the start point')
+    for i=1,15 do tf:Update(1/60);blade(.8+5*i/15) end
+    assert(tf:Count('wake')>40,'the tail is sampled along the whole path')
+    local verts=wakeVerts()
+    assert(#verts>0 and #verts%6==0)
+    local front,maxR=-math.huge,0
+    for _,v in ipairs(verts) do
+        local p=v.position
+        front=math.max(front,p.z)
+        maxR=math.max(maxR,math.sqrt(p.x^2+(p.y-1.2)^2))
+        assert(p.z>=.8-1e-3,'nothing in front of the start point backwards')
+        local n=v.normal;assert(math.abs(n.x^2+n.y^2+n.z^2-1)<1e-4,'real shell normals')
+    end
+    assert(front>5.8-.01 and front<5.8+.5,'the bow wave leads the tip by about .35m')
+    assert(maxR>.35 and maxR<.6,'head bulge radius')
+    -- 尾巴最老的截面年龄最大：出发点那头先撕开
+    local wake=tf.wake
+    assert(wake[1].age>wake[#wake].age and wake[1].s<wake[#wake].s)
+    -- 突进结束：头部脱离、前冲并散开；全部在 .35 秒内消失
+    tf:End()
+    assert(tf.thrust.released and not tf.thrust.live)
+    tf:Update(.12)
+    local slid=-math.huge
+    for _,v in ipairs(wakeVerts()) do slid=math.max(slid,v.position.z) end
+    assert(slid>front+.4,'released head keeps travelling forward')
+    tf:Update(.12);tf:Update(.12)
+    assert(tf:Count('wake')==0 and not tf:HeadAlive() and #wakeVerts()==0,'whole cone gone ~.36s after the dash ends')
+    -- 命中：爆闪、沿轴贯穿线、向前张开的冲击环、绕轴一圈的薄片
+    tf:Contact(Vector3(0,1.2,7),true,Vector3(0,0,1))
+    local kinds={}
+    for _,it in ipairs(tf.items) do if it.tag=='hit' then kinds[it.kind]=(kinds[it.kind] or 0)+1 end end
+    assert(kinds.burst==1 and kinds.spindle==1 and kinds.flare==1 and kinds.shard==7)
+    for _,it in ipairs(tf.items) do
+        if it.kind=='shard' then assert(it.az>.8 and it.az<.85,'shards cone 35 degrees forward around the axis') end
+        if it.kind=='spindle' and it.tag=='hit' then assert(it.az==1,'pierce line runs along the dash') end
+    end
+    -- 普攻照常：月牙从突刺之后的剑位接起
+    tf:Begin('light');assert(not tf.thrust.live)
+    tf:Clear();tf:Dispose()
+end
+print('PASS thrust cone: head on the tip, tail from the start point, oldest first, head released forward, pierce burst')

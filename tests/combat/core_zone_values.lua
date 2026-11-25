@@ -79,7 +79,7 @@ for _,yaw in ipairs({0,45,90,180,270})do
      m.releaseFull=full;assert(m:Action('heavy'))
      for _=1,60 do tick()end
     end
-    assert((hits.sword_heavy_release or 0)==(wall and 0 or 52),'cross slash 13+13 per cut, twice; no duplicate settlement')
+    assert((hits.sword_heavy_release or 0)==(wall and 0 or 36),'thrust 18 per action, twice; no duplicate settlement')
     tests=tests+1
    end
   end

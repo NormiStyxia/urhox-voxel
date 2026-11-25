@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<\!-- 突刺命中的球形迸射：粒子在小球面上出生，沿径向高速飞出，阻力迅速刹住。
+     从任何角度看都是一圈向外的亮线，不依赖朝向。 -->
+<ParticleSystem version="2" maxPoolSize="12">
+    <Parameters>
+        <Parameter name="Count" paramType="Scalar" scalar="1"/>
+        <Parameter name="Life" paramType="Scalar" scalar=".22"/>
+        <Parameter name="Size" paramType="Vector" vector="1 1 1"/>
+        <Parameter name="Tint" paramType="Vector" vector="1 1 1"/>
+    </Parameters>
+    <Emitter emitterName="Burst">
+        <Required material="Effects/Forge/Spark.material" useLocalSpace="false" screenAlignment="Velocity" emitterDuration="0.06" emitterLoops="1"/>
+        <Spawn>
+            <Rate type="Constant" constant="0"/>
+            <BurstScale type="ParticleParameter" parameterName="Count" paramMode="Direct"/>
+            <BurstList>
+                <Burst count="1" time="0"/>
+            </BurstList>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime">
+                <Lifetime type="ParticleParameter" parameterName="Life" paramMode="Direct"/>
+            </Module>
+            <Module type="Size">
+                <StartSize type="ParticleParameter" parameterName="Size" paramModes="Direct Direct Direct"/>
+            </Module>
+            <Module type="LocationPrimitiveSphere" surfaceOnly="true" velocity="true">
+                <StartRadius type="Constant" constant="0.12"/>
+                <VelocityScale type="Uniform" min="30" max="46"/>
+            </Module>
+            <Module type="AccelerationDrag">
+                <DragCoefficientRaw type="Constant" constant="7"/>
+            </Module>
+            <Module type="SizeMultiplyLife">
+                <LifeMultiplier type="ConstantCurve">
+                    <Point inVal="0" outVal="1 1 1"/>
+                    <Point inVal="1" outVal="0.3 0.3 0.3"/>
+                </LifeMultiplier>
+            </Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ParticleParameter" parameterName="Tint" paramModes="Direct Direct Direct"/>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1"/>
+                    <Point inVal="0.45" outVal="1"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+        </Modules>
+    </Emitter>
+</ParticleSystem>
