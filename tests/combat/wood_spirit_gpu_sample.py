@@ -6,7 +6,7 @@ import numpy as np
 
 
 class BrushGPU:
-    def __init__(self, atlas):
+    def __init__(self):
         gl=self.gl=c.CDLL('/System/Library/Frameworks/OpenGL.framework/OpenGL')
         fmt=c.c_void_p(); count=c.c_int(); ctx=c.c_void_p()
         assert gl.CGLChoosePixelFormat((c.c_int*3)(99,0x3200,0),c.byref(fmt),c.byref(count))==0
@@ -20,7 +20,7 @@ out vec2 UV;
 void main(){vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); UV=p; gl_Position=vec4(p*2.0-1.0,0.0,1.0);}'''
         # Wrap the existing fragment entry point with BLGL's inputs and outputs.
         frag='''#version 150
-in vec2 UV; out vec4 result; uniform sampler2D brush_atlas; uniform float phase,impact;
+in vec2 UV; out vec4 result; uniform float phase,lane;
 vec3 ALBEDO; float ALPHA; void paint()'''+fragment+'\nvoid main(){paint();result=vec4(ALBEDO,ALPHA);}'
         program=self.program=gl.glCreateProgram()
         for kind,source in ((0x8B31,vertex),(0x8B30,frag)):
@@ -40,13 +40,13 @@ vec3 ALBEDO; float ALPHA; void paint()'''+fragment+'\nvoid main(){paint();result
         self.target=texture(64,64,None); self.frame=c.c_uint(); gl.glGenFramebuffers(1,c.byref(self.frame))
         gl.glBindFramebuffer(0x8D40,self.frame);gl.glFramebufferTexture2D(0x8D40,0x8CE0,0x0DE1,self.target,0)
         assert gl.glCheckFramebufferStatus(0x8D40)==0x8CD5
-        self.atlas=texture(64,128,atlas.ctypes.data_as(c.c_void_p));self.vao=c.c_uint()
+        self.vao=c.c_uint()
         gl.glGenVertexArrays(1,c.byref(self.vao));gl.glBindVertexArray(self.vao);gl.glViewport(0,0,64,64)
-        gl.glDisable(0x0BD0); gl.glUniform1i(gl.glGetUniformLocation(program,b'brush_atlas'),0)
-        self.phase=gl.glGetUniformLocation(program,b'phase');self.impact=gl.glGetUniformLocation(program,b'impact')
+        gl.glDisable(0x0BD0)
+        self.phase=gl.glGetUniformLocation(program,b'phase');self.lane=gl.glGetUniformLocation(program,b'lane')
 
-    def render(self,impact,phase):
-        gl=self.gl; gl.glUniform1f(self.impact,c.c_float(impact)); gl.glUniform1f(self.phase,c.c_float(phase))
+    def render(self,lane,phase):
+        gl=self.gl; gl.glUniform1f(self.lane,c.c_float(lane)); gl.glUniform1f(self.phase,c.c_float(phase))
         gl.glDrawArrays(4,0,3); pixels=np.empty((64,64,4),dtype=np.uint8)
         gl.glReadPixels(0,0,64,64,0x1908,0x1401,pixels.ctypes.data_as(c.c_void_p)); assert gl.glGetError()==0
         return pixels

@@ -71,11 +71,11 @@ void fragment() {
         glow = exp(-dm * 6.0);
         // 判定范围：将要被顶起来的那块地面，四周先裂一圈细缝
         vec2 a = abs(m);
-        // 只画两侧：五段首尾相接，前后那两条边会叠成双线
-        float oct = max(a.x - extent.x, (a.x + a.y - (extent.x + extent.y - extent.z)) * 0.7071);
-        float gap = step(0.30, h11(floor(m.y * 4.0 + offset * 9.0) + sign(m.x) * 3.0));
-        edge = step(abs(oct + 0.04), 0.040 + 0.020 * pulse) * gap * step(a.y, extent.y + 0.03);
-        fill = step(oct, 0.0) * step(a.y, extent.y);
+        // 每段完整的八角内边线，前后两条线都退进判定区一格，留出段间空隙。
+        float oct = max(max(a.x - extent.x, a.y - extent.y),
+            (a.x + a.y - (extent.x + extent.y - extent.z)) * 0.7071);
+        fill = step(oct, 0.0);
+        edge = fill * step(-0.078, oct);
         float along = (m.y + 0.575) / 1.15;
         fresh = step(along + abs(m.x) * 0.22 + grain * 0.07, reveal);
         float inb = step(abs(UV.x), bounds.x) * step(abs(UV.y), bounds.y);
@@ -135,6 +135,16 @@ void fragment() {
     float fa = fill * (1.0 - crack * fresh) * speck * (0.10 * danger + 0.36 * pulse);
     col = mix(col, vec3(1.0, 0.17, 0.07), clamp(fa / max(a + fa, 0.001), 0.0, 1.0));
     a = max(a, fa);
+    if (mode < 0.5) {
+        // 红底标出整块危险地面，暗底上的亮边在裂纹抵达前也可见。
+        float bed = fill * danger;
+        float wash = bed * (0.32 + 0.15 * pulse + 0.07 * grain);
+        col = mix(col, vec3(0.91,0.12,0.065), wash * (1.0 - fresh * crack));
+        a = max(a,wash);
+        float rim = edge * danger;
+        col = mix(col,vec3(1.0,0.32 + 0.16*pulse,0.12),rim);
+        a = max(a,rim);
+    }
     ALBEDO = col * col;
     ALPHA = a * fade;
 }

@@ -21,6 +21,38 @@ end
 local near,far=Vector3(0,0,1.20),Vector3(0,0,5)
 local flank=Vector3(1.4,0,0)
 local e,combat=new()
+-- Observe two real windups with a horizontal obstruction that prevents closing
+-- to hook range. Interrupted casts still spend the cooldown, denied starts do not.
+do
+    local w=new()
+    w.lastTarget=far; w:Face(far)
+    w.attackGroup={count=1,limit=1}
+    assert(not w:StartAttack() and w.nextSilk==0)
+    w.attackGroup.count=0
+    local starts={}
+    w.onEvent=function(name,cue)
+        if name=='enemy_windup' and cue.phase=='inhale' then starts[#starts+1]=w.age end
+    end
+    w.obstacles={{x=0,z=.30,radius=.25}}
+    assert(w:StartAttack()); local deadline=w.nextSilk; T.Near(deadline-starts[1],5.5)
+    T.Tick(w,1.20,far); assert(w.thread.active); T.Near(w.nextSilk,deadline)
+    T.Tick(w,4.28,far); assert(#starts==1 and not w:StartAttack())
+    T.Tick(w,.04,far); assert(#starts==2 and starts[2]-starts[1]>=5.5-1e-8 and starts[2]-starts[1]<=5.51+1e-8)
+    w:Stagger(.25); T.Tick(w,1.3,far); assert(not w:StartAttack() and w.orbitUntil==0)
+    w.lastTarget=near; assert(w:StartAttack() and w.attack.name=='hook_scissor')
+    w:Reset(); assert(w.nextSilk==0 and w.orbitUntil==0); w:Destroy()
+end
+do
+    local w=new()
+    advance(w,S.TELEGRAPH,near); advance(w,S.ATTACK,near); advance(w,S.RECOVER,near); advance(w,S.CHASE,near)
+    local origin=w.position
+    T.Near(w.orbitUntil-w.poseAge,1.2)
+    T.Tick(w,1.19,near)
+    assert(w.state==S.CHASE and not w:StartAttack() and not w.warning.visible)
+    assert(math.abs(w.position.x-origin.x)>.65 and w.position.y-w.floorY>1.15)
+    T.Tick(w,.03,near); assert(w.state==S.TELEGRAPH and w.attack.name=='hook_scissor'); w:Destroy()
+end
+print('PASS 5.50s windup-to-windup cooldown, group denial, cancelled silk, independent hook, 1.20s airborne orbit')
 advance(e,S.TELEGRAPH,near)
 assert(e.attack.name=='hook_scissor' and e.warning.kind=='fan')
 T.Tick(e,.44,near)
@@ -131,12 +163,15 @@ local Silk=require('combat.enemies.actors.NestWeaverSilk')
 for _,batch in ipairs(Silk.batches) do
     for _,quad in ipairs(batch.quads) do for _,v in ipairs(quad) do
         assert(v[1]^2+v[2]^2<=1,'fibres exceed the radial dodge lane')
-        if batch.group~='gather' then assert(math.abs(v[3])<=.50001,'fibre exceeds the swept interval') end
+        if batch.group=='bolt' or batch.group=='shed' or batch.group=='warn' or batch.group=='flow' or batch.group=='sight' then
+            assert(math.abs(v[3])<=.50001,'fibre exceeds the swept interval')
+        end
     end end
 end
 local function verifyGroups(mesh,mode)
     for name,g in pairs(mesh.groups) do
-        local on=mode=='warn' and (name=='warn' or name=='gather') or mode=='bolt' and (name=='bolt' or name=='shed') or false
+        local on=mode=='warn' and (name=='warn' or name=='gather' or name=='flow' or name=='sight')
+            or mode=='bolt' and (name=='bolt' or name=='shed') or false
         assert(g.enabled==on and #g.meshes>0)
         for _,c in ipairs(g.meshes) do assert(c.enabled==on,name..' mesh visibility') end
     end
@@ -171,14 +206,22 @@ for _,mode in ipairs({'wall','ground','expire','freeze','disable','reset','switc
     if mode=='wall' then
         function w:RaycastSingle(ray,length)
             local d=(3-ray.origin.z)/ray.direction.z
-            return {hit=d>=0 and d<=length,distance=d}
+            return {hit=d>=0 and d<=length,distance=d,normal=Vector3(0,0,-1)}
         end
     end
-    local target=(mode=='wall' or mode=='ground') and Vector3(2,0,5) or far
+    local surface=mode~='expire'
+    local target=surface and Vector3(2,0,5) or far
     for _=1,62 do enemy:Update(.01,target); if enemy.thread.endAge then break end end
     local t=enemy.thread
     assert(t.endAge and not t.active and not t.node.enabled and t.endNode.enabled,mode)
-    if mode=='wall' or mode=='ground' then assert(c.hits==0) else assert(c.hits==1) end
+    local groups=t.fxMesh.groups
+    assert(t.endSurface==surface and groups.web.enabled==surface and groups.sparks.enabled==surface)
+    assert(groups.fray.enabled~=surface)
+    if surface then
+        assert(c.hits==0)
+        if mode=='wall' then T.Near(t.endZ,3); T.Near(t.endNormal.z,-1)
+        else T.Near(t.endY,enemy.floorY); T.Near(t.endNormal.y,1) end
+    else assert(c.hits==1) end
     T.Near(t.endNode.position.y,t.endY)
     local root=t.endNode
     if mode=='freeze' then enemy:Stagger(1,false)
@@ -187,10 +230,19 @@ for _,mode in ipairs({'wall','ground','expire','freeze','disable','reset','switc
     elseif mode=='switch' then enemy:Destroy()
     elseif mode=='die' then enemy:ApplyHit({dmg=999})
     else
-        T.Tick(enemy,.12,target);assert(root.position.y<=t.endY+.04 and t.fxMesh.groups['end'].age>0)
-        T.Tick(enemy,.22,target)
+        T.Tick(enemy,.12,target)
+        if surface then
+            T.Near(root.position.y,t.endY)
+            assert(groups.web.enabled and groups.sparks.radial>1*.5)
+            T.Tick(enemy,.16,target); assert(not groups.sparks.enabled and groups.web.enabled)
+            T.Tick(enemy,.29,target)
+        else
+            assert(root.position.y<t.endY and groups.fray.age>0)
+            T.Tick(enemy,.22,target)
+        end
     end
     assert(not t.endAge and not root.enabled,mode)
+    for _,g in pairs(groups) do assert(not g.enabled,mode) end
     if mode~='switch' then enemy:Destroy() end
 end
 -- The successful branch binds real shader/texture resource names, while a
@@ -219,9 +271,12 @@ for _,failure in ipairs({'none','missing','throw','shader','bind'}) do
     end
     local enemy=H.newVisual('NestWeaver');local g=enemy.thread.fxMesh.groups
     assert(requested==1)
-    if failure=='none' then assert(bindings>0 and #g.gather.inks==3 and #g.bolt.inks==4)
-    else assert(#g.gather.inks==0 and #g.gather.meshes==2 and #g.bolt.meshes==3) end
+    assert(#g.gather.meshes==2 and #g.bolt.meshes==3)
+    for _,group in pairs(g) do
+        assert(#group.inks==(failure=='none' and #group.meshes or 0))
+    end
+    if failure=='none' then assert(bindings>0) end
     enemy:Destroy()
 end
 cache.GetResource,Material.new=load,make
-print('PASS impact point, 0.32s fibre tail, cancellation, atlas binding and four resource failure paths')
+print('PASS wall/ground spark normals and 0.56s web, 0.32s player fray, cancellation, textured meshes and four fallback paths')

@@ -1,27 +1,19 @@
 shader_type spatial;
 render_mode shading_model_unlit, blend_mix, cull_disabled, depth_draw_never;
-uniform sampler2D brush_atlas : filter_nearest, repeat_disable;
 uniform float phase = 0.0;
-uniform float impact = 0.0;
+uniform float lane = 0.0;
 
 void fragment() {
-    vec2 cell = min(floor(clamp(UV, vec2(0.0), vec2(1.0))*64.0), vec2(63.0));
-    vec2 p = (cell+0.5)/64.0;
-    vec4 ink = textureLod(brush_atlas, vec2(p.x, (p.y+impact)*0.5), 0.0);
-    float grain = mod(cell.x*3.0 + floor(cell.y*0.5)*5.0, 11.0)/11.0;
-    float distance_to_brush = mix(p.y, length((p-0.5)*2.0), impact);
-    float edge = floor(clamp(phase,0.0,1.0)*24.0)/24.0*1.85 + 0.08;
-    float reveal = step(distance_to_brush+grain*0.07, edge);
-    float rim = 1.0-step(0.12,abs(edge-distance_to_brush));
-    float wipe = step((phase-0.63)/0.37, grain*0.65+distance_to_brush*0.35+0.01);
-    vec3 stroke = mix(ink.rgb,vec3(1.0,0.81,0.42),0.68*rim);
-    float a = ink.a*reveal*wipe*mix(0.86,0.98,impact);
-    // Banded clay remains after the root brush clears. Keep the middle translucent.
-    float shoulder = abs(p.x-0.5)*1.7 + abs(p.y-0.52)*0.65;
-    float band = 0.5*step(0.34,shoulder) + 0.5*step(0.62,shoulder);
-    float soil = (1.0-impact)*(0.37 + 0.19*band + 0.08*step(0.78,phase));
-    vec3 clay = mix(vec3(0.83,0.25,0.12),vec3(0.65,0.10,0.08),band);
-    float opacity = a+soil*(1.0-a);
-    ALBEDO = (stroke*a+clay*soil*(1.0-a))/max(0.001,opacity);
-    ALPHA = opacity;
+    // The geometry is the swept contact zone. Only the travelling crest and its
+    // afterglow animate; the entire reachable floor stays marked from frame one.
+    vec2 p = vec2((UV.x-0.5)*2.0, UV.y);
+    float depth = mix(length(vec2(p.x*0.60,p.y)), p.y, lane);
+    float t = clamp(phase,0.0,1.0);
+    float front = 0.05+0.98*t*(2.0-t);
+    float crest = 1.0-smoothstep(0.012,0.048,abs(depth-front));
+    float tail = smoothstep(-0.16,-0.035,depth-front)*(1.0-smoothstep(-0.035,0.0,depth-front));
+    float hold = smoothstep(0.74,0.98,t);
+    vec3 fill = mix(vec3(0.59,0.065,0.045),vec3(0.83,0.20,0.075),t*0.53+tail*0.35);
+    ALBEDO = mix(fill,vec3(1.0,0.78,0.37),crest*0.94);
+    ALPHA = 0.37+0.12*hold+0.13*tail+0.31*crest;
 }

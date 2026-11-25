@@ -61,35 +61,28 @@ light=vector([.28,.9,.55]); ambient=(.25,.22,.21)
 fontpath=Path('/System/Library/Fonts/Supplemental/Arial.ttf')
 font=ImageFont.truetype(str(fontpath),19) if fontpath.exists() else ImageFont.load_default()
 small=ImageFont.truetype(str(fontpath),14) if fontpath.exists() else ImageFont.load_default()
-# CPU evaluation of the shipped phase shader, over texels read from its PNG atlas.
-# Returns straight RGBA, matching blend_mix. No filtering before quantization.
-atlas=np.asarray(Image.open(Path('assets')/fx.Atlas).convert('RGBA'),dtype=float)/255
-assert atlas.shape==(128,64,4) and len(np.unique(atlas.reshape(-1,4),axis=0))==8
 row,col=np.indices((64,64)); u=(col+.5)/64; v=(row+.5)/64
 
-def reference_brush(impact,phase):
-    raw=atlas[64*impact:64*impact+64]
-    grain=(col*3+(row//2)*5)%11/11
-    distance=np.hypot(2*u-1,2*v-1) if impact else v
-    edge=math.floor(min(1,max(0,phase))*24)/24*1.85+.08
-    reveal=distance+grain*.07<=edge
-    rim=np.abs(edge-distance)<.12
-    wipe=grain*.65+distance*.35+.01>=(phase-.63)/.37
-    gain=.68*rim[:,:,None]
-    color=raw[:,:,:3]*(1-gain)+np.array([1,.81,.42])*gain
-    alpha=raw[:,:,3]*reveal*wipe*(.98 if impact else .86)
-    shoulder=np.abs(u-.5)*1.7+np.abs(v-.52)*.65
-    band=.5*(shoulder>=.34)+.5*(shoulder>=.62)
-    soil=(1-impact)*(.37+.19*band+.08*(phase>=.78))
-    clay=(1-band[:,:,None])*np.array([.83,.25,.12])+band[:,:,None]*np.array([.65,.10,.08])
-    opacity=alpha+soil*(1-alpha)
-    rgb=(color*alpha[:,:,None]+clay*soil[:,:,None]*(1-alpha[:,:,None]))/np.maximum(.001,opacity[:,:,None])
-    return np.uint8(np.round(np.dstack((rgb,opacity))*255))
+def smoothstep(a,b,x):
+    t=np.clip((x-a)/(b-a),0,1)
+    return t*t*(3-2*t)
+
+def reference_brush(lane,t):
+    depth=v if lane else np.hypot((2*u-1)*.60,v)
+    front=.05+.98*t*(2-t)
+    crest=1-smoothstep(.012,.048,np.abs(depth-front))
+    tail=smoothstep(-.16,-.035,depth-front)*(1-smoothstep(-.035,0,depth-front))
+    gain=(t*.53+tail*.35)[:,:,None]
+    fill=np.array([.59,.065,.045])*(1-gain)+np.array([.83,.20,.075])*gain
+    glow=.94*crest[:,:,None]
+    rgb=fill*(1-glow)+np.array([1,.78,.37])*glow
+    alpha=.37+.12*smoothstep(.74,.98,t)+.13*tail+.31*crest
+    return np.uint8(np.round(np.dstack((rgb,alpha))*255))
 
 gpu=None
 if sys.platform=='darwin':
     from wood_spirit_gpu_sample import BrushGPU
-    gpu=BrushGPU(np.uint8(atlas*255))
+    gpu=BrushGPU()
 
 def brush(impact,phase):
     reference=reference_brush(impact,phase)
@@ -100,8 +93,8 @@ def brush(impact,phase):
 
 W,H=480,330
 sheet=Image.new('RGB',(W*3,H*2),'white')
-shots=[('Soil lifts',2,.26,False),('Root impression',2,.56,False),('Broken brush clears',2,.82,False),
-       ('Headbutt / resin flash',1,.63,False),('Forefeet / bark crest',2,1.48,True),('Impact erodes',2,1.595,True)]
+shots=[('Headbutt / crescent',1,.18,False),('Headbutt / locked',1,.435,False),('Headbutt / chips',1,.63,False),
+       ('Pounce / sweep',2,.32,False),('Pounce / locked',2,.84,True),('Pounce / debris',2,1.48,True)]
 def render_shot(attack,t,evade,terrain=None,dist=None):
     actor,poses=sample(attack,t,evade); im=Image.new('RGB',(W,H),(244,240,227)); d=ImageDraw.Draw(im)
     center=np.array([0,0,actor.position.z]); base=np.array([150 if actor.warning.visible else 206,209 if actor.warning.visible else 225]);scale=103
@@ -131,7 +124,7 @@ def render_shot(attack,t,evade,terrain=None,dist=None):
         sections=fx.SoilSections(actor.attack)
         rim=[(s[2],s[1]) for s in sections.values()]
         boundary=[tuple(project(center+[x,.041,z])) for x,z in rim+[(-x,z) for x,z in reversed(rim)]]
-        tile=brush(0,actor.woodFX.phase)
+        tile=brush(int(actor.attack.warning=='line'),actor.woodFX.phase)
         radius=actor.attack.hitRange+.32
         # Inverse-map ground pixels into the same planar UVs as soilSurface.
         if not dist:
@@ -161,21 +154,10 @@ def render_shot(attack,t,evade,terrain=None,dist=None):
     chips=[s for s in actor.woodFX.slots.values() if s.alive]
     for s in chips:
         emit(chip,np.array([.5,.5,.5]),rotation(s.angle,s.yaw,s.angle*.4),[s.width,s.height,s.depth],np.array([s.x,s.y,s.z]),s.palette)
-    for stamp in actor.woodFX.stamps.values():
-        if not stamp.active: continue
-        tile=brush(1,stamp.age/stamp.life)
-        rot=rotation(stamp.pitch,stamp.yaw,0)
-        for y,x in np.argwhere(tile[:,:,3]>0):
-            quad=np.array([[(x+dx)/64-.5,0,(y+dy)/64-.5] for dx,dy in ((0,0),(0,1),(1,1),(1,0))])
-            verts=(quad*stamp.scale)@rot.T+[stamp.x,stamp.y,stamp.z]
-            polys.append((verts.mean(axis=0)@camera,[tuple(q) for q in project(verts)],tuple(map(int,tile[y,x]))))
     alpha_draw=ImageDraw.Draw(im,'RGBA')
     for _,points,rgb in sorted(polys,key=lambda f:f[0]):alpha_draw.polygon(points,fill=rgb)
     state,clock=actor.state,actor.stateTime
     actor.Destroy(actor)
-    if not dist:
-        inset=Image.fromarray(tile).resize((112,112),Image.Resampling.NEAREST)
-        d.rectangle((W-126,8,W-9,126),fill=(220,214,197)); im.paste(inset,(W-123,11),inset)
     return im,state,clock,len(chips)
 
 for idx,(label,attack,t,evade) in enumerate(shots):
@@ -187,7 +169,7 @@ out=Path('validation/enemy-roles/WoodSpirit-actions.png');out.parent.mkdir(exist
 
 # 480x270 perspective samples reduced by half with a box filter to test minification.
 # Swatches are controlled backgrounds, not captures of the terrain renderer.
-reads=[('Pounce / imprint',2,.56),('Pounce / release',2,.86),('Headbutt / release',1,.44)]
+reads=[('Pounce / sweep',2,.56),('Pounce / release',2,.86),('Headbutt / release',1,.44)]
 thumb=Image.new('RGB',(110+6*240,54+3*135+28),(248,245,235)); draw=ImageDraw.Draw(thumb)
 for j,(name,color) in enumerate([('Light sand',(230,214,177)),('Grass',(104,139,81)),('Shadow',(52,63,66))]):
     draw.text((9,109+135*j),name,font=small,fill=(52,48,40))

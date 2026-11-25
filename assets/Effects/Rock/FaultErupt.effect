@@ -5,30 +5,44 @@
         <Parameter name="Light" paramType="Scalar" scalar="1"/>
         <Parameter name="Floor" paramType="Scalar" scalar="-1000"/>
     </Parameters>
+    <!-- 一段一个贴地压力波，先越过岩根再散去；土色不与红色危险区争读。 -->
+    <Emitter emitterName="Wave">
+        <Required material="Effects/WeaponImpact/Ring.material" useLocalSpace="true" emitterDuration="0.05" emitterLoops="1"/>
+        <Spawn><Rate type="Constant" constant="0"/><BurstList><Burst count="1" time="0"/></BurstList></Spawn>
+        <TypeDataMesh mesh="Models/Plane.mdl" castShadows="false"/>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Constant" constant="0.19"/></Module>
+            <Module type="Location"><StartLocation type="Constant" constant="0 0.065 0"/></Module>
+            <Module type="Size"><StartSize type="Constant" constant="1.72 1 1.06"/></Module>
+            <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="0.24 1 0.24"/><Point inVal="0.65" outVal="0.85 1 0.85"/><Point inVal="1" outVal="1 1 1"/></LifeMultiplier></Module>
+            <Module type="ColorOverLife"><ColorOverLife type="Constant" constant="0.72 0.56 0.41"/><AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0.8"/><Point inVal="0.4" outVal="0.50"/><Point inVal="1" outVal="0"/></AlphaOverLife></Module>
+            <Module type="ColorScaleOverLife"><ColorScaleOverLife type="ParticleParameter" parameterName="Light" paramModes="Direct Direct Direct" constant="1 1 1"/></Module>
+        </Modules>
+    </Emitter>
     <Emitter emitterName="Ring">
         <Required material="Effects/Rock/RockDust.material" screenAlignment="Square" emitterDuration="0.2" emitterLoops="1"/>
-        <Spawn><Rate type="Constant" constant="0"/><BurstList><Burst count="12" countLow="12" time="0"/></BurstList></Spawn>
+        <Spawn><Rate type="Constant" constant="0"/><BurstList><Burst count="16" countLow="13" time="0"/></BurstList></Spawn>
         <Modules>
-            <Module type="Lifetime"><Lifetime type="Uniform" min="0.45" max="0.7"/></Module>
-            <Module type="LocationPrimitiveCylinder" heightAxis="Y" surfaceOnly="true" velocity="true" radialVelocity="true"><StartRadius type="Constant" constant="0.45"/><StartHeight type="Constant" constant="0.08"/><VelocityScale type="Uniform" min="4.5" max="8"/></Module>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="0.45" max="0.58"/></Module>
+            <Module type="LocationPrimitiveCylinder" heightAxis="Y" surfaceOnly="true" velocity="true" radialVelocity="true"><StartRadius type="Constant" constant="0.58"/><StartHeight type="Constant" constant="0.08"/><VelocityScale type="Uniform" min="4.0" max="7.2"/></Module>
             <Module type="Velocity"><StartVelocity type="Uniform" min="0 0.1 0" max="0 0.5 0"/></Module>
             <Module type="AccelerationDrag"><DragCoefficientRaw type="Constant" constant="3.4"/></Module>
             <Module type="Size"><StartSize type="Uniform" min="0.34 0.34 0.34" max="0.52 0.52 0.52"/></Module>
             <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="0.7 0.7 0.7"/><Point inVal="1" outVal="2.0 2.0 2.0"/></LifeMultiplier></Module>
             <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
             <Module type="RotationRate"><StartRotationRate type="Uniform" min="-40" max="40"/></Module>
-            <Module type="ColorOverLife"><ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.30 0.27 0.23"/><Point inVal="1" outVal="0.52 0.48 0.42"/></ColorOverLife><AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.12" outVal="0.5"/><Point inVal="0.5" outVal="0.35"/><Point inVal="1" outVal="0"/></AlphaOverLife></Module>
+            <Module type="ColorOverLife"><ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.30 0.27 0.23"/><Point inVal="1" outVal="0.52 0.48 0.42"/></ColorOverLife><AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.12" outVal="0.65"/><Point inVal="0.5" outVal="0.35"/><Point inVal="1" outVal="0"/></AlphaOverLife></Module>
             <Module type="ColorScaleOverLife"><ColorScaleOverLife type="ParticleParameter" parameterName="Light" paramModes="Direct Direct Direct" constant="1 1 1"/></Module>
             <Module type="ParameterDynamic"><DynamicParam index="0" paramName="Seed" spawnTimeOnly="true"><ParamValue type="Uniform" min="0" max="1"/></DynamicParam></Module>
         </Modules>
     </Emitter>
     <Emitter emitterName="Column">
         <Required material="Effects/Rock/RockDust.material" screenAlignment="Square" emitterDuration="0.2" emitterLoops="1"/>
-        <Spawn><Rate type="Constant" constant="0"/><BurstList><Burst count="7" countLow="7" time="0"/></BurstList></Spawn>
+        <Spawn><Rate type="Constant" constant="0"/><BurstList><Burst count="10" countLow="8" time="0"/></BurstList></Spawn>
         <Modules>
-            <Module type="Lifetime"><Lifetime type="Uniform" min="0.5" max="0.85"/></Module>
-            <Module type="Location"><StartLocation type="Uniform" min="-0.4 0 -0.25" max="0.4 0.5 0.25"/></Module>
-            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.5 2.4 -0.4" max="0.5 5.0 0.8"/></Module>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="0.40" max="0.68"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-0.62 0.05 -0.30" max="0.62 0.28 0.30"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-1.15 1.8 -0.7" max="1.15 4.4 1.1"/></Module>
             <Module type="AccelerationDrag"><DragCoefficientRaw type="Constant" constant="2.6"/></Module>
             <Module type="Size"><StartSize type="Uniform" min="0.34 0.34 0.34" max="0.58 0.58 0.58"/></Module>
             <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="0.8 0.8 0.8"/><Point inVal="1" outVal="1.9 1.9 1.9"/></LifeMultiplier></Module>
@@ -40,18 +54,19 @@
         </Modules>
     </Emitter>
     <Emitter emitterName="Chips">
-        <Required material="Effects/Rock/RockChip.material" screenAlignment="Square" emitterDuration="0.2" emitterLoops="1"/>
-        <Spawn><Rate type="Constant" constant="0"/><BurstList><Burst count="18" countLow="13" time="0"/></BurstList></Spawn>
+        <Required material="Effects/WeaponImpact/Chip.material" screenAlignment="Square" emitterDuration="0.2" emitterLoops="1"/>
+        <Spawn><Rate type="Constant" constant="0"/><BurstList><Burst count="17" countLow="12" time="0"/></BurstList></Spawn>
+        <TypeDataMesh mesh="Models/Box.mdl" castShadows="false"/>
         <Modules>
             <Module type="Lifetime"><Lifetime type="Uniform" min="0.55" max="0.95"/></Module>
             <Module type="Location"><StartLocation type="Uniform" min="-0.5 0.05 -0.3" max="0.5 0.3 0.3"/></Module>
-            <Module type="Velocity"><StartVelocity type="Uniform" min="-2.2 3.0 -1.6" max="2.2 6.4 2.6"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-3.2 2.8 -2.1" max="3.2 6.1 2.5"/></Module>
             <Module type="AccelerationConstant" acceleration="0 -13 0" alwaysInWorldSpace="true"></Module>
-            <Module type="Size"><StartSize type="Uniform" min="0.05 0.05 0.05" max="0.13 0.13 0.13"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.10 0.055 0.08" max="0.20 0.12 0.16"/></Module>
             <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="1 1 1"/><Point inVal="0.8" outVal="1 1 1"/><Point inVal="1" outVal="0 0 0"/></LifeMultiplier></Module>
-            <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
-            <Module type="RotationRate"><StartRotationRate type="Uniform" min="-540" max="540"/></Module>
-            <Module type="Color"><StartColor type="Uniform" min="0.07 0.07 0.07" max="0.24 0.24 0.24" lockedAxes="XYZ"/><StartAlpha type="Constant" constant="1"/></Module>
+            <Module type="MeshRotation"><StartRotation type="Uniform" min="0 0 0" max="180 180 180"/></Module>
+            <Module type="MeshRotationRate"><StartRotationRate type="Uniform" min="-200 -390 -240" max="350 400 280"/></Module>
+            <Module type="Color"><StartColor type="Uniform" min="0.18 0.16 0.14" max="0.47 0.41 0.35"/><StartAlpha type="Constant" constant="1"/></Module>
             <Module type="ColorScaleOverLife"><ColorScaleOverLife type="ParticleParameter" parameterName="Light" paramModes="Direct Direct Direct" constant="1 1 1"/></Module>
             <Module type="ParameterDynamic"><DynamicParam index="0" paramName="Seed" spawnTimeOnly="true"><ParamValue type="Uniform" min="0" max="1"/></DynamicParam></Module>
             <Module type="KillHeight" absolute="true" floor="true"><Height type="ParticleParameter" parameterName="Floor" paramMode="Direct" constant="-1000"/></Module>

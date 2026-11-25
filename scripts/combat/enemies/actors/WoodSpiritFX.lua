@@ -29,16 +29,12 @@ function FX.SoilSections(a)
     return sections
 end
 
-FX.Atlas = 'Textures/fx/WoodSpiritBrush.png'
-local shader = 'Shaders/BLGL/WoodSpiritBrush.shader'
-local function brushMaterial(atlas, impact)
-    if not atlas then return nil end
-    local material=Material:new()
-    if not material.SetSurfaceShader or not material:SetSurfaceShader(shader) then return nil end
-    if not material:SetSurfaceTexture('brush_atlas',atlas) then return nil end
-    material:SetShaderParameter('impact',Variant(impact))
-    material:SetShaderParameter('phase',Variant(0.0))
-    return material
+local function warningMaterial(lane)
+    local m=Material:new()
+    if not m.SetSurfaceShader or not m:SetSurfaceShader('Shaders/BLGL/WoodSpiritBrush.shader') then return nil end
+    m:SetShaderParameter('lane',Variant(lane and 1.0 or 0.0))
+    m:SetShaderParameter('phase',Variant(0.0))
+    return m
 end
 
 local function soilSurface(node,a,material,textured)
@@ -119,37 +115,50 @@ local function markWarning(visual, a, inks, soil, textured)
     end
 end
 
--- The ground imprint sits beneath the chips. The contact cut faces outward from
--- the forehead. Both have independent clocks and retain their strike coordinates.
-local function createStamp(root,stamp,atlas)
-    stamp.material=brushMaterial(atlas,1.0)
-    if not stamp.material then return end
-    stamp.node=root:CreateChild('wood_'..stamp.event)
-    stamp.node.enabled=false
-    local g=stamp.node:CreateComponent('CustomGeometry')
-    g.castShadows=false
-    g:BeginGeometry(0,TRIANGLE_LIST)
-    for _,uv in ipairs({{0,0},{0,1},{1,1},{0,0},{1,1},{1,0}}) do
-        g:DefineVertex(Vector3(uv[1]-.5,0,uv[2]-.5))
-        g:DefineNormal(Vector3.UP)
-        g:DefineTexCoord(Vector2(uv[1],uv[2]))
+-- All Cascade instances are owned by this actor (never borrowed from the global
+-- auto-release pool). Removing their child node cancels live particles on freeze.
+local layers={
+    {name='Flash',count=1,life=.095,size={.39,.39,.39},tint={2.8,1.9,.75}},
+    {name='Dust',count=5,life=.34,size={.15,.12,.15},tint={.62,.47,.30}},
+    {name='Chips',count=4,life=.39,size={.054,.026,.09},tint={.64,.39,.20}},
+}
+
+local function removeBursts(pool)
+    for i=#pool.bursts,1,-1 do
+        pool.bursts[i].node:Remove()
+        pool.bursts[i]=nil
     end
-    g:Commit(); g:SetMaterial(stamp.material)
 end
 
-local function stampPose(stamp)
-    local phase=stamp.age/stamp.life
-    stamp.scale=stamp.span*(.63+.37*min(1,phase/.42))
-    if stamp.node then
-        stamp.node.scale=Vector3(stamp.scale,1,stamp.scale)
-        stamp.material:SetShaderParameter('phase',Variant(phase))
+local function burst(enemy,forehead)
+    local pool=enemy.woodFX
+    if not pool.root then return end
+    local forward=forehead and .69 or .28
+    local x,z=enemy.position.x+enemy.fx*forward,enemy.position.z+enemy.fz*forward
+    local floor=enemy.terrain.GroundHeight(x,z) or enemy.position.y
+    local contactY=forehead and enemy.position.y+.77 or floor+.065
+    if pool.coreMaterial then pool.coreMaterial:SetShaderParameter('rage_glow',Variant(2.0)) end
+    pool.corePulse=.14
+    for i,layer in ipairs(layers) do
+        local effect=pool.effects[i]
+        if effect then
+            local y=layer.name=='Dust' and floor+.045 or contactY
+            local inst=CascadeParticle.SpawnEmitterAttached(effect,pool.root,Vector3(x,y,z),Quaternion(),
+                Vector3.ONE,false,CASCADE_POOL_NONE,false)
+            if inst then
+                inst:SetFloatParameter('Count',layer.count)
+                inst:SetFloatParameter('Life',layer.life)
+                inst:SetVectorParameter('Size',Vector3(table.unpack(layer.size)))
+                inst:SetVectorParameter('Tint',Vector3(table.unpack(layer.tint)))
+                inst:Activate(true)
+                pool.bursts[#pool.bursts+1]={node=inst.node,left=layer.life+.10}
+            end
+        end
     end
 end
 
 function FX.New(enemy)
-    local pool = {slots={}, next=1, phase=0, stamps={
-        contact={event='contact',life=.22,span=1.10,pitch=-64,active=false},
-        land={event='land',life=.29,span=1.50,pitch=0,active=false}}}
+    local pool={slots={}, next=1, phase=0, warnings={}, bursts={}, effects={},corePulse=0}
     local materials = {}
     if enemy.visual then
         pool.root = enemy.scene:CreateChild('WoodSpiritChips_'..enemy.id)
@@ -177,10 +186,17 @@ function FX.New(enemy)
         soil:SetShaderParameter('Roughness',Variant(.96))
         soil:SetShaderParameter('Metallic',Variant(0))
         soil:SetCullMode(CULL_NONE)
-        local atlas=cache:GetResource('Texture2D',FX.Atlas)
-        pool.brush=brushMaterial(atlas,0.0)
-        for _,a in ipairs(enemy.config.attacks) do markWarning(enemy.visual,a,inks,pool.brush or soil,pool.brush~=nil) end
-        for _,stamp in pairs(pool.stamps) do createStamp(pool.root,stamp,atlas) end
+        for _,a in ipairs(enemy.config.attacks) do
+            local m=warningMaterial(a.warning=='line')
+            pool.warnings[a.warning]=m
+            markWarning(enemy.visual,a,inks,m or soil,m~=nil)
+        end
+        if CascadeParticle and CascadeParticle.SpawnEmitterAttached and CASCADE_POOL_NONE~=nil then
+            for i,l in ipairs(layers) do pool.effects[i]=cache:GetResource('CascadeParticleSystem','Effects/WeaponImpact/'..l.name..'.effect') end
+        end
+        for _,part in ipairs(enemy.visual.parts) do
+            if part.id=='core' then pool.coreMaterial=part.material end
+        end
     end
     pool.materials = materials
     for i=1,10 do pool.slots[i]={alive=false} end
@@ -201,20 +217,7 @@ function FX.Emit(enemy,event)
     local forehead=event=='contact'
     local landing=event=='land'
     local count=forehead and 3 or (landing and 5 or 4)
-    local stamp=pool.stamps[event]
-    if stamp then
-        local forward=forehead and .71 or .28
-        stamp.x,stamp.z=enemy.position.x+enemy.fx*forward,enemy.position.z+enemy.fz*forward
-        local ground=enemy.terrain.GroundHeight(stamp.x,stamp.z) or enemy.position.y
-        stamp.y=forehead and enemy.position.y+.77 or ground+.065
-        stamp.age,stamp.active,stamp.yaw=0,true,enemy.yaw
-        stampPose(stamp)
-        if stamp.node then
-            stamp.node.position=Vector3(stamp.x,stamp.y,stamp.z)
-            stamp.node.rotation=Quaternion(stamp.pitch,stamp.yaw,0)
-            stamp.node.enabled=true
-        end
-    end
+    if forehead or landing then burst(enemy,forehead) end
     for i=1,count do
         local slot=pool.slots[pool.next]
         pool.next=pool.next % #pool.slots+1
@@ -248,18 +251,17 @@ end
 function FX.Tick(enemy,dt)
     local pool=enemy.woodFX
     local phase=enemy.warning.visible and min(1,(enemy.stateTime+dt)/enemy.attack.telegraph) or 0
-    if pool.phase~=phase then
-        pool.phase=phase
-        if pool.brush then pool.brush:SetShaderParameter('phase',Variant(phase)) end
+    pool.phase=phase
+    local m=pool.warnings[enemy.warning.kind]
+    if m then m:SetShaderParameter('phase',Variant(phase)) end
+    if pool.corePulse>0 then
+        pool.corePulse=max(0,pool.corePulse-dt)
+        if pool.coreMaterial then pool.coreMaterial:SetShaderParameter('rage_glow',Variant(2*(pool.corePulse/.14)^2)) end
     end
-    for _,stamp in pairs(pool.stamps) do
-        if stamp.active then
-            stamp.age=stamp.age+dt
-            if stamp.age>=stamp.life then
-                stamp.active=false
-                if stamp.node then stamp.node.enabled=false end
-            else stampPose(stamp) end
-        end
+    for i=#pool.bursts,1,-1 do
+        local b=pool.bursts[i]
+        b.left=b.left-dt
+        if b.left<=0 then b.node:Remove(); table.remove(pool.bursts,i) end
     end
     for _,s in ipairs(pool.slots) do
         if s.alive then
@@ -284,11 +286,10 @@ end
 
 function FX.Clear(pool)
     pool.phase=0
-    if pool.brush then pool.brush:SetShaderParameter('phase',Variant(0.0)) end
-    for _,stamp in pairs(pool.stamps) do
-        stamp.active=false
-        if stamp.node then stamp.node.enabled=false end
-    end
+    for _,m in pairs(pool.warnings) do m:SetShaderParameter('phase',Variant(0.0)) end
+    if pool.coreMaterial then pool.coreMaterial:SetShaderParameter('rage_glow',Variant(0.0)) end
+    pool.corePulse=0
+    removeBursts(pool)
     for _,s in ipairs(pool.slots) do
         s.alive=false
         if s.node then s.node.enabled=false end
@@ -302,8 +303,7 @@ function FX.Destroy(pool)
         pool.root=nil
         for _,s in ipairs(pool.slots) do s.node,s.mesh=nil,nil end
         pool.materials={}
-        pool.brush=nil
-        for _,stamp in pairs(pool.stamps) do stamp.node,stamp.material=nil,nil end
+        pool.warnings,pool.effects,pool.coreMaterial={},{},nil
     end
 end
 

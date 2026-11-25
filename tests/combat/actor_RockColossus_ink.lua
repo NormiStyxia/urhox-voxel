@@ -37,11 +37,12 @@ for _,case in ipairs({'ok','shader'}) do
     local f=F.New(H.scene)
     assert(bound['Shaders/BLGL/RockFaultCrack.shader']==5 and bound['Shaders/BLGL/RockFaultStone.shader']==5)
     assert(f.vfx==nil,'no particle system in the mock: pooled chips stay the fallback')
-    f:Lock(e);f:Telegraph(.48)
+    f:Lock(e);assert(f.sections[5].crackdanger>=.6 and f.sections[5].crackfade==1)
+    f:Telegraph(.48)
     local first,last=f.sections[1],f.sections[5]
     assert(first.warn and last.warn and first.marker.enabled and not first.rock.enabled)
     assert(first.crackreveal>last.crackreveal and last.crackreveal<0,'the crack tears forward section by section')
-    assert(first.crackheat>0 and first.crackdanger<.5)
+    assert(first.crackheat>0 and first.crackdanger>=.62 and first.crackdanger<1)
     assert(first.crackflash and first.crackflash>0 and first.crackflash<1,'telegraph pulses')
     if case=='ok' then assert(first.mats.crack.reveal==first.crackreveal and first.mats.crack.offset==first.distance)
     else assert(first.mats.crack.reveal==nil) end

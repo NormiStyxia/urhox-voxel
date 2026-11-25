@@ -252,7 +252,7 @@ function Fault:Lock(e)
         if not s.valid then maxDistance=0 end -- no propagation through voids or obstacles
         s.y,s.height,s.warn,s.erupted,s.crumbled=y or e.position.y,0,s.valid,false,false
         quiet(s)
-        param(s,'crack','reveal',-.1);param(s,'crack','heat',0);param(s,'crack','danger',0)
+        param(s,'crack','reveal',-.1);param(s,'crack','heat',.42);param(s,'crack','danger',.62)
         param(s,'crack','flash',0);param(s,'crack','fade',1)
         param(s,'crack','ambient',ambient)
         param(s,'stone','heat',0);param(s,'stone','erode',0)
@@ -289,8 +289,8 @@ function Fault:Telegraph(progress)
         if s.valid and not s.erupted then
             local reveal=math.max(-.1,math.min(1.6,progress*6.55-(i-1)))
             param(s,'crack','reveal',reveal)
-            param(s,'crack','heat',.25+.75*progress)
-            param(s,'crack','danger',.25+.75*late)
+            param(s,'crack','heat',.42+.83*progress)
+            param(s,'crack','danger',.62+.38*late)
             param(s,'crack','flash',flash)
             if s.grit and not s.gritOn and reveal>=.6 then
                 s.gritOn=true

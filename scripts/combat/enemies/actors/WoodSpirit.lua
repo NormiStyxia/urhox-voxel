@@ -17,14 +17,19 @@ WoodSpirit.Config = {kind='wood_spirit', enemy='beetle', name='木灵', model='W
 
 function WoodSpirit.New(scene, world, terrain, combat, position, id)
     local self = setmetatable(Base.Create(scene, world, terrain, combat, WoodSpirit.Config, position, id), WoodSpirit)
+    self.pounceReadyAt, self.faceUntil = 0, 0
     self.woodFX = FX.New(self)
     return self
 end
 
 function WoodSpirit:Chase(dt, target, distance)
     self:Face(target)
-    local nextIndex = self.attackIndex % 2 + 1
-    if self.attackIndex == 0 and distance > headbutt.range then nextIndex = 2 end
+    self.facingOff = self.poseAge < self.faceUntil and distance <= self.config.attackDistance
+    if self.facingOff then return end
+    local nextIndex = 1
+    if self.poseAge >= self.pounceReadyAt and (distance > headbutt.range or self.attackIndex == 1) then
+        nextIndex = 2
+    end
     if distance <= self.config.attacks[nextIndex].range then
         if self:CanTelegraph() then
             self.attackIndex = nextIndex - 1
@@ -75,12 +80,34 @@ function WoodSpirit:DamagePlayer(target,range,cosine,jumpable)
 end
 
 function WoodSpirit:ClearExtras()
+    self.completedHeadbutt, self.facingOff = false, false
     if self.dead then FX.Destroy(self.woodFX) else FX.Clear(self.woodFX) end
 end
 
 function WoodSpirit:SetState(state)
     if state == S.STAGGER then self:ClearExtras() end
-    return Base.SetState(self,state)
+    local pouncing = state == S.TELEGRAPH and self.attack == pounce
+    if pouncing and self.poseAge < self.pounceReadyAt then return false end
+    local entered = Base.SetState(self,state)
+    if entered and pouncing then self.pounceReadyAt = self.poseAge+4.5+math.random() end
+    return entered
+end
+
+function WoodSpirit:FinishAttack()
+    self.completedHeadbutt = self.attack == headbutt
+    Base.FinishAttack(self)
+end
+
+function WoodSpirit:AfterRecover()
+    if self.completedHeadbutt then self.faceUntil = self.poseAge+1 end
+    self.completedHeadbutt = false
+    Base.AfterRecover(self)
+end
+
+function WoodSpirit:Reset()
+    if not Base.Reset(self) then return false end
+    self.pounceReadyAt, self.faceUntil = 0, 0
+    return true
 end
 
 function WoodSpirit:Destroy()
@@ -179,7 +206,7 @@ function WoodSpirit.Config.posePart(enemy, id, p)
         else
             pitch,lift,fold,plant = -22*load+34*strike, -.05*load+.03*strike, 20*load-12*strike, load*.4
         end
-    elseif state == S.CHASE or state == S.PATROL then
+    elseif (state == S.CHASE and not enemy.facingOff) or state == S.PATROL then
         local stride = sin(enemy.poseAge*(state == S.CHASE and 13 or 5))
         lift,pitch,fold = .048*math.abs(stride), 4+3*stride, 7*stride
         if foot then

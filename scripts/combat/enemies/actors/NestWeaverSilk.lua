@@ -1,107 +1,139 @@
--- Local X/Y are fractions of the existing horizontal danger radius. Local Z
--- runs from -0.5 to +0.5 along the swept trajectory. The open fibres behind
--- the compact leading knot never extend beyond the swept head of the shot.
+-- Airborne groups use the clipped shot's frame, with XY measured in danger radii.
+-- The sight has a level frame. Impact groups use local +Z out of the struck surface.
 local Silk={}
 local sin,cos,pi=math.sin,math.cos,math.pi
-local palette={
-    ribbon={.94,.59,.22,.48}, stitch={.93,.74,.50,.78}, flax={.99,.88,.66,1},
-    twist={.49,.27,.135,1}, ochre={.81,.49,.22,1}, dust={.91,.72,.43,.74},
-}
 local batches={}
-local function batch(group,tone)
-    local b={group=group,color=palette[tone],quads={}}
+local function batch(group,color,cut,rate,backing)
+    local b={group=group,color=color,cut=cut,rate=rate,backing=backing,quads={},uvs={}}
     batches[#batches+1]=b
     return b
 end
-
--- A flat-ended four-sided strand between two rectangular sections. Sharing
--- faces per material keeps dozens of separate stitches in a single draw.
-local function fibre(b,x,y,z,X,Y,Z,w,h,endWidth,endHeight)
-    local W,H=(endWidth or w)*.5,(endHeight or h)*.5
-    w,h=w*.5,h*.5
-    local v={{x-w,y-h,z},{x+w,y-h,z},{x+w,y+h,z},{x-w,y+h,z},
-             {X-W,Y-H,Z},{X+W,Y-H,Z},{X+W,Y+H,Z},{X-W,Y+H,Z}}
-    for _,f in ipairs({{1,4,3,2},{5,6,7,8},{1,2,6,5},{2,3,7,6},{3,4,8,7},{4,1,5,8}}) do
-        b.quads[#b.quads+1]={v[f[1]],v[f[2]],v[f[3]],v[f[4]]}
+local gold={.99,.70,.31,1}; local copper={.72,.37,.15,1}; local ivory={1,.965,.83,1}
+local function normalized(x,y,z)
+    local l=math.sqrt(x*x+y*y+z*z)
+    return x/l,y/l,z/l
+end
+-- Sweep joined rings through the path. Transport the transverse axis to avoid
+-- twists at near-vertical sections. Each ring carries continuous atlas UVs.
+local function cord(b,path,sides)
+    sides=sides or 4
+    local ax,ay,az=1,0,0
+    local previous
+    local function face(q,u0,u1,v0,v1)
+        b.quads[#b.quads+1]=q
+        b.uvs[#b.uvs+1]={{u0,v0},{u0,v1},{u1,v1},{u1,v0}}
+    end
+    for i,p in ipairs(path) do
+        local before,after=path[math.max(1,i-1)],path[math.min(#path,i+1)]
+        local x,y,z=normalized(after[1]-before[1],after[2]-before[2],after[3]-before[3])
+        local dot=ax*x+ay*y+az*z
+        if math.abs(dot)>.98 then
+            if math.abs(y)<.9 then ax,ay,az=0,1,0; dot=y else ax,ay,az=0,0,1; dot=z end
+        end
+        ax,ay,az=normalized(ax-dot*x,ay-dot*y,az-dot*z)
+        local bx,by,bz=y*az-z*ay,z*ax-x*az,x*ay-y*ax
+        local ring={}
+        for k=1,sides do
+            local a=2*pi*(k-1)/sides
+            local u,v=cos(a)*p[4],sin(a)*p[4]
+            ring[k]={p[1]+u*ax+v*bx,p[2]+u*ay+v*by,p[3]+u*az+v*bz}
+        end
+        for k=1,sides do
+            local j=k%sides+1
+            if previous then
+                face({previous[k],previous[j],ring[j],ring[k]},(i-2)/(#path-1),(i-1)/(#path-1),(k-1)/sides,k/sides)
+            end
+        end
+        if i==1 or i==#path then
+            -- A quadrilateral fan closes four- and six-sided rings without slivers.
+            for k=2,sides-2,2 do
+                local q={ring[1],ring[k],ring[k+1],ring[k+2]}
+                if i==1 then q={q[4],q[3],q[2],q[1]} end
+                face(q,0,1,0,1)
+            end
+        end
+        previous=ring
     end
 end
+local function polar(a,r,z,w) return {cos(a)*r,sin(a)*r,z,w} end
 
-local ribbon,stitches=batch('warn','ribbon'),batch('warn','stitch')
-for i=0,11 do
-    local z=-.5+i/12
-    local side=i%2==0 and 1 or -1
-    -- Broken overlapping shuttles, with two detached selvedges delimiting the
-    -- dodge lane. Gaps and a slight alternating twist stay readable end-on.
-    fibre(ribbon,-.28*side,-.025,z,.28*side,.035,z+.066,.52,.16,.36,.10)
-    fibre(ribbon,.31*side,.075,z+.015,-.23*side,.10,z+.068,.29,.11,.14,.08)
-    for _,edge in ipairs({-1,1}) do
-        local x=edge*(.82+.06*sin(i*2.1)); local y=.12*sin(i*1.6+edge)
-        fibre(stitches,x,y,z+.018,x-edge*.06,y+.06,z+.026,.14,.11)
-        if i%2==0 then fibre(stitches,x-edge*.17,y-.10,z+.048,x-edge*.15,y-.08,z+.055,.085,.08) end
-    end
-end
-local mouth,mouthLint=batch('gather','ochre'),batch('gather','flax')
+-- Two broken hems bound the aerial warning. Traveling knots draw attention
+-- back toward the mouth, before the shot travels in the opposite direction.
+local warn=batch('warn',{.98,.68,.33,.62},0,1.2,.52)
+local flow=batch('flow',ivory,1,2.5,.8)
+local sight=batch('sight',{1,.64,.24,.86},2,1.1,.9)
 for i=0,7 do
-    local angle=2*pi*i/8
-    local x,y=cos(angle),sin(angle)
-    fibre(mouth,.77*x,.77*y,.02,.37*cos(angle+.28),.37*sin(angle+.28),.51,.15,.14,.12,.10)
-    fibre(mouthLint,.31*cos(angle+.28),.31*sin(angle+.28),.55,.075*x,.075*y,.83,.09,.08,.065,.05)
-    fibre(mouthLint,.83*x,.83*y,.08,.81*x,.81*y,.18,.085,.08)
-end
-local core,ropes,flax=batch('bolt','flax'),batch('bolt','twist'),batch('bolt','ochre')
-fibre(core,0,0,-.46,0,0,.46,.13,.14,.23,.19)
-fibre(core,0,0,.41,0,0,.50,.23,.19,.13,.12)
-for j=0,2 do
-    -- Three thick cords twist around a pale core. Narrow the woven leading
-    -- end to the contact diameter; let the trailing end fray into separate plies.
-    local function section(i)
-        local u=i/9; local angle=u*2.4*pi+j*2*pi/3
-        local r=.11+.30*sin(pi*u)^.78+.10*(1-u)
-        return cos(angle)*r,sin(angle)*r,-.49+.95*u
-    end
-    for i=0,8 do
-        local x,y,z=section(i); local X,Y,Z=section(i+1)
-        local w=i>=7 and .14 or .24
-        fibre(j==1 and flax or ropes,x,y,z,X,Y,Z,w,w*.8,w*.86,w*.75)
+    local z=-.47+i*.124
+    for _,s in ipairs({-1,1}) do
+        cord(warn,{{s*.68,.07*sin(i),z,.025},{s*.78,.11*cos(i),z+.051,.031},{s*.64,.04,z+.080,.014}})
+        cord(sight,{{s*.96,0,z-.025,.04},{s*.96,0,z+.053,.04}})
+        if i%2==0 then cord(sight,{{s*.96,0,z+.054,.034},{s*.56,0,z+.068,.022}}) end
+        local a=i*1.37+(s+1)*pi*.5
+        cord(flow,{polar(a,.68,z+.016,.021),polar(a+.10,.62,z+.035,.066),polar(a+.24,.48,z+.059,.018)})
     end
 end
-local flecks=batch('shed','dust')
-for i=0,6 do
-    local a=i*2.40; local r=.68+.15*sin(i*2)
-    local z=-.49+.66*i/7
-    fibre(flecks,r*cos(a),r*sin(a),z,(r-.05)*cos(a),(r-.05)*sin(a),z+.025+.02*(i%2),.11,.10)
+local mouth=batch('gather',gold,1,2.1,.78)
+local glints=batch('gather',ivory,1,3.4,.82)
+for i=1,6 do
+    local a=2*pi*i/6
+    cord(mouth,{polar(a,.10,.02,.035),polar(a+.38,.36,.21,.095),polar(a+.79,.61,.50,.075),polar(a+1.13,.84,.89,.02)})
+    cord(glints,{polar(a+.86,.61,.55,.038),polar(a+.98,.72,.67,.052),polar(a+1.10,.79,.77,.014)})
 end
--- Broad twisted brush surfaces give the little ink cuts enough projected area
--- to read. The PBR fallback only renders the original solid strand batches.
-local brush=batch('gather','flax'); brush.card=true
-for i=0,2 do
-    local a=i*pi/3+.3;local x,y=.92*cos(a),.92*sin(a)
-    brush.quads[#brush.quads+1]={{-x,-y,.04},{x,y,.04},{x*.7,y*.7,.94},{-x*.7,-y*.7,.94}}
+local core=batch('bolt',ivory,2,3.1,1)
+cord(core,{{0,0,-.484,.023},{0,0,-.29,.091},{0,0,.26,.114},{0,0,.43,.085},{0,0,.498,.008}},6)
+local strandA=batch('bolt',gold,2,2.3,.98)
+local strandB=batch('bolt',copper,2,1.35,.98)
+for j,b in ipairs({strandA,strandB}) do
+    local points={}
+    for i=0,25 do
+        local u=i/25; local a=(j-1)*pi+u*2.9*pi
+        local swell=sin(pi*u)^.72
+        points[#points+1]=polar(a,.13+.27*swell+.12*(1-u),-.47+.92*u,.016+.113*swell)
+    end
+    cord(b,points,6)
 end
-local ply=batch('bolt','ochre'); ply.card=true
-for i=0,1 do
-    local a=i*pi/2+.45;local x,y=cos(a),sin(a)
-    ply.quads[#ply.quads+1]={{-x*.67,-y*.67,-.48},{x*.67,y*.67,-.48},{x*.13,y*.13,.45},{-x*.13,-y*.13,.45}}
+local lint=batch('shed',{.95,.81,.56,.86},3,1.4,.70)
+for i=0,7 do
+    local a=i*2.4; local z=-.45+.64*i/8
+    cord(lint,{polar(a,.69,z,.025),polar(a+.05,.72,z+.036,.046),polar(a+.12,.68,z+.066,.012)})
 end
-local remnant=batch('end','flax')
-for i=0,5 do
-    local a=i*2.4; local x,y=cos(a),sin(a)
-    fibre(remnant,x*.22,y*.22,-.46,x*.69,y*.69,.36,.21,.14,.085,.06)
+local fray=batch('fray',gold,3,.8,.78)
+for i=1,6 do
+    local a=i*2.4
+    cord(fray,{polar(a,.13,.04,.04),polar(a+.18,.48,.18,.033),polar(a+.06,.71,.14,.012)})
+end
+-- The two broken rings meet the spokes at shared knots. The middle rises off
+-- the surface while the torn outer ends catch on it, leaving a shallow canopy.
+local web=batch('web',{1,.83,.56,1},3,.8,.90)
+local function knot(i,ring)
+    i=i%8
+    local a=i*pi/4+.12*sin(3*i)
+    local r=(.46+.075*sin(i*2.4))*(ring==1 and .65 or 1.43)
+    return polar(a,r,ring==1 and .24+.06*sin(i) or .08+.04*cos(i),ring==1 and .023 or .021)
+end
+for i=0,7 do
+    local a=i*pi/4+.12*sin(3*i)
+    local inner,outer=knot(i,1),knot(i,2)
+    cord(web,{{.018,-.01,.30,.033},inner,outer,polar(a+.08,.84+.06*cos(i),.067,.012)})
+    for ring=1,2 do
+        if (ring==1 and i~=5) or (ring==2 and i%3~=1) then
+            local p,q=knot(i,ring),knot(i+1,ring)
+            cord(web,{p,{(p[1]+q[1])*.45,(p[2]+q[2])*.45,(p[3]+q[3])*.5+.035,.016},q})
+        end
+    end
+end
+local sparks=batch('sparks',{1,.86,.54,1},2,3.5,1)
+for i=0,12 do
+    local a=i*2.399; local r=.39+.49*(i%4)/3; local z=.18+.55*(i%5)/4
+    cord(sparks,{polar(a,r*.72,z*.65,.012),polar(a,r*.94,z*.93,.044),polar(a,r,z,.009)})
 end
 Silk.batches=batches
-local cuts={warn=0,gather=1,bolt=2,shed=3,['end']=3}
-local speeds={warn=1.2,gather=2.1,bolt=2.7,shed=1.3,['end']=.7}
-for _,b in ipairs(batches) do
-    b.cut=cuts[b.group]; b.rate=speeds[b.group]*(b.color==palette.twist and .48 or 1)
-    b.backing=b.card and 0 or (b.group=='bolt' and .50 or .20)
-end
--- U follows the length; V runs between the two banks of each brush.
-local uvs={{0,0},{0,1},{1,1},{1,0}}
 local indices={1,2,3,1,3,4}
 local function mesh(node,b)
     local geo=node:CreateComponent('CustomGeometry')
     geo:BeginGeometry(0,TRIANGLE_LIST)
-    for _,q in ipairs(b.quads) do
+    for face,q in ipairs(b.quads) do
+        local uvs=b.uvs[face]
         local a,bp,c=q[1],q[2],q[3]
         local ux,uy,uz=bp[1]-a[1],bp[2]-a[2],bp[3]-a[3]
         local vx,vy,vz=c[1]-a[1],c[2]-a[2],c[3]-a[3]
@@ -135,7 +167,7 @@ local function fallback(c)
     mat:SetShaderParameter('MatEmissiveColor',Variant(Color(c[1]*.22,c[2]*.22,c[3]*.22)))
     return mat
 end
-function Silk.New(root,endRoot)
+function Silk.New(root,endRoot,guideRoot)
     local fx={groups={},visible=false}
     local texture
     if root then
@@ -144,7 +176,8 @@ function Silk.New(root,endRoot)
     end
     for _,b in ipairs(batches) do
         local owner=root
-        if b.group=='end' then owner=endRoot end
+        if b.group=='web' or b.group=='sparks' or b.group=='fray' then owner=endRoot end
+        if b.group=='sight' then owner=guideRoot end
         local group=fx.groups[b.group]
         if not group then
             group={enabled=false,radial=1,depth=1,z=0,roll=0,meshes={},inks={}}
@@ -157,11 +190,9 @@ function Silk.New(root,endRoot)
                 local ok,ink=pcall(inkMaterial,b,texture)
                 if ok and ink then mat=ink; group.inks[#group.inks+1]=ink end
             end
-            if mat or not b.card then
-                local geo=mesh(group.node:CreateChild('fibres'),b)
-                geo:SetMaterial(mat or fallback(b.color)); geo.castShadows=false; geo.enabled=false
-                group.meshes[#group.meshes+1]=geo
-            end
+            local geo=mesh(group.node:CreateChild('fibres'),b)
+            geo:SetMaterial(mat or fallback(b.color)); geo.castShadows=false; geo.enabled=false
+            group.meshes[#group.meshes+1]=geo
         end
     end
     return fx
@@ -182,25 +213,38 @@ local function clock(g,age)
     g.age=age
     for _,mat in ipairs(g.inks) do mat:SetShaderParameter('brush_age',Variant(age)) end
 end
-function Silk.EndFrame(fx,age)
-    local g=fx.groups['end']
-    visible(g,age<1)
-    if age<1 then
-        clock(g,age); transform(g,.45+.55*age,.8-.45*age,0,18*age)
+function Silk.EndFrame(fx,age,surface)
+    local g=fx.groups
+    visible(g.fray,not surface and age<1)
+    visible(g.web,surface and age<1)
+    visible(g.sparks,surface and age<.42)
+    if g.web.enabled then
+        local spread=math.min(1,age/.22)
+        transform(g.web,.28+.72*spread,.72+.28*(1-spread),.018,0)
+        clock(g.web,math.max(0,(age-.57)/.43))
+    end
+    if g.sparks.enabled then
+        local burst=age/.42
+        transform(g.sparks,.16+1.26*burst,.14+1.13*burst,.025,0)
+        clock(g.sparks,burst)
+    end
+    if g.fray.enabled then
+        transform(g.fray,.28+.50*age,.60-.24*age,.02,20*age); clock(g.fray,age)
     end
 end
 function Silk.Update(fx,aim,progress,length)
     local g=fx.groups
     fx.visible=true
-    visible(g.warn,aim); visible(g.gather,aim); visible(g.bolt,not aim); visible(g.shed,not aim)
+    visible(g.warn,aim); visible(g.flow,aim); visible(g.sight,aim); visible(g.gather,aim)
+    visible(g.bolt,not aim); visible(g.shed,not aim)
     if aim then
-        clock(g.warn,progress); clock(g.gather,progress)
+        clock(g.warn,progress); clock(g.gather,progress); clock(g.sight,progress); clock(g.flow,progress)
         local pulse=(progress*3)%1
-        transform(g.warn,1,1,0,0)
-        transform(g.gather,1-.58*pulse,math.min(1,.38/length),-.5,65*progress)
+        transform(g.flow,1-.43*pulse,.91,-.046*pulse,18*pulse)
+        transform(g.gather,1-.35*pulse,math.min(1,.52/length)*(1-.30*pulse),-.5,110*progress)
     else
         clock(g.bolt,progress); clock(g.shed,progress*.55)
-        transform(g.bolt,1,1,0,95*progress)
+        transform(g.bolt,1,1,0,120*progress)
         transform(g.shed,.48+.50*math.min(1,progress*3),1,0,-63*progress)
     end
 end

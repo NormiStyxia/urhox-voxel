@@ -7,7 +7,7 @@ local min, max, sin = math.min, math.max, math.sin
 local hook = {name='hook_scissor', warning='fan', telegraph=.56, duration=.42, recover=.62,
     range=1.85, hitRange=1.02, damage=9, poise=8, cosine=.5, jumpable=true}
 local silk = {name='silk_cast', warning='line', telegraph=.92, duration=.62, recover=.86,
-    range=7.2, damage=12, poise=9}
+    range=7.2, cooldown=5.5, damage=12, poise=9}
 local SILK_SPEED, SILK_RADIUS = 12, .36 -- Includes the player's horizontal radius.
 local HOVER = 1.43
 local sideOf = {wing_r=1,wing_l=-1,leg_front_r=1,leg_front_l=-1,leg_middle_r=1,leg_middle_l=-1,
@@ -121,7 +121,7 @@ end
 
 function Weaver.New(scene,world,terrain,combat,position,id)
     local self=setmetatable(Base.Create(scene,world,terrain,combat,Weaver.Config,position,id),Weaver)
-    self.nextSilk=0
+    self.nextSilk,self.orbitUntil,self.orbitSide=0,0,1
     self.floorY=position.y
     self.position=Vector3(position.x,position.y+HOVER,position.z)
     self.shapePose={}
@@ -132,8 +132,13 @@ function Weaver.New(scene,world,terrain,combat,position,id)
         self.thread.node=node
         self.thread.endNode=scene:CreateChild('nest_fallen_silk_'..self.id)
         self.thread.endNode.enabled=false
+        -- Project a constant-width lane from the mouth instead of scaling the generic marker.
+        self.visual.warnings.line:Remove()
+        self.visual.warnings.line=nil
+        self.thread.guideNode=scene:CreateChild('nest_sight_'..self.id)
+        self.thread.guideNode.enabled=false
     end
-    self.thread.fxMesh=Silk.New(self.thread.node,self.thread.endNode)
+    self.thread.fxMesh=Silk.New(self.thread.node,self.thread.endNode,self.thread.guideNode)
     self:SyncShapes()
     if self.visual then self.visual.root.position=self.position end
     return self
@@ -175,7 +180,13 @@ end
 
 function Weaver:Chase(dt,target,distance)
     self:Face(target)
-    if distance<=hook.range or (distance<=silk.range and self.poseAge>=self.nextSilk) then self:StartAttack()
+    if self.poseAge<self.orbitUntil then
+        local radial=max(-1.6,min(.75,(distance-1.60)*2.3))
+        local tangent=1.45*self.orbitSide
+        if not self:Move((self.fx*radial+self.fz*tangent)*dt,(self.fz*radial-self.fx*tangent)*dt) then
+            self.orbitSide=-self.orbitSide
+        end
+    elseif distance<=hook.range or (distance<=silk.range and self.age>=self.nextSilk) then self:StartAttack()
     else
         local drift=.37*sin(self.poseAge*2.4)
         self:Move((self.fx+drift*self.fz)*self.config.speed*dt,(self.fz-drift*self.fx)*self.config.speed*dt)
@@ -197,6 +208,7 @@ end
 local function showThread(t,from,to,aim,progress)
     local length=max(.001,to-from)
     Silk.Update(t.fxMesh,aim,progress,length)
+    if t.guideNode then t.guideNode.enabled=aim and to>.001 end
     if not t.node then return end
     local middle=(from+to)*.5
     t.node.enabled=true
@@ -212,14 +224,16 @@ local function aimThread(e)
     local d=math.sqrt(dx*dx+dy*dy+dz*dz)
     if d<.001 then t.fx,t.fy,t.fz=e.fx,0,e.fz else t.fx,t.fy,t.fz=dx/d,dy/d,dz/d end
     t.range=silk.range
-    t.blocked=false
+    t.blocked,t.surfaceNormal=false,nil
     if e.world then
         local wall=e.world:RaycastSingle(Ray(Vector3(t.x,t.y,t.z),Vector3(t.fx,t.fy,t.fz)),t.range)
-        if wall.hit and wall.distance<=t.range then t.range=max(0,wall.distance); t.blocked=true end
+        if wall.hit and wall.distance<=t.range then
+            t.range,t.blocked,t.surfaceNormal=max(0,wall.distance),true,wall.normal
+        end
     end
     if t.fy<-.001 then
         local ground=(t.y-e.floorY)/-t.fy
-        if ground<=t.range then t.range=ground; t.blocked=true end
+        if ground<=t.range then t.range,t.blocked,t.surfaceNormal=ground,true,Vector3.UP end
     end
 end
 
@@ -246,20 +260,26 @@ function Weaver:UpdatePose()
         end
         aimThread(self)
         local t=self.thread
-        self.warning.radius=.69+t.range*math.sqrt(t.fx*t.fx+t.fz*t.fz)
+        local reach=t.range*math.sqrt(t.fx*t.fx+t.fz*t.fz)
+        self.warning.radius=.69+reach
+        if t.guideNode then
+            t.guideNode.position=Vector3(t.x+t.fx*t.range*.5,self.floorY+.045,t.z+t.fz*t.range*.5)
+            t.guideNode.rotation=Quaternion(math.deg(math.atan(t.fx,t.fz)),Vector3.UP)
+            t.guideNode.scale=Vector3(SILK_RADIUS,SILK_RADIUS,max(.001,reach))
+        end
         showThread(t,0,t.range,true,self.stateTime/silk.telegraph)
     end
 end
 
 function Weaver:BeginAttack()
     if self.attack~=silk then return end
-    self.nextSilk=self.poseAge+3.4
     local t=self.thread
     aimThread(self)
     t.active,t.travel=true,0
     showThread(t,0,.05,false,0)
 end
 function Weaver:ClearExtras()
+    if self.thread.guideNode then self.thread.guideNode.enabled=false end
     self.thread.active=false
     self.thread.endAge=nil
     if self.thread.endNode then self.thread.endNode.enabled=false end
@@ -267,26 +287,29 @@ function Weaver:ClearExtras()
     if self.thread.node then self.thread.node.enabled=false end
     if self.dead and not self.dropHeight then self.dropHeight=max(0,self.position.y-self.floorY) end
 end
-local function landFibres(e,distance)
+local function landFibres(e,distance,surface)
     local t=e.thread
     t.endX,t.endY,t.endZ=t.x+t.fx*distance,t.y+t.fy*distance,t.z+t.fz*distance
-    t.endAge=0
-    Silk.EndFrame(t.fxMesh,0)
+    t.endAge,t.endSurface=0,surface
+    local n=surface and t.surfaceNormal
+    if not n or n.x*n.x+n.y*n.y+n.z*n.z<.0001 then n=Vector3(-t.fx,-t.fy,-t.fz) end
+    t.endNormal=n
+    Silk.EndFrame(t.fxMesh,0,surface)
     if t.endNode then
         t.endNode.enabled=true
         t.endNode.position=Vector3(t.endX,t.endY,t.endZ)
-        t.endNode.rotation=Quaternion(-math.deg(math.asin(t.fy)),math.deg(math.atan(t.fx,t.fz)),0)
-        t.endNode.scale=Vector3(.33,.33,.30)
+        t.endNode.rotation=Quaternion(-math.deg(math.asin(max(-1,min(1,n.y)))),math.deg(math.atan(n.x,n.z)),0)
+        t.endNode.scale=Vector3(.57,.57,.56)
     end
 end
 function Weaver:TickExtras(_,_,dt)
     local t=self.thread
     if not t.endAge then return end
     t.endAge=t.endAge+dt
-    local u=min(1,t.endAge/.32)
-    Silk.EndFrame(t.fxMesh,u)
+    local u=min(1,t.endAge/(t.endSurface and .56 or .32))
+    Silk.EndFrame(t.fxMesh,u,t.endSurface)
     if t.endNode then
-        t.endNode.position=Vector3(t.endX,max(self.floorY+.04,t.endY-.28*u*u),t.endZ)
+        if not t.endSurface then t.endNode.position=Vector3(t.endX,max(self.floorY+.04,t.endY-.28*u*u),t.endZ) end
         t.endNode.enabled=u<1
     end
     if u>=1 then t.endAge=nil end
@@ -339,13 +362,16 @@ function Weaver:AttackStep(dt,target,knocked)
     if self.world and finish>start then
         local origin=Vector3(t.x+start*t.fx,t.y+start*t.fy,t.z+start*t.fz)
         local wall=self.world:RaycastSingle(Ray(origin,Vector3(t.fx,t.fy,t.fz)),finish-start)
-        if wall.hit then t.blocked=true; t.range=start+max(0,wall.distance); finish=min(finish,t.range) end
+        if wall.hit and wall.distance<=finish-start then
+            t.blocked,t.surfaceNormal=true,wall.normal
+            t.range=start+max(0,wall.distance); finish=t.range
+        end
     end
     local contact=silkContact(t,target,start,finish)
     if contact and contact<t.range then
         self.attackHit=true
         self:ClearExtras()
-        landFibres(self,contact)
+        landFibres(self,contact,false)
         local info=self.damageInfo
         info.dmg,info.poise=silk.damage,silk.poise
         info.pos=Vector3(t.x+t.fx*contact,t.y+t.fy*contact,t.z+t.fz*contact)
@@ -356,12 +382,17 @@ function Weaver:AttackStep(dt,target,knocked)
     t.travel=finish
     if finish>=t.range then
         self:ClearExtras()
-        if t.blocked then landFibres(self,finish) end
+        if t.blocked then landFibres(self,finish,true) end
     else showThread(t,max(0,finish-.94),finish,false,self.stateTime/silk.duration) end
 end
 function Weaver:SetState(state)
     local height=self.position.y-self.floorY
     if state==S.TELEGRAPH then
+        if self.dead or not self.active or self.poseAge<self.orbitUntil or not self:CanTelegraph() then return false end
+        if self.attack==silk then
+            if self.age+1e-8<self.nextSilk then return false end
+            self.nextSilk=self.age+silk.cooldown
+        end
         self.lockedAim=nil
         self.windHeight,self.castHeight=height,HOVER+(self.attack==hook and .44 or .28)
     elseif state==S.STAGGER then self.holdHeight,self.holdAge=height,self.poseAge
@@ -369,18 +400,26 @@ function Weaver:SetState(state)
     if state==S.STAGGER or self.state==S.TELEGRAPH or self.state==S.ATTACK then
         if not (state==S.RECOVER and self.thread.endAge) then self:ClearExtras() end
     end
+    self.recoveringHook=state==S.RECOVER and self.state==S.ATTACK and self.attack==hook
     return Base.SetState(self,state)
+end
+function Weaver:AfterRecover()
+    if self.recoveringHook then
+        self.orbitUntil=self.poseAge+1.2
+        self.orbitSide=-self.orbitSide
+    end
+    Base.AfterRecover(self)
 end
 function Weaver:SetActive(active)
     Base.SetActive(self,active)
     if not active and not self.dead then
-        self.aggro=false
+        self.aggro,self.recoveringHook,self.orbitUntil=false,false,0
         self.state,self.stateTime=S.IDLE,0
     end
 end
 
 function Weaver:Reset()
-    self.nextSilk,self.floorY=0,self.home.y
+    self.nextSilk,self.orbitUntil,self.floorY=0,0,self.home.y
     return Base.Reset(self)
 end
 
@@ -388,6 +427,7 @@ function Weaver:Destroy()
     Base.Destroy(self)
     if self.thread.node then self.thread.node:Remove(); self.thread.node=nil end
     if self.thread.endNode then self.thread.endNode:Remove(); self.thread.endNode=nil end
+    if self.thread.guideNode then self.thread.guideNode:Remove(); self.thread.guideNode=nil end
     self.thread.fxMesh.groups={}
 end
 return Weaver

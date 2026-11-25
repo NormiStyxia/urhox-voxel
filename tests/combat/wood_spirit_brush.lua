@@ -1,56 +1,62 @@
--- Run with the real actor and the offline scene API. Capture actual material bindings,
--- UVs, stamp clocks and node lifetime independently of GPU shader compilation.
+-- Use the real actor with a scene/particle binding double. GPU shader output is
+-- checked separately by sample_wood_spirit.py. The particle double records spawns and removal without simulating the GPU.
 package.path='scripts/?.lua;tests/?.lua;'..package.path
 local H=require('combat.actor_roles_support')
-local FX=require('combat.enemies.actors.WoodSpiritFX')
 Vector2=Vector2 or function(x,y) return {x=x,y=y} end
-local tex={name=FX.Atlas}
-local priorGet=cache.GetResource
-local fail,reads,bindings=nil,0,0
-function cache:GetResource(kind,path)
-    if path==FX.Atlas then
-        assert(kind=='Texture2D'); reads=reads+1
-        if fail~='atlas' then return tex end
-        return nil
-    end
-    return priorGet(self,kind,path)
-end
-local priorNew=Material.new
+local fail=false
+local oldNew=Material.new
 function Material:new()
-    local m=priorNew(self)
+    local m=oldNew(self)
     function m:SetSurfaceShader(path)
-        assert(path=='Shaders/BLGL/WoodSpiritBrush.shader')
-        return fail~='shader'
-    end
-    function m:SetSurfaceTexture(name,resource)
-        assert(name=='brush_atlas' and resource==tex)
-        if fail=='sampler' then return false end
-        bindings=bindings+1; return true
+        assert(path=='Shaders/BLGL/WoodSpiritBrush.shader'); return not fail
     end
     return m
 end
-local function spawn()
-    local e=assert(H.newVisual('WoodSpirit')); e.aggro=true
-    local target=Vector3(0,0,2.15)
-    e:Face(target);e.lastTarget=target;e.attackIndex=1;e:StartAttack()
-    return e,target
+local oldGet=cache.GetResource
+function cache:GetResource(kind,path)
+    if kind=='CascadeParticleSystem' then
+        local f=assert(io.open('assets/'..path));f:close()
+        if not fail then return path end
+        return nil
+    end
+    assert(path~='Textures/fx/WoodSpiritBrush.png','the ground warning must be texture-free')
+    return oldGet(self,kind,path)
 end
-local e,target=spawn();local pool=e.woodFX
-assert(reads==1 and bindings==3 and pool.brush.impact==0 and pool.stamps.land.material.impact==1)
-H.T.Tick(e,.48,target);H.T.Near(pool.brush.phase,.48/.9)
-H.T.Tick(e,.90-.48+.49,target);local land=pool.stamps.land
-assert(land.active and land.node.enabled and land.material.phase>0 and land.material.phase<1)
-local x,z=land.node.position.x,land.node.position.z
-H.T.Near(z,e.attack.travel+.28)
-e.position=Vector3(1,0,3);H.T.Tick(e,.04,target)
-H.T.Near(land.node.position.x,x);H.T.Near(land.node.position.z,z)
-e:Stagger(1,false);assert(not land.node.enabled and not pool.stamps.contact.node.enabled)
-e:Reset();e:Destroy();assert(not pool.root and not land.material)
-for _,failure in ipairs({'atlas','shader','sampler'}) do
-    fail=failure
-    e,target=spawn(); assert(not e.woodFX.brush and not e.woodFX.stamps.land.node)
-    H.T.Tick(e,.47,target); assert(e.warning.visible and e.visual.warnings.line.enabled)
-    assert(e.woodFX.slots[1].node.enabled,'existing bark chips should render with '..failure..' missing')
+local shots={}
+CASCADE_POOL_NONE=0
+CascadeParticle={SpawnEmitterAttached=function(effect,parent,pos,rotation,scale,auto,mode,activate)
+    assert(not auto and not activate and mode==0)
+    local node=parent:CreateChild('one_shot'); node.position=pos
+    local inst={effect=effect,node=node}
+    function inst:SetFloatParameter(k,v) self[k]=v end
+    function inst:SetVectorParameter(k,v) self[k]=v end
+    function inst:Activate(reset) assert(reset and self.Size and self.Tint and self.Count>0);shots[#shots+1]=self end
+    return inst
+end}
+local function spawn(index)
+    local e=assert(H.newVisual('WoodSpirit'));e.aggro=true
+    local target=Vector3(0,0,index==2 and 2.15 or 1.15)
+    e:Face(target);e.lastTarget=target;e.attackIndex=index-1;assert(e:StartAttack());return e,target
+end
+for idx=1,2 do
+    shots={}
+    local e,target=spawn(idx); local pool=e.woodFX
+    assert(pool.warnings.line.lane==1 and pool.warnings.fan.lane==0)
+    H.T.Tick(e,.20,target);H.T.Near(pool.warnings[e.attack.warning].phase,.20/e.attack.telegraph)
+    H.T.Tick(e,e.attack.telegraph-.20+e.attack.finish+.01,target)
+    assert(#shots==(idx==1 and 3 or 6))
+    for i,s in ipairs(shots) do
+        local group=(i-1)%3+1
+        if group==2 then assert(s.effect:find('Dust') and s.node.position.y<.05)
+        elseif group==3 then assert(s.effect:find('Chips') and s.Count==4)
+        else assert(s.effect:find('Flash') and s.Life<=.10) end
+    end
+    assert(pool.corePulse>0 and pool.coreMaterial.rage_glow>0)
+    e:Stagger(1,false);assert(#pool.bursts==0 and pool.coreMaterial.rage_glow==0)
+    for _,s in ipairs(shots) do assert(s.node.removed) end
     e:Destroy()
 end
-print('PASS WoodSpirit brush: 1 atlas read, 3 independent material clocks, anchored landing, freeze/reset/destroy, 3 resource fallbacks')
+fail=true; local e,target=spawn(2);H.T.Tick(e,.47,target)
+assert(e.warning.visible and e.visual.warnings.line.enabled and e.woodFX.slots[1].node.enabled)
+e:Destroy()
+print('PASS WoodSpirit: advancing fan/lane materials, genuine Flash/Dust/Chips resource bindings, ground/contact origins, core pulse, interrupted emitter removal and fallback')

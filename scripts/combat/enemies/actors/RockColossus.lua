@@ -11,6 +11,7 @@ local sweep = {name='quarry_sweep', telegraph=.78, duration=.40, recover=.82,
 local slam = {name='quarry_fault', telegraph=1.12, duration=1.42, recover=1.05,
     range=6.25, pillarCount=Fault.COUNT, warning='line', damage=21, poise=20}
 local SWEEP_START, SWEEP_END = .10, .24
+local FAULT_COOLDOWN,SWEEP_STANDOFF=6.5,1.2
 local IMPACT=Fault.IMPACT
 -- Base.CanDamage pads ranges by the player capsule. The marker is its outer limit.
 local CAPSULE = .32
@@ -102,7 +103,7 @@ function Colossus.Config.posePart(enemy,id,p)
             elseif not legs then p.pitch=17*ready-20*follow end
         end
     else
-        local walking=state==S.CHASE or state==S.PATROL
+        local walking=state==S.PATROL or (state==S.CHASE and not enemy.holdingGround)
         local beat=math.sin(enemy.poseAge*(walking and 5.8 or 2.1))
         if right then shoulder(id,p,(walking and 10 or 2)*beat,0,.014*beat)
         elseif legs and walking then
@@ -120,6 +121,7 @@ function Colossus.New(scene,world,terrain,combat,position,id)
     local self=setmetatable(Base.Create(scene,world,terrain,combat,Colossus.Config,position,id),Colossus)
     self.fault=Fault.New(scene)
     self.rockFx=self.fault.vfx
+    self.faultReadyAt,self.standoffUntil=0,0
     self.landed=0
     if self.rockFx then
         -- 受击 / 倒地 / 死亡的碎屑改出面片粒子；池本身照常共享
@@ -181,11 +183,36 @@ function Colossus:SyncShapes()
     end
 end
 
+-- Use the same choice for approach distance and attack selection. A cooling
+-- fault must never start a short sweep from the far end of the fault strip.
+local function nextAttack(actor)
+    if actor.attackIndex==1 and actor.age+1e-8>=actor.faultReadyAt then return slam end
+    return sweep
+end
+
+function Colossus:SelectAttack()
+    self.attack=nextAttack(self)
+    self.attackIndex=self.attack==slam and 2 or 1
+end
+
 function Colossus:Chase(dt,target,distance)
     self:Face(target)
-    local nextAttack=self.config.attacks[self.attackIndex%2+1]
-    if distance<=nextAttack.range then self:StartAttack()
+    local waiting=self.age+1e-8<self.standoffUntil
+    self.holdingGround=waiting and distance<=self.config.attackDistance
+    if self.holdingGround then return end
+    if not waiting and distance<=nextAttack(self).range then self:StartAttack()
     else self:Move(self.fx*self.config.speed*dt,self.fz*self.config.speed*dt) end
+end
+
+function Colossus:AfterRecover()
+    if self.recoveringSweep then self.standoffUntil=self.age+SWEEP_STANDOFF end
+    Base.AfterRecover(self)
+end
+
+function Colossus:Reset()
+    if not Base.Reset(self) then return false end
+    self.faultReadyAt,self.standoffUntil=0,0
+    return true
 end
 
 function Colossus:BeginAttack()
@@ -347,8 +374,14 @@ function Colossus:SetState(state)
     if self.fault and self.fault.active and state~=S.ATTACK and state~=S.TELEGRAPH then
         self:ClearExtras()
     end
+    local recoveringSweep=state==S.RECOVER and self.state==S.ATTACK and self.attack==sweep
     local changed=Base.SetState(self,state)
+    if changed then
+        self.recoveringSweep=recoveringSweep
+        self.holdingGround=false
+    end
     if changed and state==S.TELEGRAPH and self.attack==slam then
+        self.faultReadyAt=self.age+FAULT_COOLDOWN
         self.directionLocked=true
         self.fault:Lock(self)
     end

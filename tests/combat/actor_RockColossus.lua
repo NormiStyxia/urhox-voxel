@@ -40,13 +40,40 @@ T.Tick(e,.09,front); assert(c.hits==0)
 T.Tick(e,.05,front); assert(c.damage==15 and c.hits==1)
 T.Tick(e,.27,front); assert(e.state==S.RECOVER and c.hits==1)
 assert(pose(e,'fist_r').yaw < -60)
-T.Tick(e,.83,front); assert(e.state==S.TELEGRAPH and e.attack==Rock.Config.attacks[2])
+T.Tick(e,.83,front); assert(e.state==S.CHASE)
+local side=Vector3(2,0,0);local x,z=e.position.x,e.position.z
+T.Tick(e,e.standoffUntil-e.age-.01,side)
+assert(e.state==S.CHASE and e.holdingGround and not e.warning.visible and c.hits==1)
+T.Near(e.fx,1);T.Near(e.position.x,x);T.Near(e.position.z,z)
+T.Near(pose(e,'leg_r').pitch,0)
+e:Update(.01,side);assert(e.state==S.TELEGRAPH and e.attack==Rock.Config.attacks[2])
 e:Destroy()
 for _,evade in ipairs({Vector3(2,0,0),Vector3(0,0,-1.2),Vector3(0,0,2.90)}) do
     e,c=attack(1); T.Tick(e,.26,evade); T.Tick(e,.15,front)
     assert(c.hits==0); e:Destroy()
 end
 print('PASS sweep: 120 degree / 2.85m locked cone, misses flank, rear and radius, one 15 damage hit')
+
+-- Start the cooldown on an accepted telegraph, even when the fault is interrupted.
+e,c=new();e.attackIndex=1;e.attackGroup={count=1,limit=1}
+assert(not e:StartAttack() and e.faultReadyAt==0);e.attackGroup.count=0
+assert(e:StartAttack() and e.attack==e.config.attacks[2]);T.Near(e.faultReadyAt-e.age,6.5)
+local ready=e.faultReadyAt
+T.Tick(e,.3,front);assert(e:Stagger(.15,false) and not e.fault.active)
+T.Tick(e,1.2,front);assert(e.state==S.CHASE and e.standoffUntil==0)
+e.attackIndex=1;local far=Vector3(0,0,4.8)
+e:Update(.02,far);assert(e.state==S.CHASE and e.position.z>0,'advance to sweep range on cooldown')
+e:Update(.01,front);assert(e.attack==e.config.attacks[1] and e.state==S.TELEGRAPH)
+T.Near(e.faultReadyAt,ready)
+T.Tick(e,.78+.4+.82,front);assert(e.state==S.CHASE)
+local before=e.position.z;e:Update(.01,far);assert(e.position.z>before and e.state==S.CHASE)
+local distant=Vector3(0,0,16);T.Tick(e,ready-e.age-.01,distant)
+far=Vector3(e.position.x,0,e.position.z+4.8)
+e:Update(.005,far);assert(e.state==S.CHASE and not e.warning.visible)
+e:Update(.005,far);assert(e.state==S.TELEGRAPH and e.attack==e.config.attacks[2])
+T.Near(e.faultReadyAt,ready+6.5)
+assert(e:Reset() and e.faultReadyAt==0 and e.standoffUntil==0);e:Destroy()
+print('PASS fault cooldown starts at accepted windup, survives interruption, falls back by actual range, refreshes at 6.50s; sweep recovery adds 1.20s stand-off')
 
 local Fault=require('combat.enemies.actors.RockColossusFault')
 for i=1,Fault.COUNT do
