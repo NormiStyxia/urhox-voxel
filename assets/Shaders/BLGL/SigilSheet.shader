@@ -65,7 +65,7 @@ float feature(vec2 q) {
     float a2 = a + 0.7853982;
     float c2 = 0.17 / max(abs(cos(a2)), abs(sin(a2)));
     float w = 1.2 / cells;
-    if (abs(r - c1) < w || abs(r - c2) < w) id = 4.0;
+    if (abs(r - c1) < w || abs(r - c2) < w) id = 2.0;
     // 中心：白点 + 一圈金
     if (r < 0.045) id = 4.0;
     else if (band(r, 0.065, 0.085) > 0.5) id = 3.0;
@@ -92,13 +92,13 @@ void fragment() {
     vec3 deep = vec3(0.02, 0.10, 0.50);
     vec3 blue = vec3(0.12, 0.40, 1.0);
     vec3 light = vec3(0.55, 0.82, 1.0);
-    vec3 gold = mix(vec3(1.0, 0.74, 0.28), tint.rgb, 0.35);
+    vec3 gold = mix(vec3(1.0, 0.62, 0.10), tint.rgb, 0.25);
     vec3 col = deep;
     if (outline < 0.5) {
         if (id < 1.5) col = blue;
         else if (id < 2.5) col = light;
-        else if (id < 3.5) col = gold * (1.0 + (glow - 1.0) * 0.5);
-        else col = vec3(1.0) * glow;
+        else if (id < 3.5) col = gold;
+        else col = vec3(1.0) * (1.0 + (glow - 1.0) * 0.4);
     }
     ALBEDO = col;
     ALPHA = 0.95;

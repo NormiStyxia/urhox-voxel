@@ -78,7 +78,7 @@ local function RoundBolt()
     if roundFrame == 1 then
         Look(Vector3(5.5, 3.2, -4.0), Vector3(0, 1.2, 9))
         boltPos = Vector3(30, 1.4, 0)
-        Look(Vector3(35.5, 3.2, -4.0), Vector3(30, 1.2, 9))
+        Look(Vector3(37.0, 2.4, 3.0), Vector3(30, 1.3, 8))
         bow_:Release(boltPos, dir, true)
         bow_:Begin("thrust", dir)
         bow_:ThrustSample(boltPos)

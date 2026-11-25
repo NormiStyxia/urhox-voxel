@@ -144,7 +144,7 @@ local METEOR={radius=CONE_RADIUS,nose=NOSE_LEAD,body=BODY,line=LINE_RADIUS,life=
 -- 贯穿箭：细长的箭头形外壳领在箭尖前，身后一条比陨石长得多的条纹尾迹（紫 / 淡紫 / 白相间），
 -- 沿路径留下几圈环和两股缠绕的螺旋。尾迹活得更久，箭飞远了才从出发点开始撕开。
 ---@type SwordVfxCone
-local BOLT={radius=.34,nose=.30,body=13.0,line=.022,life=.55,step=.25,headLife=.20,slide=.60,sides=10,
+local BOLT={radius=.34,nose=.30,body=13.0,line=.022,life=.55,step=.30,headLife=.20,slide=.60,sides=10,
     profile={{0,0},{.10,.40},{.26,.74},{.44,.94},{.58,1},{.62,.70},{.78,.90},{.84,.62},{1.02,.74},{1.20,.55}},
     back=1.20,coreScale=.45,coreLength=.70,shape=SHAPE_WAKE_STRIPED,swell=.60,trim='helix',flat=false}
 V.METEOR,V.BOLT=METEOR,BOLT
@@ -152,7 +152,7 @@ V.METEOR,V.BOLT=METEOR,BOLT
 V.PURPLE={deep={.16,.03,.42},mid={.50,.20,1.0},light={.84,.66,1.0},
     stripe={{.52,.20,1.0},{.82,.66,1.0},{1.0,.96,1.0}},stripeLen=.55,cone=BOLT,maxItems=220}
 V.CATALYST={deep={.02,.10,.50},mid={.12,.40,1.0},light={.55,.82,1.0},
-    stripe={{.20,.50,1.0},{1.0,.74,.28},{.60,.86,1.0}},stripeLen=.40,maxItems=96}
+    stripe={{.16,.46,1.0},{1.0,.62,.12},{.55,.84,1.0}},stripeLen=.40,maxItems=96}
 -- 视角扭转的最大强度（1 = 侧看时完全转到正对镜头）；0 = 关掉扭转，用于 A/B 对比
 local TWIST_MAX=.72
 local function clamp(x,a,b) return math.max(a,math.min(b,x)) end
@@ -587,40 +587,20 @@ function V:GroundWave(pos,forward)
     self:Draw()
 end
 
---- 贯穿箭沿路径留下的装饰：每 1.1 米一圈向后翻的条纹环，外加两股缠绕路径的螺旋细梭。
---- 都静止在世界里，按出现顺序消失，所以从出发点开始先散。
+--- 贯穿箭沿路径留下几圈向后翻的条纹环：离弦处密、越远越疏（几圈，而不是一串）。
+--- 静止在世界里，按出现顺序消失，所以从出发点开始先散。两股螺旋带由 DrawHelix 沿尾迹画。
 function V:HelixTrim(x,y,z)
     local th=self.thrust
     local dx,dy,dz=th.dx,th.dy,th.dz
-    local ex,ez=dz,-dx
-    local el=math.sqrt(ex*ex+ez*ez)
-    if el<1e-4 then ex,ez,el=1.0,0.0,1.0 end
-    ex,ez=ex/el,ez/el
-    local ux,uy,uz=dy*ez,dz*ex-dx*ez,-dy*ex
     while th.s>=th.nextLine do
         local back=th.s-th.nextLine
-        local ring=self:Add('flare','thrust',.42,x-dx*back,y-dy*back,z-dz*back,.16)
+        local near=math.max(0,1-th.nextLine/12)
+        local ring=self:Add('flare','thrust',.40,x-dx*back,y-dy*back,z-dz*back,.08+.05*near)
         if ring then
             ring.ax,ring.ay,ring.az=-dx,-dy,-dz
-            ring.from,ring.to,ring.width,ring.power,ring.striped=.30,.60,.18,.85,true
+            ring.from,ring.to,ring.width,ring.power,ring.striped=.26,.50+.25*near,.12,.85,true
         end
-        th.nextLine=th.nextLine+1.1
-    end
-    local radius,turn=.46,2.4
-    while th.s>=th.nextHelix do
-        local back=th.s-th.nextHelix
-        local cx,cy,cz=x-dx*back,y-dy*back,z-dz*back
-        for k=0,1 do
-            local a=th.nextHelix*turn+th.seed*6.283+k*math.pi
-            local c,sn=math.cos(a),math.sin(a)
-            local ox,oy,oz=ex*c+ux*sn,uy*sn,ez*c+uz*sn
-            -- 螺旋切线 = 前进方向 + 绕轴方向 × 半径 × 转速
-            local tx,ty,tz=dx+(-ex*sn+ux*c)*radius*turn,dy+uy*c*radius*turn,dz+(-ez*sn+uz*c)*radius*turn
-            local tl=math.sqrt(tx*tx+ty*ty+tz*tz)
-            local line=self:Add('spindle','thrust',.45,cx+ox*radius,cy+oy*radius,cz+oz*radius,.34)
-            if line then line.ax,line.ay,line.az,line.width,line.power=tx/tl,ty/tl,tz/tl,.055,.7 end
-        end
-        th.nextHelix=th.nextHelix+.32
+        th.nextLine=th.nextLine+1.6+th.nextLine*.45
     end
 end
 
@@ -636,7 +616,7 @@ function V:Gather(nock,tip,charge,dt)
     local bx,by,bz=self.bdx,self.bdy,self.bdz
     self.gatherClock=self.gatherClock-dt
     if self.gatherClock<=0 then
-        self.gatherClock=.075-.03*charge
+        self.gatherClock=.055-.025*charge
         local ex,ez=bz,-bx
         local el=math.sqrt(ex*ex+ez*ez)
         if el<1e-4 then ex,ez,el=1.0,0.0,1.0 end
@@ -649,7 +629,7 @@ function V:Gather(nock,tip,charge,dt)
             -- 略偏向弦一侧：像被箭吸过去，而不是从正侧面撞上来
             local ox,oy,oz=(ex*c+ux*sn)*.86-bx*.5,uy*sn*.86-by*.5,(ez*c+uz*sn)*.86-bz*.5
             local ol=math.sqrt(ox*ox+oy*oy+oz*oz)
-            local item=self:Add('gather','charge',.24,0,0,0,.50+.30*charge+.10*(k-1))
+            local item=self:Add('gather','charge',.22,0,0,0,.36+.26*charge+.08*(k-1))
             if item then
                 item.ax,item.ay,item.az=ox/ol,oy/ol,oz/ol
                 item.to=.80+.18*((self.gatherSeed*.37)%1)
@@ -698,12 +678,12 @@ function V:Release(tip,dir,strong)
     local pop=self:Add('burst','release',.14,x,y,z,.8*k)
     if pop then pop.power=1 end
     -- {离箭尖米数, 起始半径, 终止半径, 寿命, 延迟}
-    local rings={{.20,.10,.42,.15,0},{.95,.14,.64,.19,.03},{1.95,.18,.88,.23,.06}}
+    local rings={{.25,.06,.30,.14,0},{1.05,.09,.46,.18,.03},{2.10,.12,.62,.22,.06}}
     for _,r in ipairs(rings) do
-        local it=self:Add('flare','release',r[4],x+dx*r[1]*k,y+dy*r[1]*k,z+dz*r[1]*k,.12*k)
+        local it=self:Add('flare','release',r[4],x+dx*r[1]*k,y+dy*r[1]*k,z+dz*r[1]*k,.07*k)
         if it then
             it.ax,it.ay,it.az=-dx,-dy,-dz
-            it.from,it.to,it.width,it.power,it.delay=r[2]*k,r[3]*k,.28,.9,r[5]
+            it.from,it.to,it.width,it.power,it.delay=r[2]*k,r[3]*k,.12,.9,r[5]
         end
     end
     local line=self:Add('spindle','release',.16,x+dx*1.7*k,y+dy*1.7*k,z+dz*1.7*k,3.2*k)
@@ -954,6 +934,57 @@ function V:EmitShell(g,first,last,scale,heat)
     return count
 end
 
+--- 两股缠绕尾迹的螺旋带：沿尾迹截面取点，宽度方向转向镜头；颜色用尾迹截面的年龄，
+--- 所以和尾迹一起从出发点开始撕开。半径随年龄外扩，像被箭带起的气旋慢慢散开。
+---@param g CustomGeometry
+---@return integer
+function V:DrawHelix(g)
+    local wake=self.wake
+    if #wake<2 then return 0 end
+    local th=self.thrust
+    local C=self.cone
+    local dx,dy,dz=th.dx,th.dy,th.dz
+    local ex,ez=dz,-dx
+    local el=math.sqrt(ex*ex+ez*ez)
+    if el<1e-4 then ex,ez,el=1.0,0.0,1.0 end
+    ex,ez=ex/el,ez/el
+    local ux,uy,uz=dy*ez,dz*ex-dx*ez,-dy*ex
+    local vx,vy,vz=self.vfx,self.vfy,self.vfz
+    local turn,width=2.1,.085
+    local count=0
+    for k=0,1 do
+        local px,py,pz,pox,poy,poz,ps=0.0,0.0,0.0,0.0,0.0,0.0,0.0
+        ---@type Color|nil
+        local pc=nil
+        for i=1,#wake do
+            local w=wake[i]
+            local u=clamp(w.age/C.life,0,1)
+            -- 头部附近收紧到箭身，往后张开
+            local d=th.s-w.s
+            local radius=(.12+.30*clamp(d/2.5,0,1))*(1+.8*u)
+            local a=w.s*turn+th.seed*6.283+k*math.pi
+            local c,sn=math.cos(a),math.sin(a)
+            local x,y,z=w.x+(ex*c+ux*sn)*radius,w.y+uy*sn*radius,w.z+(ez*c+uz*sn)*radius
+            -- 带的宽度方向：切线 × 视线
+            local tx,ty,tz=dx+(-ex*sn+ux*c)*radius*turn,dy+uy*c*radius*turn,dz+(-ez*sn+uz*c)*radius*turn
+            local sx,sy,sz=ty*vz-tz*vy,tz*vx-tx*vz,tx*vy-ty*vx
+            local sl=math.sqrt(sx*sx+sy*sy+sz*sz)
+            if sl<1e-4 then sx,sy,sz,sl=ux,uy,uz,1 end
+            local hw=width*.5*(1-.5*u)/sl
+            local ox,oy,oz=x+sx*hw,y+sy*hw,z+sz*hw
+            local ix,iy,iz=x-sx*hw,y-sy*hw,z-sz*hw
+            local color=Color(u,SHAPE_BAND_STRIPED,(th.seed+k*.5)%1,.8)
+            if pc then
+                vertex(g,px,py,pz,ps,0,pc);vertex(g,pox,poy,poz,ps,1,pc);vertex(g,ox,oy,oz,w.s,1,color)
+                vertex(g,px,py,pz,ps,0,pc);vertex(g,ox,oy,oz,w.s,1,color);vertex(g,ix,iy,iz,w.s,0,color)
+                count=count+6
+            end
+            px,py,pz,pox,poy,poz,ps,pc=ix,iy,iz,ox,oy,oz,w.s,color
+        end
+    end
+    return count
+end
+
 --- 陨石：头部按固定轮廓沿突进轴摆放（罩住整个人），锥身和细线尾沿剑尖的真实路径。
 --- 外壳 + 白芯两层；锥身越老越向外胀（被推开的空气）同时撕开；撞击后头部前冲并向外炸开。
 ---@param g CustomGeometry
@@ -1055,6 +1086,7 @@ function V:Draw()
         pox,poy,poz,pix,piy,piz=ox,oy,oz,ix,iy,iz
     end
     count=count+self:DrawThrust(g)
+    if self.cone.trim=='helix' then count=count+self:DrawHelix(g) end
     for i=1,#items do
         local it=items[i]
         -- delay：同一组里后出现的元素（发射的第二、三道环）晚一点才出现
