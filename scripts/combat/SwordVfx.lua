@@ -135,6 +135,7 @@ local CORE_SCALE,CORE_LENGTH=.52,.55
 ---@field coreLength number
 ---@field shape number
 ---@field swell number
+---@field taper number|nil 锥身收细的指数（越小越晚收细）
 ---@field trim string lines = 锥外速度线；helix = 环绕路径的圈 + 双股螺旋
 ---@field flat boolean 方向压到水平面（角色突进）；false = 保留俯仰（飞行物）
 ---@type SwordVfxCone
@@ -144,7 +145,7 @@ local METEOR={radius=CONE_RADIUS,nose=NOSE_LEAD,body=BODY,line=LINE_RADIUS,life=
 -- 贯穿箭：细长的箭头形外壳领在箭尖前，身后一条比陨石长得多的条纹尾迹（紫 / 淡紫 / 白相间），
 -- 沿路径留下几圈环和两股缠绕的螺旋。尾迹活得更久，箭飞远了才从出发点开始撕开。
 ---@type SwordVfxCone
-local BOLT={radius=.34,nose=.30,body=13.0,line=.022,life=.55,step=.30,headLife=.20,slide=.60,sides=10,
+local BOLT={radius=.34,nose=.30,body=16.0,line=.05,taper=.40,life=.55,step=.30,headLife=.20,slide=.60,sides=10,
     profile={{0,0},{.10,.40},{.26,.74},{.44,.94},{.58,1},{.62,.70},{.78,.90},{.84,.62},{1.02,.74},{1.20,.55}},
     back=1.20,coreScale=.45,coreLength=.70,shape=SHAPE_WAKE_STRIPED,swell=.60,trim='helix',flat=false}
 V.METEOR,V.BOLT=METEOR,BOLT
@@ -161,7 +162,7 @@ local function easeOut(u) return 1-(1-u)^3 end
 local function coneRadius(d,body,c)
     if d>=body then return c.line end
     local u=clamp((d-c.back)/(body-c.back),0,1)
-    return math.max(c.line,.80*c.radius*(1-u)^.85)
+    return math.max(c.line,.80*c.radius*(1-u)^(c.taper or .85))
 end
 ---@param material Material
 ---@param name string
@@ -622,7 +623,7 @@ function V:Gather(nock,tip,charge,dt)
         if el<1e-4 then ex,ez,el=1.0,0.0,1.0 end
         ex,ez=ex/el,ez/el
         local ux,uy,uz=by*ez,bz*ex-bx*ez,-by*ex
-        for k=1,2 do
+        for k=1,3 do
             self.gatherSeed=(self.gatherSeed or 0)+1
             local a=self.gatherSeed*2.39996
             local c,sn=math.cos(a),math.sin(a)
