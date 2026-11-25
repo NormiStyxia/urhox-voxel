@@ -108,7 +108,7 @@ void fragment() {
         bool filled = variant < 0.5 || (variant > 1.5 && variant < 2.5);
         if (!filled || r > 0.92) discard;
         ALBEDO = mix(deep, navy * 0.6, step(0.56, grain)) + gold * front * 0.5;
-        ALPHA = 0.62;
+        ALPHA = 0.80;
     } else {
         k = k + (grain - 0.5) * 0.24 + front * 0.5;
         vec3 col = deep;
