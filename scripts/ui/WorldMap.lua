@@ -91,6 +91,23 @@ local function pan(dx,dy,W,H)
     view.panX=clamp(view.panX+dx,-W*.32,W*.32)
     view.panY=clamp(view.panY+dy,-H*.28,H*.28)
 end
+local function hasActiveDrag()
+    if touchPan and touchPan.drag then return true end
+    for _,p in pairs(pointers) do
+        if p.drag then return true end
+    end
+    return false
+end
+local function followTargetYaw()
+    if not view.targetYaw or hasActiveDrag() then return end
+    local diff=((view.targetYaw-view.yaw+math.pi)%(math.pi*2))-math.pi
+    if math.abs(diff)<.004 then
+        view.yaw=view.targetYaw
+        view.targetYaw=nil
+    else
+        view.yaw=view.yaw+diff*.18
+    end
+end
 function Map.TouchMoved(dx,dy)
     local slop=6/Draw.Zoom()
     return dx*dx+dy*dy>=slop*slop
@@ -113,12 +130,14 @@ local function applyTouchPan()
     if dx==0 and dy==0 then return end
     if not touchPan.drag and not Map.TouchMoved(dx,dy) then return end
     local _,_,k,W,H=metrics()
+    view.targetYaw=nil
     pan(dx/k,dy/k,W,H)
     touchPan.x,touchPan.y,touchPan.drag=x,y,true
 end
 local Layer=UI.Panel:Extend('RuinsWorldMap')
 function Layer:Render(vg)
     applyTouchPan()
+    followTargetYaw()
     local x,y,k,W,H=metrics()
     local ox,oy,step,top,bottom=frame(W,H,k)
     local left,right=Draw.ScrollBounds(W,progress())
@@ -133,13 +152,24 @@ function Layer:Render(vg)
     Draw.Save(vg);nvgIntersectScissor(vg,13,top,W-26,bottom-top)
     islands(vg,ox,oy,step)
     -- The destination reticle and upright portrait have independent anchors.
-    local targetId=pointed or selected
-    if targetId and targetId~=current then
+    -- Keep it on the selected destination, even when the pointer is elsewhere;
+    -- the current island is already identified by its tab underline and avatar.
+    local targetId
+    if selected~=current then
+        targetId=selected
+    elseif pointed and pointed~=current then
+        targetId=pointed
+    end
+    if targetId then
         local a,b=Model.Anchor(view,targetId);local dx,dy=round(ox+a*step),round(oy+b*step)
         for _,side in ipairs({-1,1}) do
-            local ex=dx+side*6
-            Draw.Rect(vg,ex,dy-3,2,7,green);Draw.Rect(vg,ex+(side==-1 and 0 or -2),dy-4,4,2,gold)
-            Draw.Rect(vg,ex+(side==-1 and 0 or -2),dy+3,4,2,gold)
+            local ex=dx+side*8
+            local hx=side==-1 and ex or ex-6
+            -- Dark underlay plus a gold L-bracket stays legible over every island.
+            Draw.Rect(vg,ex,dy-6,2,13,ink)
+            Draw.Rect(vg,hx,dy-6,7,2,ink);Draw.Rect(vg,hx,dy+5,7,2,ink)
+            Draw.Rect(vg,ex,dy-5,1,11,gold)
+            Draw.Rect(vg,hx,dy-5,6,1,gold);Draw.Rect(vg,hx,dy+5,6,1,gold)
         end
     end
     local a,b=Model.Anchor(view,current);local ax,ay=round(ox+a*step),round(oy+b*step)
@@ -165,8 +195,18 @@ function Layer:Render(vg)
         button(vg,bx,H-48,58,20,names[id],selected==id)
         if current==id then Draw.Rect(vg,bx+26,H-29,6,2,gold) end
     end
-    Draw.Text(vg,'当前位置 · '..names[current],W-18,H-38,mapFontSize,muted,NVG_ALIGN_RIGHT)
-    local help=touchMode and '单指转动 · 双指平移 · 点岛前往' or '左键滑动转向 · 右键平移 · 点岛前往'
+    local travelReady=selected~=current
+    local buttonX,buttonY=W-90,H-50
+    -- A compact primary action shares the bottom baseline with the island tabs.
+    -- Its dark silhouette keeps the 1px pixel border legible on pale paper.
+    Draw.Rect(vg,buttonX,buttonY,72,22,travelReady and ink or edge)
+    Draw.Rect(vg,buttonX+1,buttonY+1,70,20,travelReady and green or paper)
+    if travelReady then
+        Draw.Rect(vg,buttonX+1,buttonY+1,70,1,gold)
+        Draw.Rect(vg,buttonX+1,buttonY+1,1,20,gold)
+    end
+    Draw.Text(vg,travelReady and '前往' or '当前所在',W-54,H-39,mapFontSize,travelReady and light or muted,NVG_ALIGN_CENTER)
+    local help=touchMode and '单指滑动转向 · 双指平移 · 选中后点击前往' or '左键滑动转向 · 右键平移 · 选中后点击前往'
     Draw.Text(vg,notice or help,18,H-20,mapFontSize,notice and red or ink)
     Draw.Restore(vg);Draw.Restore(vg);Draw.Finish(vg)
 end
@@ -200,7 +240,13 @@ function Map.StepClosing()
     return true
 end
 local function selectIsland(id)
-    if id then selected,notice,pointed=id,nil,nil end
+    if not id then return end
+    if selected~=id then
+        selected,notice,pointed=id,nil,nil
+        view.targetYaw=id=='ruins' and -.32 or .32
+    else
+        selected,notice,pointed=id,nil,nil
+    end
 end
 local function travel()
     if selected==current then return end
@@ -217,6 +263,7 @@ end
 local function target(x,y,W,H)
     if y>=0 and y<33 and x>W-66 and x<W then return 'close' end
     if y>=H-52 and y<=H-26 then
+        if x>=W-90 and x<=W-18 and y>=H-50 and y<=H-28 then return 'travel' end
         if x>=16 and x<=77 then return 'ruins' end
         if x>=78 and x<=141 then return 'home' end
     end
@@ -263,11 +310,14 @@ function Map.Move(id,x,y)
             if not Map.TouchMoved(dx,dy) then return end
         elseif dx*dx+dy*dy<25 then return end
         p.drag=true
+        view.targetYaw=nil
     end
     pointed=nil
     if p.target~='chart' then return end
     local _,_,k,W,H=metrics()
-    if p.mode=='pan' then pan(dx/k,dy/k,W,H)
+    if p.mode=='pan' then
+        view.targetYaw=nil
+        pan(dx/k,dy/k,W,H)
     else
         view.yaw=(view.yaw+dx/k*.018)%(math.pi*2)
         view.pitch=clamp(view.pitch+dy/k*.012,.24,.96)
@@ -290,7 +340,8 @@ function Map.Up(id,x,y)
     elseif t=='chart' then
         local ox,oy,k=frame(W,H,density)
         local hit=Model.Pick(view,(u-ox)/k,(v-oy)/k)
-        if hit and hit==p.island then selectIsland(hit);travel() end
-    else selectIsland(t);travel() end
+        if hit and hit==p.island then selectIsland(hit) end
+    elseif t=='travel' then travel()
+    else selectIsland(t) end
 end
 return Map

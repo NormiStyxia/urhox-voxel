@@ -300,17 +300,87 @@ local function roof(x,y,z,w,d,h)
         end
     end
 end
-local function storey(x,y,z,w,h,d)
-    box(x,y,z,w,h,d,'plaster')
+-- A vertical timber brace is a small sloped prism rather than a texture mark.
+-- Keeping all six faces here makes the porch and gable read correctly in the
+-- raster depth pass from either side of the island.
+local function brace(x,y,z,w,h,d,mat,flip)
+    local shift=(flip and -1 or 1)*w*.72
+    local a=vertex(x-w*.5,y,z-d*.5);local b=vertex(x+w*.5,y,z-d*.5)
+    local c=vertex(x+w*.5,y,z+d*.5);local e=vertex(x-w*.5,y,z+d*.5)
+    local f=vertex(x+shift-w*.5,y+h,z-d*.5);local g=vertex(x+shift+w*.5,y+h,z-d*.5)
+    local i=vertex(x+shift+w*.5,y+h,z+d*.5);local j=vertex(x+shift-w*.5,y+h,z+d*.5)
+    quad(a,f,g,b,mat);quad(b,g,i,c,mat);quad(c,i,j,e,mat);quad(e,j,f,a,mat);quad(f,j,i,g,mat)
+end
+local function storey(x,y,z,w,h,d,wall)
+    wall=wall or 'plaster'
+    box(x,y,z,w,h,d,wall)
     for _,s in ipairs({-1,1}) do
         local front=z+s*(d*.5+.024)
-        box(x,y+h-.2,front,w,.2,.12,'wood')
-        for _,f in ipairs({-.45,0,.45}) do box(x+w*f,y,front,.16,h,.14,'wood') end
-        for _,f in ipairs({-.23,.23}) do
-            box(x+w*f,y+.22,front+s*.08,w*.24,h*.55,.14,'wood')
-            box(x+w*f,y+.32,front+s*.15,w*.16,h*.38,.09,'lamp')
-        end
+        box(x,y+h-.2,front,w,.2,.13,'wood')
+        for _,f in ipairs({-.5,0,.5}) do box(x+w*f,y,front,.16,h,.15,'wood') end
+        brace(x-w*.24,y+.20,front,.14,h*.57,.16,'wood',s<0)
+        brace(x+w*.24,y+.20,front,.14,h*.57,.16,'wood',s>0)
     end
+    for _,s in ipairs({-1,1}) do
+        local side=x+s*(w*.5+.024)
+        box(side,y+h-.2,z,.14,.2,d,'wood')
+        box(side,y,z,.14,h,.15,'wood')
+    end
+end
+local function windowBay(x,y,z,w,h,d)
+    -- The front is the negative-Z side of the home. Three warm panes sit
+    -- inside a projecting plaster box, with timber corbels underneath.
+    box(x,y,z,w,h,d,'plaster')
+    local front=z-d*.5-.035
+    box(x,y-.09,front,.16,.18,.22,'wood');box(x,y-.09,front+w*.5-.08,.16,.18,.22,'wood')
+    box(x,y+h-.16,front,w,.16,.18,'wood')
+    for _,f in ipairs({-.34,0,.34}) do
+        -- Pull the warm panes ahead of the plaster face so the bay reads at night.
+        box(x+w*f,y+.16,front-.10,w*.25,h-.40,.08,'lamp')
+        box(x+w*f,y+.12,front-.16,.08,h-.30,.10,'wood')
+    end
+    box(x-w*.5,y+.12,front-.16,.10,h-.24,.10,'wood');box(x+w*.5,y+.12,front-.16,.10,h-.24,.10,'wood')
+    box(x-w*.31,y-.22,z,.18,.20,.28,'wood');box(x+w*.31,y-.22,z,.18,.20,.28,'wood')
+end
+local function door(x,y,z)
+    local front=z-.08
+    box(x,y,front,.88,1.12,.16,'wood')
+    box(x,y+.58,front-.09,.28,.37,.04,'bronze')
+    box(x-.31,y+.56,front-.11,.05,.95,.05,'lamp')
+    box(x+.31,y+.56,front-.11,.05,.95,.05,'lamp')
+    box(x,y+.06,front-.12,.10,.10,.04,'bronze')
+end
+local function chimney(x,z)
+    -- Offset courses and a broad cap give the chimney a readable stone mass.
+    box(x,.44,z,.70,.42,.74,'stone')
+    box(x,.86,z,.58,.78,.62,'masonryJoint')
+    box(x,1.64,z,.51,1.00,.56,'stone')
+    box(x,2.64,z,.43,1.02,.48,'masonryJoint')
+    box(x,3.66,z,.37,.72,.43,'stone')
+    -- Split the rain cap into two pale stone posts and a broad top slab.
+    box(x-.24,4.38,z,.20,.34,.58,'chalk');box(x+.24,4.38,z,.20,.34,.58,'chalk')
+    box(x,4.58,z,.78,.16,.74,'stone')
+    box(x,4.49,z,.62,.06,.64,'masonryJoint')
+end
+local function forgeShed(x,y,z)
+    -- Open eastern lean-to: posts, roof frame, masonry furnace and quench trough.
+    for _,px in ipairs({x-1.0,x+1.0}) do
+        for _,pz in ipairs({z-.75,z+.75}) do box(px,y,pz,.16,1.65,.16,'wood') end
+    end
+    box(x,y+1.52,z,2.25,.18,.16,'wood');box(x,y+1.66,z,2.34,.14,.18,'bronze')
+    roof(x,y+1.62,z,1.22,.92,.48)
+    box(x-.28,y+.40,z-.15,.92,.90,.82,'masonryJoint')
+    -- Block-built arch around a dark opening; the lit grille remains forward.
+    local front=z-.59
+    box(x,y+.62,front-.07,.54,.48,.06,'dark')
+    box(x-.38,y+.38,front,.18,.92,.12,'stone');box(x+.38,y+.38,front,.18,.92,.12,'stone')
+    box(x,y+1.02,front,.76,.18,.12,'stone')
+    for _,px in ipairs({x-.25,x,x+.25}) do box(px,y+.68,front-.08,.15,.38,.05,'lamp') end
+    box(x,y+.67,front-.12,.25,.24,.05,'honey')
+    box(x+1.03,y+.22,z-.05,.72,.25,.58,'stone')
+    box(x+1.03,y+.36,z-.36,.54,.06,.34,'teal')
+    box(x+1.03,y+.43,z-.36,.38,.04,.24,'pool')
+    box(x-1.00,y+.58,z+.63,.18,.18,.18,'bronze')
 end
 local function home()
     rockIsland(7.45,5.75,4.2)
@@ -322,12 +392,38 @@ local function home()
     disc(3.15,.32,.8,1.72,1.69,.04,20,'stone','stone');box(3.15,.36,.8,1.18,.04,1.18,'chalk',pi/4)
     box(3.15,.40,.8,.65,.03,.65,'teal',pi/4)
     local x,z=-2.15,1.96
-    box(x,.04,z,4.22,.4,2.98,'stone');storey(x,.44,z,3.83,1.35,2.52)
-    roof(x,1.77,z,2.22,1.52,.9);storey(x-.28,2.09,z+.18,2.59,1.45,1.75)
-    roof(x-.28,3.54,z+.18,1.62,1.12,1.0)
-    box(x+1.23,1.85,z+.59,.46,1.55,.5,'stone');box(x+1.23,3.34,z+.59,.57,.21,.61,'chalk')
-    roof(x,.99,z-1.48,2.3,.48,.4)
-    for j=-2,2 do box(x+j*.89,.12,z-1.77,.13,.88,.13,'wood') end
+    -- Three raised courses and a broken flagstone approach.
+    box(x,.04,z,4.32,.34,3.12,'stone');box(x,.38,z,4.08,.16,2.88,'masonryJoint')
+    box(x,.54,z-.18,3.92,.12,2.70,'chalk')
+    for i=0,2 do box(x,.14+i*.13,z-1.66-i*.18,1.42-i*.12,.12,.38,'stone') end
+    for i=-2,2 do box(x+i*.45,.69,z-.76+.10*(i%2),.36,.04,.28,'chalk',i*.08) end
+
+    -- Ground floor, framed entry and lit bay window.
+    storey(x,.66,z,3.86,1.28,2.54)
+    door(x-.42,.72,z-.30)
+    windowBay(x+1.10,.88,z-.72,1.08,.80,.28)
+    roof(x,1.94,z,2.24,1.54,.88)
+    for _,px in ipairs({x-.98,x+.98}) do
+        box(px,.70,z-1.22,.18,1.35,.18,'wood')
+        box(px,.70,z-1.72,.24,1.45,.24,'wood')
+    end
+    box(x,1.96,z-1.25,2.32,.16,.18,'wood')
+    roof(x,1.98,z-1.38,2.34,.58,.42)
+    box(x-.98,1.10,z-1.70,.26,.18,.26,'bronze');box(x+.98,1.10,z-1.70,.26,.18,.26,'bronze')
+
+    -- Offset upper bedroom, dormer, and layered eaves.
+    storey(x-.28,2.18,z+.18,2.64,1.42,1.78,'chalk')
+    roof(x-.28,3.60,z+.18,1.68,1.16,1.00)
+    box(x-.28,3.08,z-.78,.86,.58,.18,'plaster')
+    box(x-.28,3.16,z-.90,.64,.34,.06,'lamp')
+    box(x-.72,3.02,z-.90,.10,.72,.10,'wood');box(x+.16,3.02,z-.90,.10,.72,.10,'wood')
+    roof(x-.28,3.64,z-1.00,.62,.38,.34)
+    box(x-.28,4.56,z+.18,1.88,.16,.20,'bronze')
+
+    -- Tall east-side chimney with broad base, tapered courses and twin cap posts.
+    chimney(x+1.98,z+.56)
+    forgeShed(x+2.30,.68,z+.35)
+
     for _,p in ipairs({{-5.3,1,2.8},{-4.9,2.75,3.5},{.14,3.97,1.96},{5.26,2.1,2.3},{5.73,-.9,1.6},{-5.8,-1.1,1.8}}) do pine(table.unpack(p)) end
     oldTree(1.30,3.59,3.55)
     for j=0,4 do box(-1.96,.24,-.82-j*.23,.81,.10,.20,'wood') end
@@ -339,7 +435,7 @@ function Model.New()
         island,offset='ruins',centers.ruins;ruins()
         island,offset='home',centers.home;home()
     end
-    return {yaw=-.12,pitch=.46,panX=0,panY=0,groups={},ids={},depth={},screen={}}
+    return {yaw=-.12,targetYaw=nil,pitch=.46,panX=0,panY=0,groups={},ids={},depth={},screen={}}
 end
 local function project(v,x,y,z)
     local side=x*v.cy-z*v.sy

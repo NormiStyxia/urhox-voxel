@@ -115,6 +115,10 @@ end
 local function click(x,y)
     mouse('Down',1,x,y);mouse('Up',1,x,y)
 end
+local function travelPoint()
+    local left,top,k,W,H=draw.ScrollMetrics()
+    return left+(W-53)*k,top+(H-38)*k
+end
 press(KEY_M);assert(map.IsOpen() and held);now=now+.13;shot('00-unrolling')
 assert(mapPaper[1]==89 and mapPaper[2]==291,'半展开应保持地图原卷轴曲线')
 click(629,207)
@@ -137,8 +141,11 @@ local function checkEdge()
     mouse('Down',1,outside,y);mouse('Up',1,inside,y)
     mouse('Down',1,inside,y);mouse('Up',1,outside,y)
     assert(gateChecks==initial and builds==0,'blank or cross-edge clicks requested travel')
-    click(inside,y);assert(gateChecks==initial+1 and builds==0,'visible island edge did not request travel')
-    enemy=false;print('PASS displayed contour inside/outside/crossing',right,y)
+    click(inside,y)
+    assert(gateChecks==initial and builds==0 and map.IsOpen(),'island click must only select, never travel')
+    local tx,ty=travelPoint();click(tx,ty)
+    assert(gateChecks==initial+1 and builds==0,'travel button did not request travel')
+    enemy=false;print('PASS island selection is separate from travel button',right,y)
 end
 checkEdge()
 local old=view.yaw;mouse('Down',1,160,180);mouse('Move',1,510,180)
@@ -151,7 +158,7 @@ local oldX,oldY=view.panX,view.panY
 mouse('Down',4,420,180);mouse('Move',4,484,204);mouse('Up',4,484,204);assert(view.panX>oldX and view.panY>oldY and builds==0);shot('03-pan')
 print('PASS right-button pan without travel');checkEdge()
 x,y=location('home');enemy=true;click(x,y);assert(map.IsOpen() and builds==0);shot('04-gate');enemy=false
-mouse('Down',1,x,y);assert(builds==0);mouse('Up',1,x,y);assert(map.IsOpen() and builds==1);env.step()
+local tx,ty=travelPoint();mouse('Down',1,tx,ty);assert(builds==0);mouse('Up',1,tx,ty);assert(map.IsOpen() and builds==1);env.step()
 assert(M.region=='home' and not map.IsOpen() and not held and pin.x==home.x+12);print('PASS rotated model click upon release, combat gate and asynchronous home arrival')
 press(KEY_M);now=now+.3;assert(held);shot('05-home');assert(not home.NearForge(ctl.safePos))
 -- Exercise the actual finger capture and release methods used by the raw Touch handlers.
@@ -200,8 +207,10 @@ touchEvent('Move',1,290,190);assert(view.yaw==yaw)
 touchEvent('Move',1,296,190);assert(view.yaw~=yaw and M.region=='home','remaining finger should resume orbit')
 touchEvent('End',1,296,190)
 x,y=location('ruins');touchEvent('Begin',2,x,y);assert(M.region=='home');touchEvent('End',2,x,y)
+assert(M.region=='home' and map.IsOpen(),'touching the island must only select it')
+local tx,ty=travelPoint();touchEvent('Begin',2,tx,ty);touchEvent('End',2,tx,ty)
 assert(M.region=='ruins' and not map.IsOpen() and ctl.safePos==spawn and clears==2 and not held)
-print('PASS one-finger orbit, two-finger pan, release-on-model return and correct anchor')
+print('PASS one-finger orbit, two-finger pan, selection, and explicit travel button')
 pixelToHud=1
 press(KEY_M);now=now+.3;press(KEY_RIGHT);press(KEY_RETURN);assert(builds==1 and M.region=='home' and not map.IsOpen());press(KEY_M);now=now+.3;press(KEY_ESCAPE)
 now=now+.08;assert(map.StepClosing() and map.IsOpen());shot('07-rolling-up');now=now+.09;assert(map.StepClosing());assert(not map.IsOpen() and not held and restored==4)
@@ -215,7 +224,9 @@ env.TouchControls=touch
 -- OpenWorldMap is local to the production chunk. Use its real M-key adapter.
 touch.onMap=function()press(KEY_M)end
 touch.Sync()
-local mapX,mapY=412,52
+-- draw.Metrics() below uses the 896px replay surface; the first top button
+-- is centered at width-safe.right-14-(2-1)*(48+6)-24 = 804.
+local mapX,mapY=804,18
 touchEvent('Begin',9,mapX,mapY);assert(not map.IsOpen(),'map button must wait for release')
 touchEvent('Move',9,mapX+14,mapY);touchEvent('End',9,mapX,mapY);assert(not map.IsOpen())
 touchEvent('Begin',9,mapX,mapY);touchEvents.TouchCancel();touchEvent('End',9,mapX,mapY);assert(not map.IsOpen())
