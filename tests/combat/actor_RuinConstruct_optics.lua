@@ -21,7 +21,7 @@ assert(marks[3].frame~=marks[4].frame and marks[3].runs==marks[4].runs)
 local hit=e.beamWall
 assert((marks[5].node.position-(hit.position+normal*.018)):Length()<.00001)
 assert((marks[5].node.lookAt-marks[5].node.position-normal):Length()<.00001)
-H.T.Tick(e,.56,target);assert(marks[6].node.enabled and e:PartEnabled(e.parts.core.spec))
+H.T.Tick(e,.80,target);assert(marks[6].node.enabled and e:PartEnabled(e.parts.core.spec))
 assert(not marks[5].node.enabled and not marks[3].node.enabled)
 assert(e:Stagger(.5,false));for _,m in ipairs(marks) do assert(not m.node.enabled) end
 assert(not e:PartEnabled(e.parts.core.spec));e:SetActive(false);e:Destroy()
@@ -43,3 +43,27 @@ for _,failure in ipairs({'texture','shader','sampler'}) do
 end
 Material.new,cache.GetResource=new,get
 print('PASS construct optics: 6 painted layers, separate phases, oblique wall, vent gate, freeze, disposal, 3 fallback paths')
+
+-- This mock intentionally does not cascade parent.enabled to descendants.
+local function hidden(fx)
+    assert(not fx.root.enabled)
+    for _,n in ipairs(fx.root.children) do assert(n.enabled==false,n.name..' survived') end
+    for _,m in ipairs(fx.marks or {}) do assert(m.node.enabled==false,m.node.name..' survived') end
+end
+for _,exit in ipairs({'normal','frozen','death','disabled','clear','destroy'}) do
+    local actor=assert(H.newVisual('RuinConstruct'))
+    local fx=actor.optics
+    hidden(fx)
+    actor.aggro=true;actor.lastTarget=target;actor:Face(target);actor.attackIndex=1;actor:StartAttack()
+    H.T.Tick(actor,.8,target);assert(fx.guide.enabled and fx.axis.enabled)
+    H.T.Tick(actor,.5,target);assert(fx.halo.enabled and fx.spine.enabled and fx.tip.enabled and fx.sparks[1].enabled)
+    if exit=='normal' then H.T.Tick(actor,.65,target)
+    elseif exit=='frozen' then assert(actor:Stagger(.4,false))
+    elseif exit=='death' then assert(actor:ApplyHit({dmg=9999,part='torso',kind='arrow'}).killed)
+    elseif exit=='disabled' then actor:SetActive(false)
+    elseif exit=='clear' then actor:ClearExtras()
+    else actor:Destroy() end
+    hidden(fx)
+    if exit~='destroy' then actor:Destroy() end
+end
+print('PASS construct explicit component cleanup after completion, freeze, death, disable, clear, destroy')

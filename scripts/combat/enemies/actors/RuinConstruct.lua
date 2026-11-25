@@ -5,8 +5,8 @@ Construct.__index = Construct
 
 local bolt = {name='crystal_bolt', telegraph=.68, duration=.18, recover=1.0,
     range=12, warning='line', damage=9, poise=6}
-local beam = {name='locked_beam', telegraph=1.20, duration=.56, recover=2.30,
-    range=13, warning='line', damage=15, poise=12}
+local beam = {name='locked_beam', telegraph=1.20, duration=.75, recover=2.30,
+    range=13, warning='line', damage=3, poise=2, tickInterval=.15, ticks=5, cooldown=7}
 local LOCK_TIME, BOLT_SPEED = .55, 12
 local function clamp(v) return math.max(0, math.min(1, v)) end
 
@@ -219,6 +219,7 @@ end
 local function impact(self,attack,origin,direction)
     local info=self.damageInfo
     info.dmg,info.poise,info.pos,info.dir=attack.damage,attack.poise,origin,direction
+    info.pulseGroup=attack==beam and self.beamPulseGroup or nil
     if self.combat.DamagePlayer then self.combat.DamagePlayer(info) end
 end
 
@@ -252,6 +253,8 @@ end
 
 function Construct:BeginAttack()
     if self.attack==beam then
+        self.beamPulseGroup={}
+        self.beamTicks=0
         if self.beamOrigin then
             self:TraceBeam()
             self.emitted=self.beamLength>.01
@@ -328,11 +331,44 @@ function Construct:AttackStep(_,target)
     self:TraceBeam()
     self.emitted=self.emitted or self.beamLength>.01
     self:DrawBeam(true,1)
-    if self.attackHit then return end
-    if self.beamLength>0 and beamContact(self,target) then
-        self.attackHit=true
-        impact(self,beam,self.beamOrigin,self.beamDir)
+    -- Resolve only the slots crossed by this step. Missed slots are consumed
+    -- too: entering the beam late must never pay back earlier damage.
+    local due=math.min(beam.ticks,1+math.floor((self.stateTime+1e-8)/beam.tickInterval))
+    if self.beamTicks>=due then return end
+    local count=due-self.beamTicks
+    self.beamTicks=due
+    if self.beamLength>.01 and beamContact(self,target) then
+        for _=1,count do
+            if self.state~=Base.State.ATTACK or not self.active then break end
+            impact(self,beam,self.beamOrigin,self.beamDir)
+        end
     end
+end
+
+function Construct:SelectAttack()
+    Base.SelectAttack(self)
+    if self.attack==beam and self.age<(self.beamReadyAt or 0) then
+        self.attackIndex,self.attack=1,bolt
+    end
+end
+
+function Construct:AfterRecover()
+    self.chaseReadyAt=self.age+(self.attack==beam and .90 or .65)
+    Base.AfterRecover(self)
+end
+
+function Construct:Chase(dt,target,distance)
+    if self.age<(self.chaseReadyAt or 0) and distance<=self.config.attackDistance then
+        self:Face(target)
+        return
+    end
+    Base.Chase(self,dt,target,distance)
+end
+
+function Construct:Reset()
+    local reset=Base.Reset(self)
+    if reset then self.beamReadyAt,self.chaseReadyAt=nil,nil end
+    return reset
 end
 
 function Construct:FinishAttack()
@@ -349,13 +385,17 @@ function Construct:SetState(state)
     end
     if state==Base.State.STAGGER then self:ClearExtras() end
     local changed=Base.SetState(self,state)
-    if changed and self.attack==beam and state==Base.State.TELEGRAPH then self.warning.visible=false end
+    if changed and self.attack==beam and state==Base.State.TELEGRAPH then
+        self.warning.visible=false
+        self.beamReadyAt=self.age+beam.cooldown
+    end
     return changed
 end
 
 function Construct:ClearExtras()
     self.boltPos,self.beamOrigin,self.boltAim,self.beamWall=nil,nil,nil,nil
     self.venting,self.emitted=false,false
+    self.beamPulseGroup,self.beamTicks=nil,0
     if self.boltNode then self.boltNode.enabled=false end
     if self.optics then self.optics:Hide() end
 end

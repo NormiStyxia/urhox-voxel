@@ -241,8 +241,11 @@ for _,name in ipairs(Names) do
                 else
                     local hits,damage,why=runAttack(e,combat,sc.idx,sc.hit,nil)
                     if hits==nil then fail(name..' attack '..sc.idx..' positive: '..tostring(why))
-                    else check(hits==1,name..' attack '..sc.idx..' positive expected 1 hit, got '..tostring(hits))
-                        check(damage==e.config.attacks[sc.idx].damage,name..' attack '..sc.idx..' damage mismatch')
+                    else
+                        local attack=e.config.attacks[sc.idx]
+                        local ticks=attack.ticks or 1
+                        check(hits==ticks,name..' attack '..sc.idx..' expected '..ticks..' hits, got '..tostring(hits))
+                        check(damage==attack.damage*ticks,name..' attack '..sc.idx..' damage mismatch')
                     end
                     e:Destroy()
                     e,mod,combat=newLogic(name)

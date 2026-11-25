@@ -568,20 +568,24 @@ function C:Feedback(enemy,info,result,weak,arrow)
     if self.o.feedback then self.o.feedback(e) end
 end
 function C:ApplyHit(info)
-    if self.dead or self.invuln>0 or (self.protection and next(self.protection)) or (self.o.protected and self.o.protected()) then return {hit=false} end
+    -- Pulses from this particular cast can follow its first accepted hit.
+    -- Other attackers, a new cast, rolls and respawn keep their normal protection.
+    local followup=info.pulseGroup~=nil and info.pulseGroup==self.lastPulseGroup
+    if self.dead or (self.invuln>0 and not followup) or (self.protection and next(self.protection)) or (self.o.protected and self.o.protected()) then return {hit=false} end
     self.state.OnPlayerHit()
-    self:Cancel('hit')
+    if not followup then self:Cancel('hit') end
+    self.lastPulseGroup=info.pulseGroup
     self.hp=math.max(0,self.hp-info.dmg)
     if self.state.Log then self.state.Log('player-hit','Combat: player hit dmg=%.2f hp=%.2f',info.dmg,self.hp) end
     self.invuln=.8
     self:Envelope('player:'..self.age,.025,.10,0,info.dir,0)
     self:Sound('player_hurt')
     self.moveDir=Flat(info.dir or -self.o.forward(),-self.o.forward())
-    self.knock=.6
-    if self.o.feedback then self.o.feedback({kind='hit',player=true,pos=self.o.position()+Vector3(0,.8,0),dir=info.dir or -self.o.forward(),material='soft',tier='heavy'}) end
+    self.knock=info.pulseGroup and .10 or .6
+    if self.o.feedback then self.o.feedback({kind='hit',player=true,pos=self.o.position()+Vector3(0,.8,0),dir=info.dir or -self.o.forward(),material='soft',tier=info.pulseGroup and 'light' or 'heavy'}) end
     if self.hp<=0 then
         self.dead=true; self.state.SetDead(true); self:Play('death')
-    else self:Play('hit_light') end
+    elseif not followup then self:Play('hit_light') end
     return {hit=true,killed=self.dead}
 end
 function C:Events()
@@ -657,7 +661,7 @@ function C:Events()
         elseif e.name=='respawn_ready' then
             self.anim:Stop(nil,0)
             self.clip,self.handle=nil,nil
-            self.hp,self.dead,self.invuln=100,false,1
+            self.hp,self.dead,self.invuln,self.lastPulseGroup=100,false,1,nil
             if self.state.Log then self.state.Log('player-respawn','Combat: player respawn hp=100') end
             self.state.SetDead(false); self.state.Exit('respawn')
             if self.o.respawn then self.o.respawn() end

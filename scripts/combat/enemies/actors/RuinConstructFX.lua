@@ -130,7 +130,15 @@ function FX.New(scene)
     return self
 end
 function FX:Hide()
+    -- World renderables keep their own enabled flag when their parent is disabled.
     self.root.enabled=false
+    self.guide.enabled=false
+    self.axis.enabled=false
+    self.halo.enabled=false
+    self.spine.enabled=false
+    self.tip.enabled=false
+    for _,node in ipairs(self.rings) do node.enabled=false end
+    for _,node in ipairs(self.sparks) do node.enabled=false end
     if self.marks then for _,m in ipairs(self.marks) do m.node.enabled=false end end
 end
 
@@ -212,6 +220,7 @@ function FX:Draw(origin,dir,length,age,progress,locked,fire,wall,fireProgress)
     end
 end
 function FX:Destroy()
+    self:Hide()
     if self.marks then self.marks[5].node:Remove();self.marks[6].node:Remove() end
     self.root:Remove()
 end

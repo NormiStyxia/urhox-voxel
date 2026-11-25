@@ -42,8 +42,8 @@ for _,sample in ipairs({{0,0,1},{.64,0,1},{.67,0,0},{2,0,0},{0,1.9,0}}) do
     T.Tick(e,.48,after)
     assert(c.hits==0 and e.beamDir.x==0 and e.beamDir.z==1)
     assert(e.beamOrigin.x==lockedX and e.beamOrigin.z==lockedZ)
-    T.Tick(e,.89,after)
-    assert(c.hits==sample[3] and c.damage==15*sample[3] and not e.beamOrigin)
+    T.Tick(e,.94,after)
+    assert(c.hits==5*sample[3] and c.damage==15*sample[3] and not e.beamOrigin)
     e:Destroy()
 end
 
@@ -106,7 +106,7 @@ for _,open in ipairs({false,true}) do
     assert(open and part=='core' or not open and part:find('plate_',1,true))
     T.Near(factor,open and 2.4 or .35)
     if open then
-        T.Tick(e,2.1,target)
+        T.Tick(e,2.5,target)
         assert(not e:PartEnabled(e.parts.core.spec));assert(pose(e,'plate_r').x==0)
     end
     e:Destroy()
@@ -126,3 +126,59 @@ do
     T.Tick(e,1.38,target);T.Near(e.beamLength+e.beamOrigin.z,3);assert(c.hits==0);e:Destroy()
 end
 print('PASS RuinConstruct: locked cylinder, edge cover, dodge, real arrow and reticle, armored 0.35x / core 2.40x, vents, interrupts, death and cleanup')
+
+-- Moving out, ducking behind newly raised cover and re-entering consume the
+-- corresponding pulse slots. A long frame never replays damage after the beam.
+do
+    local e,c=encounter(2)
+    local wall=false
+    e.world={RaycastSingle=function(_,ray,d)
+        local t=wall and ray.direction.z>.01 and (3-ray.origin.z)/ray.direction.z
+        return {hit=t and t>=0 and t<=d or false,distance=t or 0}
+    end}
+    T.Tick(e,1.22,target);assert(c.hits==1)
+    T.Tick(e,.16,Vector3(2,0,8));assert(c.hits==1)
+    wall=true;T.Tick(e,.15,target);assert(c.hits==1)
+    wall=false;T.Tick(e,.33,target);assert(c.hits==3 and c.damage==9)
+    T.Tick(e,.2,target);assert(c.hits==3);e:Destroy()
+    e,c=encounter(2);T.Tick(e,1.2,target)
+    for _=1,4 do e:Update(.2,target) end
+    assert(c.hits==5 and c.damage==15);e:Destroy()
+end
+
+-- Exercise actual player iframes/HP/knock through the normal Hit.Apply bridge.
+do
+    local Moves=require('combat.CombatMoves')
+    local noop=function() end
+    local e,c=encounter(2)
+    local player=setmetatable({age=0,hp=100,invuln=0,state={OnPlayerHit=noop},o={forward=function() return Vector3.FORWARD end},
+        Cancel=noop,Envelope=noop,Sound=noop,Play=noop},{__index=Moves})
+    c.DamagePlayer=function(info)
+        player.age=e.age
+        return Hit.Apply(player,info)
+    end
+    T.Tick(e,1.22,target);assert(player.hp==97 and player.knock==.1)
+    assert(not Hit.Apply(player,{dmg=1,pulseGroup={}}).hit)
+    assert(not Hit.Apply(player,{dmg=1}).hit)
+    player.protection={roll=true};T.Tick(e,.16,target);assert(player.hp==97)
+    player.protection={};T.Tick(e,.58,target);assert(player.hp==88)
+    e:Destroy()
+end
+
+-- A normal recovery always leaves room to move. The beam cooldown also
+-- survives a cancelled telegraph (an ordinary bolt remains available).
+do
+    local e=encounter(2)
+    local S=require('combat.enemies.EnemyBase').State
+    assert(e.beamReadyAt==7)
+    assert(e:Stagger(.25,false))
+    T.Tick(e,.26+2.30+.02,target);assert(e.state==S.CHASE)
+    T.Tick(e,.84,target);assert(e.state==S.CHASE)
+    T.Tick(e,.10,target);assert(e.attack.name=='crystal_bolt' and e.state==S.TELEGRAPH)
+    T.Tick(e,.68+.18+1.0,target);assert(e.state==S.CHASE)
+    T.Tick(e,.58,target);assert(e.state==S.CHASE)
+    while e.age<6.99 do e:Update(.01,target);assert(e.attack.name=='crystal_bolt') end
+    T.Tick(e,3,target);assert(e.beamReadyAt>=14)
+    assert(e:Reset() and not e.beamReadyAt and not e.chaseReadyAt);e:Destroy()
+end
+print('PASS construct pulse cadence, changing cover, player HP/iframes, cooldown and chase intervals')
