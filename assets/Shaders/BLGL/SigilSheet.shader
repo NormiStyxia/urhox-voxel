@@ -14,7 +14,7 @@ uniform float variant = 0.0;
 uniform float cells = 56.0;      // 直径方向的像素格数
 uniform float glow = 1.6;
 
-const float TAU = 6.2831853;
+
 
 float h21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
