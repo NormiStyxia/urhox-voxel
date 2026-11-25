@@ -231,8 +231,8 @@ do
         assert(p.z>=.8-1e-3,'nothing in front of the start point backwards')
         local n=v.normal;assert(math.abs(n.x^2+n.y^2+n.z^2-1)<1e-4,'real shell normals')
     end
-    assert(front>5.8-.01 and front<5.8+.5,'the bow wave leads the tip by about .35m')
-    assert(maxR>.35 and maxR<.6,'head bulge radius')
+    assert(front>5.8+.4 and front<5.8+.7,'the bow wave leads the tip by about .55m')
+    assert(maxR>1.0 and maxR<1.45,'the meteor head is wide enough to hold the whole body')
     -- 尾巴最老的截面年龄最大：出发点那头先撕开
     local wake=tf.wake
     assert(wake[1].age>wake[#wake].age and wake[1].s<wake[#wake].s)
@@ -242,7 +242,7 @@ do
     tf:Update(.12)
     local slid=-math.huge
     for _,v in ipairs(wakeVerts()) do slid=math.max(slid,v.position.z) end
-    assert(slid>front+.4,'released head keeps travelling forward')
+    assert(slid>front+.2,'crashed head keeps a little forward inertia')
     tf:Update(.12);tf:Update(.12)
     assert(tf:Count('wake')==0 and not tf:HeadAlive() and #wakeVerts()==0,'whole cone gone ~.36s after the dash ends')
     -- 命中：爆闪、沿轴贯穿线、向前张开的冲击环、绕轴一圈的薄片
@@ -254,6 +254,15 @@ do
         if it.kind=='shard' then assert(it.az>.8 and it.az<.85,'shards cone 35 degrees forward around the axis') end
         if it.kind=='spindle' and it.tag=='hit' then assert(it.az==1,'pierce line runs along the dash') end
     end
+    -- 撞击：头部爆闪、迎面冲击环、贴地冲击波、向前甩出的薄片；空中没有贴地冲击波
+    tf:Begin('thrust',Vector3(0,0,1));blade(8);blade(9)
+    tf:Crash(0)
+    local crash={}
+    for _,it in ipairs(tf.items) do if it.tag=='crash' then crash[it.kind]=(crash[it.kind] or 0)+1 end end
+    assert(crash.burst==1 and crash.flare==2 and crash.shard==8)
+    for _,it in ipairs(tf.items) do if it.tag=='crash' and it.kind=='flare' and it.ay==1 then assert(it.py<.1,'quake ring hugs the ground') end end
+    local before=#tf.items;tf:Crash(nil)
+    assert(#tf.items-before==10,'airborne crash has no quake ring')
     -- 普攻照常：月牙从突刺之后的剑位接起
     tf:Begin('light');assert(not tf.thrust.live)
     tf:Clear();tf:Dispose()

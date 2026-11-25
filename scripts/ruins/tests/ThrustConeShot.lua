@@ -20,10 +20,10 @@ local DT = 1 / 60
 local CLIP = { start = .08, stop = .30, distance = 5.0, hitOn = .10, hitOff = .30, dur = .70 }
 -- 每轮：相机偏航（相对 +Z 突进方向）、俯仰、距离；是否有木桩
 local ROUNDS = {
-    { yaw = 90, pitch = 8, dist = 6.5 },
-    { yaw = 155, pitch = 12, dist = 5.5 },
-    { yaw = -15, pitch = 6, dist = 7.5 },
-    { yaw = 75, pitch = 10, dist = 6.0, dummy = true },
+    { yaw = 90, pitch = 8, dist = 9.0 },
+    { yaw = 155, pitch = 14, dist = 7.5 },
+    { yaw = -15, pitch = 8, dist = 10.0 },
+    { yaw = 75, pitch = 10, dist = 8.5, dummy = true },
 }
 local ROUND_FRAMES = 60
 local round, roundFrame = 0, 0
@@ -100,7 +100,7 @@ function HandleUpdate(eventType, eventData)
             if frame == 20 + #ROUNDS * ROUND_FRAMES + 30 then engine:Exit() end
             return
         end
-        x0 = (round - 1) * 6.0
+        x0 = (round - 1) * 9.0
         hitDone = false
         if ROUNDS[round].dummy then
             dummy_ = scene_:CreateChild("Dummy")
@@ -128,8 +128,26 @@ function HandleUpdate(eventType, eventData)
     if t >= .06 and t < .06 + DT then
         fx_:ChargeBurst(root, tip)
     end
+    if t >= CLIP.hitOn and t < CLIP.hitOn + DT then
+        ImpactFX.Play(scene_, "thrustDust", Vector3(x0, 0, z - .25), Vector3.UP)
+    end
     if t >= CLIP.hitOn and t < CLIP.hitOn + DT then fx_:Begin("thrust", Vector3(0, 0, 1)) end
-    if t >= CLIP.hitOff and t < CLIP.hitOff + DT then fx_:End() end
+    if t >= CLIP.hitOff and t < CLIP.hitOff + DT then
+        -- 与 WeaponRig:ThrustCrash 相同：几何撞击 + 粒子；地面上加贴地冲击波
+        fx_:Crash(0)
+        local th = fx_.thrust
+        ImpactFX.Play(scene_, "thrustCrash", Vector3(th.hx, th.hy, th.hz), Vector3(0, 0, 1))
+        ImpactFX.Play(scene_, "thrustQuake", Vector3(x0, 0, z + .6), Vector3.UP)
+        fx_:End()
+    end
+    -- 与 WeaponRig:UpdateThrustEmbers 相同：每 .03 秒从头部外缘向后甩一簇碎火
+    local th = fx_.thrust
+    if th.live and th.has and roundFrame % 2 == 0 then
+        local a = roundFrame * 2.4
+        local c, sn = math.cos(a), math.sin(a)
+        local at = Vector3(th.hx + c * .85, th.hy + sn * .85, th.hz - .5)
+        ImpactFX.Play(scene_, "thrustEmbers", at, Vector3(c * .6, sn * .6, -1))
+    end
     if r.dummy and not hitDone and t >= .27 then
         hitDone = true
         local at = Vector3(x0 + .1, 1.25, 4.5 - .3)

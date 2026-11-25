@@ -605,7 +605,13 @@ function C:Events()
             if thrust and self.rig.ThrustLaunch then self.rig:ThrustLaunch(self.o.position(),self.hitForward,not self.thrustAir) end
         elseif e.name=='hit_off' then
             self.hitOpen=false; self.trailUntil=self.age+.06
-            if e.clip=='sword_heavy_release' then self.thrustHover=false end
+            if e.clip=='sword_heavy_release' then
+                self.thrustHover=false
+                if self.rig.ThrustCrash then
+                    self.rig:ThrustCrash(self.o.position(),self.hitForward or Flat(self.o.forward(),Vector3.FORWARD),self.onGround~=false)
+                end
+                if self.o.camera and self.onGround~=false then self.o.camera:Land() end
+            end
             local stage=COMBO[self.combo]
             if stage and stage.id==e.clip then
                 local clip=Data.Clips[e.clip]

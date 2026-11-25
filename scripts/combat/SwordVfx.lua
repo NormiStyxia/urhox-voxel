@@ -80,7 +80,7 @@
 local V={};V.__index=V
 
 V.MAX_SAMPLES=120
-V.MAX_ITEMS=40
+V.MAX_ITEMS=64
 local SHAPE_BAND,SHAPE_WAKE,SHAPE_BURST,SHAPE_SPINDLE=0,.25,.5,1
 -- 所有刀光共用同一个节奏，对齐第五段落地的前扫波（GroundWave，全程 .65 秒）：
 -- 挥砍本身约 .1 秒 + 每段 .5 秒，其中前四成完整停留，之后从内向外撕开。
@@ -94,23 +94,26 @@ local STYLES={
     cross={life=LINGER,width=.88,reach=.20,power=1},
 }
 local TAPER=1.0 -- 月牙两端收尖的弧长（米）
--- 破风锥：节奏与普攻刀光同一套（前四成完整，之后撕开），但每个截面只活 .30 秒，
--- 突进约 .25 秒走完全程，尾巴在头部还没停下时就开始从出发点消散。
-local WAKE_LIFE=.30
-local WAKE_STEP=.09     -- 尾迹截面间距（米）
-local HEAD_LIFE=.26     -- 头部脱离剑尖后的寿命
-local HEAD_SLIDE=1.1    -- 脱离后继续前冲的距离
-local WAKE_SIDES=8
--- 锥体侧面轮廓：d = 离锥尖（最前端）的米数，r = 半径。
--- 钝圆的弓形前缘 → 最宽处 → 两道向后翘的倒刺 → 一路收尖的锥身 → 细线尾（一直拖到出发点）。
-local CONE_RADIUS=.42
-local NOSE=.38          -- 前缘长度：剑尖藏在前缘里，锥尖领先剑尖约 .3 米
-local BODY=2.6          -- 锥身全长（满速时）；之后只剩细线
-local LINE_RADIUS=.03
----@type number[][] 头部的固定截面（d, r/CONE_RADIUS）；倒刺 = 向外一跳再向内收
-local HEAD_PROFILE={{0,0},{.04,.42},{.10,.66},{.18,.84},{.27,.95},{.38,1},{.50,.97},
-    {.60,.90},{.62,1.12},{.74,.84},{.76,1.02},{.90,.74}}
-local HEAD_BACK=.90
+-- 破风锥（陨石）：角色整个人包在陨石头里，身后拖一条收尖的燃烧尾迹。
+-- 节奏与普攻刀光同一套（前四成完整，之后撕开）：每个尾迹截面活 .34 秒，突进约 .2 秒走完全程，
+-- 所以尾巴在头部还没停下时就已经从出发点开始消散。
+local WAKE_LIFE=.34
+local WAKE_STEP=.10     -- 尾迹截面间距（米）
+local HEAD_LIFE=.24     -- 撞击后头部炸开到消失
+local CRASH_SLIDE=.35   -- 撞击后头部惯性前冲
+local WAKE_SIDES=10
+-- 外壳侧面轮廓：d = 离锥尖（最前端）的米数，r = 半径（CONE_RADIUS 的倍数）。
+-- 钝圆的弓形前缘领先剑尖 NOSE_LEAD 米 → 最宽处罩住胸口 → 两道向后翘的倒刺 → 收尖的锥身 → 细线尾。
+local CONE_RADIUS=1.05
+local NOSE_LEAD=.55
+local BODY=5.2          -- 锥尖到锥身收尽的长度（满速时）；之后只剩一条细线连到出发点
+local LINE_RADIUS=.035
+---@type number[][]
+local HEAD_PROFILE={{0,0},{.06,.36},{.16,.60},{.30,.79},{.48,.92},{.70,1},{.95,.98},{1.15,.92},
+    {1.18,1.12},{1.38,.86},{1.41,1.03},{1.62,.80}}
+local HEAD_BACK=1.62
+-- 白芯：同一条路径上更细、更短、更亮的内壳
+local CORE_SCALE,CORE_LENGTH=.52,.55
 -- 视角扭转的最大强度（1 = 侧看时完全转到正对镜头）；0 = 关掉扭转，用于 A/B 对比
 local TWIST_MAX=.72
 local function clamp(x,a,b) return math.max(a,math.min(b,x)) end
@@ -118,7 +121,7 @@ local function easeOut(u) return 1-(1-u)^3 end
 local function coneRadius(d,body)
     if d>=body then return LINE_RADIUS end
     local u=clamp((d-HEAD_BACK)/(body-HEAD_BACK),0,1)
-    return math.max(LINE_RADIUS,.85*CONE_RADIUS*(1-u)^.9)
+    return math.max(LINE_RADIUS,.80*CONE_RADIUS*(1-u)^.85)
 end
 
 ---@param scene Node
@@ -171,6 +174,11 @@ function V:Begin(kind,dir)
         self:BeginThrust(dir)
         return
     end
+    local th=self.thrust
+    if th.live then
+        -- 突刺被新的挥砍接上（理应先收到 End）：头部按撞击处理，不再贴着剑尖
+        th.live,th.released,th.age=false,th.has,0.0
+    end
     self.style=STYLES[kind] or STYLES.light
     self.kind=kind
     self.stroke,self.first=true,true
@@ -183,7 +191,7 @@ function V:End()
     self.stroke=false
     local th=self.thrust
     if th.live then
-        -- 突进结束：头部从这一刻起脱离剑尖
+        -- 突进结束 = 撞击：头部从这一刻起脱离剑尖，惯性前冲一小段并向外炸开
         th.live=false
         th.released=th.has
         th.age=0.0
@@ -227,10 +235,10 @@ function V:ThrustSample(tip)
         th.hx,th.hy,th.hz=x,y,z
         self:PushWake(x,y,z)
         -- 起步：剑尖一记小爆闪 + 向后张开的反冲环，交代“从这里蹬出去”
-        local pop=self:Add('burst','thrust',.16,x,y,z,1.0)
-        if pop then pop.power=.8 end
-        local kick=self:Add('flare','thrust',.16,x-th.dx*.15,y,z-th.dz*.15,.20)
-        if kick then kick.ax,kick.ay,kick.az,kick.from,kick.to,kick.power=-th.dx,0,-th.dz,.10,.42,.7 end
+        local pop=self:Add('burst','thrust',.16,x,y,z,1.6)
+        if pop then pop.power=.9 end
+        local kick=self:Add('flare','thrust',.20,x-th.dx*.6,y,z-th.dz*.6,.35)
+        if kick then kick.ax,kick.ay,kick.az,kick.from,kick.to,kick.power=-th.dx,0,-th.dz,.30,1.10,.7 end
         self:Draw()
         return
     end
@@ -251,14 +259,14 @@ function V:ThrustSample(tip)
         th.hx,th.hy,th.hz=x,y,z
         -- 速度线：静止在世界里的细梭，绕着锥壳外侧，尾部先消失
         while th.s>=th.nextLine do
-            th.nextLine=th.nextLine+.7
+            th.nextLine=th.nextLine+.55
             local rx,rz=th.dz,-th.dx
-            for k=0,1 do
-                local a=(th.nextLine*2.7+k*math.pi+th.seed*6.283)%(math.pi*2)
+            for k=0,2 do
+                local a=(th.nextLine*2.7+k*2.09+th.seed*6.283)%(math.pi*2)
                 local c,sn=math.cos(a),math.sin(a)
-                local r=.62+.12*k
-                local line=self:Add('spindle','thrust',.16,x-th.dx*.55+rx*c*r,y+sn*r,z-th.dz*.55+rz*c*r,.95)
-                if line then line.ax,line.ay,line.az,line.width,line.power=th.dx,0,th.dz,.05,.6 end
+                local r=1.25+.15*k
+                local line=self:Add('spindle','thrust',.18,x-th.dx*1.4+rx*c*r,y+sn*r,z-th.dz*1.4+rz*c*r,1.8)
+                if line then line.ax,line.ay,line.az,line.width,line.power=th.dx,0,th.dz,.07,.6 end
             end
         end
     end
@@ -443,12 +451,12 @@ function V:Pierce(x,y,z,ax,ay,az,strong)
     local l=math.sqrt(ax*ax+ay*ay+az*az)
     if l<1e-4 then ax,ay,az,l=self.vfx,self.vfy,self.vfz,1 end
     ax,ay,az=ax/l,ay/l,az/l
-    local burst=self:Add('burst','hit',strong and .30 or .26,x,y,z,strong and 2.0 or 1.6)
+    local burst=self:Add('burst','hit',strong and .30 or .26,x,y,z,strong and 2.6 or 2.1)
     if burst then burst.power=1 end
     local line=self:Add('spindle','hit',.30,x+ax*.4,y+ay*.4,z+az*.4,strong and 3.6 or 3.0)
     if line then line.ax,line.ay,line.az,line.width=ax,ay,az,strong and .26 or .2 end
-    local ring=self:Add('flare','hit',.22,x,y,z,.32)
-    if ring then ring.ax,ring.ay,ring.az,ring.from,ring.to,ring.power=ax,ay,az,.16,.80,1 end
+    local ring=self:Add('flare','hit',.24,x,y,z,.40)
+    if ring then ring.ax,ring.ay,ring.az,ring.from,ring.to,ring.power=ax,ay,az,.25,1.40,1 end
     -- 绕突进轴的一圈薄片，与轴成 35°：正面看是放射，侧面看是向前的锥
     local ux,uy,uz=0.0,1.0,0.0
     if math.abs(ay)>.9 then ux,uy,uz=1.0,0.0,0.0 end
@@ -467,6 +475,37 @@ function V:Pierce(x,y,z,ax,ay,az,strong)
         if shard then
             shard.ax,shard.ay,shard.az=ax*cs+ox*ss,ay*cs+oy*ss,az*cs+oz*ss
             shard.width,shard.speed,shard.power=.11,(strong and 6 or 5)-(i%2)*1.2,.8
+        end
+    end
+    self:Draw()
+end
+
+--- 陨石撞击（每次突进结束都有，不论是否命中）。顺序：头部中心爆闪（最先没）→
+--- 迎面一圈大冲击环向外扩散 → 在地面时贴地一圈冠状冲击波扬起 → 薄片向前锥形甩出（最后消失）。
+---@param feetY number|nil 脚底高度；nil = 空中，不画贴地冲击波
+function V:Crash(feetY)
+    local th=self.thrust
+    if not th.has then return end
+    local dx,dz=th.dx,th.dz
+    local cx,cy,cz=th.hx-dx*.3,th.hy,th.hz-dz*.3
+    local flash=self:Add('burst','crash',.24,cx,cy,cz,3.2)
+    if flash then flash.power=1 end
+    local front=self:Add('flare','crash',.30,th.hx+dx*.4,cy,th.hz+dz*.4,.55)
+    if front then front.ax,front.ay,front.az,front.from,front.to,front.power=dx,0,dz,.6,2.4,1 end
+    if feetY then
+        local quake=self:Add('flare','crash',.42,th.hx,feetY+.04,th.hz,.45)
+        if quake then quake.ax,quake.ay,quake.az,quake.from,quake.to,quake.power=0,1,0,.5,3.2,.85 end
+    end
+    local rx,rz=dz,-dx
+    for i=1,8 do
+        local a=(i-1)/8*math.pi*2+self.serial*.7
+        local c,sn=math.cos(a),math.sin(a)
+        local spread=math.rad(40)
+        local cs,ss=math.cos(spread),math.sin(spread)
+        local shard=self:Add('shard','crash',.36+(i%2)*.08,cx+dx*.5,cy,cz+dz*.5,.75-(i%2)*.15)
+        if shard then
+            shard.ax,shard.ay,shard.az=dx*cs+rx*c*ss,sn*ss,dz*cs+rz*c*ss
+            shard.width,shard.speed,shard.power=.16,7.5-(i%2)*1.5,.85
         end
     end
     self:Draw()
@@ -668,9 +707,64 @@ local function ring(x,y,z,r,d,u,heat,s)
     ringX[i],ringY[i],ringZ[i],ringR[i],ringD[i],ringU[i],ringHeat[i],ringS[i]=x,y,z,r,d,u,heat,s
 end
 
---- 破风锥：头部（剑尖附近的弓形前缘 + 倒刺）按固定轮廓沿突进轴摆放，尾巴沿剑尖真实路径。
---- 尾巴半径从出发点的 0 长到接头处的 TAIL_RADIUS，越老越向外胀（被推开的空气）同时撕开；
---- 头部随突进距离长大，脱离后向前滑出、向外散开。8 条纵向带围成空心壳，从任何角度都有轮廓。
+--- 把 [first,last] 这一段截面环连成一圈壳。半径乘 scale，热度加 heat。
+---@param g CustomGeometry
+---@return integer
+function V:EmitShell(g,first,last,scale,heat)
+    if last-first<1 then return 0 end
+    local th=self.thrust
+    local dx,dy,dz=th.dx,th.dy,th.dz
+    local ex,ez=dz,-dx
+    local seed=th.seed
+    local count=0
+    local prev=self.shellPrev
+    local cur=self.shellCur
+    ---@type Color|nil
+    local colorPrev=nil
+    for j=first,last do
+        local a,b=math.max(first,j-1),math.min(last,j+1)
+        local dd=ringD[b]-ringD[a]
+        -- 轮廓斜率给法线：前缘朝前、倒刺的陡边朝后，shader 据此找轮廓
+        local slope=math.abs(dd)>1e-4 and clamp((ringR[b]-ringR[a])/dd,-6,6) or 0
+        local color=Color(ringU[j],SHAPE_WAKE,seed,math.min(1,ringHeat[j]+heat))
+        local cx,cy,cz,r=ringX[j],ringY[j],ringZ[j],ringR[j]*scale
+        for k=0,WAKE_SIDES do
+            local kk=k%WAKE_SIDES
+            local ang=kk/WAKE_SIDES*math.pi*2
+            -- 每条带的半径略有起伏，倒刺不会是完美的旋转体
+            local rr=r*(1+.08*math.cos(kk*2.39+seed*6.28))
+            local c,sn=math.cos(ang),math.sin(ang)
+            local qx,qy,qz=ex*c,sn,ez*c
+            local nx,ny,nz=qx+dx*slope,qy+dy*slope,qz+dz*slope
+            local nl=math.sqrt(nx*nx+ny*ny+nz*nz)
+            local v=cur[k]
+            if v==nil then v={0.0,0.0,0.0,0.0,0.0,0.0};cur[k]=v end
+            v[1],v[2],v[3]=cx+qx*rr,cy+qy*rr,cz+qz*rr
+            v[4],v[5],v[6]=nx/nl,ny/nl,nz/nl
+        end
+        if colorPrev then
+            local sPrev,sCur=ringS[j-1],ringS[j]
+            for k=0,WAKE_SIDES-1 do
+                local p0,p1,c0,c1=prev[k],prev[k+1],cur[k],cur[k+1]
+                local v0,v1=k/WAKE_SIDES,(k+1)/WAKE_SIDES
+                shellVertex(g,p0[1],p0[2],p0[3],p0[4],p0[5],p0[6],sPrev,v0,colorPrev)
+                shellVertex(g,p1[1],p1[2],p1[3],p1[4],p1[5],p1[6],sPrev,v1,colorPrev)
+                shellVertex(g,c1[1],c1[2],c1[3],c1[4],c1[5],c1[6],sCur,v1,color)
+                shellVertex(g,p0[1],p0[2],p0[3],p0[4],p0[5],p0[6],sPrev,v0,colorPrev)
+                shellVertex(g,c1[1],c1[2],c1[3],c1[4],c1[5],c1[6],sCur,v1,color)
+                shellVertex(g,c0[1],c0[2],c0[3],c0[4],c0[5],c0[6],sCur,v0,color)
+                count=count+6
+            end
+        end
+        prev,cur=cur,prev
+        colorPrev=color
+    end
+    self.shellPrev,self.shellCur=prev,cur
+    return count
+end
+
+--- 陨石：头部按固定轮廓沿突进轴摆放（罩住整个人），锥身和细线尾沿剑尖的真实路径。
+--- 外壳 + 白芯两层；锥身越老越向外胀（被推开的空气）同时撕开；撞击后头部前冲并向外炸开。
 ---@param g CustomGeometry
 ---@return integer
 function V:DrawThrust(g)
@@ -679,85 +773,45 @@ function V:DrawThrust(g)
     local headAlive=self:HeadAlive()
     if #wake<2 and not headAlive then return 0 end
     local dx,dy,dz=th.dx,th.dy,th.dz
-    -- 截面基：右、上（突进轴是水平的）
-    local ex,ey,ez=dz,0.0,-dx
     ringCount=0
-    -- 突进中头部停在“刚亮过”的阶段（.22，仍远在撕开之前），色阶有白芯和蓝边，不是一团白；
-    -- 脱离后从这里接着老化
-    local headU=.22+(th.released and .78*clamp(th.age/HEAD_LIFE,0,1) or 0.0)
-    local slide=th.released and HEAD_SLIDE*easeOut(clamp(th.age/(HEAD_LIFE*.85),0,1)) or 0.0
-    -- 刚起步时锥体还短：头部按走过的路长大，锥身按走过的路拉长
-    local grow=math.min(1,.35+th.s/1.2)
-    local body=math.max(HEAD_BACK+.3,math.min(BODY,th.s*.8+HEAD_BACK))
-    -- 锥尖位置：剑尖前方 .3 米，脱离后继续前冲
-    local fx,fy,fz=th.hx+dx*(.30+slide),th.hy+dy*(.30+slide),th.hz+dz*(.30+slide)
-    local sTip=th.s+.30+slide
+    -- 飞行中头部停在“刚亮过”的阶段（.22，远在撕开之前）；撞击后从这里接着老化
+    local crash=th.released and clamp(th.age/HEAD_LIFE,0,1) or 0.0
+    local headU=.22+.78*crash
+    local slide=CRASH_SLIDE*easeOut(crash)
+    -- 起步一瞬间成形：头部在前 .5 米里长满，锥身随走过的路拉长
+    local grow=math.min(1,.4+th.s/.8)
+    local body=math.max(HEAD_BACK+.4,math.min(BODY,th.s*.9+HEAD_BACK))
+    local lead=NOSE_LEAD+slide
+    local fx,fy,fz=th.hx+dx*lead,th.hy+dy*lead,th.hz+dz*lead
+    local sTip=th.s+lead
     if headAlive then
-        -- 脱离后向外散开：越往后的截面胀得越多
+        -- 撞击：整颗头向外炸开，越靠后的截面胀得越多
+        local burst=1+.55*easeOut(crash)
         for _,p in ipairs(HEAD_PROFILE) do
             local d=p[1]*grow
-            local r=p[2]*CONE_RADIUS*grow*(1+.35*(headU-.22)*d/HEAD_BACK)
-            ring(fx-dx*d,fy-dy*d,fz-dz*d,r,d,headU,1-.3*d/HEAD_BACK,sTip-d)
+            local r=p[2]*CONE_RADIUS*grow*burst*(1+.3*crash*d/HEAD_BACK)
+            ring(fx-dx*d,fy-dy*d,fz-dz*d,r,d,headU,1-.35*d/HEAD_BACK,sTip-d)
         end
     end
-    -- 锥身与细线尾：沿剑尖的真实路径，只取头部之后的截面，从新到老
+    -- 锥身与细线尾：只取头部之后的截面，从新到老
     for i=#wake,1,-1 do
         local w=wake[i]
         local d=sTip-w.s
         if d>HEAD_BACK*grow+.02 or not headAlive then
             local u=clamp(w.age/WAKE_LIFE,0,1)
-            -- 越老越向外胀一点（被推开的空气）
-            local r=coneRadius(d,body)*grow*(1+.3*u)
-            local heat=.25+.5*clamp(1-(d-HEAD_BACK)/body,0,1)
+            local r=coneRadius(d,body)*grow*(1+.35*u)
+            local heat=.2+.55*clamp(1-(d-HEAD_BACK)/(body-HEAD_BACK),0,1)
             ring(w.x,w.y,w.z,r,d,u,heat,w.s)
         end
     end
     if ringCount<2 then return 0 end
-    local g2,count=g,0
-    local seed=th.seed
-    -- 每个环的轮廓斜率（dr/dd），给法线用：前缘朝前、倒刺的陡边朝后
-    local prevX={} ---@type number[][]
-    local colorPrev=nil ---@type Color|nil
-    for j=1,ringCount do
-        local a,b=math.max(1,j-1),math.min(ringCount,j+1)
-        local dd=ringD[b]-ringD[a]
-        local slope=math.abs(dd)>1e-4 and (ringR[b]-ringR[a])/dd or 0
-        slope=clamp(slope,-6,6)
-        local color=Color(ringU[j],SHAPE_WAKE,seed,ringHeat[j])
-        local cx,cy,cz,r=ringX[j],ringY[j],ringZ[j],ringR[j]
-        local cur={} ---@type number[][]
-        for k=0,WAKE_SIDES do
-            local kk=k%WAKE_SIDES
-            local ang=kk/WAKE_SIDES*math.pi*2
-            -- 每条带的半径略有起伏，倒刺不会是完美的旋转体
-            local sc=1+.07*math.cos(kk*2.39+seed*6.28)
-            local c,sn=math.cos(ang),math.sin(ang)
-            local qx,qy,qz=ex*c,sn,ez*c
-            local rr=r*sc
-            local px,py,pz=cx+qx*rr,cy+qy*rr,cz+qz*rr
-            local nx,ny,nz=qx+dx*slope,qy+dy*slope,qz+dz*slope
-            local nl=math.sqrt(nx*nx+ny*ny+nz*nz)
-            nx,ny,nz=nx/nl,ny/nl,nz/nl
-            cur[k]={px,py,pz,nx,ny,nz}
-        end
-        if j>1 and colorPrev then
-            local sPrev,sCur=ringS[j-1],ringS[j]
-            for k=0,WAKE_SIDES-1 do
-                local p0,p1,c0,c1=prevX[k],prevX[k+1],cur[k],cur[k+1]
-                local v0,v1=k/WAKE_SIDES,(k+1)/WAKE_SIDES
-                shellVertex(g2,p0[1],p0[2],p0[3],p0[4],p0[5],p0[6],sPrev,v0,colorPrev)
-                shellVertex(g2,p1[1],p1[2],p1[3],p1[4],p1[5],p1[6],sPrev,v1,colorPrev)
-                shellVertex(g2,c1[1],c1[2],c1[3],c1[4],c1[5],c1[6],sCur,v1,color)
-                shellVertex(g2,p0[1],p0[2],p0[3],p0[4],p0[5],p0[6],sPrev,v0,colorPrev)
-                shellVertex(g2,c1[1],c1[2],c1[3],c1[4],c1[5],c1[6],sCur,v1,color)
-                shellVertex(g2,c0[1],c0[2],c0[3],c0[4],c0[5],c0[6],sCur,v0,color)
-                count=count+6
-            end
-        end
-        prevX=cur
-        colorPrev=color
-    end
-    return count
+    self.shellPrev=self.shellPrev or {}
+    self.shellCur=self.shellCur or {}
+    local count=self:EmitShell(g,1,ringCount,1,0)
+    -- 白芯只到锥身前半段
+    local coreLast=1
+    while coreLast<ringCount and ringD[coreLast+1]<=body*CORE_LENGTH do coreLast=coreLast+1 end
+    return count+self:EmitShell(g,1,coreLast,CORE_SCALE,.45)
 end
 
 --- 把当前所有刀光和面片重建进几何体。

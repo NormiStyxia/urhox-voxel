@@ -648,6 +648,37 @@ function Rig:ThrustWindup()
     self.wingGlow=1
     return true
 end
+--- Meteor impact at the end of the dash (hit or not): geometry crash plus a
+--- spray of particles; on the ground a quake ring with dust and chips.
+---@param feet Vector3
+---@param dir Vector3
+---@param grounded boolean
+function Rig:ThrustCrash(feet,dir,grounded)
+    if self.disposed or not self.trailEnabled or not self.swordVfx then return false end
+    local th=self.swordVfx.thrust
+    if not th.has then return false end
+    self.swordVfx:Crash(grounded and feet.y or nil)
+    ImpactFX.Play(self.scene,'thrustCrash',Vector3(th.hx,th.hy,th.hz),dir)
+    if grounded then ImpactFX.Play(self.scene,'thrustQuake',feet+dir*.6,Vector3.UP) end
+    return true
+end
+--- While the meteor flies: shed a few streaks from alternating points on the
+--- rim of its head, aimed backwards and outwards.
+---@param dt number
+function Rig:UpdateThrustEmbers(dt)
+    local fx=self.swordVfx
+    local th=fx and fx.thrust
+    if not th or not th.live or not th.has or not self.trailEnabled then self.emberClock=0;return end
+    self.emberClock=(self.emberClock or 0)-dt
+    if self.emberClock>0 then return end
+    self.emberClock=.03
+    self.emberTurn=((self.emberTurn or 0)+2.4)%(math.pi*2)
+    local c,s=math.cos(self.emberTurn),math.sin(self.emberTurn)
+    local ex,ez=th.dz,-th.dx
+    local r=.85
+    local at=Vector3(th.hx-th.dx*.5+ex*c*r,th.hy+s*r,th.hz-th.dz*.5+ez*c*r)
+    ImpactFX.Play(self.scene,'thrustEmbers',at,Vector3(-th.dx+ex*c*.6,s*.6,-th.dz+ez*c*.6))
+end
 --- Thrust launch: a grounded push-off kicks dust from behind the feet.
 ---@param feet Vector3
 ---@param dir Vector3
@@ -1573,6 +1604,7 @@ function Rig:UpdateCore(dt)
     -- Fed every frame the sword is held: the stroke connects from last frame's blade.
     if self.swordVfx then
         self.swordVfx:Sample(entry.pivot:LocalToWorld(self.bladeRoot),entry.pivot:LocalToWorld(self.bladeTip))
+        self:UpdateThrustEmbers(dt)
     end
     if self.visualActive or self.tailLeft>0 then
         if self.visualActive then self:SampleBlade(entry) end

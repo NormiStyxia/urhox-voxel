@@ -34,7 +34,23 @@ M.profiles = {
         {shape='sparks', count=12, life=.26, size={.045,.42,.045}, tint={1.4,2.6,3.6}},
     },
     thrustDust = {
-        {shape='dust', count=8, life=.42, size={.24,.24,.24}, tint={.56,.52,.46}},
+        {shape='dust', count=12, life=.48, size={.34,.34,.34}, tint={.56,.52,.46}},
+        {shape='chips', count=6, life=.40, size={.06,.03,.10}, tint={.70,.62,.50}},
+    },
+    -- Meteor head shedding: a small backward cone of streaks every few frames.
+    -- They are left behind in the world while the head flies on.
+    thrustEmbers = {
+        {shape='sparks', count=4, life=.30, size={.05,.40,.05}, tint={1.2,2.4,3.6}},
+    },
+    -- Meteor impact at the end of every dash; the quake is added on the ground.
+    thrustCrash = {
+        {shape='flash', count=1, life=.16, size={1.8,1.8,1.8}, tint={2.4,3.2,4.0}},
+        {shape='burst', count=30, life=.30, size={.06,.48,.06}, tint={1.2,2.5,3.6}},
+        {shape='sparks', count=16, life=.34, size={.06,.52,.06}, tint={1.4,2.6,3.6}},
+    },
+    thrustQuake = {
+        {shape='dust', count=18, life=.60, size={.45,.45,.45}, tint={.58,.54,.48}},
+        {shape='chips', count=12, life=.55, size={.08,.04,.13}, tint={.72,.64,.52}},
     },
     swordHeavy = {
         {shape='sparks', count=7, life=.20, size={.04,.24,.04}, tint={2.3,1.65,.80}},
