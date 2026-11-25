@@ -62,7 +62,8 @@ function P:Fire(origin,dir,charge,stats,tip,modelId)
     -- Captured at release so an arrow keeps its launch bow's colour through
     -- flight, even when the player changes weapon before impact.
     p.modelId=modelId or stats.modelId or 'field'
-    p.impactFX=p.modelId=='field' or p.modelId=='thorn'
+    -- Every bow shares the same impact language; quality only changes numbers.
+    p.impactFX=true
     p.passive=stats.passive
     p.tier=full and 'full' or (charge>=.5 and 'mid' or 'weak')
     p.pierce,p.kind=math.max(0,stats.pierce or 0),(stats.crystalRadius or 0)>0 and 'crystal' or 'arrow'

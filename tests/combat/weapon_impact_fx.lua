@@ -65,7 +65,8 @@ for _, bow in ipairs({'thorn','field','silver'}) do
     arrows:Update(.1)
     arrows:Clear()
 end
-assert(#shots == 2 and shots[1] == 'arrowStone' and shots[2] == 'arrowStone')
+assert(#shots == 3, 'every bow presents one solid impact')
+for i = 1, 3 do assert(shots[i] == 'arrowStone', 'stone impact layer') end
 print('PASS weapon impact routing, direction, radius, cache, pooled playback, toggle and solid sweep')
 
 -- Exercise the real full-charge spell with an upgraded terrain radius.
