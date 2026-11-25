@@ -11,11 +11,11 @@ uniform sampler2D albedo_map : filter_nearest, repeat_disable;
 // 1 = daytime viewport colour, fully self-lit. Driven by Lua from DayNight.
 uniform float scene_light = 1.0;
 // Cool moonlit tint applied to the self-lit share at night (linear RGB).
-uniform vec3 night_tint = vec3(0.62, 0.70, 0.95);
+uniform vec3 night_tint = vec3(0.50, 0.58, 0.86);
 // Self-light floor at full night: keeps the silhouette and face readable.
-uniform float night_floor = 0.30;
+uniform float night_floor = 0.22;
 // Real-light response (albedo) at full night; 0 during the day.
-uniform float night_albedo = 0.85;
+uniform float night_albedo = 1.0;
 varying float face_shade;
 
 void vertex() {

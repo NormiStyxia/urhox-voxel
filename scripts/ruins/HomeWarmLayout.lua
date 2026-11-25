@@ -35,14 +35,15 @@ function M.Definitions()
         lamp(list, { kind = 'wall', x = x, y = 2.45, z = 4.1, yaw = 180, priority = 4, first = 1, last = 3 })
     end
     -- 室内：一层大厅两盏吊灯（天花板 = 二层楼板底 F2）；二层、阁楼用落地灯盏
-    lamp(list, { kind = 'hanging', x = -9.0, y = F2, z = 11.0, drop = 1.8, priority = 2, first = 1, last = 3 })
-    lamp(list, { kind = 'hanging', x = -13.5, y = F2, z = 11.0, drop = 1.8, priority = 6, first = 1, last = 3, range = 4.5, brightness = 1.5 })
+    lamp(list, { kind = 'hanging', x = -9.0, y = F2, z = 11.0, drop = 1.8, priority = 1, first = 1, last = 3 })
+    lamp(list, { kind = 'hanging', x = -13.5, y = F2, z = 11.0, drop = 1.8, priority = 3, first = 1, last = 3 })
+    lamp(list, { kind = 'hanging', x = -4.0, y = F2, z = 11.5, drop = 1.8, priority = 4, first = 1, last = 3 })
     lamp(list, { kind = 'floor', x = -8.5, y = F2 + .25, z = 11.0, priority = 3, first = 2, last = 3 })
     lamp(list, { kind = 'floor', x = -11.5, y = F3 + .25, z = 11.0, priority = 5, first = 3, last = 3 })
     -- 露台（台面 F3+.25）：三角落地灯盏（避开盆栽、花槽与入口），前栏杆内侧两簇蜡烛
     local deck = F3 + .25
-    lamp(list, { kind = 'floor', x = F.split + .7, y = deck, z = F.z1 - .9, priority = 4, first = 3, last = 3 })
-    lamp(list, { kind = 'floor', x = F.x1 - .75, y = deck, z = F.z0 + .7, priority = 4, first = 3, last = 3 })
+    lamp(list, { kind = 'floor', x = F.split + .7, y = deck, z = F.z1 - .9, priority = 2, first = 3, last = 3 })
+    lamp(list, { kind = 'floor', x = F.x1 - .75, y = deck, z = F.z0 + .7, priority = 2, first = 3, last = 3 })
     lamp(list, { kind = 'floor', x = F.x1 - .75, y = deck, z = F.z1 - 2.2, priority = 6, first = 3, last = 3 })
     lamp(list, { kind = 'candles', x = F.split + 2.6, y = deck, z = F.z0 + .6, seed = 1, priority = 8, first = 3, last = 3 })
     lamp(list, { kind = 'candles', x = F.split + 4.4, y = deck, z = F.z0 + .6, seed = 2, priority = 8, first = 3, last = 3 })

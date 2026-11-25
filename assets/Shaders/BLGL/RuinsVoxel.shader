@@ -36,6 +36,7 @@ uniform vec4 hover_color = vec4(1.0, 0.30, 0.24, 1.0);
 
 varying vec3 opos;
 varying vec3 object_normal;
+varying vec3 surface_offset;
 
 vec3 srgb_to_linear(vec3 c) {
     return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
@@ -68,6 +69,8 @@ float n3(vec3 p) {
 void vertex() {
     opos = VERTEX;
     object_normal = NORMAL;
+    // 只传世界朝向的局部偏移，不插值离原点约 720 米的坐标来求法线。
+    surface_offset = (MODEL_MATRIX * vec4(VERTEX, 0.0)).xyz;
 }
 
 // Only the receiver close to a real foot or overhang loses indirect light.
@@ -96,16 +99,25 @@ void fragment() {
 
     vec3 n = normalize(NORMAL);
     vec3 wp = VERTEX;
-    // 几何面法线保留砌墙的硬转角，不能把窄体素立面插值成竖向波浪。
-    vec3 dpdx = dFdx(wp), dpdy = dFdy(wp);
-    vec3 faceNormal = normalize(cross(dpdx, dpdy));
-    faceNormal *= dot(faceNormal, n) < 0.0 ? -1.0 : 1.0;
-    if (dressed_stone_draw < 0.5 && home_house_draw < 0.5 && idx >= 100.0 && idx <= 104.0) {
-        n = faceNormal;
-    }
-    // Derivatives are evaluated before any house/material branch so the Web
-    // quad stays coherent when upper-wall patches fade with footprint.
+    // 导数在材质分支前统一求值；先把切向量缩放到同一量级，避免低精度后端的叉积下溢。
+    vec3 dpdx = dFdx(surface_offset), dpdy = dFdy(surface_offset);
     float footprint = max(length(dpdx), length(dpdy));
+    vec3 span = max(abs(dpdx), abs(dpdy));
+    float slopeScale = max(max(span.x, span.y), span.z);
+    bool validSlope = slopeScale > 0.0001 && slopeScale < 1024.0;
+    vec3 sx = vec3(0.0), sy = vec3(0.0);
+    if (validSlope) {
+        sx = dpdx / slopeScale;
+        sy = dpdy / slopeScale;
+        if (dressed_stone_draw < 0.5 && home_house_draw < 0.5 && idx >= 100.0 && idx <= 104.0) {
+            vec3 face = cross(sx, sy);
+            float faceLength = length(face);
+            // 保留砌墙的硬转角；导数为零或接近平行时退回网格法线。
+            if (faceLength > 0.01 && faceLength < 4.0) {
+                n = face * ((dot(face, n) < 0.0 ? -1.0 : 1.0) / faceLength);
+            }
+        }
+    }
     float houseWallSeam = 0.0;
     float houseWallPatch = 0.0;
     float houseWallRoughness = 0.0;
@@ -139,9 +151,17 @@ void fragment() {
     float pores = n3(wp * 24.0);
     float relief = (pores * 0.0025 + veins * 0.003) * mineral;
     if (dressed) { relief = pores * 0.0018 + veins * 0.0016; }
-    vec3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
-    float det = dot(dpdx, r1);
-    vec3 grad = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) / max(abs(det), 0.000001);
+    // 导数先取样，再解梯度。投影基退化时不加凹凸，避免把无效值传进 PBR。
+    float reliefX = dFdx(relief), reliefY = dFdy(relief);
+    vec3 grad = vec3(0.0);
+    if (validSlope) {
+        vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+        float det = dot(sx, r1);
+        if (abs(det) > 0.01) {
+            float denom = max(abs(det), 0.000001 / slopeScale / slopeScale);
+            grad = sign(det) * ((reliefX / slopeScale) * r1 + (reliefY / slopeScale) * r2) / denom;
+        }
+    }
 
     // Exclusive palette selection supplied by HomeHouseUpper. Reuse the
     // existing low-frequency fields: no new texture reads or noise octaves.
