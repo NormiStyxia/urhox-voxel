@@ -134,11 +134,56 @@ for _,id in ipairs({"sword_light_1","sword_light_2","sword_light_3","sword_light
     if contact[id] then assert(k.motion[1].t1<=contact[id] and k.motion[1].t0<k.phases.active[1],id.." lunge before contact") end
 end
 -- Airborne steps ride the hop.
-local hop=D.Clips.sword_light_4
+local hop=D.Clips.sword_light_5
 local hc=rig();local ha=anim(hop);local hf=assert(F.New(hc,ha))
 reset(hc);ha.t=0;hf:Apply(1/60)
 reset(hc);hc.bones.root.position=Vector3(0,.36,0);ha.t=.30;hf:Apply(1/60)
 assert(hf.legs[1].y>hf.legs[1].ankleY+.3 and hf.legs[2].y>hf.legs[2].ankleY+.3,"both feet leave the ground in the hop")
+-- Spin slash: the body turns a full circle on the left foot; the right foot is
+-- carried round with it and lands in front again.
+do
+    local k=D.Clips.sword_light_4
+    local sc=rig();local sa=anim(k);local sf=assert(F.New(sc,sa))
+    local function spinAt(t)
+        local keys,p=k.spin,t/k.dur
+        for i=2,#keys do
+            if p<=keys[i][1] then
+                local u=(p-keys[i-1][1])/(keys[i][1]-keys[i-1][1])
+                return keys[i-1][2]+(keys[i][2]-keys[i-1][2])*u
+            end
+        end
+        return keys[#keys][2]
+    end
+    near(k.spin[#k.spin][2],-360,1e-9,"one full turn to the left")
+    local swept=spinAt(.22)-spinAt(.40)
+    assert(swept>240,"most of the turn happens inside the hit window")
+    local behind,maxLift,pivotMove,seen=false,0,0,0
+    local t=0
+    while t<=.74 do
+        reset(sc);sa.t=t
+        sc.bones.root.rotation=Quaternion(0,spinAt(t),0)
+        sf:Apply(1/60)
+        local Rl,Ll=sf.legs[1],sf.legs[2]
+        if t>.2 and t<.45 then
+            if Rl.z<-.1 then behind=true end
+            maxLift=math.max(maxLift,Rl.y-Rl.ankleY)
+            local d=((Ll.yaw-spinAt(t))+180)%360-180
+            near(d,0,1e-2,"pivot foot turns with the body")
+            seen=seen+1
+        end
+        pivotMove=math.max(pivotMove,math.sqrt((Ll.x+.094)^2+Ll.z^2))
+        near(Ll.y,Ll.ankleY,1e-9,"pivot foot never leaves the ground")
+        near(dist(sc.bones.ysm_LeftFoot.worldPosition,Vector3(Ll.x,Ll.y+Ll.heel,Ll.z)),0,2e-2,"pivot leg reaches its foot")
+        t=t+1/120
+    end
+    assert(seen>10 and behind,"the right foot sweeps round behind the body")
+    assert(maxLift>.03 and maxLift<.2,"a low sweeping step, not a jump")
+    assert(pivotMove<.02,"the pivot foot stays on its spot")
+    reset(sc);sa.t=.74;sc.bones.root.rotation=Quaternion(0,-360,0);sf:Apply(1/60)
+    local Rl=sf.legs[1]
+    near(Rl.x,.094,1e-3,"spin rest x");near(Rl.z,0,1e-3,"spin rest z")
+    assert(k.root[4][2]<.1,"no hop: the hips only rise onto the ball of the foot")
+end
 -- Weight 0 leaves the base pose untouched.
 reset(c);a.w=0;a.t=.5;local q=c.bones.leg_right.rotation;fp:Apply(1/60)
 near(c.bones.leg_right.rotation.w,q.w,1e-9)

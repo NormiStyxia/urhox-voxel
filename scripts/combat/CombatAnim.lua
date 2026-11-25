@@ -126,6 +126,8 @@ local FOREARM_ARM = {forearm_right="arm_right",forearm_left="arm_left"}
 ---@field arms table<string, CombatArm>
 ---@field bodyHeight number
 ---@field pathIK boolean
+---@field rootRest Quaternion
+---@field spun boolean
 ---@field rootOffset number
 ---@field poseClock number Scaled pose clock, frozen during hitstop.
 ---@field lastPoseClock number
@@ -496,6 +498,9 @@ function A:init(character,node,opts)
     if character.bones.RightHandLocator then height=character.root:WorldToLocal(body.worldPosition).y end
     self.bodyHeight=opts.bodyHeight or height or reference.bodyHeight
     self.pathIK=opts.pathIK~=false
+    local rootBone=character.bones.root
+    self.rootRest=rootBone and rootBone.rotation and Quaternion(rootBone.rotation.w,rootBone.rotation.x,rootBone.rotation.y,rootBone.rotation.z) or Quaternion(0,0,0)
+    self.spun=false
     local function build(shoulder,fallbackShoulder,socket,fallbackGrip,forearm)
         local s=shoulder and shoulder.position or vec(fallbackShoulder)
         if forearm and socket then
@@ -1039,6 +1044,20 @@ function A:Apply()
         ex,ey,ez=result.x,result.y,result.z
     end
     if root then local pos=root.position;root.position=Vector3(pos.x,baseY+rootDelta,pos.z) end
+    -- Whole-body turn. Wrapped before weighting: a finished 360 fades out as 0,
+    -- and a cancelled one completes the turn the short way instead of unwinding.
+    local spin=0
+    for _,s in ipairs(self.ordered) do
+        local c=s.clip
+        if s.live and s.weight>0 and c.spin then
+            local angle=scalarSample(c.spin,normalized(c,s.t))
+            spin=spin+((angle+180)%360-180)*math.min(1,s.weight)
+        end
+    end
+    if root and (spin~=0 or self.spun) then
+        root.rotation=self.rootRest*Quaternion(0,spin,0)
+        self.spun=spin~=0
+    end
     local poseDt=self.poseClock-self.lastPoseClock
     if poseDt>EPS then
         self.rootVelocity=(rootDelta-self.rootOffset)/poseDt
