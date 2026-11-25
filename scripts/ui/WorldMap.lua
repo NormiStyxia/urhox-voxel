@@ -5,6 +5,7 @@ local Map={}
 local layer,root,onTravel,onClose,view
 local current,selected,notice,touchMode,opened,closing,closeFrom,pointed
 local pointers={}
+local touchCount,touchPan=0,nil
 local ink={49,62,68}; local muted={86,100,98};local edge={137,151,143}
 local paper={226,226,207};local light={250,244,222};local line={183,192,180}
 local green={46,82,75};local gold={215,177,102};local red={134,69,52}
@@ -86,8 +87,38 @@ local function button(vg,x,y,w,h,text,active)
     Draw.Rect(vg,x+1,y+1,w-2,h-2,active and green or paper)
     Draw.Text(vg,text,x+w*.5,y+h*.5,mapFontSize,active and light or ink,NVG_ALIGN_CENTER)
 end
+local function pan(dx,dy,W,H)
+    view.panX=clamp(view.panX+dx,-W*.32,W*.32)
+    view.panY=clamp(view.panY+dy,-H*.28,H*.28)
+end
+function Map.TouchMoved(dx,dy)
+    local slop=6/Draw.Zoom()
+    return dx*dx+dy*dy>=slop*slop
+end
+local function touchCenter()
+    if touchCount~=2 then return end
+    local x,y=0,0
+    for _,p in pairs(pointers) do
+        if p.target~='chart' then return end
+        x,y=x+p.x,y+p.y
+    end
+    return x*.5,y*.5
+end
+-- Some backends report one event per finger for the same touch frame.
+-- Read the pair together before drawing to avoid panning on a symmetric pinch.
+local function applyTouchPan()
+    if not touchPan then return end
+    local x,y=touchCenter()
+    local dx,dy=x-touchPan.x,y-touchPan.y
+    if dx==0 and dy==0 then return end
+    if not touchPan.drag and not Map.TouchMoved(dx,dy) then return end
+    local _,_,k,W,H=metrics()
+    pan(dx/k,dy/k,W,H)
+    touchPan.x,touchPan.y,touchPan.drag=x,y,true
+end
 local Layer=UI.Panel:Extend('RuinsWorldMap')
 function Layer:Render(vg)
+    applyTouchPan()
     local x,y,k,W,H=metrics()
     local ox,oy,step,top,bottom=frame(W,H,k)
     local left,right=Draw.ScrollBounds(W,progress())
@@ -141,7 +172,9 @@ function Layer:Render(vg)
 end
 function Map.SetNotice(text) notice=text end
 function Map.IsOpen() return layer~=nil end
-function Map.CancelPointers() pointers={};pointed=nil end
+function Map.CancelPointers()
+    pointers={};touchCount,touchPan=0,nil;pointed=nil
+end
 function Map.Close()
     if not layer then return end
     root:RemoveChild(layer);root,layer,view=nil,nil,nil;Map.CancelPointers()
@@ -182,56 +215,59 @@ function Map.Key(key)
     elseif key==KEY_RETURN or key==KEY_SPACE then travel() end
 end
 local function target(x,y,W,H)
-    if y>=0 and y<33 and x>W-66 then return 'close' end
+    if y>=0 and y<33 and x>W-66 and x<W then return 'close' end
     if y>=H-52 and y<=H-26 then
         if x>=16 and x<=77 then return 'ruins' end
         if x>=78 and x<=141 then return 'home' end
     end
     if x>=13 and x<W-13 and y>=34 and y<H-54 then return 'chart' end
 end
-local function pan(dx,dy,W,H)
-    view.panX=clamp(view.panX+dx,-W*.32,W*.32)
-    view.panY=clamp(view.panY+dy,-H*.28,H*.28)
+local function rebaseTouches()
+    local x,y=touchCenter()
+    touchPan=x and {x=x,y=y}
+    for _,p in pairs(pointers) do
+        p.startX,p.startY=p.x,p.y
+        p.drag=false
+        p.noTap=true
+    end
+    pointed=nil
 end
 function Map.Down(id,x,y,mode)
-    if pointers[id] or closing or progress()<1 then return end
+    if pointers[id] or closing or progress()<1 or (mode~='touch' and touchCount>0) then return end
     local u,v,W,H,density=screenPoint(x,y)
     local t=target(u,v,W,H)
-    if not t then return end
+    if mode=='touch' then
+        applyTouchPan()
+        if touchCount==0 then Map.CancelPointers() end
+        touchMode=true
+        touchCount=touchCount+1
+    elseif not t then return end
     local p={x=x,y=y,startX=x,startY=y,target=t,mode=mode}
-    if t=='chart' then
+    pointers[id]=p
+    if mode=='touch' and touchCount>1 then
+        rebaseTouches()
+    elseif t=='chart' then
         local ox,oy,k=frame(W,H,density)
         p.island=Model.Pick(view,(u-ox)/k,(v-oy)/k)
         pointed=p.island
     end
-    if mode=='touch' then
-        touchMode=true
-        for _,other in pairs(pointers) do
-            if other.mode=='touch' then
-                p.drag,other.drag=true,true
-                if p.target=='chart' and other.target=='chart' then p.pair,other.pair=true,true end
-            end
-        end
-    end
-    pointers[id]=p
 end
 function Map.Move(id,x,y)
     local p=pointers[id];if not p then return end
     local dx,dy=x-p.x,y-p.y
+    p.x,p.y=x,y
+    if p.mode=='touch' and touchCount>1 then return end
     if not p.drag then
         dx,dy=x-p.startX,y-p.startY
-        if dx*dx+dy*dy<25 then return end
+        if p.mode=='touch' then
+            if not Map.TouchMoved(dx,dy) then return end
+        elseif dx*dx+dy*dy<25 then return end
         p.drag=true
     end
-    p.x,p.y=x,y
     pointed=nil
     if p.target~='chart' then return end
     local _,_,k,W,H=metrics()
-    if p.pair then
-        local count=0
-        for _,other in pairs(pointers) do if other.pair then count=count+1 end end
-        if count>=2 then pan(dx/k/count,dy/k/count,W,H) end
-    elseif p.mode=='pan' then pan(dx/k,dy/k,W,H)
+    if p.mode=='pan' then pan(dx/k,dy/k,W,H)
     else
         view.yaw=(view.yaw+dx/k*.018)%(math.pi*2)
         view.pitch=clamp(view.pitch+dy/k*.012,.24,.96)
@@ -240,8 +276,14 @@ end
 function Map.Up(id,x,y)
     local p=pointers[id];if not p then return end
     if x then Map.Move(id,x,y) else x,y=p.x,p.y end
+    if p.mode=='touch' then applyTouchPan() end
     pointers[id]=nil
-    if p.drag or p.mode=='pan' then return end
+    if p.mode=='touch' then
+        touchCount=touchCount-1
+        rebaseTouches()
+    end
+    pointed=nil
+    if p.drag or p.noTap or p.mode=='pan' then return end
     local u,v,W,H,density=screenPoint(x,y)
     local t=target(u,v,W,H);if t~=p.target then return end
     if t=='close' then dismiss()

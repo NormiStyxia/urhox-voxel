@@ -1,7 +1,7 @@
 -- Production modal, rasterizer and region handlers with offline engine ports.
 package.path='scripts/?.lua;'..package.path
 local noop=function()end
-local now=0
+local now,pixelToHud=0,1
 GetTime=function()return {GetElapsedTime=function()return now end} end
 Vector3=function(x,y,z)return {x=x,y=y,z=z} end
 NVG_ALIGN_CENTER,NVG_ALIGN_RIGHT=1,2
@@ -10,7 +10,9 @@ nvgRGBA,nvgBeginPath,nvgRect,nvgFillColor,nvgFill=nvgRGBA or noop,nvgBeginPath o
 local draw=setmetatable(DrawPort or {},{__index=function()return noop end})
 draw.colors={deep={18,23,31}}
 draw.Metrics=function()return 896,504,{left=0,right=0,top=0,bottom=0} end
-draw.PixelToHUD=function()return 1 end
+draw.PixelToHUD=function()return pixelToHud end
+draw.Zoom=function()return 1 end
+draw.Snap=function(v)return math.floor(v/2+.5)*2 end
 package.loaded['ui.PixelDraw']=draw
 package.loaded['urhox-libs/UI']={Panel={Extend=function()return setmetatable({},{__call=function(t)return setmetatable({},{__index=t}) end})end}}
 local scroll=assert(loadfile('scripts/ui/PixelDraw.lua'))()
@@ -154,24 +156,68 @@ press(KEY_M);now=now+.3;assert(held);shot('05-home');assert(not home.NearForge(c
 -- Exercise the actual finger capture and release methods used by the raw Touch handlers.
 GetPlatform=function()return 'Web' end
 local touch=require('ui.TouchControls');package.loaded['ruins.GameSettings'].TouchDetected=noop
-input={numTouches=0};Node=function()return {CreateScriptObject=function()return {SubscribeToEvent=noop} end}end
+local touchEvents={}
+input={numTouches=0}
+Node=function()
+    return {CreateScriptObject=function()
+        return {SubscribeToEvent=function(_,name,handler)touchEvents[name]=handler end}
+    end}
+end
 touch.Attach({AddChild=noop},function()return {cool={},cooldown={},blocked=map.IsOpen()}end)
 local function touchEvent(name,id,x,y)
-    _G['RuinsTouch_'..name](nil,{GetInt=function(_,key)return ({TouchID=id,X=x,Y=y})[key] end})
+    touchEvents['Touch'..name](nil,nil,{GetInt=function(_,key)
+        return ({TouchID=id,X=x/pixelToHud,Y=y/pixelToHud})[key]
+    end})
 end
+pixelToHud=.5 -- raw events arrive in physical pixels at 2x density
+x,y=location('ruins')
+local gate=gateChecks
+touchEvent('Begin',7,x,y);touchEvent('Begin',8,2,2)
+touchEvent('End',8,2,2);touchEvent('End',7,x,y)
+assert(gateChecks==gate and M.region=='home','second contact outside the chart must cancel the tap')
+touchEvent('Begin',7,x,y);touchEvents.TouchCancel();touchEvent('End',7,x,y)
+assert(gateChecks==gate and M.region=='home','cancelled touch must not travel')
 local before=view.yaw;touchEvent('Begin',7,410,200);touchEvent('Move',7,450,210)
 getDisplay();assert(view.cellSize==1);local touchGroups=view.groups;local touchYaw=view.yaw
 touchEvent('End',7,450,210);getDisplay()
 assert(view.cellSize==1 and view.groups==touchGroups and view.yaw==touchYaw and view.yaw~=before and M.region=='home')
 local yaw=view.yaw;oldX,oldY=view.panX,view.panY
-touchEvent('Begin',1,250,170);touchEvent('Begin',2,350,170);touchEvent('Move',1,280,182);touchEvent('Move',2,380,182);touchEvent('End',2,380,182);touchEvent('End',1,280,182)
-assert(view.yaw==yaw and view.panX>oldX and view.panY>oldY and M.region=='home');shot('06-touch')
+touchEvent('Begin',1,250,170);touchEvent('Move',1,255,170)
+touchEvent('Begin',2,350,170)
+touchEvent('Move',1,240,170);touchEvent('Move',2,365,170)
+shot('06-touch-pinch')
+assert(view.yaw==yaw and view.panX==oldX and view.panY==oldY,'pinch must not pan or rotate')
+touchEvent('Move',1,270,182);touchEvent('Move',2,395,182)
+shot('06-touch')
+local _,_,mapScale=draw.ScrollMetrics()
+assert(view.yaw==yaw and math.abs(view.panX-oldX-30/mapScale)<.001 and math.abs(view.panY-oldY-12/mapScale)<.001)
+touchEvent('Begin',3,400,180)
+oldX,oldY=view.panX,view.panY
+touchEvent('Move',1,285,190);touchEvent('End',3,400,180);touchEvent('End',2,395,182)
+assert(view.yaw==yaw and view.panX==oldX and view.panY==oldY,'finger count changes must not move the chart')
+touchEvent('Move',1,290,190);assert(view.yaw==yaw)
+touchEvent('Move',1,296,190);assert(view.yaw~=yaw and M.region=='home','remaining finger should resume orbit')
+touchEvent('End',1,296,190)
 x,y=location('ruins');touchEvent('Begin',2,x,y);assert(M.region=='home');touchEvent('End',2,x,y)
 assert(M.region=='ruins' and not map.IsOpen() and ctl.safePos==spawn and clears==2 and not held)
 print('PASS one-finger orbit, two-finger pan, release-on-model return and correct anchor')
+pixelToHud=1
 press(KEY_M);now=now+.3;press(KEY_RIGHT);press(KEY_RETURN);assert(builds==1 and M.region=='home' and not map.IsOpen());press(KEY_M);now=now+.3;press(KEY_ESCAPE)
 now=now+.08;assert(map.StepClosing() and map.IsOpen());shot('07-rolling-up');now=now+.09;assert(map.StepClosing());assert(not map.IsOpen() and not held and restored==4)
 local flight=require('dragon.DragonFlight')
 local f0=flight.EdgeSpeed({pos=Vector3(12,0,3),travelYaw=90})
 local f1=flight.EdgeSpeed({pos=Vector3(home.x+12,0,3),arenaX=home.x,travelYaw=90})
 assert(f0==f1 and f1>18);print('PASS keyboard travel, Escape, reopen, pointer restoration, build reuse and dragon pad')
+
+env.TouchInput=require('ui.TouchInput')
+env.TouchControls=touch
+-- OpenWorldMap is local to the production chunk. Use its real M-key adapter.
+touch.onMap=function()press(KEY_M)end
+touch.Sync()
+local mapX,mapY=412,52
+touchEvent('Begin',9,mapX,mapY);assert(not map.IsOpen(),'map button must wait for release')
+touchEvent('Move',9,mapX+14,mapY);touchEvent('End',9,mapX,mapY);assert(not map.IsOpen())
+touchEvent('Begin',9,mapX,mapY);touchEvents.TouchCancel();touchEvent('End',9,mapX,mapY);assert(not map.IsOpen())
+touchEvent('Begin',9,mapX,mapY);touchEvent('End',9,mapX+2,mapY);assert(map.IsOpen())
+print('PASS mobile map button tap opens once; drag and cancellation do not open')
+map.Close()

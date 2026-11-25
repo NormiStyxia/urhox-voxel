@@ -3,6 +3,7 @@
 local UI = require('urhox-libs/UI')
 local Input = require('ui.TouchInput')
 local Draw = require('ui.PixelDraw')
+local WorldMap = require('ui.WorldMap')
 local SettingsMenu = require('ui.SettingsMenu')
 local Settings = require('ruins.GameSettings')
 local CombatState=require('combat.CombatState')
@@ -75,8 +76,7 @@ end
 local function Clamp(v,a,b) return math.max(a,math.min(b,v)) end
 local function Cancel()
     if M.housePanel then M.housePanel.contact=nil end
-    local map=package.loaded['ui.WorldMap']
-    if map and map.IsOpen() then map.CancelPointers() end
+    if WorldMap.IsOpen() then WorldMap.CancelPointers() end
     owners,buttons={},{}
     joy,lookID=nil,nil
     Input.Clear()
@@ -160,9 +160,8 @@ end
 function M.BeginTouch(id,x,y)
     Input.OnTouch(); M.Sync()
     Settings.TouchDetected()
-    local map=package.loaded['ui.WorldMap']
-    if map and map.IsOpen() then
-        owners[id]={kind='map'};map.Down(id,x,y,'touch');return
+    if WorldMap.IsOpen() then
+        owners[id]={kind='map'};WorldMap.Down(id,x,y,'touch');return
     end
     if SettingsMenu.IsOpen() then SettingsMenu.Click(x,y); return end
     if SettingsMenu.IsBlocked() then return end
@@ -175,7 +174,8 @@ function M.BeginTouch(id,x,y)
     if target then owners[id]={kind='gather',target=target.id}; return end
     for i,b in ipairs(TopButtons()) do
         if Hit(b,x,y,true,i) then
-            if b.name=='worldMap' and M.onMap then M.onMap();return
+            if b.name=='worldMap' and M.onMap then
+                owners[id]={kind='mapButton',x=x,y=y,button=b,index=i}
             elseif b.name=='menu' then Cancel(); M.menuOpen=not SettingsMenu.Open(); owners[id]={kind='retired'}
             elseif not Disabled(b) and not buttons[b.name] then buttons[b.name]=id; owners[id]={kind='button',name=b.name}; Input.Set(b.name,true) end
             return
@@ -208,8 +208,9 @@ function M.MoveTouch(id,x,y)
     end
     idle=0
     if o.kind=='map' then
-        local map=package.loaded['ui.WorldMap']
-        if map and map.IsOpen() then map.Move(id,x,y) end
+        if WorldMap.IsOpen() then WorldMap.Move(id,x,y) end
+    elseif o.kind=='mapButton' then
+        if WorldMap.TouchMoved(x-o.x,y-o.y) then o.kind='retired' end
     elseif o.kind=='joy' then JoyMove(x,y)
     elseif o.kind=='look' then Input.AddLook(x-o.x,y-o.y); o.x,o.y=x,y
     elseif o.kind=='button' and o.name=='attack' and current=='combat' and state.weapon=='bow' then
@@ -236,8 +237,12 @@ function M.EndTouch(id,x,y)
         local target=x and y and M.onGatherHit and M.onGatherHit(x,y)
         if target and target.id==o.target and M.onGather then M.onGather(target) end
     elseif o.kind=='map' then
-        local map=package.loaded['ui.WorldMap']
-        if map and map.IsOpen() then map.Up(id,x,y) end
+        if WorldMap.IsOpen() then WorldMap.Up(id,x,y) end
+    elseif o.kind=='mapButton' then
+        if x and y and M.onMap and not WorldMap.IsOpen() and not M.IsBlocked()
+            and not WorldMap.TouchMoved(x-o.x,y-o.y) and Hit(o.button,x,y,true,o.index) then
+            M.onMap()
+        end
     elseif o.kind=='joy' then
         releasedJoy,releasedFrame=joy,frame
         joy=nil; Input.SetMove(0,0); Input.Set('runIntent',false)
