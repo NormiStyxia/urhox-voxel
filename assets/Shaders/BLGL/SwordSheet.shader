@@ -65,7 +65,7 @@ void fragment() {
         float v = floor(UV.y * 16.0) / 16.0;
         float streak = vnoise(vec2(s * 2.6 + seed * 17.0, v * 9.0)) * 0.7
                      + vnoise(vec2(s * 8.0 + seed * 5.0, v * 17.0 + 3.1)) * 0.3;
-        keep = smoothstep(-0.03, 0.03, rim + streak * 0.3 + power * 0.12 - (0.42 + t * 1.1));
+        keep = smoothstep(-0.03, 0.03, rim + streak * 0.35 + power * 0.15 - (0.34 + t * 1.15));
         k = rim * 0.8 + power * 0.3 + (streak - 0.5) * 0.25 - t * 0.45 + (1.0 - smoothstep(0.0, 0.14, age)) * 0.5;
         // 最外一阶压成蓝色描边，白芯在亮背景上才读得出来
         k = mix(k, 0.3, step(0.95, rim));

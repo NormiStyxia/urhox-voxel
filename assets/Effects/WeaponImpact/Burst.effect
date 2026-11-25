@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<\!-- 突刺命中的球形迸射：粒子在小球面上出生，沿径向高速飞出，阻力迅速刹住。
-     从任何角度看都是一圈向外的亮线，不依赖朝向。 -->
 <ParticleSystem version="2" maxPoolSize="12">
     <Parameters>
         <Parameter name="Count" paramType="Scalar" scalar="1"/>

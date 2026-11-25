@@ -118,7 +118,7 @@ local function easeOut(u) return 1-(1-u)^3 end
 local function coneRadius(d,body)
     if d>=body then return LINE_RADIUS end
     local u=clamp((d-HEAD_BACK)/(body-HEAD_BACK),0,1)
-    return math.max(LINE_RADIUS,.74*CONE_RADIUS*(1-u)^1.35)
+    return math.max(LINE_RADIUS,.85*CONE_RADIUS*(1-u)^.9)
 end
 
 ---@param scene Node
@@ -682,7 +682,9 @@ function V:DrawThrust(g)
     -- 截面基：右、上（突进轴是水平的）
     local ex,ey,ez=dz,0.0,-dx
     ringCount=0
-    local headU=th.released and clamp(th.age/HEAD_LIFE,0,1) or 0.0
+    -- 突进中头部停在“刚亮过”的阶段（.22，仍远在撕开之前），色阶有白芯和蓝边，不是一团白；
+    -- 脱离后从这里接着老化
+    local headU=.22+(th.released and .78*clamp(th.age/HEAD_LIFE,0,1) or 0.0)
     local slide=th.released and HEAD_SLIDE*easeOut(clamp(th.age/(HEAD_LIFE*.85),0,1)) or 0.0
     -- 刚起步时锥体还短：头部按走过的路长大，锥身按走过的路拉长
     local grow=math.min(1,.35+th.s/1.2)
@@ -694,7 +696,7 @@ function V:DrawThrust(g)
         -- 脱离后向外散开：越往后的截面胀得越多
         for _,p in ipairs(HEAD_PROFILE) do
             local d=p[1]*grow
-            local r=p[2]*CONE_RADIUS*grow*(1+.35*headU*d/HEAD_BACK)
+            local r=p[2]*CONE_RADIUS*grow*(1+.35*(headU-.22)*d/HEAD_BACK)
             ring(fx-dx*d,fy-dy*d,fz-dz*d,r,d,headU,1-.3*d/HEAD_BACK,sTip-d)
         end
     end
