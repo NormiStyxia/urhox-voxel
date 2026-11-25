@@ -1,6 +1,7 @@
 local UI=require('urhox-libs/UI')
 local Draw=require('ui.PixelDraw')
 local Settings=require('ruins.GameSettings')
+local DebugLog=require('ruins.DebugLog')
 local M={}
 -- Forge owns the visibility signal; the global survives module-cache key differences.
 local forgeHiddenLogged=false
@@ -52,10 +53,14 @@ local function Sync()
     node=Node(); receiver=node:CreateScriptObject('LuaScriptObject')
     receiver:SubscribeToEvent('Update',function(_,_,data)
         elapsed,frames=elapsed+data:GetFloat('TimeStep'),frames+1
-        if elapsed>=.5 then
+        local snapshot=DebugLog.GetPerformance and DebugLog.GetPerformance()
+        if snapshot and snapshot.fps then
+            text=string.format('FPS %.0f | %.1fms P95 %.1f | peak %.1f | B%d P%d | %s',
+                snapshot.fps,snapshot.frameMs,snapshot.p95,snapshot.peak,snapshot.batches,snapshot.primitives,snapshot.topText or '')
+        elseif elapsed>=.5 then
             text=string.format('FPS %.0f · %.1f ms',frames/elapsed,elapsed*1000/frames)
-            elapsed,frames=0,0
         end
+        if elapsed>=.5 then elapsed,frames=0,0 end
     end)
 end
 function M.Attach(root)

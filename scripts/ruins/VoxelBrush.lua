@@ -11,6 +11,7 @@
 -- ====================================================================
 
 local M = {}
+local Checkpoint = require("ruins.BuildScheduler").Checkpoint
 
 local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 
@@ -98,17 +99,25 @@ function B:Box(x0, y0, z0, x1, y1, z1, mat)
     if i1 < i0 or j1 < j0 or k1 < k0 then return end
     local g = self.grid
     if type(mat) == "number" then
+        Checkpoint()
         g:FillBox(i0, j0, k0, i1, j1, k1, true)
+        Checkpoint()
         g:PaintBox(i0, j0, k0, i1, j1, k1, mat)
+        Checkpoint()
     elseif mat == false then
+        Checkpoint()
         g:FillBox(i0, j0, k0, i1, j1, k1, false)
+        Checkpoint()
     else
+        local work = 0
         for i = i0, i1 do
             for j = j0, j1 do
                 for k = k0, k1 do
                     local cx, cy, cz = self:Center(i, j, k)
                     local m = mat(cx, cy, cz, i, j, k)
                     if m ~= nil then self:Set(i, j, k, m) end
+                    work = work + 1
+                    if work % 128 == 0 then Checkpoint() end
                 end
             end
         end
@@ -124,13 +133,19 @@ function B:Shape(x0, y0, z0, x1, y1, z1, fn, colFn)
     local j0, j1 = self:Range(min(y0, y1), max(y0, y1), 2)
     local k0, k1 = self:Range(min(z0, z1), max(z0, z1), 3)
     local s, lo = self.s, self.lmin
+    local work = 0
+    local columns = 0
     for i = i0, i1 do
         for k = k0, k1 do
+            columns = columns + 1
+            if columns % 64 == 0 then Checkpoint() end
             if colFn == nil or colFn(lo[1] + (i + 0.5) * s, lo[3] + (k + 0.5) * s) then
                 for j = j0, j1 do
                     local cx, cy, cz = self:Center(i, j, k)
                     local m = fn(cx, cy, cz, i, j, k)
                     if m ~= nil then self:Set(i, j, k, m) end
+                    work = work + 1
+                    if work % 128 == 0 then Checkpoint() end
                 end
             end
         end
@@ -177,12 +192,15 @@ end
 function B:Collect()
     local list = {}
     local g = self.grid
+    local work = 0
     for i = 0, self.nx - 1 do
         for j = 0, self.ny - 1 do
             for k = 0, self.nz - 1 do
                 if g:IsSolid(i, j, k) then
                     list[#list + 1] = { i, j, k, math.tointeger(g:GetVoxelMaterial(i, j, k)) or 0 }
                 end
+                work = work + 1
+                if work % 128 == 0 then Checkpoint() end
             end
         end
     end

@@ -1,0 +1,145 @@
+{
+    "version": 2,
+    "script": "ruins_main.lua",
+    "result": "FAIL",
+    "duration_ms": 199847,
+    "frames_completed": 10000,
+    "phases": {
+        "load": {
+            "result": "PASS",
+            "errors": []
+        },
+        "init": {
+            "result": "PASS",
+            "errors": []
+        },
+        "run": {
+            "result": "FAIL",
+            "errors": [
+                {
+                    "category": "engine",
+                    "message": "Frame time spike: 9012.53ms (threshold: 100ms)",
+                    "frame": 3
+                },
+                {
+                    "category": "engine",
+                    "message": "Frame time spike: 198.053ms (threshold: 100ms)",
+                    "frame": 13
+                },
+                {
+                    "category": "engine",
+                    "message": "Frame time spike: 217.885ms (threshold: 100ms)",
+                    "frame": 7412
+                },
+                {
+                    "category": "engine",
+                    "message": "Frame time spike: 118.399ms (threshold: 100ms)",
+                    "frame": 7523
+                },
+                {
+                    "category": "engine",
+                    "message": "Frame time spike: 396.278ms (threshold: 100ms)",
+                    "frame": 7568
+                },
+                {
+                    "category": "engine",
+                    "message": "Frame time spike: 1911.16ms (threshold: 100ms)",
+                    "frame": 7579
+                },
+                {
+                    "category": "engine",
+                    "message": "Frame time spike: 229.892ms (threshold: 100ms)",
+                    "frame": 7580
+                },
+                {
+                    "category": "engine",
+                    "message": "Frame time spike: 449.41ms (threshold: 100ms)",
+                    "frame": 7581
+                }
+            ]
+        },
+        "scene": {
+            "result": "PASS",
+            "errors": [],
+            "node_count": 1778,
+            "component_count": 3038,
+            "scene_exists": true
+        }
+    },
+    "state_snapshots": [
+        {
+            "frame": 1,
+            "phase": "init",
+            "nodes": 0,
+            "components": 0,
+            "hash": 0,
+            "frame_time_ms": 2455.638916015625
+        },
+        {
+            "frame": 10,
+            "phase": "run",
+            "nodes": 0,
+            "components": 0,
+            "hash": 0,
+            "frame_time_ms": 16.607999801635743
+        },
+        {
+            "frame": 5000,
+            "phase": "run",
+            "nodes": 0,
+            "components": 0,
+            "hash": 0,
+            "frame_time_ms": 16.628000259399415
+        },
+        {
+            "frame": 10000,
+            "phase": "run",
+            "nodes": 23,
+            "components": 48,
+            "hash": 117189901,
+            "frame_time_ms": 17.850000381469728
+        }
+    ],
+    "scene_stalled": false,
+    "max_frame_time_ms": 9012.53125,
+    "update_defined": false,
+    "component_census": {
+        "Octree": 1,
+        "DebugRenderer": 1,
+        "VoxelPhysicsWorld": 1,
+        "CascadeParticleSystemManager": 1,
+        "Zone": 1,
+        "SkyLightCapture": 1,
+        "Light": 14,
+        "ProceduralSky": 2,
+        "Skybox": 2,
+        "CustomGeometry": 1985,
+        "VoxelVolume": 431,
+        "Terrain": 1,
+        "GrassField": 2,
+        "TerrainPatch": 441,
+        "VoxelChunkDrawable": 2,
+        "StaticModel": 88,
+        "CascadeParticleSystemInstance": 7,
+        "CascadeSpriteEmitter": 28,
+        "VoxelCharacterController": 1,
+        "BillboardSet": 4,
+        "SoundSource": 12,
+        "SoundSource3D": 12
+    },
+    "test_result": "PASSED",
+    "test_assertions": {
+        "total": 5,
+        "passed": 5,
+        "failed": 0
+    },
+    "test_issues": [],
+    "missing_resources": [],
+    "missing_engine_resources": [],
+    "summary": {
+        "lua_errors": 0,
+        "resource_errors": 0,
+        "engine_errors": 8,
+        "total_errors": 8
+    }
+}

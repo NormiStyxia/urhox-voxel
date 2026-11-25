@@ -1,0 +1,58 @@
+-- 启动专用协作调度；普通同步建造和家园协程不会被检查点打断。
+local M = {}
+---@class RuinsBuildJob
+---@field thread thread
+---@field deadline number
+---@field budget number
+---@field done boolean
+---@field cancelled boolean
+---@field error string|nil
+---@field frames integer
+---@field maxSlice number
+---@field checks integer
+---@type RuinsBuildJob|nil
+local active
+
+function M.Checkpoint(force)
+    if not active or coroutine.running() ~= active.thread then return end
+    active.checks = active.checks + 1
+    -- 某些 Runtime 的 elapsedTime 只在换帧时刷新；次数上限保证仍会让出执行权。
+    if force or active.checks >= 64 or Time:GetSystemTime() * .001 >= active.deadline then
+        coroutine.yield()
+    end
+end
+
+---@param work fun()
+---@param budget? number
+---@return RuinsBuildJob
+function M.New(work, budget)
+    return { thread = coroutine.create(work), deadline = 0.0, budget = budget or .008,
+        done = false, cancelled = false, frames = 0, maxSlice = 0.0, checks = 0 }
+end
+
+---@param job RuinsBuildJob
+function M.Step(job)
+    if job.done or job.cancelled or job.error then return end
+    local started = Time:GetSystemTime() * .001
+    job.deadline = started + job.budget
+    job.checks = 0
+    active = job
+    local ok, err = coroutine.resume(job.thread)
+    active = nil
+    job.frames = job.frames + 1
+    job.maxSlice = math.max(job.maxSlice, Time:GetSystemTime() * .001 - started)
+    if not ok then
+        job.error = debug.traceback(job.thread, tostring(err))
+    else
+        job.done = coroutine.status(job.thread) == 'dead'
+    end
+end
+
+---@param job RuinsBuildJob
+function M.Cancel(job)
+    job.cancelled = true
+    -- 不再恢复协程；释放其中持有的场景、Grid 和生成中的局部表。
+    coroutine.close(job.thread)
+end
+
+return M

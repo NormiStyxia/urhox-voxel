@@ -134,6 +134,13 @@ Breath.Register(Controller)
 ---@field forceCamMode string|nil
 ---@field stream table|nil Ordinary breath owned by RuinsDragon.
 local M = {trainingMode=true}
+---@class RuinsStartupState
+---@field job RuinsBuildJob|nil
+---@field node Node|nil
+---@field receiver LuaScriptObject|nil
+---@field scheduler table
+---@field loading table
+M.startup = {scheduler=require("ruins.BuildScheduler"), loading=require("ruins.BuildLoading")} --[[@as RuinsStartupState]]
 local Station=require('ruins.TrainingStation')
 local Training={position=Vector3(0,.5,0)} -- BuildAltar is .5 m above the court at the origin.
 local Resources={world=require('ruins.RuinsResources'),prompt=require('ui.MaterialPrompt'),catalog=require('combat.MaterialCatalog')}
@@ -1097,8 +1104,9 @@ local function AttachTouchControls()
 end
 
 -- ---------------------------------------------------------------- 启动
-function M.Start()
-    if scene_ then M.Stop() end
+do
+-- Startup-only closure leaves no additional locals alive in the module chunk.
+local function StartSceneNow(onReady)
     M.region,lastRuinsLanding,Terrain.home='ruins',nil,nil
     time_,stage_,farView=0,'gate',false
     M.mounted,M.roared,M.spread,M.settled,M.wakeT=false,false,false,false,0
@@ -1123,6 +1131,7 @@ function M.Start()
     local t0 = GetTime():GetElapsedTime()
     GroundContact.Reset()
     scene_ = Scene()
+    scene_.updateEnabled = false -- No physics/scene updates while the build coroutine yields.
     scene_:CreateComponent("Octree")
     scene_:CreateComponent("DebugRenderer")
     world_ = scene_:CreateComponent("VoxelPhysicsWorld")
@@ -1143,7 +1152,25 @@ function M.Start()
     Pal.Setup(world_)
     SetupLighting()
     Terrain.Build(world_, scene_)
-    Build.Build(world_, scene_)
+    M.startup.loading.Set("terrain", 0.18, "地形完成，正在生成遗迹结构…")
+    ---@type table<string, number[]>
+    local ranges = {
+        court={.18,.20}, altar={.20,.22}, colonnade={.22,.25}, fallen={.25,.27},
+        dome={.27,.29}, steles={.29,.31}, parapet={.31,.33}, stairs={.33,.36},
+        wall={.36,.60}, hall={.60,.63}, aqueduct={.63,.66},
+        vegetation={.66,.94}, floaters={.94,.96},
+    }
+    local function BuildProgress(stage, completed, total)
+        local range = ranges[stage] or {.18,.18}
+        local fraction = math.max(0, math.min(1, completed / math.max(1, total)))
+        local message = stage == "wall" and "正在生成外城墙…"
+            or stage == "vegetation" and "正在生成植被…"
+            or stage == "floaters" and "正在布置悬浮碎岩…" or "正在生成遗迹结构…"
+        M.startup.loading.Set(stage, range[1] + (range[2]-range[1])*fraction, message)
+        M.startup.scheduler.Checkpoint()
+    end
+    Build.Build(world_, scene_, BuildProgress)
+    M.startup.loading.Set("structures", 0.96, "正在准备光照和谜题…")
     M.atmosphere:SetPillarLayout(Build,Terrain.RING_Y) -- intact/broken layout now known
     M.warm = RuinsWarmLayout.Build(scene_, world_) -- 外环草地上的夜间篝火
     Puzzles.Build(world_, scene_)
@@ -1247,6 +1274,12 @@ function M.Start()
         if part.volume then part.volume.collisionLayer = 2; part.volume.collisionMask = 0 end
     end
     nomi_.aimMask = 0xffffffff & ~2
+    M.scene, M.world, M.puzzles, M.nomiCtl, M.caster, M.fx = scene_, world_, Puzzles, nomi_, caster_, fx_
+    -- Quality requires the completed scene, but gameplay stays suspended until loading is gone.
+    if onReady then onReady() end
+    M.startup.loading.Set("complete", 1.0, "生成完成")
+    coroutine.yield() -- Render 100% for a full frame with no gameplay handlers bound.
+    M.startup.loading.Stop()
     HUD.Build(Spells.SPELLS)
     AttachTouchControls()
     Resources.attach()
@@ -1271,10 +1304,47 @@ function M.Start()
     SubscribeToEvent("KeyDown", "Ruins_HandleKeyDown")
     SubscribeToEvent("InputFocus", "Ruins_HandleInputFocus")
     SubscribeToEvent("EnemyAttackCue", "Ruins_HandleEnemyAttackCue")
+    scene_.updateEnabled = true
     RUINS = M
-    M.scene, M.world, M.puzzles, M.nomiCtl, M.caster, M.fx = scene_, world_, Puzzles, nomi_, caster_, fx_
     print(string.format("RuinsScene: ready in %.2fs, volumes %d", GetTime():GetElapsedTime() - t0, world_:GetVolumeCount()))
 end
+
+function M.CancelStartup()
+    local state = M.startup
+    if state.receiver then state.receiver:UnsubscribeFromAllEvents() end
+    if state.node then state.node:Remove() end
+    state.node, state.receiver = nil, nil
+    if state.job then state.scheduler.Cancel(state.job); state.job=nil end
+end
+
+---@param onReady? fun()
+function M.Start(onReady)
+    if scene_ or M.startup.job or M.startup.loading.IsActive() then M.Stop() end
+    M.startup.loading.Start()
+    M.startup.loading.Set("prepare", 0.0, "准备生成时之遗迹…")
+    M.startup.job = M.startup.scheduler.New(function()
+        -- 先让加载界面完成至少一帧渲染，避免首个体素阶段遮住进度条。
+        coroutine.yield()
+        StartSceneNow(onReady)
+    end, 0.009)
+    M.startup.node = Node()
+    M.startup.receiver = M.startup.node:CreateScriptObject("LuaScriptObject")
+    M.startup.receiver:SubscribeToEvent("Update", function()
+        local job = M.startup.job
+        if not job then return end
+        M.startup.scheduler.Step(job)
+        if job.error then
+            print("RuinsScene: async build failed: " .. tostring(job.error))
+            -- Cleanup may destroy the UI context; create the error page afterwards.
+            M.Stop()
+            M.startup.loading.Start()
+            M.startup.loading.Error("场景生成失败，请重新打开预览")
+        elseif job.done then
+            M.CancelStartup()
+        end
+    end)
+end
+end -- startup closure scope
 
 -- 巨龙动画测试面板（隐藏，F10 打开；面板代码在 dragon/DragonDebugUI.lua）
 function M.ToggleDebugPanel()
@@ -1406,6 +1476,13 @@ end
 function Ruins_HandleKeyDown(eventType, eventData)
     local mapKey=eventData:GetInt('Key')
     local repeated=eventData:GetBool('Repeat')
+    if mapKey==KEY_F3 and input:GetKeyDown(KEY_SHIFT) then
+        if not repeated then
+            CombatSettings.Set('debugLog',not CombatSettings.Get('debugLog'))
+            CombatHUD.Say('性能诊断 · '..(CombatSettings.Get('debugLog') and '开' or '关'),1.2)
+        end
+        return
+    end
     local station=M.trainingStation
     if station then
         if station:HandleKey(mapKey,repeated) or Training.blocked() then return end
@@ -1618,19 +1695,19 @@ local function HandleCombatDebugKeys(allowed)
         local on=not CombatState.GetSetting('cameraShake')
         CombatState.SetSetting('cameraShake',on); CombatHUD.Say('镜头震动 · '..(on and '开' or '关'))
     end
-    if Press(KEY_F3) then
+    if Press(KEY_F3) and not Down(KEY_SHIFT) then
         local on=not CombatState.GetSetting('cameraFov')
         CombatState.SetSetting('cameraFov',on); CombatHUD.Say('动作镜头 / FOV · '..(on and '开' or '关'))
-    end
-    if Press(KEY_F6) then
-        local on=not CombatState.GetSetting('aimAssist')
-        CombatState.SetSetting('aimAssist',on)
-        CombatHUD.Say('辅助瞄准 · '..(on and '开' or '关'),1.2)
     end
     if Press(KEY_F5) then
         local on=not CombatState.GetSetting('damageNumbers')
         CombatState.SetSetting('damageNumbers',on)
         CombatHUD.Say('伤害数字 · '..(on and '开' or '关'),1.2)
+    end
+    if Press(KEY_F6) then
+        local on=not CombatState.GetSetting('aimAssist')
+        CombatState.SetSetting('aimAssist',on)
+        CombatHUD.Say('辅助瞄准 · '..(on and '开' or '关'),1.2)
     end
     if M.trainingMode then return end
     if Press(KEY_F11) then Safe('Debug.F11',StartCombatTest) end
@@ -2458,6 +2535,9 @@ function Ruins_HandlePostUpdate(eventType, eventData)
 end
 
 function M.Stop()
+    if scene_ then scene_.updateEnabled = false end
+    M.CancelStartup()
+    if M.startup.loading.IsActive() then M.startup.loading.Stop() end
     if M.trainingStation then M.trainingStation:Destroy(); M.trainingStation=nil end
     Training.release=false
     Resources.prompt.Clear();Resources.consumed=false;Resources.nextRefreshAt=nil
