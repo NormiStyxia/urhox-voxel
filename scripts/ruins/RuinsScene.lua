@@ -134,6 +134,7 @@ Breath.Register(Controller)
 ---@field forceCamMode string|nil
 ---@field stream table|nil Ordinary breath owned by RuinsDragon.
 local M = {trainingMode=true}
+M.WEAPON_SKILL_COOLDOWN=4
 ---@class RuinsStartupState
 ---@field job RuinsBuildJob|nil
 ---@field node Node|nil
@@ -761,8 +762,8 @@ local function StartCombat()
         attackMotion=function(motion,air) return nomi_:ClipAttackMotion(motion,air) end,
         aimPitch=function()return nomi_.camPitch end,
         intent=function() local a=math.rad(nomi_.camYaw);return Vector3(math.sin(a),0,math.cos(a)) end,
-        assist=function(intent,selectTarget)
-            return nomi_:AssistMelee(CombatEnemies(),CombatCast,intent,selectTarget and CombatState.GetSetting('aimAssist'))
+        assist=function(intent,selectTarget,opts)
+            return nomi_:AssistMelee(CombatEnemies(),CombatCast,intent,selectTarget and CombatState.GetSetting('aimAssist'),opts)
         end,
         protected=function() return not OnFoot() or voidInputBlocked or animPreview_.index>0 end,
         captureBowShot=function(shot)
@@ -1820,12 +1821,12 @@ local function HandleSpells(dt, aim)
     local armed=CombatState.InCombat()
     if Press(KEY_Q) and time_>=(M.weaponSkillReadyAt or 0) then
         if armed then
-            if combatMoves_:Action('heavy') then M.weaponSkillReadyAt=time_+4 end
+            if combatMoves_:Action('heavy') then M.weaponSkillReadyAt=time_+M.WEAPON_SKILL_COOLDOWN end
         elseif caster_:Ready('shatter') then
             caster_.charge=1
             caster_:Cast('shatter',aim)
             caster_.charging,caster_.charge=false,0
-            M.weaponSkillReadyAt=time_+4
+            M.weaponSkillReadyAt=time_+M.WEAPON_SKILL_COOLDOWN
         end
         return
     end
@@ -2342,6 +2343,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     -- HUD
     HUD.UpdateSlots(caster_.cool, caster_.charging and caster_.charge or 0,Spells.ShatterRadius(caster_.charge))
+    HUD.SetWeaponSkillCooldown((M.weaponSkillReadyAt or 0)-time_,M.WEAPON_SKILL_COOLDOWN,dt)
     if banner.t > 0 then
         banner.t = banner.t - dt
         if banner.t <= 0 then HUD.SetMessage(caster_.message) end

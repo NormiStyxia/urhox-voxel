@@ -186,12 +186,12 @@ test("uncontrolled bones untouched and root offset does not accumulate",function
         sameRotation(c.bones.cloak.rotation,Quaternion(17,2,3))
     end
 end)
-test("thrust coils back, drives the hand out level and leans into the dash",function()
+test("thrust fires on press, holds the hand out level and leans into the dash",function()
     local id="sword_heavy_release";local dur=D.Clips[id].dur
     local function hand(t) return A.DebugSample(id,t)._ik.arm_right.authored end
-    assert(hand(.10)[3]<.15 and hand(.10)[2]<1.0,"coil draws the hand in low beside the hip")
-    assert(hand(.20)[3]>.7 and hand(.20)[2]>1.1,"launch holds the arm level in front of the chest")
-    assert(A.DebugSample(id,.20).body[1]>20,"torso leans into the dash")
+    assert(hand(.06)[3]>.6,"no coil: the hand is already driving forward")
+    assert(hand(.15)[3]>.7 and hand(.15)[2]>1.1,"dash holds the arm level in front of the chest")
+    assert(A.DebugSample(id,.12).body[1]>20,"torso leans into the dash")
     for i=0,100 do assert(math.abs(A.DebugSample(id,dur*i/100).body[2])<=25,"no wind-up spin") end
     near(A.DebugSample(id,dur).body[2],0)
 end)
@@ -226,12 +226,12 @@ test("R1 move timings and cancel windows are authored once",function()
         near(c.events[1].t*c.dur,v[2]);near(c.events[2].t*c.dur,v[3]);near(c.events[3].t*c.dur,v[4])
         near(c.trail[2],v[3]+.06)
     end
-    -- Thrust: one hit window spanning the dash, then a cancellable recovery.
-    local thrust=D.Clips.sword_heavy_release;near(thrust.dur,.70)
-    local want={{"hit_on",.10},{"hit_off",.30},{"cancel_open",.46},{"cancel_close",.70}}
+    -- Thrust fires on press: hit window opens at once and spans the dash.
+    local thrust=D.Clips.sword_heavy_release;near(thrust.dur,.60)
+    local want={{"hit_on",.03},{"hit_off",.22},{"cancel_open",.36},{"cancel_close",.60}}
     assert(#thrust.events==#want)
     for i,e in ipairs(want) do assert(thrust.events[i][1]==e[1]);near(thrust.events[i].t*thrust.dur,e[2],1e-9) end
-    near(thrust.phases.active[1],.10);near(thrust.phases.active[2],.30)
+    near(thrust.phases.active[1],.03);near(thrust.phases.active[2],.22)
     near(D.Clips.hit_light.dur,.24);near(D.Clips.hit_heavy.dur,.42)
     near(D.Clips.knockdown.dur,.55);near(D.Clips.getup.dur,.45)
 end)

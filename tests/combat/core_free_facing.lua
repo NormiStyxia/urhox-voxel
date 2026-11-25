@@ -16,8 +16,17 @@ for _,targets in ipairs({{behind},{far},{dead},{off},{a}}) do
  direction,target=C.SelectMeleeTarget(Vector3.ZERO,Vector3.FORWARD,targets,targets[1]==a and wall or nil)
  assert(not target and direction.z==1,'no hidden/remote/dead/inactive/behind selection')
 end
+-- Thrust acquisition looks down its dash; a locked target is kept while eligible.
+local ahead,aside=enemy(0,6),enemy(5.2,3)
+direction,target=C.SelectMeleeTarget(Vector3.ZERO,Vector3.FORWARD,{aside,ahead},nil,C.THRUST_TARGETING)
+assert(target==ahead and direction.z>.99,'thrust locks a distant enemy ahead')
+direction,target=C.SelectMeleeTarget(Vector3.ZERO,Vector3.FORWARD,{aside},nil,C.THRUST_TARGETING)
+assert(not target and direction.z==1,'thrust ignores an enemy outside its front cone')
+local near1,near2=enemy(0,1.2),enemy(.3,1.0)
+direction,target=C.SelectMeleeTarget(Vector3.ZERO,Vector3.FORWARD,{near1,near2},nil,{range=3.6,cone=75,near=1.5,prefer=near2})
+assert(target==near2,'chain keeps its locked target')
 local rig={SetActive=function()end,SetPose=function()end,GetStats=function()return {attack=10,speed=1,reach=1,draw=.7}end}
-local position,forward=Vector3.ZERO,-Vector3.FORWARD
+local position,forward=Vector3.ZERO,Vector3(.5,0,.866):Normalized()
 local cam=Camera.New()
 local calls=0
 local function new()

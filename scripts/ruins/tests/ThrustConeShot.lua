@@ -17,7 +17,7 @@ local body_
 local frame = 0
 local pending = nil ---@type string|nil
 local DT = 1 / 60
-local CLIP = { start = .08, stop = .30, distance = 5.0, hitOn = .10, hitOff = .30, dur = .70 }
+local CLIP = { start = 0, stop = .22, distance = 5.0, hitOn = .03, hitOff = .22, dur = .60 }
 -- 每轮：相机偏航（相对 +Z 突进方向）、俯仰、距离；是否有木桩
 local ROUNDS = {
     { yaw = 90, pitch = 8, dist = 9.0 },

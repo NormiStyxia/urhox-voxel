@@ -88,7 +88,7 @@ local t,events=C.SeekPreview(preview,'sword_light_1',.20,4/30)
 S.near(t,.20); assert(C.PreviewPhase('sword_light_1',t)=='active' and events:find('hit_on',1,true))
 t,events=C.SeekPreview(preview,'sword_light_1',.10,.18)
 assert(C.PreviewPhase('sword_light_1',t)=='anticipation' and not events:find('hit_on',1,true))
-t,events=C.SeekPreview(preview,'sword_heavy_release',.12,.09) -- the thrust's hit_on
+t,events=C.SeekPreview(preview,'sword_heavy_release',.04,.02) -- the thrust's hit_on
 assert(C.PreviewPhase('sword_heavy_release',t)=='active' and events:find('hit_on',1,true))
 assert(preview.queueCount==0,'seek drains preview events without firing gameplay')
 

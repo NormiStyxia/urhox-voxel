@@ -78,21 +78,32 @@ local function Flat(v,fallback)
     local d=Vector3(v.x,0,v.z)
     return d:LengthSquared()>.0001 and d:Normalized() or fallback
 end
+-- Target acquisition ranges. Ordinary swings look a step around the blade;
+-- the thrust looks down its dash, in front only.
+C.MELEE_TARGETING={range=3.6,cone=75,near=1.5}
+C.THRUST_TARGETING={range=7.0,cone=40,near=0}
 -- Intent is independent of body yaw. Select once, never track during a strike.
-function C.SelectMeleeTarget(position,intent,enemies,cast)
+-- opts.prefer: the target locked by the previous swing; kept while it stays
+-- eligible, so a chain never jumps between two enemies.
+function C.SelectMeleeTarget(position,intent,enemies,cast,opts)
     intent=Flat(intent,Vector3.FORWARD)
+    local range=opts and opts.range or 3.6
+    local cone=math.cos(math.rad(opts and opts.cone or 75))
+    local near=opts and opts.near or 1.5
+    local prefer=opts and opts.prefer
     local best,bestDir,bestScore=nil,intent,math.huge
     local origin=position+Vector3(0,.9,0)
     for _,enemy in ipairs(enemies) do
         if enemy.active~=false and not enemy.dead and enemy.position then
             local delta=enemy.position-position --[[@as Vector3]]
             local distance=math.sqrt(delta.x*delta.x+delta.z*delta.z)
-            if distance>.001 and distance<=3.6 and math.abs(delta.y)<=2 then
+            if distance>.001 and distance<=range and math.abs(delta.y)<=2 then
                 local direction=Flat(delta,intent)
                 local dot=direction:DotProduct(intent)
-                local limit=distance<=1.5 and 0 or math.cos(math.rad(75))
+                local limit=distance<=near and 0 or cone
                 if dot>=limit and Hit.Visible(origin,enemy.position+Vector3(0,.9,0),cast) then
-                    local score=(1-dot)*2+distance/3.6
+                    local score=(1-dot)*2+distance/range
+                    if enemy==prefer then score=-1 end
                     if score<bestScore then best,bestDir,bestScore=enemy,direction,score end
                 end
             end
@@ -196,7 +207,8 @@ function C:Play(id,fadeIn,entryFrom)
     if self.bowCancelHandle then self.anim:Stop(self.bowCancelHandle,0);self.bowCancelHandle=nil end
     local stats=self.rig:GetStats()
     -- Sword attacks use a slightly slower clock so the anticipation and weight transfer read clearly.
-    local speed=(id:find('sword_light_',1,true) or id=='sword_heavy_release') and .90 or 1
+    -- The thrust is instant on the press and keeps the authored clock.
+    local speed=id:find('sword_light_',1,true) and .90 or 1
     local params=self.playParams
     for k in pairs(params) do params[k]=nil end
     params.weaponInHand=self:WeaponInHand() and 1 or 0
@@ -371,12 +383,19 @@ function C:Action(kind,axis,entryFrom)
         return true
     end
     self.state.Activity(true)
+    -- Direction: the movement input if any, otherwise where the body faces
+    -- (never the camera). A target in range then wins; a whiff keeps it.
     local intent=axis or self.inputAxis or Vector3.ZERO
-    if intent:LengthSquared()<.18*.18 then intent=self.o.intent and self.o.intent() or self.o.forward() end
+    if intent:LengthSquared()<.18*.18 then intent=self.o.forward() end
     self.moveDir=Flat(intent,Vector3.FORWARD)
     if self.state.GetWeapon()=='sword' and self.o.assist then
-        self.moveDir,self.strikeTarget=self.o.assist(self.moveDir,kind~='hold')
+        local opts=kind=='heavy' and C.THRUST_TARGETING or C.MELEE_TARGETING
+        local locked=self.lockTarget
+        opts.prefer=locked and not locked.dead and locked.active~=false and locked or nil
+        self.moveDir,self.strikeTarget=self.o.assist(self.moveDir,kind~='hold',opts)
+        opts.prefer=nil
         self.moveDir=self.moveDir or Flat(intent,Vector3.FORWARD)
+        self.lockTarget=self.strikeTarget
     end
     local bow=self.state.GetWeapon()=='bow'
     if bow then

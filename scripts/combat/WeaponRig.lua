@@ -640,7 +640,7 @@ function Rig:BeginSlash(combo,heavy,dir)
     end
     self.wingGlow=math.max(self.wingGlow or 0,heavy and 1 or .8)
 end
---- Thrust coil: the whole blade lights up and the tip glints before the launch.
+--- Thrust press: the whole blade flashes and the tip glints as it launches.
 function Rig:ThrustWindup()
     if self.disposed or self.pose~='hand' or self.active~='sword' or not self.swordVfx or not self.trailEnabled then return false end
     local pivot=self.entries.sword.pivot

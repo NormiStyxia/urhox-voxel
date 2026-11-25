@@ -34,6 +34,8 @@ local displayMessage=''
 local messageFrame,hideFrame=3,0
 local cool,cd={},{}
 local charge,crossVisible,targetGold=0,true,false
+local SKILL_FLASH=.35
+local skillCool,skillTotal,skillFlash=0.0,1.0,0.0
 local help=false
 local C=Draw.colors
 -- 三个法术的按键色：左键碎时红、E 冻结蓝、R 回溯黄
@@ -204,11 +206,22 @@ local function RenderHUD(self,vg)
     if not selecting and not preview and not touch and CombatHUD.Active() then
         local list=COMBAT_BUTTONS
         list[1].icon=CombatHUD.Weapon()
-        -- Sword: heavy = hold left button (cross slash); right button is the bow's crystal shot.
-        list[2].key=CombatHUD.Weapon()=='bow' and '右键' or 'Q'
+        -- Sword: Q = meteor thrust (cooldown mask); right button is the bow's crystal shot.
+        local sword=CombatHUD.Weapon()~='bow'
+        list[2].key=sword and 'Q' or '右键'
         for i,b in ipairs(list) do
             local x,y=Draw.Snap(w/2+(i-2.5)*78),Draw.Snap(h-s.bottom-62)
-            Draw.Button(vg,b,x,y,.92,false,false,false,0,1,i==1 and CombatHUD.Charge() or 0)
+            local skill=sword and i==2
+            Draw.Button(vg,b,x,y,.92,false,false,false,skill and skillCool or 0,skill and skillTotal or 1,i==1 and CombatHUD.Charge() or 0)
+            if skill and skillFlash>0 then
+                -- Ready pulse: the frame lights up once as the mask clears.
+                local size,a=b.size or 64,skillFlash/SKILL_FLASH
+                local bx,by=Draw.Snap(x-size*.5),Draw.Snap(y-size*.5)
+                Draw.Rect(vg,bx-1,by-1,size+2,2,C.bright,a)
+                Draw.Rect(vg,bx-1,by+size-1,size+2,2,C.bright,a)
+                Draw.Rect(vg,bx-1,by+1,2,size-2,C.bright,a)
+                Draw.Rect(vg,bx+size-1,by+1,2,size-2,C.bright,a)
+            end
             Draw.KeyBadge(vg,b.key,x,y+38,i==1 and C.gold or nil,C.bright,.95)
         end
     end
@@ -398,6 +411,12 @@ function M.SetTarget(t,obj) target,targetGold=t or '',obj~=nil end
 function M.SetCrossVisible(v) crossVisible=v==true end
 function M.IsCrossVisible() return crossVisible end
 function M.UpdateSlots(c,q) cool,charge=c or EMPTY,q or 0 end
+-- Sword Q cooldown for the bottom bar; dt drives the ready pulse.
+function M.SetWeaponSkillCooldown(left,total,dt)
+    if skillCool>0 and left<=0 then skillFlash=SKILL_FLASH end
+    skillCool,skillTotal=math.max(0,left),math.max(.001,total)
+    skillFlash=math.max(0,skillFlash-(dt or 0))
+end
 function M.IsPointerOverUI() return UI.IsPointerOverUI() end
 function M.Stop()
     M.house=nil

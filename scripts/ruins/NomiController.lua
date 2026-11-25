@@ -454,9 +454,9 @@ function N:ClipSlideMotion(motion,maxSteps)
 end
 
 -- Snap before hit_on; camera yaw stays untouched even for a full body turn.
-function N:AssistMelee(enemies,cast,intent,enabled)
+function N:AssistMelee(enemies,cast,intent,enabled,opts)
     local direction,target=intent,nil
-    if enabled then direction,target=require('combat.CombatMoves').SelectMeleeTarget(self:Position(),intent,enemies,cast) end
+    if enabled then direction,target=require('combat.CombatMoves').SelectMeleeTarget(self:Position(),intent,enemies,cast,opts) end
     self.yaw=math.deg(math.atan(direction.x,direction.z))
     self.node.rotation=Quaternion(self.yaw,Vector3.UP)
     return direction,target

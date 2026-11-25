@@ -36,8 +36,9 @@ for _,yaw in ipairs({0,45,90,180,270})do
     function n:CanSlide()return true end
     function n:UpdateCamera()end
     n.cc={SetLinearVelocity=function()end,Teleport=function(_,p)n.node.worldPosition=copy(p)end}
-    -- In normal play, aim at camera intent even with the body initially backwards.
-    local targetDir=fixture and dir or Vector3(math.sin(math.rad(n.camYaw)),0,math.cos(math.rad(n.camYaw)))
+    -- Swings follow the body, never the camera: the target stands where the
+    -- body faces even when the camera looks the other way.
+    local targetDir=dir
     local dummy=C.NewTrainingDummy(pos+targetDir*(fixture and 3 or 1.35))
     local rig={SetActive=function()end,SetPose=function()end,GetStats=function()return {attack=10,reach=1,speed=1,poise=6}end}
     State.Configure{rig=rig};State.Enter();State.FinishTransition();State.Activity(true)
