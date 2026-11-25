@@ -218,7 +218,8 @@ function Fault:Lock(e)
         if not s.valid then maxDistance=0 end -- no propagation through voids or obstacles
         s.y,s.height,s.warn,s.erupted,s.crumbled=y or e.position.y,0,s.valid,false,false
         quiet(s)
-        param(s,'crack','reveal',-.1);param(s,'crack','heat',0);param(s,'crack','danger',0);param(s,'crack','fade',1)
+        param(s,'crack','reveal',-.1);param(s,'crack','heat',0);param(s,'crack','danger',0)
+        param(s,'crack','flash',0);param(s,'crack','fade',1)
         param(s,'crack','ambient',ambient)
         param(s,'stone','heat',0);param(s,'stone','erode',0)
         -- 落在台阶边上时，露在低处的岩片根部不画
@@ -243,15 +244,18 @@ function Fault:Lock(e)
 end
 
 -- 预警：裂缝从拳头落点往前一段段撕开；地热随蓄力变亮；判定范围的描边在最后一拍亮起。
+-- 整条缝带同时在红色里搏动：越接近出手幅度越大，远处也能看出"要来了"。
 function Fault:Telegraph(progress)
     if not self.active then return end
     local late=math.max(0,math.min(1,(progress-.72)/.2))
+    local flash=(.30+.70*progress)*(.5+.5*math.sin(progress*math.pi*6.6-1.57))
     for i,s in ipairs(self.sections) do
         if s.valid and not s.erupted then
             local reveal=math.max(-.1,math.min(1.6,progress*6.55-(i-1)))
             param(s,'crack','reveal',reveal)
             param(s,'crack','heat',.25+.75*progress)
             param(s,'crack','danger',.25+.75*late)
+            param(s,'crack','flash',flash)
             if s.grit and not s.gritOn and reveal>=.6 then
                 s.gritOn=true
                 s.grit:SetFloatParameter('Light',self.vfx:Light())
@@ -288,6 +292,7 @@ function Fault:Step(e,t,dt,target)
             if not s.erupted then
                 s.erupted=true
                 quiet(s)
+                param(s,'crack','flash',0)
                 if self.vfx then self.vfx:Erupt(s.x,s.y,s.z,self.rotation)
                 else
                     local side=i%2==0 and -1 or 1

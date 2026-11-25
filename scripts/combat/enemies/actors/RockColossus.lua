@@ -1,6 +1,7 @@
 local Base = require('combat.enemies.EnemyBase')
 local Fault=require('combat.enemies.actors.RockColossusFault')
 local Fx=require('combat.enemies.actors.RockColossusFx')
+local FistTrail=require('combat.enemies.actors.RockFistTrail')
 local S = Base.State
 local Colossus = setmetatable({}, {__index = Base})
 Colossus.__index = Colossus
@@ -135,33 +136,47 @@ end
 local movingPivots={fist_r={1.65,1.80,.10}, crystal={1.30,3.10,.20}, fist_l={-1.65,1.80,.10},
     upper_arm_l={-.90,2.70,0},upper_arm_r={.90,2.70,0},torso={0,1.50,0},head={0,2.8,0},
     leg_r={.65,1.3,0},leg_l={-.65,1.3,0}}
+-- 某个部位中心的世界坐标：和受击球走同一套姿势链。拳风拖尾要每帧精确地跟着
+-- 拳头，所以不能等 SyncShapes 写完之后再读（那会晚一帧）。
+---@param id string
+---@return number x
+---@return number y
+---@return number z
+function Colossus:PartWorld(id)
+    local pivot=movingPivots[id]
+    local part=self.parts[id]
+    if not pivot or not part then return self.position.x,self.position.y,self.position.z end
+    local recoil=math.max(0,1-self.reaction.recoilAge/.12)
+    local bodyRoll=math.rad(self.poseRoll)
+    local bodyPitch=math.rad(self.posePitch+self.reaction.bodyPitch*recoil)
+    local bodyYaw=math.rad(self.reaction.bodyYaw*recoil)
+    local cr,sr,cp,sp,cy,sy=math.cos(bodyRoll),math.sin(bodyRoll),math.cos(bodyPitch),math.sin(bodyPitch),math.cos(bodyYaw),math.sin(bodyYaw)
+    local p=self.shapePose
+    p.x,p.y,p.z,p.pitch,p.yaw,p.roll=0,0,0,0,0,0
+    self.config.posePart(self,id,p)
+    local spec=part.spec
+    local dx,dy,dz=spec.x-pivot[1],spec.y-pivot[2],spec.z-pivot[3]
+    local roll,pitch,yaw=math.rad(p.roll),math.rad(p.pitch),math.rad(p.yaw)
+    local x,y=dx*math.cos(roll)-dy*math.sin(roll),dx*math.sin(roll)+dy*math.cos(roll)
+    local z=y*math.sin(pitch)+dz*math.cos(pitch)
+    local ly=pivot[2]+p.y+y*math.cos(pitch)-dz*math.sin(pitch)
+    local lx=pivot[1]+p.x+x*math.cos(yaw)+z*math.sin(yaw)
+    local lz=pivot[3]+p.z+z*math.cos(yaw)-x*math.sin(yaw)
+    lx,ly=lx*cr-ly*sr,lx*sr+ly*cr
+    ly,lz=ly*cp-lz*sp,ly*sp+lz*cp
+    lx,lz=lx*cy+lz*sy+self.posePivot*sr,lz*cy-lx*sy
+    return self.position.x+lx*self.fz+lz*self.fx,
+        self.position.y+self.poseY+ly+self.posePivot*(1-cr),
+        self.position.z-lx*self.fx+lz*self.fz
+end
+
 function Colossus:SyncShapes()
     Base.SyncShapes(self)
     if not self.active or self.dead then return end
-    local recoil=math.max(0,1-self.reaction.recoilAge/.12)
-    local roll=math.rad(self.poseRoll)
-    local pitch=math.rad(self.posePitch+self.reaction.bodyPitch*recoil)
-    local yaw=math.rad(self.reaction.bodyYaw*recoil)
-    local cr,sr,cp,sp,cy,sy=math.cos(roll),math.sin(roll),math.cos(pitch),math.sin(pitch),math.cos(yaw),math.sin(yaw)
     for _,h in ipairs(self.hurtShapes) do
-        local pivot=movingPivots[h.id]
-        if pivot then
-            local p=self.shapePose
-            p.x,p.y,p.z,p.pitch,p.yaw,p.roll=0,0,0,0,0,0
-            self.config.posePart(self,h.id,p)
-            local spec=self.parts[h.id].spec
-            local dx,dy,dz=spec.x-pivot[1],spec.y-pivot[2],spec.z-pivot[3]
-            local roll,pitch,yaw=math.rad(p.roll),math.rad(p.pitch),math.rad(p.yaw)
-            local x,y=dx*math.cos(roll)-dy*math.sin(roll),dx*math.sin(roll)+dy*math.cos(roll)
-            local z=y*math.sin(pitch)+dz*math.cos(pitch)
-            local ly=pivot[2]+p.y+y*math.cos(pitch)-dz*math.sin(pitch)
-            local lx=pivot[1]+p.x+x*math.cos(yaw)+z*math.sin(yaw)
-            local lz=pivot[3]+p.z+z*math.cos(yaw)-x*math.sin(yaw)
-            lx,ly=lx*cr-ly*sr,lx*sr+ly*cr
-            ly,lz=ly*cp-lz*sp,ly*sp+lz*cp
-            lx,lz=lx*cy+lz*sy+self.posePivot*sr,lz*cy-lx*sy
-            h.center=Vector3(self.position.x+lx*self.fz+lz*self.fx,
-                self.position.y+self.poseY+ly+self.posePivot*(1-cr), self.position.z-lx*self.fx+lz*self.fz)
+        if movingPivots[h.id] then
+            local x,y,z=self:PartWorld(h.id)
+            h.center=Vector3(x,y,z)
         end
     end
 end
@@ -175,6 +190,7 @@ end
 
 function Colossus:BeginAttack()
     self.impacted=false
+    if self.attack==sweep and self.sweepFx and self.sweepFx.trail then self.sweepFx.trail:Begin() end
 end
 
 -- 横扫的地面预警与拳风：一圈被拳头将要犁过的弧形裂口，代替通用的红色像素扇形。
@@ -186,7 +202,8 @@ function Colossus:BuildSweep(scene)
     node.enabled=false
     local wakeNode=scene:CreateChild('quarry_sweep_wake')
     self.sweepFx={node=node,mat=mat,shaded=shaded,wakeNode=wakeNode,wake=self.rockFx:Loop('SweepWake',wakeNode),
-        on=false,reveal=-1,heat=-1,danger=-1,fade=-1,ambient=-1}
+        trail=FistTrail.New(scene),
+        on=false,reveal=-1,heat=-1,danger=-1,flash=-1,fade=-1,ambient=-1}
 end
 function Colossus:SweepParam(name,value)
     local fx=self.sweepFx
@@ -215,10 +232,16 @@ end
 function Colossus:UpdateSweepFx()
     local fx=self.sweepFx
     if not fx then return end
+    local dt=self.poseDt or .016
     local state,t=self.state,self.stateTime
     local show=self.active and not self.dead and self.attack==sweep and (state==S.TELEGRAPH or state==S.ATTACK)
     fx.node.enabled=show
-    if not show then self:SweepWake(false);return end
+    if not show then
+        self:SweepWake(false)
+        -- 收拳或被打断：拖尾自己的寿命走完就散掉
+        if fx.trail then fx.trail:End();fx.trail:Update(dt) end
+        return
+    end
     fx.node.position=Vector3(self.position.x,self.position.y+.05,self.position.z)
     -- 面片不转（UV 就是世界里的米），朝向交给着色器
     if fx.shaded and (fx.fx~=self.fx or fx.fz~=self.fz) then
@@ -229,15 +252,28 @@ function Colossus:UpdateSweepFx()
         local p=self.warning.progress
         self:SweepParam('ambient',self.rockFx:Light())
         self:SweepParam('reveal',p*1.35);self:SweepParam('heat',.25+.75*p)
-        self:SweepParam('danger',.25+.75*math.max(0,math.min(1,(p-.72)/.2)));self:SweepParam('fade',1)
+        self:SweepParam('danger',.25+.75*math.max(0,math.min(1,(p-.72)/.2)))
+        -- 红色搏动：越接近出手越亮，让扇面一直在动，不是一圈静态的暗痕
+        self:SweepParam('flash',(.30+.70*p)*(.5+.5*math.sin(p*math.pi*6.6-1.57)))
+        self:SweepParam('fade',1)
     else
         local live=t<SWEEP_END
         self:SweepParam('reveal',2);self:SweepParam('danger',live and 1 or 0)
+        self:SweepParam('flash',0)
         self:SweepParam('heat',live and 1.6 or 1.2*math.max(0,1-(t-SWEEP_END)/.10))
         self:SweepParam('fade',math.max(0,math.min(1,(sweep.duration-t)/.14)))
         local x,y,z=self:FistGround()
         fx.wakeNode.position=Vector3(x,y+.03,z)
         self:SweepWake(t>=SWEEP_START-.04 and t<SWEEP_END+.02)
+        local trail=fx.trail
+        if trail then
+            if t<SWEEP_END then
+                local wx,wy,wz=self:PartWorld('fist_r')
+                trail:SetLight(self.rockFx:Light())
+                trail:Sample(wx,wy,wz,self.position.x,self.position.z)
+            else trail:End() end
+            trail:Update(dt)
+        end
     end
 end
 
@@ -294,7 +330,10 @@ end
 function Colossus:ClearExtras()
     self.impacted=false
     if self.fault then self.fault:Clear() end
-    if self.sweepFx then self.sweepFx.node.enabled=false;self:SweepWake(false) end
+    if self.sweepFx then
+        self.sweepFx.node.enabled=false;self:SweepWake(false)
+        if self.sweepFx.trail then self.sweepFx.trail:Clear() end
+    end
     if self.particles then self.particles:ClearOwner(self) end
     self.warning.visible=false
     if self.dead then self.poseY,self.posePitch,self.poseRoll=0,0,0 end
@@ -304,6 +343,7 @@ function Colossus:Destroy()
     Base.Destroy(self)
     if self.fault then self.fault:Destroy();self.fault=nil end
     if self.sweepFx then
+        if self.sweepFx.trail then self.sweepFx.trail:Dispose() end
         self.sweepFx.node:Remove();self.sweepFx.wakeNode:Remove();self.sweepFx=nil
     end
 end
@@ -311,6 +351,7 @@ end
 -- 倒下时每块大石头落地各扬一次尘：腿、躯干、头，最后是滚落的肩晶。
 local LANDINGS={{.37,0,0,1.0},{.67,0,-.38,2.0},{.78,-.33,-.94,1.2},{1.04,.91,-.37,.7}}
 function Colossus:Update(dt,playerPos)
+    self.poseDt=dt
     Base.Update(self,dt,playerPos)
     if not self.dead then self.landed=0;return end
     if not self.rockFx then return end

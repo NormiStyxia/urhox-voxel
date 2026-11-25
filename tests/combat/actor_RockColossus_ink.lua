@@ -42,6 +42,7 @@ for _,case in ipairs({'ok','shader'}) do
     assert(first.warn and last.warn and first.marker.enabled and not first.rock.enabled)
     assert(first.crackreveal>last.crackreveal and last.crackreveal<0,'the crack tears forward section by section')
     assert(first.crackheat>0 and first.crackdanger<.5)
+    assert(first.crackflash and first.crackflash>0 and first.crackflash<1,'telegraph pulses')
     if case=='ok' then assert(first.mats.crack.reveal==first.crackreveal and first.mats.crack.offset==first.distance)
     else assert(first.mats.crack.reveal==nil) end
     f:Telegraph(1);assert(first.crackdanger==1 and last.crackreveal>=1,'footprint edge is lit before the first eruption')

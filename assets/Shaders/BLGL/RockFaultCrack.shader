@@ -9,6 +9,7 @@ uniform float offset = 0.0;
 uniform float reveal = 0.0;
 uniform float heat = 0.0;
 uniform float danger = 0.0;
+uniform float flash = 0.0;
 uniform float fade = 1.0;
 uniform vec3 extent = vec3(0.88, 0.55, 0.15);
 uniform float radius = 2.53;
@@ -41,6 +42,8 @@ float branch(vec2 p, float s) {
 void fragment() {
     vec2 m = (floor(UV * TEXEL) + 0.5) / TEXEL;
     float grain = h11(floor(UV.x * TEXEL) * 7.0 + floor(UV.y * TEXEL) * 13.0);
+    // 预警搏动：判定描边和缝底余烬一起一伏，闪的时候连细缝本身都变粗一点
+    float pulse = clamp(flash, 0.0, 1.0);
     float crack = 0.0;
     float core = 0.0;
     float lip = 0.0;
@@ -68,7 +71,7 @@ void fragment() {
         // 只画两侧：五段首尾相接，前后那两条边会叠成双线
         float oct = max(a.x - extent.x, (a.x + a.y - (extent.x + extent.y - extent.z)) * 0.7071);
         float gap = step(0.30, h11(floor(m.y * 4.0 + offset * 9.0) + sign(m.x) * 3.0));
-        edge = step(abs(oct + 0.04), 0.026) * gap * step(a.y, extent.y + 0.03);
+        edge = step(abs(oct + 0.04), 0.026 + 0.012 * pulse) * gap * step(a.y, extent.y + 0.03);
         float along = (m.y + 0.575) / 1.15;
         fresh = step(along + abs(m.x) * 0.22 + grain * 0.07, reveal);
     } else {
@@ -91,7 +94,7 @@ void fragment() {
         cold = scrape * (1.0 - step(dr, w));
         glow = exp(-dr * 6.0);
         float gap = step(0.22, h11(floor(r * 3.0) + 2.0));
-        edge = step(abs(abs(ang) - 1.0472) * r, 0.035) * gap * step(0.5, r) * step(r, radius);
+        edge = step(abs(abs(ang) - 1.0472) * r, 0.035 + 0.015 * pulse) * gap * step(0.5, r) * step(r, radius);
         crack *= inside;
         core *= inside;
         lip *= inside * (1.0 - crack);
@@ -100,7 +103,7 @@ void fragment() {
     }
     lip *= 1.0 - crack;
     float flick = 0.78 + 0.22 * sin(TIME * 9.0 + m.y * 14.0 + m.x * 5.0);
-    vec3 ember = mix(vec3(0.78, 0.22, 0.07), vec3(1.0, 0.56, 0.20), core) * flick;
+    vec3 ember = mix(vec3(0.78, 0.22, 0.07), vec3(1.0, 0.56, 0.20), core) * flick * (1.0 + 0.45 * pulse);
     vec3 col = vec3(0.11, 0.09, 0.09);
     float a = crack * 0.94;
     col = mix(col, ember, core * clamp(heat, 0.0, 1.0));
@@ -109,13 +112,13 @@ void fragment() {
     // 朝光一侧被掀起的石沿
     col = mix(col, vec3(0.66, 0.61, 0.55) * ambient, lip);
     a = max(a, lip * 0.40);
-    // 四周的细缝：平时是暗缝，快破土时烧成余烬色
-    vec3 edgeCol = mix(vec3(0.11, 0.09, 0.09), vec3(0.80, 0.24, 0.08) * flick, danger);
-    float ea = edge * (1.0 - crack) * (0.50 + 0.30 * danger);
+    // 四周的细缝：平时是暗缝，快破土时烧成余烬色；闪的时候更红更实
+    vec3 edgeCol = mix(vec3(0.11, 0.09, 0.09), mix(vec3(0.80, 0.24, 0.08), vec3(1.0, 0.20, 0.05), pulse) * flick, danger);
+    float ea = edge * (1.0 - crack) * (0.45 + 0.25 * danger + 0.55 * pulse);
     col = mix(col, edgeCol, clamp(ea / max(a + ea, 0.001), 0.0, 1.0));
     a = max(a, ea);
     // 缝里漏到地表的暖光：只贴着缝边
-    float spill = glow * glow * clamp(heat, 0.0, 1.6) * 0.22 * (1.0 - crack);
+    float spill = glow * glow * clamp(heat, 0.0, 1.6) * 0.22 * (1.0 - crack) * (1.0 + 1.6 * pulse);
     col = mix(col, vec3(0.85, 0.28, 0.08) * flick, clamp(spill / max(a + spill, 0.001), 0.0, 1.0));
     a = max(a, spill);
     ALBEDO = col * col;
