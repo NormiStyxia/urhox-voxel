@@ -123,6 +123,9 @@ end
 local function Flat(v) return Vector3(v.x, 0, v.z) end
 
 function R:NearDragon()
+    if self.groundCompanion and self.groundCompanion.position then
+        return (self.groundCompanion.position-self.pos):Length()
+    end
     local c = self.rig.bones.chest.worldPosition
     if self.ctrl.loco.airborne or math.abs(self.pos.y-self.rig.root.worldPosition.y)>2.5 then return math.huge end
     return (Flat(c) - Flat(self.pos)):Length()
@@ -195,6 +198,7 @@ end
 
 -- ---------------------------------------------------------------- 骑乘
 function R:Mount()
+    if self.prepareMount and not self.prepareMount() then return end
     if self.onMount ~= nil then self.onMount() end
     self.mode = "mounting"
     self.mountT = 0.0
@@ -447,7 +451,7 @@ function R:Update(dt, camYaw)
         else
             self:UpdateFree(dt, camYaw)
         end
-        if not self.aiOff then self:UpdateAI(dt) end
+        if not self.aiOff and not (self.groundCompanion and self.groundCompanion.position) then self:UpdateAI(dt) end
         if self.locked then
             self.hint = self.lockedHint or ""
             return

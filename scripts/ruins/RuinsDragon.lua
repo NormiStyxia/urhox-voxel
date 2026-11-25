@@ -209,6 +209,84 @@ function D:OutsideBody(pos,padding)
     end
     return true
 end
+
+-- Raycast the actual floor (stairs and built bridges included), sweep the
+-- approach at torso height and require headroom before moving the ground form.
+function D:CompanionGround(p,from)
+    local floor=self.world:RaycastSingle(Ray(Vector3(p.x,from.y+.62,p.z),Vector3.DOWN),1.68,Collision.MASK)
+    if not floor.hit or floor.normal.y<.65 then return nil end
+    local point=floor.position
+    local path=point-from
+    if path:Length()>.015 then
+        local swept=self.world:SphereCast(Sphere(from+Vector3(0,.85,0),.22),path:Normalized(),path:Length(),Collision.MASK)
+        if swept.hit then return nil end
+    end
+    local ceiling=self.world:SphereCast(Sphere(point+Vector3(0,.31,0),.25),Vector3.UP,1.15,Collision.MASK)
+    if not ceiling.hit then return point end
+end
+
+function D:BindCompanion(scene,ports)
+    local host=self.host
+    local root,model,fx,palm
+    ports.player=function() return self.nomi:Position() end
+    ports.yaw=function() return self.nomi.yaw end
+    ports.ground=function(p,from) return self:CompanionGround(p,from) end
+    ports.pose=function(p,yaw,speed,casting,dt)
+        root.worldPosition=p
+        root.rotation=Quaternion(yaw,Vector3.UP)
+        model:Update(dt,{moveSpeed=speed,onGround=true,armed=casting})
+        model:SetSceneLight(1-(host.dayNight and host.dayNight.nightK or 0))
+    end
+    ports.show=function(visible)
+        if visible and not root then
+            root=scene:CreateChild('LongnuCompanion')
+            model=require('game.BlockCharacter').Create(root,require('game.LongnuYSMData'))
+            palm=assert(model:HandSocket('right'))
+            for _,mesh in ipairs(root:GetComponents('CustomGeometry',true)) do
+                if mesh.worldBoundingBox.size:Length()<.24 then mesh.castShadows=false end
+            end
+            fx=require('dragon.ButterflyFlight').New(scene)
+            fx:InitWards(scene)
+        end
+        root:SetDeepEnabled(visible)
+        if visible then host.rig.root:SetDeepEnabled(false) else host.rig.root:ResetDeepEnabled() end
+        if visible and host.stream then host.stream:Stop(true) end
+    end
+    ports.hand=function() return palm.worldPosition end
+    ports.fx=function(dt,shots,hand,charge,yaw) fx:Update(dt,shots,hand,charge,yaw) end
+    ports.clearFX=function() if fx then fx:Clear() end end
+    ports.impact=function(p) fx:Impact(p) end
+    ports.wardFX=function(dt,wards,player,p) fx:Wards(dt,wards,player,p) end
+    ports.clearWards=function() if fx then fx:ClearWards() end end
+    ports.shatter=function(p,angle) fx:Shatter(p,angle) end
+    local companion=require('dragon.DragonCompanion').New(ports)
+    host.ride.groundCompanion=companion
+    host.ride.prepareMount=function()
+        if not companion.position then return true end
+        local player,yaw=ports.player(),ports.yaw()
+        for _,angle in ipairs({180,105,-105,0}) do
+            local a=math.rad(yaw+angle)
+            local p=player+Vector3(math.sin(a),0,math.cos(a))*2.1
+            local floor=self.world:RaycastSingle(Ray(p+Vector3(0,1,0),Vector3.DOWN),2.1,Collision.MASK)
+            if floor.hit and floor.normal.y>.65 and self.terrain.HasGround(p.x,p.z,2.5*host.rig.size)
+                and self.terrain.IsSafeGround(p.x,floor.position.y,p.z)
+                and Collision.Clear(self.world,self.hull,floor.position,yaw,{left=6000})==true then
+                host.ctrl:Teleport(floor.position,yaw)
+                companion:Withdraw()
+                host.ctrl:Update(0)
+                return true
+            end
+        end
+        host.ride.onNotice('附近空间不足，请到开阔岛面骑乘')
+        return false
+    end
+    function companion:Destroy()
+        self:Withdraw()
+        if root then root:Remove(); fx.node:Remove(); fx.wardNode:Remove() end
+        host.ride.prepareMount,host.ride.groundCompanion=nil,nil
+    end
+    return companion
+end
 function D:DismountPoint()
     local h=self.host; local c=h.ctrl
     if c.loco.airborne or c.state=='TAKEOFF' or c.state=='LAND' then
@@ -234,7 +312,7 @@ function D:DismountPoint()
     return nil,'旁边没有安全落脚点，移动到开阔地再下龙'
 end
 function D:PushPlayer()
-    if self.host.ride.mode~='free' then return end
+    if self.host.ride.mode~='free' or (self.host.companion and self.host.companion.position) then return end
     local p=self.nomi:Position(); local start=p; local rig=self.host.rig
     -- Two passes resolve overlaps at adjoining body joints without a full rigid body rig.
     for _=1,2 do for _,def in ipairs(PLAYER_BODY) do

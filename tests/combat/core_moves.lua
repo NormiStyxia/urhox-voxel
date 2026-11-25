@@ -29,6 +29,16 @@ for i=1,50 do Tick(.02) end
 assert(count==1 and shots==0,'cancel must not become release')
 m=New();assert(m:ApplyHit{dmg=10,dir=Vector3.RIGHT}.hit)
 assert(not m:ApplyHit{dmg=10}.hit and m.hp==90)
+do
+    local shielded=New()
+    local spent=0
+    shielded.o.absorbHit=function() spent=spent+1;return spent<=2 end
+    shielded.invuln=1
+    assert(not shielded:ApplyHit{dmg=15}.hit and spent==0,'roll precedes ward')
+    shielded.invuln=0
+    assert(shielded:ApplyHit{dmg=15}.absorbed and shielded:ApplyHit{dmg=15}.absorbed)
+    assert(shielded.hp==100 and shielded:ApplyHit{dmg=15}.hit and shielded.hp==85)
+end
 for i=1,50 do Tick(.02) end
 assert(m:ApplyHit{dmg=100}.killed)
 for i=1,70 do Tick(.02,{allowed=false}) end

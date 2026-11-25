@@ -350,7 +350,11 @@ function Weaver:AttackStep(dt,target,knocked)
             place(self,diveHeight(self,min(time,.27)))
             local tipY=self.position.y+.25
             if tipY>=target.y-.10 and tipY<=target.y+1.65 then
-                self:DamagePlayer(target,hook.hitRange,hook.cosine,false)
+                self:DamagePlayer(target,hook.hitRange,hook.cosine,false,true)
+            end
+            local p=self.combat.CompanionPos and self.combat.CompanionPos()
+            if p and tipY>=p.y-.10 and tipY<=p.y+1.65 then
+                self:DamageCompanion(p,hook.hitRange,hook.cosine,false)
             end
         end
         return
@@ -368,6 +372,10 @@ function Weaver:AttackStep(dt,target,knocked)
         end
     end
     local contact=silkContact(t,target,start,finish)
+    local companion=self.combat.CompanionPos and self.combat.CompanionPos()
+    local other=companion and silkContact(t,companion,start,finish)
+    local companionFirst=other and (not contact or other<contact)
+    if companionFirst then contact=other end
     if contact and contact<t.range then
         self.attackHit=true
         self:ClearExtras()
@@ -376,7 +384,8 @@ function Weaver:AttackStep(dt,target,knocked)
         info.dmg,info.poise=silk.damage,silk.poise
         info.pos=Vector3(t.x+t.fx*contact,t.y+t.fy*contact,t.z+t.fz*contact)
         info.dir=Vector3(t.fx,t.fy,t.fz)
-        if self.combat.DamagePlayer then self.combat.DamagePlayer(info) end
+        if companionFirst then self.combat.DamageCompanion(info)
+        elseif self.combat.DamagePlayer then self.combat.DamagePlayer(info) end
         return
     end
     t.travel=finish

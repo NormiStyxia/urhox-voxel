@@ -600,6 +600,7 @@ function C:ApplyHit(info)
     local followup=info.pulseGroup~=nil and info.pulseGroup==self.lastPulseGroup
     if self.dead or (self.invuln>0 and not followup) or (self.protection and next(self.protection)) or (self.o.protected and self.o.protected()) then return {hit=false} end
     self.state.OnPlayerHit()
+    if self.o.absorbHit and self.o.absorbHit(info) then return {hit=true,damage=0,absorbed=true} end
     if not followup then self:Cancel('hit') end
     self.lastPulseGroup=info.pulseGroup
     self.hp=math.max(0,self.hp-info.dmg)

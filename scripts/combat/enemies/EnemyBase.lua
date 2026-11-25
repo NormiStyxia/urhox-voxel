@@ -265,6 +265,7 @@ function Base:SetState(state)
         if self.combat.OnEnemyAggro then self.combat.OnEnemyAggro(self.id) end
     elseif state==S.TELEGRAPH then
         self.attackHit,self.attackTravel=false,0
+        self.companionHit=false
         self.warning.kind,self.warning.radius=self.attack.warning,self.attack.range
         self.warning.progress,self.warning.step=0,0
         self.directionLocked=false
@@ -335,7 +336,17 @@ function Base:CanDamage(target, range, cosine, jumpable)
     return true
 end
 
-function Base:DamagePlayer(target, range, cosine, jumpable)
+function Base:DamageCompanion(companion,range,cosine,jumpable)
+    if not self.companionHit and companion and self:CanDamage(companion,range,cosine,jumpable) then
+        self.companionHit=true
+        self.combat.DamageCompanion({dmg=self.attack.damage,pos=self.position,dir=Vector3(self.fx,0,self.fz)})
+    end
+end
+
+function Base:DamagePlayer(target, range, cosine, jumpable, playerOnly)
+    if not playerOnly and not self.companionHit and self.combat.CompanionPos then
+        self:DamageCompanion(self.combat.CompanionPos(),range,cosine,jumpable)
+    end
     if self.attackHit or not self:CanDamage(target,range,cosine,jumpable) then return false end
     self.attackHit=true
     local info=self.damageInfo

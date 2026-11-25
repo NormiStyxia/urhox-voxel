@@ -21,6 +21,17 @@ local function pose(e,id)
     return p
 end
 
+for index=1,2 do
+    local e,c=encounter(index)
+    local count=0
+    c.CompanionPos=function() return Vector3(.33,0,4) end
+    c.DamageCompanion=function(info) assert(info.dmg>0);count=count+1 end
+    T.Tick(e,2,target)
+    assert(count==(index==1 and 1 or 5),'bolt/beam crosses companion')
+    assert(c.hits==(index==1 and 0 or 5),'bolt stops at companion; beam continues')
+    e:Destroy()
+end
+
 for _,dodge in ipairs({false,true}) do
     local e,c=encounter(1)
     T.Tick(e,.68,target)

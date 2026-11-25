@@ -21,6 +21,18 @@ local function lock(e)
     assert(e.directionLocked and e.state==S.TELEGRAPH)
 end
 
+do
+    local e,c=approach(1.23)
+    lock(e)
+    local contacts=0
+    c.CompanionPos=function() return Vector3(0,0,1.23) end
+    c.DamageCompanion=function(info) assert(info.dmg==e.attack.damage);contacts=contacts+1 end
+    c.pos=Vector3(3,0,1.23)
+    T.Tick(e,.12+e.attack.duration)
+    assert(contacts==1 and c.hits==0,'human form receives its own swept contact once')
+    e:Destroy()
+end
+
 for index, distance in ipairs({1.23,2.25}) do
     local e,c = approach(distance)
     local a = e.attack

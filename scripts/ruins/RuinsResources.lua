@@ -260,6 +260,27 @@ function R:Nearest(feet)
     if best then return target(best,distance) end
 end
 
+function R:NearestDrop(player,excluded)
+    local best,distance
+    for _,item in pairs(self.entries) do
+        if item.source=='drop' and not item.busy and not excluded[item.itemId] then
+            local d=squareDistance(item.position,player)
+            if d<=36 and (not best or d<distance or (d==distance and item.id<best.id))
+                and visible(self,player,item) then
+                best,distance=item,d
+            end
+        end
+    end
+    if best then return target(best,distance) end
+end
+
+function R:ClaimDrop(id,feet,player,excluded,grant)
+    local item=self.entries[id]
+    if not item or item.source~='drop' or excluded[item.itemId] or squareDistance(item.position,player)>36
+        or squareDistance(item.position,feet)>1 then return false end
+    return self:Claim(id,feet,grant)
+end
+
 -- Use the same visible, reachable target as the F prompt.
 function R:Update(dt,focus)
     if self.fx then self.fx:Update(dt) end

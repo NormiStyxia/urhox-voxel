@@ -216,11 +216,12 @@ function Construct:EmitAttackCue(phase)
     Base.EmitAttackCue(self,phase)
 end
 
-local function impact(self,attack,origin,direction)
+local function impact(self,attack,origin,direction,companion)
     local info=self.damageInfo
     info.dmg,info.poise,info.pos,info.dir=attack.damage,attack.poise,origin,direction
     info.pulseGroup=attack==beam and self.beamPulseGroup or nil
-    if self.combat.DamagePlayer then self.combat.DamagePlayer(info) end
+    if companion then self.combat.DamageCompanion(info)
+    elseif self.combat.DamagePlayer then self.combat.DamagePlayer(info) end
 end
 
 -- Clip the centre and the outer envelope before exposing the beam to either
@@ -299,11 +300,16 @@ function Construct:TickExtras(realDt,target,poseDt)
     if travel<=0 then return end
     local clear=unobstructed(self,self.boltPos,self.boltDir,travel)
     local hit=clear>0 and contacts(self,target,self.boltPos,self.boltDir,clear,.08)
-    if hit or clear<travel or travel>=self.boltLeft then
+    local p=self.combat.CompanionPos and self.combat.CompanionPos()
+    local other=p and clear>0 and contacts(self,p,self.boltPos,self.boltDir,clear,.08)
+    if hit or other or clear<travel or travel>=self.boltLeft then
         local pos,dir=self.boltPos,self.boltDir
         self.boltPos=nil
         if self.boltNode then self.boltNode.enabled=false end
-        if hit then impact(self,bolt,pos,dir) end
+        if hit or other then
+            local first=other and (not hit or (p-pos):DotProduct(dir)<(target-pos):DotProduct(dir))
+            impact(self,bolt,pos,dir,first)
+        end
         return
     end
     self.boltPos=self.boltPos+self.boltDir*travel
@@ -337,6 +343,10 @@ function Construct:AttackStep(_,target)
     if self.beamTicks>=due then return end
     local count=due-self.beamTicks
     self.beamTicks=due
+    local p=self.combat.CompanionPos and self.combat.CompanionPos()
+    if p and self.beamLength>.01 and beamContact(self,p) then
+        for _=1,count do impact(self,beam,self.beamOrigin,self.beamDir,true) end
+    end
     if self.beamLength>.01 and beamContact(self,target) then
         for _=1,count do
             if self.state~=Base.State.ATTACK or not self.active then break end

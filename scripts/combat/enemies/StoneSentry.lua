@@ -67,6 +67,12 @@ function Sentry:BeginAttack()
 end
 function Sentry:AttackStep(_,_) end
 
+local function torsoContact(stone,target,dx,dy,dz,length)
+    local px,py,pz=target.x-stone.x,target.y+.8-stone.y,target.z-stone.z
+    local u=length>0 and math.max(0,math.min(1,(px*dx+py*dy+pz*dz)/(length*length))) or 0
+    if (px-dx*u)^2+(py-dy*u)^2+(pz-dz*u)^2<=.55^2 then return u end
+end
+
 local function hide(stone)
     stone.active,stone.shape.enabled,stone.shape.radius=false,false,0
     if stone.node then stone.node.enabled=false end
@@ -84,15 +90,16 @@ function Sentry:TickExtras(dt,target)
                 local hit=self.world:RaycastSingle(Ray(Vector3(stone.x,stone.y,stone.z),Vector3(dx/length,dy/length,dz/length)),length)
                 blocked=hit.hit
             end
-            local px,py,pz=target.x-stone.x,target.y+.8-stone.y,target.z-stone.z
-            local u=length>0 and math.max(0,math.min(1,(px*dx+py*dy+pz*dz)/(length*length))) or 0
             -- Swept sphere vs player torso; an ordinary dodge's invulnerability is handled by Combat.
-            local hitPlayer=(px-dx*u)^2+(py-dy*u)^2+(pz-dz*u)^2<=.55^2
+            local hitPlayer=torsoContact(stone,target,dx,dy,dz,length)
+            local p=self.combat.CompanionPos and self.combat.CompanionPos()
+            local other=p and torsoContact(stone,p,dx,dy,dz,length)
             if blocked or stone.age>=3 then hide(stone)
-            elseif hitPlayer then
+            elseif hitPlayer or other then
                 stone.info.pos=Vector3(stone.x,stone.y,stone.z)
                 stone.info.dir=Vector3(stone.vx/12,stone.vy/12,stone.vz/12)
-                if self.combat.DamagePlayer then self.combat.DamagePlayer(stone.info) end
+                if other and (not hitPlayer or other<hitPlayer) then self.combat.DamageCompanion(stone.info)
+                elseif self.combat.DamagePlayer then self.combat.DamagePlayer(stone.info) end
                 hide(stone)
             else
                 stone.x,stone.y,stone.z=stone.x+dx,stone.y+dy,stone.z+dz

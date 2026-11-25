@@ -75,6 +75,7 @@ local function TopButtons()
 end
 local function Clamp(v,a,b) return math.max(a,math.min(b,v)) end
 local function Cancel()
+    if M.longnuPanel then M.longnuPanel.contact=nil end
     if M.housePanel then M.housePanel.contact=nil end
     if WorldMap.IsOpen() then WorldMap.CancelPointers() end
     owners,buttons={},{}
@@ -165,6 +166,7 @@ function M.BeginTouch(id,x,y)
     end
     if SettingsMenu.IsOpen() then SettingsMenu.Click(x,y); return end
     if SettingsMenu.IsBlocked() then return end
+    if M.longnuPanel and M.longnuPanel:Down(id,x,y) then owners[id]={kind='longnu',x=x,y=y};return end
     if M.housePanel and M.housePanel:Down(id,x,y) then owners[id]={kind='house',x=x,y=y};return end
     if not Input.IsEnabled() or state.blocked or owners[id] then return end
     idle=0
@@ -201,6 +203,11 @@ end
 function M.MoveTouch(id,x,y)
     local o=owners[id]
     if not o then return end
+    if o.kind=='longnu' then
+        o.x,o.y=x,y
+        if M.longnuPanel then M.longnuPanel:Move(id,x,y) end
+        return
+    end
     if o.kind=='house' then
         o.x,o.y=x,y
         if M.housePanel then M.housePanel:Move(id,x,y) end
@@ -231,7 +238,9 @@ end
 function M.EndTouch(id,x,y)
     local o=owners[id]
     if not o then return end
-    if o.kind=='house' then
+    if o.kind=='longnu' then
+        if M.longnuPanel then M.longnuPanel:Up(id,x or o.x,y or o.y) end
+    elseif o.kind=='house' then
         if M.housePanel then M.housePanel:Up(id,x or o.x,y or o.y) end
     elseif o.kind=='gather' then
         local target=x and y and M.onGatherHit and M.onGatherHit(x,y)

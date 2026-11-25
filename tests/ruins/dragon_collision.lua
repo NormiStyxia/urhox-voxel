@@ -181,10 +181,31 @@ for _,fps in ipairs({20,30,60})do
 end
 -- Authoring a decorative voxel volume must exclude it from recovery queries.
 local Brush=require('ruins.VoxelBrush')
-local decorative={GetGrid=function()return {GetSolidCount=function()return 1 end}end,
+local decorative={GetGrid=function()return {GetDimensions=function()return Vector3(1,1,1) end,GetSolidCount=function()return 1 end}end,
     SetCollidable=function(self,v)self.collidable=v end,RebuildGeometry=function()end}
 local brushWorld={CreateVolume=function()return decorative end}
 local brush=Brush.New(brushWorld,{size=1,min={0,0,0},max={1,1,1}})
 brush:Finish({visual=true})
 check(decorative.collidable==false and decorative.collisionMask==0,'visual-only brush volumes are not recovery obstacles')
+-- Remount from the human form checks the live ground and the full dragon hull.
+world.planes={};world.volumes={}
+local nominal=Vector3.ZERO
+adapter.nomi={Position=function()return nominal end,yaw=0}
+terrain.IsSafeGround=function()return not world.void end
+local renders,notices=0,0
+host.ride.onNotice=function()notices=notices+1 end
+function ctrl:Teleport(pos,yaw) self.teleported=pos; self.loco.yaw=yaw end
+function ctrl:Update() renders=renders+1 end
+local companion=adapter:BindCompanion({}, {})
+companion.position=Vector3(0,0,-2)
+-- This check starts with the two models already loaded; capture the handover.
+local withdrawn=0
+companion.ports.show=function(visible) check(not visible,'handover hides companion');withdrawn=withdrawn+1 end
+world.void=true
+check(not host.ride.prepareMount() and notices==1 and withdrawn==0,'unavailable mount space preserves human form')
+world.void=false
+check(host.ride.prepareMount() and withdrawn==1 and ctrl.teleported and renders==1,'safe remount restores dragon locally')
+check(not companion.position,'human form removed on successful mount')
+companion:Destroy()
+check(not host.ride.groundCompanion and not host.ride.prepareMount,'scene cleanup unbinds the old mount')
 print('dragon collision PASS: '..checks..' assertions (analytic query doubles, not Web runtime)')

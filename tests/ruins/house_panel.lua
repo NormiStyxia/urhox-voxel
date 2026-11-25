@@ -17,12 +17,16 @@ require('ruins.GameSettings').TouchDetected=noop
 local W={IsOpen=function()return false end};local F={IsOpen=W.IsOpen};local S={IsBlocked=W.IsOpen};local wheel={IsBlocked=W.IsOpen}
 local M={region='home',ride={mode='free'}};local env=setmetatable({HUD=HUD,HomeIsland=home,M=M,WorldMap=W,TouchControls=Controls,TouchInput=Touch,PixelDraw=draws,
     ForgePanel=F,WeaponWheel=wheel,SettingsMenu=S,animPreview_={index=0},combatMoves_={Cancel=noop},drag={buttons=0},pointer=pointer},{__index=_G})
+env.OnFoot=function() return not M.ride or M.ride.mode=='free' end
+env.Follower={open=function()return false end,close=noop}
+env.Training={blocked=function()return false end}
+env.Resources={prompt={Clear=noop}}
 local f=assert(io.open('scripts/ruins/RuinsScene.lua'));local src=f:read('*a');f:close()
 local function exec(s)assert(load(s,'house scene routes','t',env))()end
 exec(assert(src:match('(M.housePanel=HUD.AttachHouse.-TouchControls.housePanel=M.housePanel)')))
 for _,name in ipairs({'KeyDown','MouseDown','MouseUp','MouseMove','InputFocus'}) do exec(assert(src:match('(function Ruins_Handle'..name..'.-\nend)')))end
-local tick=assert(load('return function() '..assert(src:match("Safe%('Touch.Update',TouchControls.Update,dt%)%s*(if M.housePanel.-\n    end)"))..' end','house frame','t',env))()
-local stop=assert(load('return function() '..assert(src:match('function M.Stop%(%)%s*(if M.housePanel.- end)'))..' end','house teardown','t',env))()
+local tick=assert(load('return function() '..assert(src:match("function Ruins_HandleUpdate.-(if M.housePanel and %(M.housePanel.open or M.housePanel.contact%) then.-\n    end)"))..' end','house frame','t',env))()
+local stop=assert(load('return function() '..assert(src:match('(if M.housePanel then M.housePanel:Close%(%)%;M.housePanel=nil;TouchControls.housePanel=nil end)'))..' end','house teardown','t',env))()
 KEY_J,KEY_ESCAPE,KEY_0,KEY_1,KEY_2,KEY_3,KEY_M=106,27,48,49,50,51,109;MOUSEB_LEFT=1
 local function event(t)return {GetInt=function(_,k)return t[k]end,GetBool=function(_,k)return t[k]==true end}end
 local function key(k)env.Ruins_HandleKeyDown(nil,event{Key=k})end

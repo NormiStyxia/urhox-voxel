@@ -365,7 +365,16 @@ function Fault:Step(e,t,dt,target)
             end
             if not e.attackHit and age-dt<Fault.RISE and Fault.Contains(x,z-s.distance)
                 and target.y+1.6>=s.y and target.y<=(s.surface or s.y)+s.peak*rise then
-                e:DamagePlayer(target,e.attack.range+1,nil,false)
+                e:DamagePlayer(target,e.attack.range+1,nil,false,true)
+            end
+            if age-dt<Fault.RISE and not e.companionHit and e.combat and e.combat.CompanionPos then
+                local p=e.combat.CompanionPos()
+                if p and p.y+1.6>=s.y and p.y<=(s.surface or s.y)+s.peak*rise then
+                    local px,pz=p.x-self.x,p.z-self.z
+                    if Fault.Contains(px*self.fz-pz*self.fx,px*self.fx+pz*self.fz-s.distance) then
+                        e:DamageCompanion(p,e.attack.range+1,nil,false)
+                    end
+                end
             end
         end
     end

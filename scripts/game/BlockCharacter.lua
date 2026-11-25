@@ -198,8 +198,9 @@ function M.Create(parent, data)
         print("BlockCharacter: material not found: " .. MATERIAL)
     else
         -- 每个角色一份材质：昼夜光照参数逐实例写入，不改共享资源
-        material = material:Clone("NomiBlock")
-        local texture = cache:GetResource("Texture2D", "Textures/Characters/nomi.png")
+        local textureName = data.texture or "Textures/Characters/nomi.png"
+        material = material:Clone(textureName .. ":Block")
+        local texture = cache:GetResource("Texture2D", textureName)
         if texture ~= nil then material:SetSurfaceTexture("albedo_map", texture) end
     end
     self.material = material

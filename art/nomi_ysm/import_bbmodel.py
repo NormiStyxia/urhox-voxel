@@ -81,7 +81,7 @@ def animation_data(source):
     return result
 
 
-def convert(source):
+def convert(source, model_name="诺米.bbmodel", texture="Textures/Characters/nomi.png"):
     groups = {g["uuid"]: g for g in source["groups"]}
     elements = {e["uuid"]: e for e in source["elements"]}
     bones, owners = [], {}
@@ -123,9 +123,9 @@ def convert(source):
             cube["uvRotation"] = rotations
         cubes.append(cube)
     resolution = source["resolution"]
-    return ("-- Generated from 诺米.bbmodel by art/nomi_ysm/import_bbmodel.py.\n"
+    return (f"-- Generated from {model_name} by art/nomi_ysm/import_bbmodel.py.\n"
             "-- Original BB coordinates and ZYX bind/cube rotations; runtime reflects Z.\n"
-            'return {texture="Textures/Characters/nomi.png",'
+            f'return {{texture={lua(texture)},'
             f'uvWidth={resolution["width"]},uvHeight={resolution["height"]},bones={{\n'
             + "".join(" " + lua(b) + ",\n" for b in bones) + "},cubes={\n"
             + "".join(" " + lua(c) + ",\n" for c in cubes)
@@ -135,10 +135,11 @@ def convert(source):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bbmodel", type=Path)
+    parser.add_argument("--texture", default="Textures/Characters/nomi.png")
     parser.add_argument("--output", type=Path,
                         default=Path(__file__).resolve().parents[2] / "scripts/game/NomiYSMData.lua")
     args = parser.parse_args()
-    args.output.write_text(convert(json.loads(args.bbmodel.read_text())), encoding="utf-8")
+    args.output.write_text(convert(json.loads(args.bbmodel.read_text()), args.bbmodel.name, args.texture), encoding="utf-8")
     print(args.output)
 
 

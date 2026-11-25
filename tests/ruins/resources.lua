@@ -132,6 +132,13 @@ assert(id==training:SpawnDrop('wood_spirit',safe),'one pending drop per training
 local pos=training.entries[id].position
 assert(Terrain.HasGround(pos.x,pos.z) and pos.y<1,'flyer over ravine')
 local feet=pos+Vector3(.5,0,.25)
+assert(training:NearestDrop(pos+Vector3(6,0,0),{}).id==id)
+assert(not training:NearestDrop(pos+Vector3(6.01,0,0),{}))
+assert(not training:NearestDrop(feet,{wood_resin=true}))
+assert(not training:ClaimDrop(restored,feet,feet,{},unexpectedGrant),'never gather a standing site')
+assert(not training:ClaimDrop(id,pos,pos+Vector3(6.01,0,0),{},unexpectedGrant),'leash on settlement')
+assert(not training:ClaimDrop(id,pos+Vector3(1.1,0,0),pos,{},unexpectedGrant),'walk to the drop')
+assert(not training:ClaimDrop(id,feet,feet,{},function() return false end),'store rejected')
 assert(training:Nearest(feet).id==id)
 assert(not training:Nearest(feet+Vector3(0,2,0)),'different floor')
 world.blocked=true
@@ -140,7 +147,7 @@ world.blocked=false
 local accepted,reason=training:Claim(id,feet,function() return false,'full' end)
 assert(not accepted and reason=='full' and training:Nearest(feet).id==id,'rejected grant must be retryable')
 assert(not pcall(training.Claim,training,id,feet,function() error('simulated rollback') end))
-assert(training:Claim(id,feet,function(t)
+assert(training:ClaimDrop(id,feet,feet,{},function(t)
     local reward=Catalog.EnemyDrops.wood_spirit
     assert(t.trainingKind=='wood_spirit' and t.itemId==reward.id and t.count==reward.count)
     assert(not training:Claim(id,feet,unexpectedGrant),'reentrant claim')
