@@ -106,7 +106,7 @@ void fragment() {
         // 条纹：主体按段换色，最外一阶描边和最亮的白芯保留
         float band = mod(floor(UV.x / stripe_len + seed * 3.0), 3.0);
         vec3 sc = band < 0.5 ? stripe0 : (band < 1.5 ? stripe1 : stripe2);
-        float body = smoothstep(0.24, 0.34, k) * (1.0 - smoothstep(0.84, 0.94, k));
+        float body = smoothstep(0.08, 0.18, k) * (1.0 - smoothstep(0.90, 0.97, k));
         col = mix(col, sc * (1.0 + (glow - 1.0) * power * step(1.5, band) * 0.5), body);
     }
     ALBEDO = col;
