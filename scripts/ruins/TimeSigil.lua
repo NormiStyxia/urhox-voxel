@@ -21,16 +21,23 @@ local function Shape(parent, name, variant)
     node.enabled=false
     return {node=node,mat=mat,variant=variant}
 end
-local function Show(s,pos,rot,r,color,fade,progress,spin)
+-- reveal 0→1：从圆心向外展开；fade 1→0：从圆心向外撕开（先出现的先消失）。
+-- tint 只给准星用（区分可碎 / 可回溯），其余法阵一律藏蓝 + 暗金。
+local function Show(s,pos,rot,r,color,fade,reveal,spin)
     s.node.enabled=fade>.01
     s.node.worldPosition=pos; s.node.worldRotation=rot; s.node.scale=Vector3(r,r,r)
     s.mat:SetShaderParameter('tint',Variant(color))
+    s.mat:SetShaderParameter('tint_mix',Variant(s.variant==3 and .7 or 0.0))
     s.mat:SetShaderParameter('fade',Variant(fade))
-    s.mat:SetShaderParameter('progress',Variant(progress or 1.0))
+    s.mat:SetShaderParameter('reveal',Variant(reveal or 1.0))
     s.mat:SetShaderParameter('spin',Variant(spin or 0.0))
 end
+-- 冲击波与命中法阵共用的节奏，对齐第五段落地波前（SwordVfx:GroundWave，全程 .65 秒）
+local WAVE_LIFE=.65
+local SIGIL_HOLD,SIGIL_LIFE=.40,.85
+local function EaseOut(u) return 1-(1-u)^3 end
 function M.New(scene)
-    local self=setmetatable({age=0,next=0,impacts={}},S)
+    local self=setmetatable({age=0,next=0,impacts={},handReveal=0.0,rangeReveal=0.0,targetReveal=0.0},S)
     local root=scene:CreateChild('TimeSigils')
     self.target=Shape(root,'SelectedClock',3)
     self.hand=Shape(root,'CastingSeal',0)
@@ -49,14 +56,22 @@ end
 ---@param color Color
 ---@param radius number
 function S:Pulse(pos,normal,color,radius)
+    -- 同一次施法会从法术和施法者各报一次：同一点、同一瞬间只留一个（取大的半径）
+    local last=self.lastPulse
+    if last and last.age and last.age<.08 and (last.pos-pos):LengthSquared()<1 then
+        last.radius=math.max(last.radius,radius)
+        return
+    end
     self.next=self.next%#self.impacts+1
     local p=self.impacts[self.next]
     p.pos=pos+normal*.07; p.rot=Quaternion(Vector3.FORWARD,normal)
     p.color=color; p.radius=radius; p.age=0
+    self.lastPulse=p
     if self.vfx then self:Shock(pos+normal*.05,normal,radius) end
 end
---- 冲击波：中心爆闪（最先没）→ 一道蓝金条纹冲击环贴着表面向外推 → 第二道稍晚、稍小 →
---- 一圈薄片沿表面向外甩出（最后消失）。环的喇叭口朝法线翻起，贴地看也是立起来的一道浪。
+--- 冲击波：照第五段落地波前做的整圈版。中心一记爆闪（最先出现、最先没）→ 一道冠状波前
+--- 从中心向外推到法阵外沿，内缘贴着表面、外缘翻起；波前扫过的地方法阵才显出来。
+--- 波前前四成寿命完整，之后从内缘向外缘撕开。
 ---@param pos Vector3
 ---@param normal Vector3
 ---@param radius number
@@ -64,34 +79,12 @@ function S:Shock(pos,normal,radius)
     local v=self.vfx
     local nx,ny,nz=normal.x,normal.y,normal.z
     local x,y,z=pos.x,pos.y,pos.z
-    local flash=v:Add('burst','hit',.26,x+nx*.25,y+ny*.25,z+nz*.25,math.min(2.6,.9+radius*.5))
+    local flash=v:Add('burst','wave',.30,x+nx*.3,y+ny*.3,z+nz*.3,math.min(2.4,1.0+radius*.45))
     if flash then flash.power=1 end
-    local first=v:Add('flare','hit',.40,x,y,z,.20+radius*.05)
-    if first then
-        first.ax,first.ay,first.az=nx,ny,nz
-        first.from,first.to,first.width,first.power,first.striped=radius*.18,radius*1.15,.30,1,true
-    end
-    local second=v:Add('flare','hit',.34,x,y,z,.14+radius*.04)
-    if second then
-        second.ax,second.ay,second.az=nx,ny,nz
-        second.from,second.to,second.width,second.power,second.striped,second.delay=radius*.10,radius*.80,.22,.8,true,.07
-    end
-    local ux,uy,uz=0.0,1.0,0.0
-    if math.abs(ny)>.9 then ux,uy,uz=1.0,0.0,0.0 end
-    local rx,ry,rz=uy*nz-uz*ny,uz*nx-ux*nz,ux*ny-uy*nx
-    local rl=math.sqrt(rx*rx+ry*ry+rz*rz)
-    rx,ry,rz=rx/rl,ry/rl,rz/rl
-    local qx,qy,qz=ny*rz-nz*ry,nz*rx-nx*rz,nx*ry-ny*rx
-    for i=1,8 do
-        local a=(i-1)/8*math.pi*2+self.age*1.7
-        local c,sn=math.cos(a),math.sin(a)
-        -- 与表面成 20°，向外略翘
-        local dx,dy,dz=(rx*c+qx*sn)*.94+nx*.34,(ry*c+qy*sn)*.94+ny*.34,(rz*c+qz*sn)*.94+nz*.34
-        local shard=v:Add('shard','hit',.38+(i%2)*.08,x,y,z,(.40-(i%2)*.10)*math.max(1,radius*.5))
-        if shard then
-            shard.ax,shard.ay,shard.az=dx,dy,dz
-            shard.width,shard.speed,shard.power=.11,(4.5+radius*1.2)-(i%2)*1.2,.8
-        end
+    local wave=v:Add('crown','wave',WAVE_LIFE,x,y,z,radius*1.12)
+    if wave then
+        wave.ax,wave.ay,wave.az=nx,ny,nz
+        wave.from,wave.width,wave.speed,wave.power=.25,math.min(.85,.35+radius*.2),math.min(.75,.30+radius*.18),1
     end
     v:Draw()
 end
@@ -117,9 +110,12 @@ function S:Update(dt,aim,hand,camera,caster,radius,enabled,timeSelected)
         -- 目标钟面颜色跟随可施放的法术：蓄力/只能碎 = 红，可回溯 = 黄
         local obj=aim.object
         local rewindable=obj~=nil and obj.canRewind and (obj.state=='SHATTERED' or obj.state=='FROZEN')
-        local col=(charging or not rewindable) and Color(1,.36,.3,1) or Color(1,.8,.36,1)
-        -- 准星按时间缓慢逆转，像在倒拨时间
-        Show(self.target,pos,face*Quaternion(self.age*12,Vector3.FORWARD),.65,col,.9,1,self.age)
+        local col=(charging or not rewindable) and Color(.78,.20,.16,1) or Color(.86,.60,.20,1)
+        -- 准星按时间缓慢逆转，像在倒拨时间；选中时从中心展开
+        self.targetReveal=math.min(1,self.targetReveal+dt/.14)
+        Show(self.target,pos,face*Quaternion(self.age*12,Vector3.FORWARD),.65,col,1,EaseOut(self.targetReveal),self.age)
+    else
+        self.targetReveal=0.0
     end
     local casting=enabled and caster.castAnim>0
         and (catalyst or caster.lastCast=='freeze' or caster.lastCast=='rewind')
@@ -129,28 +125,38 @@ function S:Update(dt,aim,hand,camera,caster,radius,enabled,timeSelected)
         local spell=caster.lastCast
         local col=(charging or spell=='shatter') and Color(.74,.91,1,1)
             or (spell=='freeze' and Color(.42,.66,1,1) or Color(1,.8,.36,1))
-        -- 蓄力手印：属于施法空间，不是始终朝镜头的屏幕标记；起手时按角度画出来。
+        -- 蓄力手印：属于施法空间，不是始终朝镜头的屏幕标记。从掌心一点展开；
+        -- 施法动作收尾时从中心向外撕开。
         local target = aim.hit and aim.pos or aim.far --[[@as Vector3?]]
         ---@type Vector3
         local delta = target and (target-hand) or aim.dir
         local direction = delta:LengthSquared()>.0001 and delta:Normalized() or Vector3.FORWARD
         local rotation = Quaternion(Vector3.FORWARD,direction)
-        local drawIn=charging and math.min(1,.35+charge*1.3) or 1
-        Show(self.hand,hand+direction*.12,rotation*Quaternion(-self.age*35,Vector3.FORWARD),.18+.08*charge,col,.95,drawIn,self.age)
+        self.handReveal=math.min(1,self.handReveal+dt/.12)
+        local fade=charging and 1 or math.min(1,caster.castAnim/.15)
+        Show(self.hand,hand+direction*.12,rotation*Quaternion(-self.age*35,Vector3.FORWARD),.18+.08*charge,col,
+            math.max(.02,fade),EaseOut(self.handReveal),self.age)
+    else
+        self.handReveal=0.0
     end
     self.range.node.enabled=charging and aim.hit
     if self.range.node.enabled then
-        Show(self.range,aim.pos+aim.normal*.08,Quaternion(Vector3.FORWARD,aim.normal)*Quaternion(self.age*-18,Vector3.FORWARD),radius,Color(1,.76,.3,1),.9,1,self.age)
+        self.rangeReveal=math.min(1,self.rangeReveal+dt/.18)
+        Show(self.range,aim.pos+aim.normal*.08,Quaternion(Vector3.FORWARD,aim.normal)*Quaternion(self.age*-18,Vector3.FORWARD),radius,Color(.86,.60,.20,1),1,EaseOut(self.rangeReveal),self.age)
+    else
+        self.rangeReveal=0.0
     end
     for _,p in ipairs(self.impacts) do
         if p.age then
             p.age=p.age+dt
-            local t=p.age/.70
-            if t>=1 then p.age=nil; p.node.enabled=false
+            if p.age>=SIGIL_LIFE then p.age=nil; p.node.enabled=false
             else
-                -- 前四成完整停留（与刀光同一节奏），之后从内向外撕开
-                local fade=1-math.max(0,(t-.4)/.6)
-                Show(p,p.pos,p.rot,p.radius*(.80+.25*(1-(1-t)^3)),p.color,fade,1,self.age*3)
+                -- 波前扫到哪里法阵显到哪里（同一条外推曲线）；完整停一会儿，
+                -- 再从圆心向外撕开——先显出来的中心先消失
+                local front=.25+(p.radius*1.12-.25)*EaseOut(math.min(1,p.age/WAVE_LIFE))
+                local reveal=math.min(1,front/p.radius)
+                local fade=1-math.max(0,(p.age-SIGIL_HOLD)/(SIGIL_LIFE-SIGIL_HOLD))
+                Show(p,p.pos,p.rot,p.radius,p.color,math.max(.02,fade),reveal,self.age)
             end
         end
     end

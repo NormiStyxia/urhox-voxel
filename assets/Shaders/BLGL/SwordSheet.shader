@@ -12,6 +12,7 @@ uniform float cells = 22.0;   // 横向像素格数：边缘按格子阶梯走�
 uniform vec3 deep_col = vec3(0.02, 0.10, 0.55);
 uniform vec3 mid_col = vec3(0.08, 0.34, 1.0);
 uniform vec3 light_col = vec3(0.45, 0.78, 1.0);
+uniform vec3 core_col = vec3(1.0, 1.0, 1.0);
 uniform vec3 stripe0 = vec3(0.08, 0.34, 1.0);
 uniform vec3 stripe1 = vec3(0.45, 0.78, 1.0);
 uniform vec3 stripe2 = vec3(1.0, 1.0, 1.0);
@@ -40,7 +41,7 @@ vec3 ramp(float k, float power) {
     vec3 col = deep_col;
     col = mix(col, mid_col, smoothstep(0.18, 0.32, k));
     col = mix(col, light_col, smoothstep(0.46, 0.62, k));
-    col = mix(col, vec3(1.0) * (1.0 + (glow - 1.0) * power), smoothstep(0.74, 0.88, k));
+    col = mix(col, core_col * (1.0 + (glow - 1.0) * power), smoothstep(0.74, 0.88, k));
     return col;
 }
 

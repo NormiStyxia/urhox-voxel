@@ -26,9 +26,10 @@ local nl=string.char(10)
 local inputBody=assert(scene:match('(local function HandleSpells.-)'..nl..'function Ruins_HandleSceneUpdate'))
 local input=assert(load(inputBody..nl..'return HandleSpells','Scene spell input','t',env))()
 local function Shape()return {node={enabled=false}}end
-local sigils={age=0,target=Shape(),hand=Shape(),range=Shape(),impacts={}}
+local sigils={age=0,target=Shape(),hand=Shape(),range=Shape(),impacts={},handReveal=0,rangeReveal=0,targetReveal=0}
 local S={}
 local sigilEnv=setmetatable({S=S,Show=function(shape)shape.node.enabled=true end,
+    EaseOut=function(u)return u end,WAVE_LIFE=.65,SIGIL_HOLD=.40,SIGIL_LIFE=.85,
     -- Rotation values are irrelevant to the visibility assertions.
     Quaternion=function()return _G.Quaternion()end},{__index=_G})
 local update=assert(Read('scripts/ruins/TimeSigil.lua'):match('(function S:Update.-)'..nl..'return M'))

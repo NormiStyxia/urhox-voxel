@@ -16,7 +16,7 @@ local sigils_
 local frame = 0
 local pending = nil ---@type string|nil
 local DT = 1 / 60
-local ROUND_FRAMES = { 48, 40, 50 }
+local ROUND_FRAMES = { 48, 40, 56 }
 local round, roundFrame = 0, 0
 
 local function Look(pos, focus)
@@ -94,52 +94,21 @@ end
 local function RoundSigil()
     local base = Vector3(-30, 0, 0)
     if roundFrame == 1 then
-        Look(base + Vector3(0, 4.2, -5.5), base + Vector3(0, .8, 1.2))
-        -- 地面范围圈
-        local r = sigils_.range
-        r.node.enabled = true
-        r.node.worldPosition = base + Vector3(-2.2, .08, 1.5)
-        r.node.worldRotation = Quaternion(Vector3.FORWARD, Vector3.UP)
-        r.node.scale = Vector3(1.8, 1.8, 1.8)
-        -- 手印（朝镜头）
-        local h = sigils_.hand
-        h.node.enabled = true
-        h.node.worldPosition = base + Vector3(0, 1.5, 0)
-        h.node.worldRotation = camNode_.worldRotation
-        h.node.scale = Vector3(.8, .8, .8)
-        -- 准星
-        local t = sigils_.target
-        t.node.enabled = true
-        t.node.worldPosition = base + Vector3(2.2, 1.5, 0)
-        t.node.worldRotation = camNode_.worldRotation
-        t.node.scale = Vector3(.65, .65, .65)
-        sigils_:Pulse(base + Vector3(2.0, 0, 2.5), Vector3.UP, Color(1, .3, .24, 1), 2.0)
+        Look(base + Vector3(0, 4.6, -6.0), base + Vector3(0, .7, 1.4))
+        sigils_:Pulse(base + Vector3(2.2, 0, 2.6), Vector3.UP, Color(1, .3, .24, 1), 2.2)
     end
-    sigils_.age = sigils_.age + DT
-    for _, s in ipairs({ sigils_.range, sigils_.hand, sigils_.target }) do
-        s.mat:SetShaderParameter("spin", Variant(sigils_.age))
-        s.mat:SetShaderParameter("fade", Variant(1.0))
-        s.mat:SetShaderParameter("progress", Variant(1.0))
-    end
-    for _, p in ipairs(sigils_.impacts) do
-        if p.age then
-            p.age = p.age + DT
-            local t = p.age / .70
-            if t >= 1 then p.age = nil; p.node.enabled = false
-            else
-                p.node.enabled = true
-                p.node.worldPosition = p.pos
-                p.node.worldRotation = p.rot
-                local r = p.radius * (.80 + .25 * (1 - (1 - t) ^ 3))
-                p.node.scale = Vector3(r, r, r)
-                p.mat:SetShaderParameter("fade", Variant(1 - math.max(0, (t - .4) / .6)))
-                p.mat:SetShaderParameter("spin", Variant(sigils_.age * 3))
-            end
-        end
-    end
-    sigils_.vfx:Update(DT)
+    -- 真实的 S:Update：蓄力中（手印 + 地面范围圈 + 准星），命中法阵与冲击波按自己的节奏走
+    local aim = { hit = true, breakable = true, pos = base + Vector3(-2.4, 0, 1.6), normal = Vector3.UP,
+        dir = Vector3.FORWARD }
+    local caster = { charging = true, charge = math.min(1, roundFrame / 30), castAnim = 0 }
+    sigils_:Update(DT, aim, base + Vector3(0, 1.6, .2), camNode_, caster, 1.9, true, true)
+    -- 截图台：手印和准星放大并转向镜头，才看得清图案
+    local h = sigils_.hand.node
+    h.worldPosition = base + Vector3(-.2, 2.0, .4); h.worldRotation = camNode_.worldRotation; h.scale = Vector3(.8, .8, .8)
+    local t = sigils_.target.node
+    t.worldPosition = base + Vector3(-3.6, 1.8, .4); t.scale = Vector3(.6, .6, .6)
     if roundFrame == 2 or roundFrame == 5 or roundFrame == 9 or roundFrame == 14 or roundFrame == 20
-        or roundFrame == 28 or roundFrame == 36 then Snap("sigil") end
+        or roundFrame == 26 or roundFrame == 32 or roundFrame == 38 or roundFrame == 44 then Snap("sigil") end
 end
 
 ---@param eventType string

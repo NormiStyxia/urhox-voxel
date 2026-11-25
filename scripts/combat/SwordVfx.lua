@@ -28,7 +28,7 @@
 ---@field head number 所在这一笔当前最前端的累计米数
 
 ---@class SwordVfxItem
----@field kind string burst | spindle | shard | wave | blade | flare
+---@field kind string burst | spindle | shard | wave | crown | blade | flare | gather
 ---@field tag string
 ---@field age number
 ---@field life number
@@ -152,8 +152,9 @@ V.METEOR,V.BOLT=METEOR,BOLT
 -- 调色板：deep / mid / light 是色阶，stripe 是条纹三档。默认（nil）= 近战冰蓝。
 V.PURPLE={deep={.16,.03,.42},mid={.50,.20,1.0},light={.84,.66,1.0},
     stripe={{.52,.20,1.0},{.82,.66,1.0},{1.0,.96,1.0}},stripeLen=.55,cone=BOLT,maxItems=220}
-V.CATALYST={deep={.02,.10,.50},mid={.12,.40,1.0},light={.55,.82,1.0},
-    stripe={{.16,.46,1.0},{1.0,.62,.12},{.55,.84,1.0}},stripeLen=.40,maxItems=96}
+-- 法器：角色外套的藏蓝 + 遗迹金饰的暗金，芯是淡金而不是纯白
+V.CATALYST={deep={.030,.045,.150},mid={.120,.160,.390},light={.800,.540,.150},core={1.0,.86,.52},
+    stripe={{.120,.160,.390},{.800,.540,.150},{1.0,.86,.52}},stripeLen=.40,maxItems=96,glow=1.25}
 -- 视角扭转的最大强度（1 = 侧看时完全转到正对镜头）；0 = 关掉扭转，用于 A/B 对比
 local TWIST_MAX=.72
 local function clamp(x,a,b) return math.max(a,math.min(b,x)) end
@@ -190,6 +191,8 @@ function V.New(scene,camera,palette)
         setColor(material,'light_col',palette.light)
         for i=1,3 do setColor(material,'stripe'..(i-1),palette.stripe[i]) end
         material:SetShaderParameter('stripe_len',Variant(palette.stripeLen))
+        if palette.core then setColor(material,'core_col',palette.core) end
+        if palette.glow then material:SetShaderParameter('glow',Variant(palette.glow)) end
     end
     self.cone=palette and palette.cone or METEOR
     self.maxItems=palette and palette.maxItems or V.MAX_ITEMS
@@ -1159,6 +1162,39 @@ function V:Draw()
             else
                 count=count+self:Spindle(g,x,y,z,self.bdx,self.bdy,self.bdz,it.size*.5,it.width,
                     Color(u,SHAPE_SPINDLE,it.seed,it.power))
+            end
+        elseif it.kind=='crown' then
+            -- 冠状冲击波：第五段落地波前（wave）的整圈版，可以贴在任意朝向的表面上。
+            -- 从中心一点展开，半径外推、带宽收窄；内缘贴着表面、外缘沿法线翻起。
+            -- 消失和波前同一套：前四成完整，之后从内缘（先出现的一侧）向外缘撕开。
+            local grow=easeOut(u)
+            local radius=it.from+(it.size-it.from)*grow
+            local band=math.min(radius,it.width*(1-.45*u))
+            local lift=it.speed*(1-u*.7)
+            local ax,ay,az=it.ax,it.ay,it.az
+            local ux,uy,uz=0.0,1.0,0.0
+            if math.abs(ay)>.9 then ux,uy,uz=1.0,0.0,0.0 end
+            local rx,ry,rz=uy*az-uz*ay,uz*ax-ux*az,ux*ay-uy*ax
+            local rl=math.sqrt(rx*rx+ry*ry+rz*rz)
+            rx,ry,rz=rx/rl,ry/rl,rz/rl
+            local qx,qy,qz=ay*rz-az*ry,az*rx-ax*rz,ax*ry-ay*rx
+            local c=Color(clamp(u*.9,0,1),SHAPE_BAND,it.seed,it.power)
+            local segments=28
+            local ri=radius-band
+            local lix,liy,liz,lox,loy,loz,ls=0.0,0.0,0.0,0.0,0.0,0.0,0.0
+            for k=0,segments do
+                local a=math.pi*2*k/segments
+                local cs,sn=math.cos(a),math.sin(a)
+                local ox,oy,oz=rx*cs+qx*sn,ry*cs+qy*sn,rz*cs+qz*sn
+                local ix,iy,iz=it.px+ox*ri,it.py+oy*ri,it.pz+oz*ri
+                local fx,fy,fz=it.px+ox*radius+ax*lift,it.py+oy*radius+ay*lift,it.pz+oz*radius+az*lift
+                local arc=radius*a
+                if k>0 then
+                    vertex(g,lix,liy,liz,ls,0,c);vertex(g,lox,loy,loz,ls,1,c);vertex(g,fx,fy,fz,arc,1,c)
+                    vertex(g,lix,liy,liz,ls,0,c);vertex(g,fx,fy,fz,arc,1,c);vertex(g,ix,iy,iz,arc,0,c)
+                    count=count+6
+                end
+                lix,liy,liz,lox,loy,loz,ls=ix,iy,iz,fx,fy,fz,arc
             end
         elseif it.kind=='wave' then
             -- 月牙波前：半径随时间外推，只铺前方 ±78°。内缘贴地、外缘翻起，
