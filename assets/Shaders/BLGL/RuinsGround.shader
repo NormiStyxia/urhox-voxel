@@ -160,7 +160,16 @@ void fragment() {
         bool turf = id >= 115.0 && id <= 118.0;
         sand = id == 125.0 ? 1.0 : 0.0;
         soilLip = (id == 119.0 || id == 120.0 || (turf && n.y < 0.5)) ? 1.0 : sand;
-        if (turf && n.y > 0.5) {
+        // Frame 2 is the sacred tree's private bank. Its upper grass and
+        // exposed stone ledges share the same grid and control map.
+        if (ground_frame.w > 1.5) {
+            turf=id>=6.0 && id<=8.0;
+            soilLip=(id==5.0 || (turf && n.y<0.5)) ? 1.0 : 0.0;
+            if (id<=4.0) { wRock=1.0; }
+            if (turf && n.y>0.5) {
+                canopyCover=1.0-smoothstep(0.68,1.0,length(wp.xz/vec2(50.0,43.0)));
+            }
+        } else if (turf && n.y > 0.5) {
             float canopy = min(length(wp.xz-vec2(-20.5,0.5)),length(wp.xz-vec2(-17.0,-10.0)));
             canopy = min(canopy,min(length(wp.xz-vec2(0.0,-13.0)),length(wp.xz-vec2(19.0,-5.0))));
             canopyCover = 1.0-smoothstep(0.65,4.2,min(canopy,length(wp.xz-vec2(5.0,13.5))));

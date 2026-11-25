@@ -147,6 +147,17 @@ function M.Prepare(prim)
         prim.fw = { uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx }
         prim.sweep = prim.sweep or 0.0
         prim.thick = prim.thick or 0.12
+        if prim.tightBounds then
+            -- Bound the three transformed triangle corners and their extrusion.
+            prim.bmin, prim.bmax = {}, {}
+            for i = 1, 3 do
+                local edge = prim.fu[i] * prim.len * .5
+                local tip = edge + prim.fu[i] * prim.sweep + prim.fv[i] * prim.h
+                local pad = abs(prim.fw[i]) * prim.thick * .5
+                prim.bmin[i] = prim.base[i] + min(-edge, edge, tip) - pad
+                prim.bmax[i] = prim.base[i] + max(-edge, edge, tip) + pad
+            end
+        end
         ext = max(prim.len * 0.5 + abs(prim.sweep), prim.h) + prim.thick
     elseif t == "rhombus" then
         -- 菱形片：中心 c，长轴 u（半长 a），短轴 v（半长 b），厚度沿 u×v

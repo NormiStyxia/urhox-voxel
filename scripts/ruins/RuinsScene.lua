@@ -684,7 +684,13 @@ function Follower.near()
     if not Follower.available() then return false end
     local p,q=nomi_:Position(),M.companion.position
     local dx,dz=p.x-q.x,p.z-q.z
-    return dx*dx+dz*dz<=2.7^2 and math.abs(p.y-q.y)<=1.25 and not Resources.nearest() and not Training.near()
+    local d2=dx*dx+dz*dz
+    if d2>2.7^2 or math.abs(p.y-q.y)>1.25 or Resources.nearest() then return false end
+    if Training.near() then
+        local tdx,tdz=p.x-Training.position.x,p.z-Training.position.z
+        if tdx*tdx+tdz*tdz < d2 then return false end
+    end
+    return true
 end
 function Follower.changed(open)
     if open then Follower.restoreLock=mouseLocked end
@@ -1055,7 +1061,7 @@ local function TravelToRegion(region)
         M.ride.vy,M.ride.speed=0,0
     end
     if M.dragonAwake then
-        local nest=region=='home' and Vector3(HomeIsland.x+12,HomeIsland.base+1.75,HomeIsland.z+3) or M.DRAGON_POS
+        local nest=region=='home' and HomeIsland.DragonLandingPosition() or M.DRAGON_POS
         M.ctrl.loco.arenaX=region=='home' and HomeIsland.x or 0
         M.ctrl.loco.arenaZ=region=='home' and HomeIsland.z or 0
         M.ctrl:Teleport(nest,M.DRAGON_YAW)
@@ -1304,25 +1310,23 @@ local function StartSceneNow(onReady)
         end,
         say=function(text) CombatHUD.Say(text,1.2) end})
     M.combatState=CombatState
-    if M.trainingMode then
-        M.nomi,M.nomiNode,M.dragonAwake=nomi_.nomi,nomi_.node,false
-    else
-        SetupDragon()
-        M.companion=M.dragonWorld:BindCompanion(scene_,{
-            enemies=CombatEnemies,wall=CombatCast,
-            sound=function(cue,p) combatAudioPort.Play(cue,{pos=p,volume=.40,pitch=1.16}) end,
-            drop=function(p,filter)
-                if Resources.available() then return Resources.live:NearestDrop(p,filter) end
-            end,
-            claim=function(id,feet,p,filter)
-                if not Resources.available() then return false end
-                return Resources.live:ClaimDrop(id,feet,p,filter,function(item)
-                    return WeaponStore.AddMaterial(combatRig_,item.itemId,item.count,item.trainingKind)
-                end)
-            end,
-            say=function(message) CombatHUD.Say(message,1.7) end
-        })
-    end
+    SetupDragon()
+    M.companion=M.dragonWorld:BindCompanion(scene_,{
+        enemies=CombatEnemies,wall=CombatCast,
+        sound=function(cue,p) combatAudioPort.Play(cue,{pos=p,volume=.40,pitch=1.16}) end,
+        drop=function(p,filter)
+            if Resources.available() then return Resources.live:NearestDrop(p,filter) end
+        end,
+        claim=function(id,feet,p,filter)
+            if not Resources.available() then return false end
+            return Resources.live:ClaimDrop(id,feet,p,filter,function(item)
+                return WeaponStore.AddMaterial(combatRig_,item.itemId,item.count,item.trainingKind)
+            end)
+        end,
+        say=function(message) CombatHUD.Say(message,1.7) end
+    })
+    M.companion.mode=4
+    M.companion.pending=true
     StartCombat()
     nomi_.onVoidReturn=function(pos)
         Training.leave()
@@ -2280,7 +2284,10 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     if not TouchInput.IsEnabled() then pointer:Update(input:GetMouseButtonDown(MOUSEB_LEFT)) end
     local tx,ty=TouchInput.ConsumeLook()
-    if TouchInput.IsEnabled() and not WeaponWheel.IsBlocked() and not voidInputBlocked and not M.debugOn and not TouchControls.IsBlocked() then nomi_:Look(tx*.14,ty*.12,combatLookScale_) end
+    if TouchInput.IsEnabled() and not WeaponWheel.IsBlocked() and not voidInputBlocked and not M.debugOn and not TouchControls.IsBlocked() then
+        local sens = CombatSettings.GetSensitivityScale() or 0.22
+        nomi_:Look(tx*sens,ty*(sens*0.85),combatLookScale_)
+    end
     if M.DEBUG_PANEL and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen() and Press(KEY_F10) then M.ToggleDebugPanel() end
     if not WeaponWheel.IsBlocked() and not voidInputBlocked and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen() and Press(KEY_Z) then farView = not farView end
     if not WeaponWheel.IsBlocked() and not Down(KEY_TAB)
@@ -2488,7 +2495,8 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     if mouseLocked and M.ride then
         local h = M.ride.hint
-        if M.ride.locked or Follower.near() or OnFoot() and (h == nil or h:find("WASD")) then h = "" end
+        if Follower.near() then h = "按 F 随行交谈"
+        elseif M.ride.locked or OnFoot() and (h == nil or h:find("WASD")) then h = "" end
         HUD.SetHint(h)
     end
     Safe('Touch.Sync',TouchControls.Sync)

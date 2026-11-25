@@ -182,15 +182,20 @@ function Membrane.Build(rig, opts)
     local UP, DN = Vector3(0, 1, 0), Vector3(0, -1, 0)
     local NX, PX = Vector3(-sign, 0, 0), Vector3(sign, 0, 0)
     local NZ, PZ = Vector3(0, 0, -1), Vector3(0, 0, 1)
+    local rim = spec.PALETTE[spec.PAL.WING_RIM]
+    local rimColor = rim and Color(rim[1], rim[2], rim[3], 0)
     for _, c in ipairs(list) do
         local i, k, col = c[1], c[2], c[3]
+        local left, right = not cells[(i - 1) * 65536 + k], not cells[(i + 1) * 65536 + k]
+        local back, front = not cells[i * 65536 + k - 1], not cells[i * 65536 + k + 1]
+        if rimColor and (left or right or back or front) then col = rimColor end
         local i1, k1 = i + 1, k + 1
         Quad({ i, k, 1, i1, k, 1, i1, k1, 1, i, k1, 1 }, UP, col)
         Quad({ i, k, -1, i, k1, -1, i1, k1, -1, i1, k, -1 }, DN, col)
-        if not cells[(i - 1) * 65536 + k] then Quad({ i, k, 1, i, k1, 1, i, k1, -1, i, k, -1 }, NX, col) end
-        if not cells[(i + 1) * 65536 + k] then Quad({ i1, k, 1, i1, k, -1, i1, k1, -1, i1, k1, 1 }, PX, col) end
-        if not cells[i * 65536 + (k - 1)] then Quad({ i, k, 1, i, k, -1, i1, k, -1, i1, k, 1 }, NZ, col) end
-        if not cells[i * 65536 + (k + 1)] then Quad({ i, k1, 1, i1, k1, 1, i1, k1, -1, i, k1, -1 }, PZ, col) end
+        if left then Quad({ i, k, 1, i, k1, 1, i, k1, -1, i, k, -1 }, NX, col) end
+        if right then Quad({ i1, k, 1, i1, k, -1, i1, k1, -1, i1, k1, 1 }, PX, col) end
+        if back then Quad({ i, k, 1, i, k, -1, i1, k, -1, i1, k, 1 }, NZ, col) end
+        if front then Quad({ i, k1, 1, i1, k1, 1, i1, k1, -1, i, k1, -1 }, PZ, col) end
     end
     -- 顶点在 GPU 里才移动，剔除用的是静止包围盒：加一个退化三角形把包围盒撑到翅膀的活动范围
     local white = Color(1, 1, 1, 0)

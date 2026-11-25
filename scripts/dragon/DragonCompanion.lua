@@ -2,7 +2,7 @@
 -- scene instance. A true material id in the filter excludes that drop.
 local Catalog = require('combat.MaterialCatalog')
 local Hit = require('combat.Hit')
----@alias DragonCompanionMode 1|2|3
+---@alias DragonCompanionMode 1|2|3|4
 ---@class DragonCompanion
 ---@field mode DragonCompanionMode
 ---@field position Vector3|nil
@@ -40,11 +40,11 @@ local function filterCopy(filter)
 end
 
 function Companion.New(ports)
-    local self=setmetatable({ports=ports,mode=1,excluded={},shots={},notices={},cooldown=0,
+    local self=setmetatable({ports=ports,mode=4,excluded={},shots={},notices={},cooldown=0,
         scan=0,noticeTime=0,blockedTime=0,wardCooldown=0,wards={},recoil=0},Companion)
     self.GetMode=function() return self.mode end
     self.SetMode=function(mode)
-        if mode~=1 and mode~=2 and mode~=3 then return false end
+        if mode~=1 and mode~=2 and mode~=3 and mode~=4 then return false end
         if self.mode~=mode then
             self:ClearWards()
             self.mode=mode
@@ -247,6 +247,13 @@ function Companion:Update(dt,grounded,paused,engaged)
     self.cooldown=math.max(0,self.cooldown-dt)
     self.scan=self.scan-dt
     local player=self.ports.player()
+    if self.mode==4 then
+        self.drop,self.target,self.charge=nil,nil,nil
+        self.ports.pose(self.position,self.heading,0,false,dt)
+        self.ports.wardFX(dt,self.wards,player,self.position)
+        self:Fly(dt)
+        return
+    end
     local enemy=self.mode==3 and engaged and self:Enemy() or nil
     local goal,casting
     if enemy then

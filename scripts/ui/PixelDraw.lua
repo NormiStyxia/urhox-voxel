@@ -320,6 +320,159 @@ function M.KeyBadge(vg,text,cx,cy,border,textColor,alpha)
     M.Rect(vg,bx+1,by+1,bw-2,bh-2,M.colors.ink,.96*a)
     M.Text(vg,text,cx,cy,12,textColor or M.colors.white,NVG_ALIGN_CENTER,a)
 end
+-- 圆形按键专用绘制：通透半透明磨砂玻璃质感，单色 SVG 扁平矢量图标，绝不挡视野
+function M.CircleButton(vg,b,x,y,alpha,down,active,disabled,cool,total,charge)
+    local size=b.size or 64
+    local r=size*0.5
+    local main=b.main or active
+    local shade=disabled and DISABLED or nil
+    if disabled then alpha=alpha*0.5 end
+
+    local dy=down and 2 or 0
+    local cx,cy=M.Snap(x),M.Snap(y)+dy
+
+    -- 1. 极其轻盈的微弱阴影（仅 1px 微暗线，保持悬浮感）
+    if not down then
+        nvgBeginPath(vg)
+        nvgCircle(vg,cx,cy+1.5,r)
+        nvgStrokeColor(vg,Color(M.colors.deep,0.25*alpha))
+        nvgStrokeWidth(vg,1)
+        nvgStroke(vg)
+    end
+
+    -- 2. 通透半透明底色（未按下时仅 0.20~0.25，透光率 80%，完全不遮挡场景视野！）
+    local baseFill = down and {52,64,84} or (active and {40,54,70} or {18,24,34})
+    local fillAlpha = (down and 0.46 or (active and 0.35 or 0.22)) * alpha
+    nvgBeginPath(vg)
+    nvgCircle(vg,cx,cy,r-1)
+    nvgFillColor(vg,Color(baseFill,fillAlpha))
+    nvgFill(vg)
+
+    -- 3. 按下态高光内圈
+    if down then
+        nvgBeginPath(vg)
+        nvgCircle(vg,cx,cy,r-2)
+        nvgFillColor(vg,Color(M.colors.bright,0.20*alpha))
+        nvgFill(vg)
+    end
+
+    -- 4. 纤细精致单色圆环描边（极简 1px/1.5px 优雅细环）
+    local borderColor=down and M.colors.bright or (main and M.colors.gold or {180,195,205})
+    nvgBeginPath(vg)
+    nvgCircle(vg,cx,cy,r)
+    nvgStrokeColor(vg,Color(borderColor,0.85*alpha))
+    nvgStrokeWidth(vg,main and 1.8 or 1.2)
+    nvgStroke(vg)
+
+    -- 主按键（普攻）内衬纤细金环
+    if main and r>=32 then
+        nvgBeginPath(vg)
+        nvgCircle(vg,cx,cy,r-4)
+        nvgStrokeColor(vg,Color(down and M.colors.bright or M.colors.gold,0.45*alpha))
+        nvgStrokeWidth(vg,0.8)
+        nvgStroke(vg)
+    end
+
+    -- 5. 单色 SVG 扁平矢量图标绘制（居中对齐，干净利落）
+    local icon=b.icon or b.name
+    local isLarge = size >= 72
+    local iconName = isLarge and icon or (icon .. '_s')
+    local iconDim = isLarge and 32 or 20
+
+    -- 绘制单色矢量图标
+    M.Image(vg,iconName,cx-iconDim,cy-iconDim,alpha,shade)
+
+    -- 6. 冷却遮罩（顺时针扇形半透明遮罩 + 正中心清晰倒计时数字）
+    if (cool or 0)>0 then
+        local frac=math.max(0,math.min(1,cool/math.max(0.001,total or 1)))
+        M.Arc(vg,cx,cy,r-2,0,frac,32,M.colors.deep,0.65*alpha)
+        if cool>=0.1 then
+            local secText = cool>=10 and M.Number(math.ceil(cool)) or string.format('%.1f',cool)
+            if cool>=1 and cool%1==0 then secText=M.Number(math.floor(cool)) end
+            M.Text(vg,secText,cx+1,cy+1,12,M.colors.deep,NVG_ALIGN_CENTER,alpha)
+            M.Text(vg,secText,cx,cy,12,M.colors.bright,NVG_ALIGN_CENTER,alpha)
+        end
+    end
+
+    -- 7. 蓄力圆弧（Charge Arc）
+    if (charge or 0)>0 then
+        local frac=math.max(0,math.min(1,charge))
+        M.Arc(vg,cx,cy,r+4,r+1,frac,32,frac>=1 and M.colors.bright or M.colors.gold,alpha)
+        if frac>=1 then
+            nvgBeginPath(vg)
+            nvgCircle(vg,cx,cy,r+3)
+            nvgStrokeColor(vg,Color(M.colors.bright,alpha))
+            nvgStrokeWidth(vg,1.5)
+            nvgStroke(vg)
+        end
+    end
+
+    -- 8. 按键内嵌微型文字（如“冲”、“上龙”、“武技”）
+    if b.label then
+        local badgeY = cy + r - 8
+        if size >= 80 then badgeY = cy + r - 12 end
+        local tw = M.TextWidth(vg,b.label,10)
+        local bw = math.max(22, M.Snap(tw + 6))
+        local bh = 13
+        local bx = M.Snap(cx - bw * 0.5)
+        local by = M.Snap(badgeY - bh * 0.5)
+        M.Rect(vg,bx,by,bw,bh,{14,18,30},0.60*alpha)
+        M.Rect(vg,bx,by,bw,1,main and M.colors.gold or borderColor,0.75*alpha)
+        M.Rect(vg,bx,by+bh-1,bw,1,main and M.colors.gold or borderColor,0.75*alpha)
+        M.Text(vg,b.label,cx,badgeY,10,M.colors.white,NVG_ALIGN_CENTER,alpha)
+    end
+end
+-- 右上角功能按键：八角多边形切角悬浮晶石标（Faceted Crystal Gem Tag），彻底抛弃死板矩形框
+function M.TopNavButton(vg,b,x,y,w,h,alpha,down,disabled)
+    w = w or 52
+    h = h or 26
+    local cut = 5 -- 45度多边形切角大小
+    local dy = down and 1 or 0
+    local bx = M.Snap(x - w * 0.5)
+    local by = M.Snap(y - h * 0.5) + dy
+
+    if disabled then alpha = alpha * 0.5 end
+
+    -- 1. 八角切面多边形路径定义
+    local function PolyPath()
+        nvgBeginPath(vg)
+        nvgMoveTo(vg, bx + cut, by)
+        nvgLineTo(vg, bx + w - cut, by)
+        nvgLineTo(vg, bx + w, by + cut)
+        nvgLineTo(vg, bx + w, by + h - cut)
+        nvgLineTo(vg, bx + w - cut, by + h)
+        nvgLineTo(vg, bx + cut, by + h)
+        nvgLineTo(vg, bx, by + h - cut)
+        nvgLineTo(vg, bx, by + cut)
+        nvgClosePath(vg)
+    end
+
+    -- 2. 通透半透明底色（仅 0.28，轻盈悬浮于天空，不挡视野）
+    local baseFill = down and {52,66,88} or {18,24,34}
+    PolyPath()
+    nvgFillColor(vg, Color(baseFill, (down and 0.50 or 0.28) * alpha))
+    nvgFill(vg)
+
+    -- 3. 晶石 1px 细线描边（八角刻面高光）
+    local border = down and M.colors.bright or (b.name=='worldMap' and M.colors.gold or {180,198,212})
+    PolyPath()
+    nvgStrokeColor(vg, Color(border, 0.90 * alpha))
+    nvgStrokeWidth(vg, 1.2)
+    nvgStroke(vg)
+
+    -- 4. 左侧单色 SVG 扁平图标
+    local icon = b.icon or b.name
+    local iconName = icon .. '_s'
+    local ix = bx + 5
+    local iy = by + math.floor((h - 20) * 0.5)
+    M.Image(vg, iconName, ix, iy, alpha)
+
+    -- 5. 右侧悬浮文字（单色象牙白/金，极简现代）
+    local textColor = down and M.colors.bright or (b.name=='worldMap' and M.colors.gold or M.colors.white)
+    local tx = bx + 25 + math.floor((w - 25) * 0.5)
+    local ty = by + math.floor(h * 0.5)
+    M.Text(vg, b.label or '', tx, ty, 11, textColor, NVG_ALIGN_CENTER, alpha)
+end
 function M.Button(vg,b,x,y,alpha,down,active,disabled,cool,total,charge)
     local size=b.size or 64
     local main=b.main or active

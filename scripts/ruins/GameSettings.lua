@@ -6,9 +6,16 @@ M.PROFILES={
  medium={groundContact=.34,contactAO=.18,contactAODistance=30,nightMoon=.95,nightIBL=1.16,fireflies=20,flameDetail=0.5,cloudMotionDetail=0.5,heightFogDensity=0.006,braziers=4,brazierLights=2,cloudCount=12,cloudsEnabled=true,lightShafts=3,motes=28,volumetric='lite',grassDensity=.5,grassDistance=38,shadowCascades=2,shadowDistance=65,shadowOn=true,shadowMapSize=1024,shadowPCFSamples=2,bloom=false,postFx='lite',skyCaptureResolution=32,skyCaptureInterval=2},
  low={groundContact=0,contactAO=0,contactAODistance=20,nightMoon=.95,nightIBL=1.16,fireflies=0,flameDetail=0.25,cloudMotionDetail=0,heightFogDensity=0,braziers=2,brazierLights=1,cloudCount=4,cloudsEnabled=true,lightShafts=0,motes=0,volumetric='off',grassDensity=.25,grassDistance=24,shadowCascades=0,shadowDistance=0,shadowOn=false,shadowMapSize=512,shadowPCFSamples=1,bloom=false,postFx='off',skyCaptureResolution=32,skyCaptureInterval=5},
 }
-local allowed={quality={high=true,medium=true,low=true,auto=true},grass={full=true,half=true,off=true},shadows={high=true,low=true,off=true},postFx={full=true,lite=true,off=true}}
+local allowed={
+ quality={high=true,medium=true,low=true,auto=true},
+ grass={full=true,half=true,off=true},
+ shadows={high=true,low=true,off=true},
+ postFx={full=true,lite=true,off=true},
+ sensitivity={slow=true,medium=true,fast=true,ultra=true},
+ touchLayout={standard=true,compact=true,large=true},
+}
 local booleanKeys={cloudMotion=true,atmosphereFog=true,nightBraziers=true,debugLog=true,perfHud=true,clouds=true,lowClouds=true,cloudShadow=true,lightShafts=true,floatingMotes=true,volumetric=true}
-local optional={cloudMotion=true,atmosphereFog=true,nightBraziers=true,clouds=true,lowClouds=true,cloudShadow=true,lightShafts=true,floatingMotes=true,volumetric=true,grass=true,shadows=true,postFx=true}
+local optional={cloudMotion=true,atmosphereFog=true,nightBraziers=true,clouds=true,lowClouds=true,cloudShadow=true,lightShafts=true,floatingMotes=true,volumetric=true,grass=true,shadows=true,postFx=true,sensitivity=true,touchLayout=true}
 local values,callbacks,listeners,order={},{},{},{}
 local loaded,dirty,pending=false,false,0
 local explicitQuality=false
@@ -28,6 +35,19 @@ local function Valid(key,value)
     if value==nil then return optional[key]==true end
     if booleanKeys[key] then return type(value)=='boolean' end
     return allowed[key]~=nil and allowed[key][value]==true
+end
+local SENSITIVITY_SCALES = {
+    slow = 0.14,
+    medium = 0.22,
+    fast = 0.32,
+    ultra = 0.42,
+}
+function M.GetSensitivityScale()
+    local s = values.sensitivity or 'medium'
+    return SENSITIVITY_SCALES[s] or 0.22
+end
+function M.GetTouchLayout()
+    return values.touchLayout or 'standard'
 end
 function M.Get(key) return values[key] end
 function M.Resolve()
@@ -145,7 +165,7 @@ function M.TouchDetected()
 end
 function M.Load()
     StopTimer()
-    values={quality=DefaultTier(),debugLog=false,perfHud=false}; explicitQuality=false
+    values={quality=DefaultTier(),debugLog=false,perfHud=false,sensitivity='medium',touchLayout='standard'}; explicitQuality=false
     ---@type File?
     local file
     local ok,data=pcall(function()

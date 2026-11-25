@@ -1,5 +1,5 @@
 -- ====================================================================
--- DragonVariants.lua — 三种型号的龙：小号幼龙 / 中号巨龙（原版）/ 大号古龙
+-- DragonVariants.lua — 小号幼龙 / 中号巨龙 / 大号古龙，以及龙娘真身外观
 --
 -- 中号直接用 DragonSpec 原数据，不做任何形变。小号、大号在中号的静止姿态上做
 -- 「分骨骼形变」后再体素化：
@@ -15,9 +15,11 @@
 local Spec = require("dragon.DragonSpec")
 local Sculpt = require("dragon.DragonSculpt")
 
+local Red = require("dragon.RedDragonSpec")
+
 local M = {}
 
-M.ORDER = { "small", "medium", "large" }
+M.ORDER = { "small", "medium", "large", Red.id }
 
 local P = Spec.PAL
 local BLUSH = 55 -- 小号专用腮红槽位（龙占 40–55，地面 60/61）
@@ -372,9 +374,10 @@ DEFS.large = {
 -- ---------------------------------------------------------------- 构建
 local cache = {}
 
-local function Build(def)
+local function Build(def, source)
+    source = source or Spec
     local S = def.size
-    local prims, bones = Spec.ExpandRaw()
+    local prims, bones = source.ExpandRaw()
 
     -- 额外体块（_R 骨骼的自动镜像到 _L；mirror=true 的头部体块按 x 镜像一份）
     if def.extra then
@@ -382,9 +385,9 @@ local function Build(def)
             prims[#prims + 1] = p
             local base, side = Base(p.bone)
             if side == "_R" then
-                prims[#prims + 1] = Spec.MirrorPrim(p, base .. "_L")
+                prims[#prims + 1] = source.MirrorPrim(p, base .. "_L")
             elseif mirror then
-                prims[#prims + 1] = Spec.MirrorPrim(p, p.bone)
+                prims[#prims + 1] = source.MirrorPrim(p, p.bone)
             end
         end)
     end
@@ -445,7 +448,7 @@ local function Build(def)
     end
 
     -- 落地：后足底回到 y=0；前肢整条链上下平移到同一地面
-    local fr = Spec.footRest
+    local fr = source.footRest
     local yH = F("foot_R", fr.H)[2]
     local yF = F("hand_R", fr.F)[2] - yH
     local function InArm(name)
@@ -470,7 +473,7 @@ local function Build(def)
     end
 
     -- 翼：整体等比，翼根随胸、贴体点随腰
-    local mw = Spec.WING
+    local mw = source.WING
     local u = S * def.wing.scale
     local root = F("chest", mw.root)
     local flankW = F("waist", Add(mw.root, mw.flank))
@@ -483,16 +486,18 @@ local function Build(def)
 
     local spec = {
         id = def.id, name = def.name, size = S, rideable = def.rideable, pet = def.pet, digits = def.digits ~= nil,
+        seamColor = source.seamColor, MembraneColor = source.MembraneColor, wingRest = def.wingRest,
+        forwardThroat = def.forwardThroat,
         scapula = def.scapula, flightNeckLift = def.flightNeckLift,
-        PAL = Spec.PAL, VOXEL_BODY = def.voxel.body, VOXEL_HEAD = def.voxel.head,
-        VOXEL_WING = def.voxel.wing, WING = wing, FingerPoints = Spec.FingerPoints, params = def.params,
-        membraneThick = Spec.membraneThick * math.max(0.5, math.min(1.3, u)),
+        PAL = source.PAL, VOXEL_BODY = def.voxel.body, VOXEL_HEAD = def.voxel.head,
+        VOXEL_WING = def.voxel.wing, WING = wing, FingerPoints = source.FingerPoints, params = def.params,
+        membraneThick = source.membraneThick * math.max(0.5, math.min(1.3, u)),
     }
     spec.PALETTE = {}
-    for k, v in pairs(Spec.PALETTE) do spec.PALETTE[k] = v end
+    for k, v in pairs(source.PALETTE) do spec.PALETTE[k] = v end
     for k, v in pairs(def.palette or {}) do spec.PALETTE[k] = v end
     spec.EMISSIVE = {}
-    for k, v in pairs(Spec.EMISSIVE) do spec.EMISSIVE[k] = v end
+    for k, v in pairs(source.EMISSIVE) do spec.EMISSIVE[k] = v end
     for k, v in pairs(def.emissive or {}) do spec.EMISSIVE[k] = v end
 
     -- 足位
@@ -506,11 +511,11 @@ local function Build(def)
         return MatVec(m.L, off)
     end
     spec.SOCKETS = {}
-    for _, s in ipairs(Spec.SOCKETS) do
+    for _, s in ipairs(source.SOCKETS) do
         spec.SOCKETS[#spec.SOCKETS + 1] = { name = s.name, bone = s.bone, offset = MapOffset(s.bone, s.offset) }
     end
     spec.HIT_ZONES = {}
-    for _, z in ipairs(Spec.HIT_ZONES) do
+    for _, z in ipairs(source.HIT_ZONES) do
         local m = maps[z.bone]
         local k = m and (S * 0.5 * (m.len + m.thick)) or u
         spec.HIT_ZONES[#spec.HIT_ZONES + 1] = { name = z.name, bone = z.bone, offset = MapOffset(z.bone, z.offset), radius = z.radius * k }
@@ -526,22 +531,29 @@ local function Build(def)
         return out, outBones
     end
     function spec.VoxelSizeOf(bone)
+        local custom = def.voxel[bone]
+        if custom then return custom end
         local base = Base(bone)
         if base == "head" or base == "jaw" or base:match("^[fh]d%d") then return spec.VOXEL_HEAD end
         return spec.VOXEL_BODY
     end
-    function spec.WingBonePrims() return Spec.WingBonePrims(spec.WING) end
+    function spec.WingBonePrims() return source.WingBonePrims(spec.WING) end
     return spec
 end
 
 ---@return table spec 型号规格（中号即 DragonSpec 本身）
 function M.Get(id)
+    if id == Red.id then
+        if not cache[id] then cache[id] = Build(Red.shape, Red) end
+        return cache[id]
+    end
     if id == nil or id == "medium" or DEFS[id] == nil then return Spec end
     if cache[id] == nil then cache[id] = Build(DEFS[id]) end
     return cache[id]
 end
 
 function M.Name(id)
+    if id == Red.id then return Red.name end
     if DEFS[id] then return DEFS[id].name end
     return Spec.name
 end

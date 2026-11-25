@@ -6,6 +6,8 @@ local P = require('ruins.RuinsPalette').P
 local Upper = require('ruins.HomeHouseUpper')
 local WarmLights = require('ruins.WarmLights')
 local HomeWarmLayout = require('ruins.HomeWarmLayout')
+local Perch = require('ruins.DragonLandingPerch')
+local landingPerch
 local HomeRewindFX = require('ruins.HomeRewindFX')
 -- House footprint shared with the upper storeys; the hall now runs back to z=15.
 local HOUSE = Upper.Footprint
@@ -40,7 +42,7 @@ local function pool(x,z)
     return ((x+7.5)/10)^2 + ((z+5.25)/6.25)^2
 end
 local function channel(x,z) return abs(x+11.75)<1.65 and z < -6 end
-local function pad(x,z) return sqrt((x-12)^2+(z-3)^2) end
+function H.DragonLandingPosition() return Perch.SurfacePosition(H) end
 local function top(x,z)
     -- The water mesh occupies half-metre cells. Keep the submerged columns on that footprint.
     local wx,wz=(floor(x*2)+.5)*.5,(floor(z*2)+.5)*.5
@@ -48,7 +50,7 @@ local function top(x,z)
     local basin=pool(wx,wz)
     if basin<1 then return -.75-.25*floor(4*(1-basin)) end
     x,z=(floor(x*4)+.5)*.25,(floor(z*4)+.5)*.25
-    if pad(x,z)<8.8 then return 1.5 end
+    if Perch.Distance(x,z)<8.8 then return Perch.foundation end
     -- The house is cut level into the rising north slope.
     if x>HOUSE.x0-.75 and x<HOUSE.x1+.25 and z>HOUSE.z0-.75 and z<HOUSE.z1+.75 then return 0 end
     if x>9 and x<15 and z<0 then return math.max(0,math.min(1.5,floor((z+10)*1.3)*.25)) end
@@ -403,6 +405,7 @@ function H.SetWindowLightingActive(on,quality)
 end
 
 function H.Stop()
+    if landingPerch then landingPerch:Stop(); landingPerch=nil end
     if rewindFX then rewindFX:Stop();rewindFX=nil end
     houseParts,houseReady=nil,false
     H.ReleaseReflection()
@@ -471,6 +474,7 @@ local function linearChannel(srgb)
 end
 
 function H.Update(dt,feet,dn)
+    if landingPerch then landingPerch:Update(dt) end
     if rewindFX then rewindFX:Update(dt) end
     if H.spring then updateWater(dt,feet) end
     if H.warm then
@@ -529,7 +533,7 @@ end
 local function lawnMaterial(x,z,h)
     local patch=pattern(x*.65,z*.65)+.36*pattern(x*1.8,z*1.8)
     if h<0 then return patch>0 and P.SAND or P.STONE_MOSS end
-    if pad(x,z)<8.85 or (x>9 and x<15 and z>-10 and z<0) then return P.STONE_B end
+    if Perch.Distance(x,z)<8.85 or (x>9 and x<15 and z>-10 and z<0) then return P.STONE_B end
     if lawnPath(x,z) then
         return patch>0 and P.PATH or P.PATH_B
     end
@@ -629,7 +633,7 @@ local function terrain(world)
     end end
 end
 -- The coarse solids still own collision. Only the exposed outside courses use the fine grid.
-local function columnTrim(world,owner,x,z,y,h,building)
+local function columnTrim(world,owner,x,z,y,h,building,makeBrush)
     local s=owner.s
     -- A circular placement can land between grid lines. Use the actual cap faces on each axis.
     local function capEdges(center,axis)
@@ -641,9 +645,9 @@ local function columnTrim(world,owner,x,z,y,h,building)
     local x0,x1=capEdges(x,1)
     local z0,z1=capEdges(z,3)
     local cap=y+h+.25
-    local foot=math.max(y,top(x,z),pad(x,z)<=8.55 and 1.75 or y)
+    local foot=math.max(y,top(x,z),Perch.Distance(x,z)<=Perch.radius and Perch.surface or y)
     local function detailBrush(bottom,ceiling)
-        return brush(world,{x0-.125,bottom,z0-.125},{x1+.125,ceiling,z1+.125},.0625)
+        return (makeBrush or brush)(world,{x0-.125,bottom,z0-.125},{x1+.125,ceiling,z1+.125},.0625)
     end
     local function courses(trim,level,bands)
         for _,band in ipairs(bands) do
@@ -651,7 +655,7 @@ local function columnTrim(world,owner,x,z,y,h,building)
             trim:Shape(x0-offset,level+band[1],z0-offset,x1+offset,level+band[2],z1+offset,function(px,py,pz)
                 if owner:IsSolidLocal(px,py,pz) or py<top(px,pz) then return end
                 local dx,dz=floor(px*4)*.25+.125,floor(pz*4)*.25+.125
-                if py>=1.5 and py<1.75 and pad(dx,dz)<=8.55 then return end
+                if py>=Perch.foundation and py<Perch.surface and Perch.Distance(dx,dz)<=Perch.radius then return end
                 -- Keep the sheared face of the south relic and the openings of both old arches.
                 if building and (pz<owner.lmin[3] or building:IsSolidLocal(px,py,pz)) then return end
                 return mat
@@ -683,12 +687,12 @@ local function column(b,columns,x,z,y,h)
     b:Box(x-.75,y+h-.25,z-.75,x+.75,y+h+.25,z+.75,P.HOME_COPING)
     columns[#columns+1]={x,z,y,h}
 end
-local function trimColumns(world,b,columns,building)
-    for _,p in ipairs(columns) do columnTrim(world,b,p[1],p[2],p[3],p[4],building) end
+local function trimColumns(world,b,columns,building,makeBrush)
+    for _,p in ipairs(columns) do columnTrim(world,b,p[1],p[2],p[3],p[4],building,makeBrush) end
 end
-local function entranceColumn(world,x,z,h)
-    local y=1.5
-    local b=brush(world,{x-.75,y,z-.75},{x+.75,y+h+.25,z+.75},.125)
+local function entranceColumn(world,x,z,h,makeBrush)
+    local y=Perch.foundation
+    local b=(makeBrush or brush)(world,{x-.75,y,z-.75},{x+.75,y+h+.25,z+.75},.125)
     b:Box(x-.75,y,z-.75,x+.75,y+.375,z+.75,P.HOME_PLINTH)
     b:Box(x-.625,y+.375,z-.625,x+.625,y+.625,z+.625,P.HOME_PLINTH)
     b:Shape(x-.5,y+.625,z-.5,x+.5,y+h-.25,z+.5,function(px,_,pz)
@@ -697,7 +701,7 @@ local function entranceColumn(world,x,z,h)
     b:Box(x-.625,y+h-.25,z-.625,x+.625,y+h,z+.625,P.HOME_PLINTH)
     b:Box(x-.75,y+h,z-.75,x+.75,y+h+.25,z+.75,P.HOME_COPING)
     b:Finish({masonry='homeMasonry'})
-    columnTrim(world,b,x,z,y,h)
+    columnTrim(world,b,x,z,y,h,nil,makeBrush)
 end
 local function arch(b,columns,x,z,w,spring,rise,base)
     base=base or 0
@@ -712,28 +716,18 @@ local function arch(b,columns,x,z,w,spring,rise,base)
         end
     end)
 end
-local function courtyard(world)
-    local columns={}
-    local b=brush(world,{2,1, -7},{22,6,13},.25)
-    b:Shape(3,1.5,-6,21,1.75,12,function(x,_,z)
-        if pad(x,z)<=8.55 then return P.HOME_PAVING end
-    end)
-    for i=0,11 do
-        local a=i*math.pi/6
-        if i~=9 and i~=6 and i~=5 and i~=7 and (i<2 or i>4) then column(b,columns,12+8.3*cos(a),3+8.3*sin(a),1.5,i%4==1 and 2.75 or 1.25) end
+local function courtyard(world,perch)
+    local function makeBrush(w,lo,hi,size)
+        local b=brush(w,lo,hi,size)
+        if perch then perch.volumeIds[b.volume:GetVolumeId()]=true end
+        return b
     end
-    b:Finish({masonry='homeMasonry'})
-    trimColumns(world,b,columns)
-    -- The great relic arch stands on the rear rim of the court, its piers on the
-    -- 60 and 120 degree column seats, framing the sky behind the dragon's nest.
-    local z=3+8.3*sin(math.pi/3)
-    local gate,piers=brush(world,{6.5,1.5,z-.75},{17.5,11,z+.75},.25),{}
-    arch(gate,piers,12,z,8.3*cos(math.pi/3),3.75,4.25,1.5)
-    trimCovered(gate,b)
-    gate:Finish({masonry='ashlar'})
-    trimColumns(world,gate,piers)
-    entranceColumn(world,4.875,7.125,2.75)
-    entranceColumn(world,4.875,-1.125,1.25)
+    Perch.BuildStone({
+        brush=function(lo,hi,size) return makeBrush(world,lo,hi,size) end,
+        column=column, arch=arch, trimCovered=trimCovered,
+        trimColumns=function(b,columns) trimColumns(world,b,columns,nil,makeBrush) end,
+        entranceColumn=function(x,z,h) entranceColumn(world,x,z,h,makeBrush) end,
+    })
 end
 -- Reuse the upper storeys' staggered clay tiles, raised rolls and capped ridge.
 local function tiledRoof(b,cx,cz,halfRidge,halfRun,eave,rise,frontGable)
@@ -1411,7 +1405,7 @@ local function banks(world)
     end
     trimGround(b)
     -- The western edge of the launch paving crosses one surviving pond pillar.
-    b:Shape(3,1.5,-6,21,1.75,12,function(x,_,z) if pad(x,z)<=8.55 then return false end end)
+    Perch.Pave(b,false)
     b:Finish()
     trimColumns(world,b,columns)
 end
@@ -1516,7 +1510,7 @@ local function shoreDetails(world)
     stairs:Finish()
 end
 local function meadowClearance(x,z,shore)
-    return shore<.65 or pool(x,z)<1.55 or pad(x,z)<9.2 or abs(x+11.75)<2.1 and z< -6
+    return shore<.65 or pool(x,z)<1.55 or Perch.Distance(x,z)<9.2 or abs(x+11.75)<2.1 and z< -6
         or x>-18 and x<3.5 and z>3 and z<HOUSE.z1+.75 or abs(x-4)<1.6 and abs(z)<11
         or x>8.5 and x<15.5 and z>-11 and z<2 or abs(z-4)<1.7 and x>-19 and x<9
         or x>-22 and x<-15.5 and z>1 and z<7.75
@@ -1642,7 +1636,11 @@ function H.Build(world,scene,dayNight)
         if id==window then glow=Color(1,.65,.30,1) end
         world:SetPaletteEntryPBR(id,roughness,metallic,specular,glow)
     end
-    meadow(scene); terrain(world); courtyard(world); house(world,scene); banks(world); trees(world,scene); shoreDetails(world); water(scene)
+    if landingPerch then landingPerch:Stop() end
+    landingPerch=Perch.New(world)
+    meadow(scene); terrain(world); courtyard(world,landingPerch)
+    landingPerch:BuildRune(scene,H)
+    house(world,scene); banks(world); trees(world,scene); shoreDetails(world); water(scene)
     groundContact()
     local fire=scene:CreateChild('HomeForgeFire'); fire.position=Vector3(H.x+FORGE.x,H.base+1.2,H.z+FORGE.z-.4)
     local light=fire:CreateComponent('Light'); light.lightType=LIGHT_POINT

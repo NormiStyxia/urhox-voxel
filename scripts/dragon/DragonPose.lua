@@ -124,6 +124,12 @@ function M.Apply(rig, pose)
             end
         end
     end
+    if rig.wingRest then
+        for name,rest in pairs(rig.wingRest) do
+            local node=rig.bones[name]
+            node.rotation=node.rotation*rest
+        end
+    end
     local b = pose.body
     rig.body.rotation = Rig.Euler(b[1], b[2], b[3])
     rig.body.position = rig.restPos.body + Vector3(b[4], b[5], b[6])

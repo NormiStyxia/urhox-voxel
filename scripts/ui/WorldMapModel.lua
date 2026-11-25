@@ -5,8 +5,8 @@ local sin, cos, pi = math.sin, math.cos, math.pi
 local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max
 local width, height, scale = 372, 300, 10.1
 Model.width, Model.height = width, height
-local centers = {ruins=-9.6,home=9.6}
-local anchors = {ruins={0,.38,-5.1},home={1.2,.18,-3.25}}
+local centers = {ruins=-10.8,tree=0.0,home=10.8}
+local anchors = {ruins={0,.38,-5.1},tree={0,1.65,-3.2},home={1.2,.18,-3.25}}
 local vertices, faces, colours = {}, {}, {}
 local island, offset
 local function vertex(x,y,z)
@@ -430,9 +430,80 @@ local function home()
     for i=1,8 do box(-1.35+i*.46,.055,-.08-.34*i,.46,.06,.25,'moss',.22) end
 end
 
+local function tree()
+    rockIsland(7.2, 5.8, 3.6, true)
+    -- Waterfalls cascading from root base over cliffs
+    box(-1.8, .04, -3.8, .6, .03, 1.5, 'pool')
+    box(-1.8, -1.5, -4.6, .6, 1.6, .1, 'pool')
+    box(-1.8, -1.1, -4.65, .15, 1.2, .05, 'foam')
+    box(1.9, .04, -3.4, .5, .03, 1.2, 'pool')
+    box(1.9, -1.4, -4.1, .5, 1.5, .1, 'pool')
+
+    -- Flaring root base and ground path
+    disc(0, .04, 0, 2.2, 2.0, .18, 16, 'wood', 'moss')
+    box(0, .045, -2.4, .7, .04, 3.2, 'stone')
+
+    -- Buttress roots spreading onto terrain
+    for _,angle in ipairs({.4, 1.3, 2.8, 3.8, 5.1}) do
+        local rx, rz = cos(angle), sin(angle)
+        box(rx*1.6, .08, rz*1.5, .45, .28, .85, 'wood', pi/2-angle)
+        box(rx*2.4, .05, rz*2.3, .35, .15, .8, 'wood', pi/2-angle)
+    end
+
+    -- Massive ancient tree trunk
+    disc(0, .22, 0, 1.5, 1.4, 1.2, 16, 'wood', 'wood')
+    disc(0, 1.4, 0, 1.3, 1.2, 1.0, 16, 'wood', 'wood')
+
+    -- 5 Spreading main boughs
+    box(-1.6, 1.6, -.8, 1.8, .42, .5, 'wood', -.4)
+    box(1.6, 1.5, -.7, 1.7, .40, .48, 'wood', .38)
+    box(-1.5, 1.8, 1.0, 1.6, .45, .48, 'wood', .5)
+    box(1.4, 1.9, 1.1, 1.6, .42, .45, 'wood', -.45)
+
+    -- South bough extending out to cantilevered dragon perch
+    box(0, 1.6, -2.0, .6, .5, 1.8, 'wood')
+    disc(0, 1.65, -3.2, 1.1, 1.0, .14, 16, 'stone', 'teal')
+    box(0, 1.79, -3.2, .8, .03, .8, 'bronze', pi/4)
+
+    -- Treehouse and tea pavilion sitting on bough forks
+    roof(-1.8, 1.75, -.8, .55, .45, .38)
+    box(-1.8, 1.45, -.8, .85, .32, .7, 'wood')
+    box(-1.8, 1.52, -.48, .4, .18, .08, 'lamp')
+
+    roof(1.8, 1.6, -.7, .5, .45, .35)
+    box(1.8, 1.35, -.7, .75, .30, .65, 'wood')
+    box(1.8, 1.42, -.42, .35, .16, .08, 'lamp')
+
+    -- Connecting wooden walkways
+    box(-.8, 1.3, -1.2, 1.2, .08, .35, 'wood', -.3)
+    box(.8, 1.25, -1.1, 1.2, .08, .35, 'wood', .3)
+
+    -- Hanging amber lanterns
+    for _,pos in ipairs({{-1.4, 1.1, -1.2}, {1.4, 1.0, -1.1}, {0, 1.2, -1.8}}) do
+        box(pos[1], pos[2], pos[3], .18, .28, .18, 'honey')
+    end
+
+    -- Top arena platform nestled in canopy
+    disc(0, 2.7, 0, 1.5, 1.5, .10, 16, 'stone', 'chalk')
+    box(0, 2.82, 0, .7, .03, .7, 'bronze', pi/4)
+
+    -- Colossal billowing foliage canopy clusters
+    crown(0, 3.4, 0, 2.2, 'sunleaf', 1)
+    crown(0, 3.8, .3, 1.9, 'honey', 2)
+    crown(-2.1, 2.8, -.9, 2.0, 'sunleaf', 3)
+    crown(2.1, 2.7, -.8, 1.9, 'honey', 4)
+    crown(-1.8, 3.0, 1.2, 2.1, 'leaf', 5)
+    crown(1.8, 2.9, 1.3, 2.0, 'sunleaf', 6)
+    crown(-2.8, 2.2, 0, 1.7, 'moss', 7)
+    crown(2.8, 2.1, 0, 1.6, 'lichen', 8)
+    crown(0, 2.6, 2.4, 1.8, 'leaf', 9)
+    crown(0, 2.5, -2.2, 1.7, 'sunleaf', 10)
+end
+
 function Model.New()
     if #faces==0 then
         island,offset='ruins',centers.ruins;ruins()
+        island,offset='tree',centers.tree;tree()
         island,offset='home',centers.home;home()
     end
     return {yaw=-.12,targetYaw=nil,pitch=.46,panX=0,panY=0,groups={},ids={},depth={},screen={}}

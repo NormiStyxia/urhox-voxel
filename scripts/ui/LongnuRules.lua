@@ -2,7 +2,7 @@
 -- when two different combinations of category and item rules produce that same set.
 local Catalog=require('combat.MaterialCatalog')
 local Rules={}
-local modeIds={'follow','pickup','assist'}
+local modeIds={'follow','pickup','assist','stay'}
 local group={timber='basic',stone='basic',crystal_ore='rare'}
 for _,drop in pairs(Catalog.EnemyDrops) do group[drop.id]='monster' end
 
@@ -50,6 +50,7 @@ function Rules.Bind(companion)
     return {
         config=read,
         status=function()
+            if companion.mode==4 then return '原地待命' end
             if companion.target then return '协助中' end
             if companion.drop then return '拾取中' end
             return '待命'

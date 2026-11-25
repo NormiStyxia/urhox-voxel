@@ -1,0 +1,16 @@
+GrassTufts: 8895 tufts in 292 blocks
+occupied bounds XYZ [-59.00 -35.50 -56.50] .. [61.50 49.00 53.50]
+base: 39 volumes, 1719035 occupied / 9344254 allocated, 212379.72 m3
+trunk: 9 volumes, 334558 occupied / 2446568 allocated, 8297.95 m3
+walkways: 6 volumes, 61534 occupied / 1859808 allocated, 961.47 m3
+perch: 3 volumes, 21534 occupied / 230932 allocated, 824.94 m3
+canopy: 38 volumes, 187528 occupied / 1988453 allocated, 23259.88 m3
+TOTAL 95 volumes (40 physical, 55 visual), 2324189 occupied / 15870015 allocated, max axis 134
+PASS surface bindings, paper and amber emission, 292 wind-grass tiles / 53423 blades
+PASS intact terrain: 41484 occupied ground columns, 360 shoreline transects
+PASS all 3923 buttress columns meet bedrock; five full wedges fade into the surface
+PASS crown 104.0 x 90.5 m, 86.3% of island width, footprint 6930.2 m2; leaf tips Y=28.0, 2680 outer columns below Y=30, 61.0% hollow inside occupied column spans
+PASS trunk skirt 27.50 m; crown centre 49.00 m, outer foliage 43.00 m, top two metres 2.9% of plan
+PASS 12 column feet embedded in their assigned live forks and 72 supported approach samples
+PASS five connected boughs, 714 wood/socket and 1350 wood/leaf overlapping cells; five anchored pendant lights
+PASS three lodge doors 2.0 x 2.5 m; interior stair, open terraces, ground gate, high bridge, and 16 m arena: 401529 clearance probes

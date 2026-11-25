@@ -68,7 +68,7 @@ local c=require('dragon.DragonCompanion').New({
 local function tick(n,engaged,ground,paused)
     for _=1,n do c:Update(.05,ground~=false,paused==true,engaged==true) end
 end
-assert(c.GetMode()==1 and not c.SetMode(4) and not c.SetMode('assist'))
+assert(c.GetMode()==4 and c.SetMode(1) and not c.SetMode(5) and not c.SetMode('assist'))
 c.pending=true;tick(1,false,false);assert(not shown)
 solid=false;tick(1);assert(not shown and c.pending)
 solid=true;tick(1);assert(shown and c.position.z<0 and c.position:Length()>=1.5 and c.position:Length()<=2.5)

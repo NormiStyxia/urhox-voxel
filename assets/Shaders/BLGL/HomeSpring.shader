@@ -15,16 +15,29 @@ uniform vec4 foot_wave3 = vec4(0.0);
 uniform vec4 foot_wave4 = vec4(0.0);
 // Linear Zone horizon and replacement weight while the sky probe is unavailable.
 uniform vec4 zone_fallback = vec4(0.0);
+// W=1 for voxel streams, whose vertex colours encode palette IDs and lack flow UVs.
+uniform vec4 stream_frame = vec4(0.0);
 varying float cascade;
+varying vec2 flow_uv;
+varying float foam_bank;
 
 vec2 phases(vec2 p, float t) {
     return vec2(dot(p,vec2(.86,1.25))-t*1.1, dot(p,vec2(-1.65,.92))+t*1.45);
 }
 void vertex() {
+    flow_uv=UV;
+    foam_bank=0.0;
     cascade=COLOR.r;
-    vec2 waves=sin(phases(UV,TIME));
-    // The falling sheet and pool share a stationary lip at the outlet.
-    VERTEX.y+=dot(waves,vec2(.028,.012))*(1.0-cascade)*smoothstep(-16.0,-13.0,UV.y);
+    if (stream_frame.w>0.5) {
+        vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz-stream_frame.xyz;
+        cascade=1.0-step(0.5,abs(NORMAL.y));
+        float id=floor(COLOR.r*255.0+0.5);
+        foam_bank=step(26.5,id);
+        flow_uv=cascade>0.5 ? vec2(abs(NORMAL.x)>0.5 ? p.z : p.x,p.y) : p.xz;
+    } else {
+        vec2 waves=sin(phases(UV,TIME));
+        VERTEX.y+=dot(waves,vec2(.028,.012))*(1.0-cascade)*smoothstep(-16.0,-13.0,UV.y);
+    }
 }
 float depth_at(vec2 uv, mat4 inv_proj, sampler2D depth_map) {
     vec4 q=inv_proj*vec4(uv*2.0-1.0,texture(depth_map,uv).r,1.0);
@@ -46,19 +59,21 @@ vec3 foot_ripple(vec2 p, vec4 wave) {
     return vec3(delta/max(r,.025)*(q*lead+trail*echo)*.44,lead+echo)*fade;
 }
 void fragment() {
-    vec2 c=cos(phases(UV,TIME));
+    vec2 c=cos(phases(flow_uv,TIME));
     vec2 slope=c.x*.028*vec2(.86,1.25)+c.y*.012*vec2(-1.65,.92);
-    vec2 wind=vec2(sin(UV.y*4.0+UV.x+TIME),cos(UV.x*3.4-UV.y+TIME*.8));
+    vec2 wind=vec2(sin(flow_uv.y*4.0+flow_uv.x+TIME),cos(flow_uv.x*3.4-flow_uv.y+TIME*.8));
     slope+=.048*wind;
     vec3 ripple=vec3(0.0);
     if (cascade<.5) {
-        ripple=foot_ripple(UV,foot_wave1)+foot_ripple(UV,foot_wave2)
-            +foot_ripple(UV,foot_wave3)+foot_ripple(UV,foot_wave4);
+        ripple=foot_ripple(flow_uv,foot_wave1)+foot_ripple(flow_uv,foot_wave2)
+            +foot_ripple(flow_uv,foot_wave3)+foot_ripple(flow_uv,foot_wave4);
         slope+=ripple.xy;
     }
     vec3 pool_normal=normalize(vec3(-slope.x,1.0,-slope.y));
-    float strands=.5+.5*sin(UV.x*9.0+sin(UV.y*1.3+TIME*4.5));
-    NORMAL=normalize(mix(pool_normal,vec3(.12*(strands-.5),.06,-1.0),cascade));
+    float strands=.5+.5*sin(flow_uv.x*9.0+sin(flow_uv.y*1.3+TIME*4.5));
+    vec3 sheet=vec3(.12*(strands-.5),.06,-1.0);
+    if (stream_frame.w>0.5) { sheet=NORMAL+vec3(.10*wind.x,.06,.10*wind.y); }
+    NORMAL=normalize(mix(pool_normal,sheet,cascade));
     vec3 view_pos=(VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
     float surface_depth=abs(view_pos.z);
     vec2 uv=SCREEN_UV;
@@ -99,9 +114,11 @@ void fragment() {
     float crest=min(ripple.z,1.0);
     vec3 scatter=vec3(.025,.135,.119)*(1.0-transmit)*(1.0-fres)+vec3(.12,.24,.22)*crest;
     ALBEDO=mix(scatter,mix(vec3(.11,.38,.40),vec3(.40,.67,.66),strands),cascade);
+    float foam=foam_bank*smoothstep(.28,.78,strands+.14*wind.x);
+    ALBEDO=mix(ALBEDO,vec3(.63,.82,.76),foam*.70);
     // Opaque scene colour already includes Zone fog; the Forward mirror fogs
     // its own shore geometry. Fogging this composite would haze both twice.
-    EMISSION=texture(scene_color,bend).rgb*transmit*(1.0-fres)*(1.0-cascade);
+    EMISSION=texture(scene_color,bend).rgb*transmit*(1.0-fres)*(1.0-cascade)*(1.0-.65*foam);
     // PBR supplies the moving sun, moon and local fire highlights in their
     // actual light colours. Small differences in facet roughness break up the path.
     ROUGHNESS=mix(.12+.045*wind.x+.035*crest,.29,cascade); METALLIC=0.0; SPECULAR=mix(.25,.48,cascade);

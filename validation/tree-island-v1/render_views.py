@@ -1,0 +1,172 @@
+import json, os, math
+import numpy as np
+from PIL import Image
+
+data_dir = 'validation/tree-island-v1/extracted'
+manifest = json.load(open(os.path.join(data_dir, 'manifest.json')))
+
+palette = {}
+for k, v in manifest['palette'].items():
+    hex_str = v['srgb_hex'].lstrip('#')
+    palette[int(k)] = np.array([int(hex_str[i:i+2], 16) for i in (0, 2, 4)], dtype=np.float32) / 255.0
+
+print("Extracting all voxels...")
+all_pts = []
+all_colors = []
+all_sizes = []
+
+for vol in manifest['volumes']:
+    rel_path = vol['path']
+    fpath = os.path.join(data_dir, rel_path)
+    if not os.path.exists(fpath):
+        continue
+    data = np.fromfile(fpath, dtype=np.uint8)
+    nx, ny, nz = vol['dimensions']
+    size = vol['cell_size']
+    ox, oy, oz = vol['grid_origin']
+    yaw_deg = vol.get('yaw_degrees', 0)
+    yaw_rad = math.radians(yaw_deg)
+    co, si = math.cos(yaw_rad), math.sin(yaw_rad)
+
+    # find non-zero voxels
+    occupied_idx = np.flatnonzero(data)
+    if len(occupied_idx) == 0:
+        continue
+    
+    mat_ids = data[occupied_idx]
+    
+    # decode coordinates
+    # p = x + nx*(y + ny*z)
+    ix = occupied_idx % nx
+    iy = (occupied_idx // nx) % ny
+    iz = occupied_idx // (nx * ny)
+    
+    # world coords
+    # x = ox + size * (co * (ix + 0.5) + si * (iz + 0.5))
+    # z = oz + size * (-si * (ix + 0.5) + co * (iz + 0.5))
+    # y = oy + size * (iy + 0.5)
+    wx = ox + size * (co * (ix + 0.5) + si * (iz + 0.5))
+    wy = oy + size * (iy + 0.5)
+    wz = oz + size * (-si * (ix + 0.5) + co * (iz + 0.5))
+    
+    pts = np.stack([wx, wy, wz], axis=-1)
+    all_pts.append(pts)
+    all_sizes.append(np.full(len(pts), size, dtype=np.float32))
+    
+    colors = np.zeros((len(pts), 3), dtype=np.float32)
+    for mid, rgb in palette.items():
+        mask = (mat_ids == mid)
+        if np.any(mask):
+            colors[mask] = rgb
+    all_colors.append(colors)
+
+all_pts = np.concatenate(all_pts, axis=0)
+all_colors = np.concatenate(all_colors, axis=0)
+all_sizes = np.concatenate(all_sizes, axis=0)
+print(f"Total solid voxels extracted: {len(all_pts)}")
+
+out_dir = 'validation/tree-island-v1/renders'
+os.makedirs(out_dir, exist_ok=True)
+
+def render_view(cam_pos, target_pos, fov_deg, img_w, img_h, filename):
+    cam_pos = np.array(cam_pos, dtype=np.float32)
+    target_pos = np.array(target_pos, dtype=np.float32)
+    
+    # Camera coordinate system
+    forward = target_pos - cam_pos
+    dist = np.linalg.norm(forward)
+    forward /= dist
+    
+    world_up = np.array([0, 1, 0], dtype=np.float32)
+    right = np.cross(forward, world_up)
+    r_norm = np.linalg.norm(right)
+    if r_norm < 1e-4:
+        right = np.array([1, 0, 0], dtype=np.float32)
+    else:
+        right /= r_norm
+    up = np.cross(right, forward)
+    
+    # Project points to camera space
+    rel_pts = all_pts - cam_pos
+    cx = np.dot(rel_pts, right)
+    cy = np.dot(rel_pts, up)
+    cz = np.dot(rel_pts, forward)
+    
+    # Filter points in front of camera
+    valid = cz > 0.5
+    cx, cy, cz = cx[valid], cy[valid], cz[valid]
+    colors = all_colors[valid]
+    sizes = all_sizes[valid]
+    
+    # Perspective projection
+    fov_rad = math.radians(fov_deg)
+    focal = (img_h / 2.0) / math.tan(fov_rad / 2.0)
+    
+    px = focal * (cx / cz) + (img_w / 2.0)
+    py = -focal * (cy / cz) + (img_h / 2.0)
+    # Projected radius in pixels
+    pr = focal * (sizes * 0.75 / cz)
+    pr = np.clip(pr, 1.0, 30.0)
+    
+    # Simple directional lighting
+    # Light direction: from upper-front-right (0.5, 0.8, -0.3)
+    light_dir = np.array([0.5, 0.8, -0.3], dtype=np.float32)
+    light_dir /= np.linalg.norm(light_dir)
+    # Ambient + simple depth fog
+    ambient = 0.45
+    diffuse = 0.55
+    # Shading based on height and subtle depth
+    shading = ambient + diffuse * np.clip(0.5 + 0.5 * (all_pts[valid, 1] / 50.0), 0.2, 1.0)
+    shaded_colors = colors * shading[:, None]
+    
+    # Z-buffer rasterizer
+    zbuf = np.full((img_h, img_w), 1e9, dtype=np.float32)
+    img_arr = np.full((img_h, img_w, 3), 0.92, dtype=np.float32) # sky background
+    # sky gradient
+    sky_top = np.array([0.55, 0.75, 0.95], dtype=np.float32)
+    sky_bottom = np.array([0.88, 0.92, 0.98], dtype=np.float32)
+    for y in range(img_h):
+        t = y / img_h
+        img_arr[y, :] = sky_top * (1 - t) + sky_bottom * t
+
+    # Sort back-to-front or front-to-back
+    order = np.argsort(cz) # front to back
+    px, py, cz, pr = px[order], py[order], cz[order], pr[order]
+    shaded_colors = shaded_colors[order]
+    
+    # Rasterize voxels as anti-aliased square splats with z-testing
+    for i in range(len(cz)):
+        x_c = int(round(px[i]))
+        y_c = int(round(py[i]))
+        r = int(math.ceil(pr[i]))
+        z = cz[i]
+        
+        x0 = max(0, x_c - r)
+        x1 = min(img_w, x_c + r + 1)
+        y0 = max(0, y_c - r)
+        y1 = min(img_h, y_c + r + 1)
+        
+        if x0 < x1 and y0 < y1:
+            mask = z < zbuf[y0:y1, x0:x1]
+            zbuf[y0:y1, x0:x1][mask] = z
+            img_arr[y0:y1, x0:x1][mask] = shaded_colors[i]
+            
+    final_img = (np.clip(img_arr, 0.0, 1.0) * 255.0).astype(np.uint8)
+    im = Image.fromarray(final_img)
+    im.save(os.path.join(out_dir, filename))
+    print(f"Saved {filename}")
+
+# Render 4 key perspectives:
+print("Rendering view 1: elevated isometric...")
+render_view(cam_pos=[-75, 45, -75], target_pos=[0, 18, 0], fov_deg=45, img_w=1280, img_h=720, filename='01_elevated_isometric.png')
+
+print("Rendering view 2: landing perch arrival (front view)...")
+render_view(cam_pos=[0, 4, -48], target_pos=[0, 15, -5], fov_deg=55, img_w=1280, img_h=720, filename='02_perch_arrival_front.png')
+
+print("Rendering view 3: top canopy boss arena...")
+render_view(cam_pos=[-25, 48, -25], target_pos=[0, 32, 0], fov_deg=48, img_w=1280, img_h=720, filename='03_canopy_arena.png')
+
+print("Rendering view 4: side profile (east view)...")
+render_view(cam_pos=[85, 25, 0], target_pos=[0, 18, 0], fov_deg=45, img_w=1280, img_h=720, filename='04_side_profile.png')
+
+print("Done rendering all views!")

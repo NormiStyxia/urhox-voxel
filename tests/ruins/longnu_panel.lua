@@ -87,8 +87,8 @@ env.Resources.nearest=off
 inputKeys.SHIFT=true;key(KEY_F);assert(not panel.open);inputKeys.SHIFT=false
 key(KEY_F);assert(panel.open and panel.page=='main' and pointer.blocked)
 key(KEY_F,true);assert(panel.open);now=now+.2
-assert(#panel.buttons==6)
-for i,id in ipairs({'follow','pickup','assist'}) do click('mode',id);assert(companion.GetMode()==i) end
+assert(#panel.buttons==7)
+for i,id in ipairs({'follow','pickup','assist','stay'}) do click('mode',id);assert(companion.GetMode()==i) end
 click('mode','pickup')
 shot('main')
 click('filters');assert(panel.page=='filters')

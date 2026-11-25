@@ -6,6 +6,10 @@ uniform vec3 daynight_tint = vec3(1.0);
 // 主视角统一传入，反射和阴影 pass 不改用自己的相机位置。
 uniform vec4 foliage_eye = vec4(0.0);
 uniform vec4 foliage_target = vec4(0.0);
+// Home trees provide baked RGBA. The sacred tree uses bank-indexed voxel vertices.
+uniform sampler2D palette_tex : filter_nearest, repeat_disable;
+#include "res://Shaders/BLGL/Voxel/VoxelPalette.shaderinc"
+uniform float palette_leaves = 0.0;
 uniform float leaf_cell = 0.1875;
 varying vec3 leaf_local;
 
@@ -27,14 +31,20 @@ void fragment() {
     float detail = 1.0-smoothstep(0.025, 0.09, pixel_width);
     NORMAL = normalize(n + bevel * 0.18 * detail);
 
-    float variation = dot(COLOR.rgb, vec3(0.24,0.58,0.18));
+    vec3 leafColor=COLOR.rgb;
+    float occlusion=COLOR.a;
+    if (palette_leaves>0.5) {
+        leafColor=texture(palette_tex,voxel_palette_uv(voxel_palette_index(COLOR),VOXEL_PALETTE_ALBEDO)).rgb;
+        occlusion=mix(0.79,1.0,n.y*0.5+0.5);
+    }
+    float variation = dot(leafColor, vec3(0.24,0.58,0.18));
     // 顶部微暖、内部偏冷；环境遮蔽由叶簇实际占据格预计算。
     vec3 facing_tint = mix(vec3(0.93,0.99,1.035), vec3(1.035,1.015,0.95), n.y*0.5+0.5);
-    ALBEDO = srgb_to_linear(COLOR.rgb * facing_tint) * daynight_tint;
+    ALBEDO = srgb_to_linear(leafColor * facing_tint) * daynight_tint;
     ROUGHNESS = mix(0.82,0.65,variation);
     METALLIC = 0.0;
     SPECULAR = 0.30;
-    AO = COLOR.a;
+    AO = occlusion;
 
     vec3 ray = foliage_target.xyz - foliage_eye.xyz;
     float length2 = max(dot(ray,ray),0.001);

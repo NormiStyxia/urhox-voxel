@@ -18,6 +18,7 @@ local modes={
     {'follow','贴身跟随','陪在你身边','glide_s'},
     {'pickup','拾取优先','先收集掉落','ui/materials/amber_silk_20.png'},
     {'assist','战斗协助','协助你作战','sword_s'},
+    {'stay','原地待命','在原地等候','land_s'},
 }
 local presets={{'all','全部拾取'},{'exclude_stone','排除石料'},{'monster_only','仅怪物素材'},{'paused','暂停代捡'}}
 local categories={{'basic','基础木料'},{'rare','稀有矿石'},{'monster','怪物专属素材'}}
@@ -54,13 +55,13 @@ function Panel:Layout()
     local narrow=self.narrow
     if self.page=='main' then
         for i,row in ipairs(modes) do
-            local b=button(self,'mode',row[1],28+(i-1)*110,80,104,68,row[2])
-            if narrow then b.x,b.y,b.w,b.h=18,84+(i-1)*61,154,55 end
+            local b=button(self,'mode',row[1],28+(i-1)*82,80,78,68,row[2])
+            if narrow then b.x,b.y,b.w,b.h=18,62+(i-1)*50,154,45 end
             b.detail=row[3]
             b.icon=row[4]:find('/') and row[4] or 'ui/touch/'..row[4]..'.png'
         end
-        button(self,'recall',nil,narrow and 18 or 28,narrow and 270 or 159,narrow and 154 or 111,narrow and 28 or 36,'回到身边')
-        button(self,'filters',nil,narrow and 18 or 146,narrow and 304 or 159,narrow and 154 or 206,narrow and 45 or 36,'材料过滤规则 →')
+        button(self,'recall',nil,narrow and 18 or 28,narrow and 268 or 159,narrow and 154 or 111,narrow and 28 or 36,'回到身边')
+        button(self,'filters',nil,narrow and 18 or 146,narrow and 302 or 159,narrow and 154 or 206,narrow and 38 or 36,'材料过滤规则 →')
         button(self,'close',nil,narrow and 141 or 311,17,narrow and 31 or 41,21,'关闭')
     else
         button(self,'back',nil,narrow and 18 or 26,16,narrow and 39 or 51,22,'返回')
@@ -193,13 +194,13 @@ local function drawButton(vg,self,b,cfg,i)
     local center=NVG_ALIGN_CENTER
     if k=='mode' then
         if self.narrow then
-            Draw.ImagePixels(vg,b.icon,x+11,y+17)
-            Draw.Text(vg,b.title,x+42,y+19,12,fg)
-            Draw.Text(vg,b.detail,x+42,y+37,9,active and cream or muted)
+            Draw.ImagePixels(vg,b.icon,x+11,y+12)
+            Draw.Text(vg,b.title,x+42,y+14,12,fg)
+            Draw.Text(vg,b.detail,x+42,y+29,9,active and cream or muted)
         else
-            Draw.ImagePixels(vg,b.icon,x+42,y+7)
-            Draw.Text(vg,b.title,x+52,y+38,12,fg,center)
-            Draw.Text(vg,b.detail,x+52,y+55,8,active and cream or muted,center)
+            Draw.ImagePixels(vg,b.icon,x+29,y+7)
+            Draw.Text(vg,b.title,x+39,y+38,12,fg,center)
+            Draw.Text(vg,b.detail,x+39,y+55,8,active and cream or muted,center)
         end
         if active then Draw.Rect(vg,x+4,y+4,4,4,gold) end
     elseif k=='filters' then

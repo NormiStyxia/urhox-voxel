@@ -18,16 +18,26 @@ local receiver
 local changed
 local page,advancedPage=1,1
 local bag
-local BAG_PAGE=4
+local BAG_PAGE=5
 local buttons={}
 local information={}
 local releaseLatch=false
 local WIDTH,HEIGHT=0,0
 local box={x=0,y=0,w=0,h=0}
-local TAB_NAMES={'画质','高级','调试'}
+local TAB_NAMES={'画质','控制','高级','调试'}
 local QUALITY={'high','medium','low','auto'}
-local QUALITY_NAMES={high='高',medium='中',low='低',auto='自动'}
-local DESCRIPTIONS={high='完整草地、远景阴影与天空特效',medium='半量草地、近景阴影，减少特效',low='稀疏草地，关闭阴影与天空特效',auto='持续低于28帧自动降档，只降不升'}
+local QUALITY_NAMES={high='高',medium='中',low='低',auto='自动降级'}
+local DESCRIPTIONS={high='完整草地、远景阴影与天空特效',medium='半量草地、近景阴影，平衡性能与画质',low='稀疏草地，关闭阴影与天空特效，极限流畅',auto='持续低于28帧自动平滑降档，保障手机流畅降温'}
+local SENSITIVITY_KEYS={'slow','medium','fast','ultra'}
+local SENSITIVITY_NAMES={slow='慢速',medium='标准 (推荐)',fast='快速',ultra='极速'}
+local P = {
+    ink={49,62,68}, muted={86,100,98}, edge={137,151,143},
+    paper={244,241,228}, paperDeep={227,224,207}, light={250,244,222},
+    line={183,192,180}, green={46,82,75}, gold={215,177,102},
+    roller={142,108,76}, rollerDark={98,72,48},
+}
+local LAYOUT_KEYS={'standard','compact','large'}
+local LAYOUT_NAMES={standard='经典扇形 (推荐)',compact='紧凑单手',large='宽适大键'}
 local ADVANCED={{'clouds','云层'},{'lowClouds','低空云'},{'cloudShadow','地面云影'},{'lightShafts','光柱'},{'floatingMotes','浮光'},{'volumetric','体积光'},{'grass','草地'},{'shadows','阴影'},{'postFx','后效'}}
 local ENUMS={grass={'follow','full','half','off'},shadows={'follow','high','low','off'},postFx={'follow','full','lite','off'}}
 local VALUE_NAMES={follow='跟随画质',full='完整',half='半量',off='关闭',high='高',low='低',lite='精简'}
@@ -77,21 +87,48 @@ local function Layout()
         return
     end
     if page==1 then
+        Info('画质预设档位与功耗降级机制：')
         Info(DESCRIPTIONS[Settings.Get('quality')])
-        Info('高级选项单独覆盖，即时生效')
-        Info('后效关闭保留基础色调映射')
+        Info('【自动降级】启用动态保护：持续掉帧自动平滑降档')
+        Info('高级选项可单独覆盖细节，即时生效')
+    elseif page==2 then
+        Info('触控操作与按键布局自定义：')
+        Info('视角灵敏度：调整右侧屏幕滑动旋转视角的响应敏捷度')
+        Info('触屏按键：经典扇形弧面，普攻为轴心，战技与机动顺滑触达')
+        Info('折叠面板：右上角收起式菜单，集中收纳地图、整备与行囊')
     end
     local x,y,bw=box.x+16,box.y+48,box.w-32
-    local tw=math.floor(bw/(bag and 4 or 3)/2)*2
-    for i,name in ipairs(TAB_NAMES) do Add(name,x+(i-1)*tw,y,tw-4,44,function() page=i; Layout() end,page==i) end
-    if bag then Add('背包',x+3*tw,y,tw-4,44,function()
+    local tabCount = bag and (#TAB_NAMES + 1) or #TAB_NAMES
+    local tw=math.floor(bw/tabCount/2)*2
+    for i,name in ipairs(TAB_NAMES) do Add(name,x+(i-1)*tw,y,tw-4,36,function() page=i; Layout() end,page==i) end
+    if bag then Add('背包',x+#TAB_NAMES*tw,y,tw-4,36,function()
         if SelectBagPage() then Layout() else bag.unavailable() end
     end,page==BAG_PAGE) end
-    y=y+50
+    y=y+44
     if page==1 then
         local qw=math.floor(bw/4/2)*2
-        for i,key in ipairs(QUALITY) do Add(QUALITY_NAMES[key],x+(i-1)*qw,y,qw-4,44,function() Settings.Set('quality',key); Layout() end,Settings.Get('quality')==key) end
+        for i,key in ipairs(QUALITY) do Add(QUALITY_NAMES[key],x+(i-1)*qw,y,qw-4,40,function() Settings.Set('quality',key); Layout() end,Settings.Get('quality')==key) end
     elseif page==2 then
+        -- 控制页：灵敏度 + 布局自定义
+        local currentSens = Settings.Get('sensitivity') or 'medium'
+        local currentLayout = Settings.Get('touchLayout') or 'standard'
+
+        -- 灵敏度 4 档
+        local sw=math.floor(bw/4/2)*2
+        for i,key in ipairs(SENSITIVITY_KEYS) do
+            Add(SENSITIVITY_NAMES[key],x+(i-1)*sw,y,sw-4,38,function()
+                Settings.Set('sensitivity',key); Layout()
+            end,currentSens==key)
+        end
+        y=y+46
+        -- 布局风格 3 档
+        local lw=math.floor(bw/3/2)*2
+        for i,key in ipairs(LAYOUT_KEYS) do
+            Add(LAYOUT_NAMES[key],x+(i-1)*lw,y,lw-4,38,function()
+                Settings.Set('touchLayout',key); Layout()
+            end,currentLayout==key)
+        end
+    elseif page==3 then
         local rows=math.max(1,math.floor((box.h-196)/44))
         local pages=math.ceil(#ADVANCED/rows)
         advancedPage=math.min(advancedPage,pages)
@@ -100,17 +137,17 @@ local function Layout()
             local key=entry[1]
             local value=Settings.Get(key)
             local label=value==nil and '跟随画质' or (value==true and '开启' or (value==false and '关闭' or VALUE_NAMES[value]))
-            Add(entry[2]..'：'..label,x,y,bw,44,function() Cycle(key); Layout() end,false)
-            y=y+44
+            Add(entry[2]..'：'..label,x,y,bw,40,function() Cycle(key); Layout() end,false)
+            y=y+42
         end
-        Add('上一页',x,box.y+box.h-96,bw/2-4,44,function() advancedPage=(advancedPage-2)%pages+1; Layout() end,false)
-        Add('下一页',x+bw/2,box.y+box.h-96,bw/2-4,44,function() advancedPage=advancedPage%pages+1; Layout() end,false)
-    elseif page==3 then
-        Add('性能诊断 Shift+F3：'..(Settings.Get('debugLog') and '开启' or '关闭'),x,y,bw,44,function() Settings.Set('debugLog',not Settings.Get('debugLog')); Layout() end,Settings.Get('debugLog'))
-        Add('性能小字：'..(Settings.Get('perfHud') and '开启' or '关闭'),x,y+44,bw,44,function() Settings.Set('perfHud',not Settings.Get('perfHud')); Layout() end,Settings.Get('perfHud'))
-        Add('打印最近日志',x,y+88,bw,44,function() for _,line in ipairs(DebugLog.GetRecent(40)) do print(line) end end,false)
+        Add('上一页',x,box.y+box.h-90,bw/2-4,36,function() advancedPage=(advancedPage-2)%pages+1; Layout() end,false)
+        Add('下一页',x+bw/2,box.y+box.h-90,bw/2-4,36,function() advancedPage=advancedPage%pages+1; Layout() end,false)
+    elseif page==4 then
+        Add('性能诊断 Shift+F3：'..(Settings.Get('debugLog') and '开启' or '关闭'),x,y,bw,40,function() Settings.Set('debugLog',not Settings.Get('debugLog')); Layout() end,Settings.Get('debugLog'))
+        Add('性能小字：'..(Settings.Get('perfHud') and '开启' or '关闭'),x,y+44,bw,40,function() Settings.Set('perfHud',not Settings.Get('perfHud')); Layout() end,Settings.Get('perfHud'))
+        Add('打印最近日志',x,y+88,bw,40,function() for _,line in ipairs(DebugLog.GetRecent(40)) do print(line) end end,false)
     end
-    Add('关闭 · 返回游戏',x,box.y+box.h-48,bw,44,function() M.Close() end,false)
+    Add('关闭 · 返回游戏',x,box.y+box.h-46,bw,38,function() M.Close() end,false)
 end
 local Layer=UI.Panel:Extend('RuinsSettingsMenu')
 function Layer:Render(vg)
@@ -125,18 +162,49 @@ function Layer:Render(vg)
     local w,h=Draw.Metrics()
     if w~=WIDTH or h~=HEIGHT then Layout() end
     Draw.Begin(vg,true)
-    Draw.Rect(vg,0,0,w,h,Draw.colors.deep,.72)
-    Draw.NineSlice(vg,'panel_paper',box.x,box.y,box.w,box.h,8,1)
-    Draw.Text(vg,'旅途设置',box.x+box.w/2,box.y+26,24,Draw.colors.brown,NVG_ALIGN_CENTER)
+    -- 半透明环境暗幕
+    Draw.Rect(vg,0,0,w,h,Draw.colors.deep,.65)
+    
+    -- 卷轴底板：左右卷轴轴杆 + 卷轴羊皮纸底面（项目统一视觉语言）
+    local roller=12
+    -- 左轴木
+    Draw.Rect(vg,box.x,box.y,roller,box.h,P.roller)
+    Draw.Rect(vg,box.x+roller-2,box.y,2,box.h,P.rollerDark)
+    -- 右轴木
+    Draw.Rect(vg,box.x+box.w-roller,box.y,roller,box.h,P.roller)
+    Draw.Rect(vg,box.x+box.w-roller,box.y,2,box.h,P.rollerDark)
+    -- 卷轴中央纸面
+    Draw.Rect(vg,box.x+roller,box.y,box.w-2*roller,box.h,P.paper)
+    -- 卷轴内框与装饰边线
+    Draw.Rect(vg,box.x+roller+2,box.y+2,box.w-2*roller-4,1,P.edge)
+    Draw.Rect(vg,box.x+roller+2,box.y+box.h-3,box.w-2*roller-4,1,P.edge)
+    Draw.Rect(vg,box.x+roller+2,box.y+2,1,box.h-4,P.edge)
+    Draw.Rect(vg,box.x+box.w-roller-3,box.y+2,1,box.h-4,P.edge)
+
+    -- 卷轴标题
+    Draw.Text(vg,'旅途设置',box.x+box.w/2,box.y+26,20,P.ink,NVG_ALIGN_CENTER)
+    
+    -- 按钮统一渲染：卷轴浅底色 + 绿色选中切换态
     for _,b in ipairs(buttons) do
-        Draw.Rect(vg,b.x,b.y,b.w,b.h-4,b.active and Draw.colors.gold or Draw.colors.ink)
-        Draw.Text(vg,b.label,b.x+b.w/2,b.y+b.h/2-2,12,b.active and Draw.colors.brown or Draw.colors.paper,NVG_ALIGN_CENTER)
+        local fill = b.active and P.green or P.paperDeep
+        local border = b.active and P.green or P.edge
+        local textColor = b.active and P.light or P.ink
+        Draw.Rect(vg,b.x,b.y,b.w,b.h-4,border)
+        Draw.Rect(vg,b.x+1,b.y+1,b.w-2,b.h-6,fill)
+        Draw.Text(vg,b.label,b.x+b.w/2,b.y+b.h/2-2,12,textColor,NVG_ALIGN_CENTER)
     end
     if page==1 then
-        Draw.Text(vg,'实际档位：'..QUALITY_NAMES[Settings.GetProfile().quality],box.x+20,box.y+160,12,Draw.colors.brown)
-        local maxRows=math.max(0,math.floor((box.h-226)/20))
+        Draw.Text(vg,'实际生效画质：'..QUALITY_NAMES[Settings.GetProfile().quality],box.x+24,box.y+152,12,P.ink)
+        local maxRows=math.max(0,math.floor((box.h-210)/18))
         for i=1,math.min(#information,maxRows) do
-            Draw.Text(vg,information[i],box.x+20,box.y+180+(i-1)*20,12,Draw.colors.brown)
+            Draw.Text(vg,information[i],box.x+24,box.y+172+(i-1)*18,12,P.muted)
+        end
+    elseif page==2 then
+        Draw.Text(vg,'视角旋转灵敏度设置（即时生效）：',box.x+24,box.y+82,12,P.ink)
+        Draw.Text(vg,'触屏按键布局风格自定义：',box.x+24,box.y+128,12,P.ink)
+        local maxRows=math.max(0,math.floor((box.h-230)/18))
+        for i=1,math.min(#information,maxRows) do
+            Draw.Text(vg,information[i],box.x+24,box.y+182+(i-1)*18,12,P.muted)
         end
     end
     Draw.Finish(vg)
@@ -158,7 +226,8 @@ function M.Key(key,repeatKey)
     if key==KEY_1 then page=1; Layout(); return true
     elseif key==KEY_2 then page=2; Layout(); return true
     elseif key==KEY_3 then page=3; Layout(); return true
-    elseif key==KEY_4 and bag then
+    elseif key==KEY_4 then page=4; Layout(); return true
+    elseif key==KEY_5 and bag then
         if SelectBagPage() then Layout() else bag.unavailable() end
         return true
     end

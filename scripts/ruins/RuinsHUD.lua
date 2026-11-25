@@ -177,7 +177,7 @@ local function RenderHUD(self,vg)
     local cx=Draw.Snap(math.max(left,math.min((w-cw)/2,w-s.right-16-cw)))
     local cy=top
     if CombatHUD.HasBoss() then cy=top+48 end
-    if touch and cx+cw>w-s.right-456 then cy=math.max(cy,s.top+88) end
+    if touch and cx+cw>w-s.right-280 then cy=math.max(cy,s.top+48) end
     -- 按真实矩形避让，而不是固定断点；宽任务卡和非对称安全区
     -- 同样不能与居中的时钟重叠。
     if cx<left+ow+8 then cy=top+oh+6 end

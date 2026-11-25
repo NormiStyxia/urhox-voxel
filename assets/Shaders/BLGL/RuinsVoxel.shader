@@ -17,6 +17,8 @@ uniform float grime = 0.18;       // 风化保持克制，避免墙面像迷彩
 uniform float jitter = 0.015;     // 每格亮度抖动（很轻，避免格子感）
 uniform float bevel = 0.0;        // 格边压暗（0 = 不画格缝）
 uniform vec3 daynight_tint = vec3(1.0);
+// Private TreeIsland bank: 1 trunk, 2 rising limbs, 3 roots, 4/5 X/Z decking.
+uniform float tree_surface = 0.0;
 uniform float masonry_mode = 0.0;
 uniform float wall_radius = 51.0;
 uniform vec3 home_stone_origin = vec3(0.0);
@@ -95,6 +97,17 @@ void fragment() {
         vec3 cut = srgb_to_linear(texture(palette_tex, voxel_palette_uv(idx, VOXEL_PALETTE_CUT)).rgb);
         emi = texture(palette_tex, voxel_palette_uv(idx, VOXEL_PALETTE_EMISSIVE));
         base = mix(albedo,cut,step(0.5,COLOR.g));
+    }
+
+    // Resolve surface semantics only after the private bank's colour/PBR lookup.
+    bool livingWood = tree_surface > 0.5 && idx >= 9.0 && idx <= 11.0;
+    if (tree_surface > 0.5) {
+        if (livingWood || idx==13.0) { idx=157.0; } // vertical post or live fibre
+        else if (idx==12.0 || idx==16.0) { idx=158.0; } // cedarBeamZ
+        else if (idx==14.0 || idx==15.0) { idx=tree_surface>4.5 ? 158.0 : 150.0; } // oakPlank
+        else if (idx==19.0) { idx=156.0; } // HOME_WINDOW
+        else if (idx==21.0 || idx==22.0) { idx=192.0; } // HOME_ASHLAR
+        else if (idx==23.0) { idx=103.0; }
     }
 
     vec3 n = normalize(NORMAL);
@@ -390,7 +403,7 @@ void fragment() {
         dressedStain = n3(p*vec3(3.1,1.7,3.1)+19.0);
         if (grainFade>0.0) { dressedSpeck = h31(floor(wp*48.0)); }
         // Shafts, paving and mouldings all use island-local metres, including the footing embedded in the court.
-        if (p.x>3.0 && p.x<5.9) {
+        if (tree_surface<0.5 && p.x>3.0 && p.x<5.9) {
             dressedOcclusion=max(home_pillar_occlusion(p,n,vec2(4.0,2.0),0.6875,2.5),
                 max(home_pillar_occlusion(p,n,vec2(4.875,-1.125),0.75,2.5),
                     home_pillar_occlusion(p,n,vec2(4.875,7.125),0.75,4.0)));
@@ -442,7 +455,7 @@ void fragment() {
                 float shoulder=(1.0-smoothstep(jointWidth,jointWidth+0.024+spread,distanceToJoint))*nearFade;
                 float settled=(1.0-smoothstep(jointWidth,0.12,distanceToJoint))*stoneFade;
                 grad-=(tangent-n*dot(tangent,n))*0.19*shoulder;
-                shade*=1.0+(blockTint-0.5)*0.21*stoneFade-0.40*dressedJoint-0.085*settled*(0.4+dressedStain);
+                shade*=1.0+(blockTint-0.5)*(tree_surface>0.5 ? 0.15 : 0.21)*stoneFade-0.40*dressedJoint-0.085*settled*(0.4+dressedStain);
                 base*=vec3(1.0)+(blockTint-0.5)*stoneFade*vec3(0.07,0.012,-0.075);
                 base=mix(base,base*vec3(0.82,0.77,0.68),dressedJoint*0.6);
                 dressedRoughness+=(0.5-blockTint)*0.07*stoneFade-0.050*shoulder;
@@ -486,6 +499,22 @@ void fragment() {
         bool verticalWood = idx == 146.0 || idx == 157.0;
         if (verticalWood) { timber = timberPosition.yzx; }
         if (idx >= 158.0) { timber = timberPosition.zxy; }
+        vec3 treeU=vec3(1,0,0), treeV=vec3(0,0,1);
+        if (livingWood) {
+            vec3 p=wp-home_stone_origin;
+            float reach=max(length(p.xz),0.01);
+            vec2 outwards=p.xz/reach;
+            float lift=tree_surface==3.0 ? -0.24 : 0.46;
+            if (tree_surface==2.0 || tree_surface==3.0) {
+                // Across the limb and across its pitch, independent of chunk origin.
+                treeU=vec3(-outwards.y,0.0,outwards.x);
+                treeV=normalize(vec3(-lift*outwards.x,1.0,-lift*outwards.y));
+                // azimuth is an arc length at the base; dot(p,treeU) would be identically zero.
+                timber=vec3(reach,atan(outwards.y,outwards.x)*6.0,dot(p,treeV));
+            } else {
+                timber=vec3(p.y,p.x,p.z);
+            }
+        }
         vec2 radial = timber.yz;
         // A draw-uniform branch keeps the two small joints continuous and centred
         // on their actual cuts; the rest of the house retains its existing field.
@@ -505,6 +534,7 @@ void fragment() {
         vec3 grainNormal = vec3(0.0,slope);
         if (verticalWood) { grainNormal = grainNormal.zxy; }
         if (idx >= 158.0) { grainNormal = grainNormal.yzx; }
+        if (livingWood) { grainNormal=treeU*slope.x+treeV*slope.y; }
         grad += grainNormal - n * dot(n,grainNormal);
     }
     NORMAL = normalize(n - clamp(grad, vec3(-0.22), vec3(0.22)) * surfaceFade);

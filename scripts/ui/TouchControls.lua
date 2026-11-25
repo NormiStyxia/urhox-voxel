@@ -41,37 +41,62 @@ local eventObject
 ---@type table<string, table[]>
 local SETS = {
     combat={
-        {name='attack',icon='sword',size=80,main=true,x=-48,y=-48},
-        {name='jump',x=-48,y=-148}, {name='run',icon='sprint',label='冲',x=-148,y=-32},
-        {name='heavy',x=-124,y=-124}, {name='swap',x=-212,y=-72},
+        {name='attack',icon='sword',size=84,main=true,x=-52,y=-52},
+        {name='skill',icon='skill',size=60,label='武技',x=-130,y=-126},
+        {name='run',icon='sprint',size=56,label='冲',x=-148,y=-36},
+        {name='jump',icon='jump',size=54,x=-44,y=-146},
+        {name='freeze',icon='freeze',size=50,label='冻结',x=-118,y=-196},
+        {name='rewind',icon='rewind',size=50,label='回溯',x=-198,y=-112},
+        {name='heavy',icon='arrow_crystal',size=52,x=-188,y=-178},
+        {name='swap',icon='swap',size=44,x=-44,y=-212},
     },
     foot={
-        {name='shatter',size=80,main=true,x=-48,y=-48},
-        {name='jump',x=-48,y=-148}, {name='freeze',x=-148,y=-32},
-        {name='rewind',x=-124,y=-124}, {name='mount',main=true,x=-212,y=-72},
-        {name='run',icon='sprint',label='冲',size=64,x=-292,y=-32},
+        {name='shatter',icon='shatter',size=84,main=true,x=-52,y=-52},
+        {name='skill',icon='skill',size=60,label='武技',x=-130,y=-126},
+        {name='run',icon='sprint',size=56,label='冲',x=-148,y=-36},
+        {name='jump',icon='jump',size=54,x=-44,y=-146},
+        {name='freeze',icon='freeze',size=50,label='冻结',x=-118,y=-196},
+        {name='rewind',icon='rewind',size=50,label='回溯',x=-198,y=-112},
+        {name='mount',icon='mount',size=62,main=true,label='上龙',x=-188,y=-178},
+        {name='swap',icon='swap',size=44,x=-44,y=-212},
     },
     ground={
-        {name='breath',size=80,main=true,x=-48,y=-48},
-        {name='ascend',x=-48,y=-148}, {name='dismount',x=-148,y=-32},
-        {name='breathSpecial',icon='breath',label='大招',x=-124,y=-124},
+        {name='breath',icon='breath',size=84,main=true,x=-52,y=-52},
+        {name='ascend',icon='ascend',size=56,label='起飞',x=-44,y=-146},
+        {name='breathSpecial',icon='breath',size=62,main=true,label='大招',x=-130,y=-126},
+        {name='dismount',icon='dismount',size=54,label='下龙',x=-148,y=-36},
     },
     air={
-        {name='breath',size=80,main=true,x=-48,y=-48},
-        {name='ascend',x=-48,y=-148}, {name='descend',x=-148,y=-32},
-        {name='dash',x=-124,y=-124}, {name='land',x=-212,y=-72},
-        {name='breathSpecial',icon='breath',label='大招',x=-196,y=-160},
+        {name='breath',icon='breath',size=84,main=true,x=-52,y=-52},
+        {name='ascend',icon='ascend',size=56,label='上升',x=-44,y=-146},
+        {name='dash',icon='dash',size=56,label='冲刺',x=-148,y=-36},
+        {name='descend',icon='descend',size=52,label='下降',x=-130,y=-126},
+        {name='breathSpecial',icon='breath',size=62,main=true,label='大招',x=-188,y=-178},
+        {name='glide',icon='glide',size=48,label='滑翔',x=-198,y=-112},
+        {name='land',icon='land',size=48,label='降落',x=-118,y=-196},
     },
 }
 local HELP_LINES={'操作说明','左摇杆移动 · 右侧拖动看四周','推动摇杆奔跑 · 按住【冲】冲刺耗体力','按住碎时蓄力 · 松手释放碎时','按住【龙息】持续吐息 · 点【大招】施法','点【起飞】升空 · 摇杆控制方向','按住【上升】/【下降】· 点【滑翔】省力','轻触屏幕返回'}
-local TOP = {{name='menu',icon='menu'},{name='farview',icon='farview'},{name='fastTime',icon='clock'}}
-local AIR_TOP = {{name='menu',icon='menu'},{name='glide',icon='glide'},{name='farview',icon='farview'},{name='fastTime',icon='clock'}}
-local FOOT_TOP={{name='menu',icon='menu'},{name='sheath',icon='swap',label='切换'},{name='forge'},{name='skill',icon='shatter',label='碎时'},{name='farview'},{name='fastTime',icon='clock'},{name='worldMap',label='地图'}}
-local COMBAT_TOP={{name='menu',icon='menu'},{name='freeze',label='冻结'},{name='rewind',label='回溯'},{name='skill',icon='sword',label='武技'},{name='forge'},{name='farview'},{name='worldMap',label='地图'}}
+local TOP = {
+    {name='worldMap',icon='map',label='地图'},
+    {name='menu',icon='menu',label='菜单'},
+}
 local function TopButtons()
-    if current=='combat' then return COMBAT_TOP end
-    if current=='foot' then return FOOT_TOP end
-    return current=='air' and AIR_TOP or TOP
+    return TOP
+end
+local ESC_MENU_ITEMS = {
+    {id='map',icon='map_s',title='世界地图',desc='全岛卷轴与标记'},
+    {id='forge',icon='forge_s',title='武器整备',desc='锻造·时印·换装'},
+    {id='bag',icon='sheath_s',title='随身行囊',desc='材料道具背包'},
+    {id='clock',icon='clock_s',title='时之表盘',desc='昼夜与流速'},
+    {id='farview',icon='farview_s',title='远景广角',desc='风景广角机位'},
+    {id='settings',icon='menu_s',title='系统设置',desc='画质·灵敏度·布局'},
+}
+local function LayoutScale()
+    local layout = Settings.GetTouchLayout and Settings.GetTouchLayout() or 'standard'
+    if layout == 'compact' then return 0.88, 0.90 end
+    if layout == 'large' then return 1.12, 1.08 end
+    return 1.0, 1.0
 end
 local function Clamp(v,a,b) return math.max(a,math.min(b,v)) end
 local function Cancel()
@@ -130,11 +155,17 @@ local function Disabled(b)
     return state.mounting==true or (state.disabled and state.disabled[b.name])
 end
 local function Position(b,top,index)
-    local x,y
-    if top then x,y=width-safe.right-52-(index-1)*72,safe.top+52
-    else x,y=width-safe.right-20+b.x,height-safe.bottom-20+b.y end
-    if top and b.name=="worldMap" and x<safe.left+52 then x,y=safe.left+52,safe.top+124 end
-    local half=(b.size or 64)/2
+    if top then
+        local total=#TOP
+        local btnW,btnGap=52,8
+        local right=width-safe.right-14
+        local x=right-(total-index)*(btnW+btnGap)-btnW*0.5
+        local y=safe.top+18
+        return Draw.Snap(x),Draw.Snap(y)
+    end
+    local szScale,posScale=LayoutScale()
+    local x,y=width-safe.right-20+b.x*posScale,height-safe.bottom-20+b.y*posScale
+    local half=((b.size or 64)*szScale)/2
     local minX=math.ceil((safe.left+20+half)/2)*2
     local minY=math.ceil((safe.top+20+half)/2)*2
     local maxX=math.max(minX,math.floor((width-safe.right-20-half)/2)*2)
@@ -143,7 +174,12 @@ local function Position(b,top,index)
 end
 local function Hit(b,x,y,top,index)
     local bx,by=Position(b,top,index)
-    return (x-bx)^2+(y-by)^2<=((b.size or 64)/2)^2
+    if top then
+        return math.abs(x-bx)<=28 and math.abs(y-by)<=16
+    end
+    local szScale=LayoutScale()
+    local r=((b.size or 64)*szScale)*0.5
+    return (x-bx)^2+(y-by)^2<=r*r
 end
 local function JoyMove(x,y)
     if not joy then return end
@@ -170,15 +206,49 @@ function M.BeginTouch(id,x,y)
     if M.housePanel and M.housePanel:Down(id,x,y) then owners[id]={kind='house',x=x,y=y};return end
     if not Input.IsEnabled() or state.blocked or owners[id] then return end
     idle=0
-    -- Help is modal; all fingers are consumed until dismissed.
-    if M.menuOpen then M.menuOpen=false; Cancel(); owners[id]={kind='retired'}; return end
+    -- 原神式 ESC 综合折叠菜单打开时的触控消费与卡片点击响应
+    if M.menuOpen then
+        local mw=math.min(340,width-safe.left-safe.right-30)
+        local mh=216
+        local mx,my=Draw.Snap((width-mw)/2),Draw.Snap(math.max(safe.top+14,(height-mh)/2))
+        -- 检查 6 个卡片
+        local cols,rows=3,2
+        local cardW=math.floor((mw-28-(cols-1)*8)/cols)
+        local cardH=56
+        local hitCard=nil
+        for i,item in ipairs(ESC_MENU_ITEMS) do
+            local col=(i-1)%cols
+            local row=math.floor((i-1)/cols)
+            local cx=mx+14+col*(cardW+8)
+            local cy=my+36+row*(cardH+8)
+            if x>=cx and x<cx+cardW and y>=cy and y<cy+cardH then
+                hitCard=item.id; break
+            end
+        end
+        M.menuOpen=false; Cancel(); owners[id]={kind='retired'}
+        if hitCard=='map' then
+            if M.onMap then M.onMap() end
+        elseif hitCard=='forge' then
+            Input.Set('forge',true)
+        elseif hitCard=='bag' then
+            SettingsMenu.Open('bag')
+        elseif hitCard=='clock' then
+            Input.Set('fastTime',true)
+        elseif hitCard=='farview' then
+            Input.Set('farview',true)
+        elseif hitCard=='settings' then
+            SettingsMenu.Open()
+        end
+        return
+    end
     local target=M.onGatherHit and M.onGatherHit(x,y)
     if target then owners[id]={kind='gather',target=target.id}; return end
     for i,b in ipairs(TopButtons()) do
         if Hit(b,x,y,true,i) then
             if b.name=='worldMap' and M.onMap then
                 owners[id]={kind='mapButton',x=x,y=y,button=b,index=i}
-            elseif b.name=='menu' then Cancel(); M.menuOpen=not SettingsMenu.Open(); owners[id]={kind='retired'}
+            elseif b.name=='menu' then
+                Cancel(); M.menuOpen=not M.menuOpen; owners[id]={kind='retired'}
             elseif not Disabled(b) and not buttons[b.name] then buttons[b.name]=id; owners[id]={kind='button',name=b.name}; Input.Set(b.name,true) end
             return
         end
@@ -188,6 +258,7 @@ function M.BeginTouch(id,x,y)
             owners[id]={kind='retired'}
             if not Disabled(b) and buttons[b.name]==nil then
                 buttons[b.name]=id; owners[id]={kind='button',name=b.name,x=x,y=y}; Input.Set(b.name,true)
+                if b.name=='run' then Input.Set('sprint',true) end
             end
             return
         end
@@ -256,7 +327,10 @@ function M.EndTouch(id,x,y)
         releasedJoy,releasedFrame=joy,frame
         joy=nil; Input.SetMove(0,0); Input.Set('runIntent',false)
     elseif o.kind=='look' then lookID=nil
-    elseif o.kind=='button' then buttons[o.name]=nil; Input.Set(o.name,false) end
+    elseif o.kind=='button' then
+        buttons[o.name]=nil; Input.Set(o.name,false)
+        if o.name=='run' then Input.Set('sprint',false) end
+    end
     owners[id]=nil; idle=0
 end
 function M.Update(dt)
@@ -285,31 +359,30 @@ local function DrawSet(vg,mode,alpha,offset)
     for _,b in ipairs(SETS[mode]) do if Visible(b) then
         if b.name=='attack' then b.icon=state.weapon=='bow' and 'bow' or 'sword' end
         if b.name=='heavy' then b.icon=state.weapon=='bow' and 'arrow_crystal' or 'heavy' end
+        local szScale=LayoutScale()
+        local origSize=b.size or 64
+        b.size=math.floor(origSize*szScale)
         local x,y=Position(b)
         y=y+offset
         local down=mode==current and (Input.Down(b.name) or (b.name=='breath' and state.breathActive))
         local active=(b.name=='glide' and state.gliding) or (b.name=='dash' and down)
         local holding=state.combatCharge and state.combatCharge>0
         local a=(down and 1 or (idle>=3 and not holding and .45 or .78))*alpha
-        local cd=state.cool and state.cool[b.name] or 0
-        local total=state.cooldown and state.cooldown[b.name] or 1
-        if b.name=='run' and state.sprinting then Draw.Arc(vg,x,y,36,34,1,24,Draw.colors.bright,alpha) end
+        local cd=(b.name=='skill' and (state.skillLeft or 0)) or (state.cool and state.cool[b.name]) or 0
+        local total=(b.name=='skill' and 4) or (state.cooldown and state.cooldown[b.name]) or 1
         local charge=b.name=='shatter' and (state.charge or 0) or (b.name=='attack' and (state.combatCharge or 0) or 0)
-        Draw.Button(vg,b,x,y,a,down,active,Disabled(b),0,total,0)
-        if cd>0 then Draw.Arc(vg,x,y,(b.size or 64)/2-6,0,cd/math.max(.001,total),24,Draw.colors.deep,.62*alpha) end
-        if cd>=1 then Draw.Text(vg,Draw.Number(math.ceil(cd)),x,y,12,Draw.colors.paper,NVG_ALIGN_CENTER,alpha) end
-        if charge>0 then Draw.Arc(vg,x,y,(b.size or 64)/2+6,(b.size or 64)/2+2,charge,32,Draw.colors.bright,alpha) end
-        if state.readyFlash and (b.name=='shatter' or b.name=='freeze' or b.name=='rewind') then
-            Draw.Arc(vg,x,y,(b.size or 64)/2+4,(b.size or 64)/2+2,1,32,Draw.colors.gold,alpha)
+        Draw.CircleButton(vg,b,x,y,a,down,active,Disabled(b),cd,total,charge)
+        b.size=origSize
+        if b.name=='run' and state.sprinting then Draw.Arc(vg,x,y,34,31,1,24,Draw.colors.bright,alpha) end
+        if state.readyFlash and (b.name=='shatter' or b.name=='freeze' or b.name=='rewind' or b.name=='skill') then
+            Draw.Arc(vg,x,y,(b.size or 64)/2+4,(b.size or 64)/2+1,1,32,Draw.colors.gold,alpha)
         end
         if b.name=='mount' or charge>0 then
             local step=math.floor(clock/.5)%2
-            local r=(b.size or 64)/2+8+step*2
+            local r=(b.size or 64)/2+6+step*2
             Draw.Arc(vg,x,y,r,r-2,1,32,Draw.colors.bright,a*(step==1 and 1 or .5))
         end
         if fullFlash>0 and charge>0 then Draw.Arc(vg,x,y,48,42,1,32,Draw.colors.bright,1) end
-        local label=b.label or (b.name=='mount' and '上龙')
-        if label then Draw.KeyBadge(vg,label,x,y+38,b.main and Draw.colors.gold or nil,Draw.colors.bright,a) end
     end end
 end
 local Layer=UI.Panel:Extend('RuinsTouchControls')
@@ -333,20 +406,57 @@ local function RenderControls(self,vg)
     if a>0 then DrawSet(vg,current,a,transition<4 and (4-transition)*2 or 0) end
     for i,b in ipairs(TopButtons()) do
         local x,y=Position(b,true,i)
-        local down=Input.Down(b.name)
-        if b.name=='worldMap' then
-            Draw.Frame(vg,x-26,y-13,52,26,Draw.colors.gold,.92)
-            Draw.Text(vg,'地图',x,y,12,Draw.colors.bright,NVG_ALIGN_CENTER)
-        else
-            Draw.Button(vg,b,x,y,down and 1 or math.min(.88,alpha),down,b.name=='glide' and state.gliding,Disabled(b),b.name=='skill' and state.skillLeft or nil,4)
-        end
+        local down=Input.Down(b.name) or (buttons[b.name]~=nil)
+        Draw.TopNavButton(vg,b,x,y,52,26,math.min(.92,alpha),down,Disabled(b))
     end
+    -- 原神式 ESC 综合折叠菜单面板绘制（采用展开卷轴底板与绿色切换视觉语言）
     if M.menuOpen then
-        local w=math.min(420,width-safe.left-safe.right-40)
-        local x,y=Draw.Snap((width-w)/2),Draw.Snap(math.max(safe.top+20,(height-176)/2))
-        Draw.NineSlice(vg,'panel_paper',x,y,w,176,8,1)
-        local lines=HELP_LINES
-        for i,line in ipairs(lines) do Draw.Text(vg,line,x+w/2,y+22+(i-1)*22,12,Draw.colors.brown,NVG_ALIGN_CENTER) end
+        local mw=math.min(350,width-safe.left-safe.right-30)
+        local mh=216
+        local mx,my=Draw.Snap((width-mw)/2),Draw.Snap(math.max(safe.top+14,(height-mh)/2))
+        local P = {
+            ink={49,62,68}, muted={86,100,98}, edge={137,151,143},
+            paper={244,241,228}, paperDeep={227,224,207}, light={250,244,222},
+            green={46,82,75}, gold={215,177,102}, roller={142,108,76}, rollerDark={98,72,48}
+        }
+        -- 半透明背景暗幕
+        Draw.Rect(vg,0,0,width,height,Draw.colors.deep,0.50)
+        
+        -- 卷轴底托：左右轴木 + 羊皮纸纸面
+        local roller=10
+        Draw.Rect(vg,mx,my,roller,mh,P.roller)
+        Draw.Rect(vg,mx+roller-2,my,2,mh,P.rollerDark)
+        Draw.Rect(vg,mx+mw-roller,my,roller,mh,P.roller)
+        Draw.Rect(vg,mx+mw-roller,my,2,mh,P.rollerDark)
+        Draw.Rect(vg,mx+roller,my,mw-2*roller,mh,P.paper)
+        Draw.Rect(vg,mx+roller+2,my+2,mw-2*roller-4,1,P.edge)
+        Draw.Rect(vg,mx+roller+2,my+mh-3,mw-2*roller-4,1,P.edge)
+
+        -- 标题与收起按钮
+        Draw.Text(vg,'旅行备忘 · 综合菜单 (ESC)',mx+roller+12,my+18,12,P.ink,NVG_ALIGN_LEFT)
+        Draw.Rect(vg,mx+mw-roller-54,my+10,46,18,P.green)
+        Draw.Text(vg,'收起 ×',mx+mw-roller-31,my+19,10,P.light,NVG_ALIGN_CENTER)
+
+        -- 6 个功能卡片（3 列 2 行，采用卷轴底色与绿色切换视觉语言）
+        local cols=3
+        local cardW=math.floor((mw-2*roller-24-(cols-1)*8)/cols)
+        local cardH=56
+        for i,item in ipairs(ESC_MENU_ITEMS) do
+            local col=(i-1)%cols
+            local row=math.floor((i-1)/cols)
+            local cx=mx+roller+12+col*(cardW+8)
+            local cy=my+34+row*(cardH+8)
+            -- 卡片底板（卷轴暗纸底色 + 石青边框）
+            Draw.Rect(vg,cx,cy,cardW,cardH,P.edge)
+            Draw.Rect(vg,cx+1,cy+1,cardW-2,cardH-2,P.paperDeep)
+            -- 卡片左侧图标
+            Draw.Image(vg,item.icon,cx+6,cy+math.floor((cardH-20)*0.5),1)
+            -- 卡片右侧文字（深墨标题 + 柔和副标题）
+            Draw.Text(vg,item.title,cx+28,cy+18,12,P.ink,NVG_ALIGN_LEFT)
+            Draw.Text(vg,item.desc,cx+28,cy+36,10,P.muted,NVG_ALIGN_LEFT)
+        end
+        -- 底部说明
+        Draw.Text(vg,'轻触卡片直达 · 点击空白处返回',mx+mw/2,my+mh-16,10,P.muted,NVG_ALIGN_CENTER)
     end
     Draw.Finish(vg)
 end

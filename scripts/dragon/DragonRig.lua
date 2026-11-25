@@ -119,7 +119,7 @@ local function TailAxis(prims, bone)
 end
 
 -- 局部 → 世界旋转（列向量 ex, ey, ez）
-local function TailFrame(a, b)
+local function TailFrame(a, b, forwardThroat)
     local dx, dy, dz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
     local l = math.sqrt(dx * dx + dy * dy + dz * dz)
     local ez = { dx / l, dy / l, dz / l }
@@ -130,22 +130,22 @@ local function TailFrame(a, b)
     local el = math.sqrt(ex[1] * ex[1] + ex[2] * ex[2] + ex[3] * ex[3])
     ex = { ex[1] / el, ex[2] / el, ex[3] / el }
     local ey = { ez[2] * ex[3] - ez[3] * ex[2], ez[3] * ex[1] - ez[1] * ex[3], ez[1] * ex[2] - ez[2] * ex[1] }
-    if ey[2] < 0 then ey = { -ey[1], -ey[2], -ey[3] }; ex = { -1, 0, 0 } end
+    if not forwardThroat and ey[2] < 0 then ey = { -ey[1], -ey[2], -ey[3] }; ex = { -1, 0, 0 } end
     return ex, ey, ez, l
 end
 
 -- 环纹配色：t = 沿整条链的弧长（米），v = 在截面上的高度（-1 腹 .. 1 背），edge = 是否在节交界
 -- limb = true：四肢不画腹甲和背脊条，只有环纹
-local function RingColor(P, t, v, side, nodeSeam, ringLen, limb)
+local function RingColor(P, t, v, side, nodeSeam, ringLen, limb, seamColor)
     local ring = math.floor(t / ringLen)
     local f = t / ringLen - ring
     if not limb and v < -0.35 and side < 0.8 then
         -- 腹甲：白色，按圈分格，格缝浅灰
         if f < 0.2 then return P.WHITE_S end
-        return P.WHITE
+        return P.IVORY or P.WHITE
     end
     -- 节交界：一圈中蓝（不用最深色，避免整条尾巴发黑）
-    if nodeSeam then return P.BLUE_M end
+    if nodeSeam then return seamColor or P.BLUE_M end
     -- 背脊：一条中蓝
     if not limb and v > 0.75 then return P.BLUE_M end
     -- 两侧：每圈前沿一道中蓝窄环，其余为主色，奇偶圈在两档浅蓝间交替
@@ -168,7 +168,8 @@ end
 local function VoxelizeAligned(prims, bone, s, pivot, spec, arc0, limb)
     local a, b = TailAxis(prims, bone)
     if a == nil then return nil end
-    local ex, ey, ez, len = TailFrame(a, b)
+    -- An S-neck crosses vertical. Keep the ventral axis facing the throat on both bends.
+    local ex, ey, ez, len = TailFrame(a, b, spec.forwardThroat and bone:match("^neck%d$"))
     -- 体块起点在轴上相对枢轴的位置（中号两者重合，型号变体可能略有偏移）
     local az0 = (a[1] - pivot[1]) * ez[1] + (a[2] - pivot[2]) * ez[2] + (a[3] - pivot[3]) * ez[3]
     -- 轴线在截面上相对枢轴的偏移（四肢体块的轴不一定穿过枢轴），截面高度 / 侧距以轴线为准
@@ -211,7 +212,7 @@ local function VoxelizeAligned(prims, bone, s, pivot, spec, arc0, limb)
     local i0, i1 = -math.floor(hx / s + 0.5) - 1, math.floor(hx / s + 0.5) + 1
     local j0, j1 = math.floor(lmin[2] / s) - 1, math.floor(lmax[2] / s) + 1
     local k0, k1 = math.floor(lmin[3] / s) - 1, math.floor(lmax[3] / s) + 1
-    local P = Spec.PAL
+    local P = spec.PAL
     local S = spec.size or 1.0
     local ringLen = RING * S
     -- 这节的半径（用于截面高度归一化）：取锥两端半径插值
@@ -255,7 +256,7 @@ local function VoxelizeAligned(prims, bone, s, pivot, spec, arc0, limb)
                             local v = (ly - ay0) / math.max(r, 1e-3)
                             local side = math.abs(lx - ax0) / math.max(r, 1e-3)
                             local seam = (t < s * 0.99) or (t > len - s * 0.99)
-                            c = RingColor(P, arc0 + t, v, side, seam, ringLen, limb)
+                            c = RingColor(P, arc0 + t, v, side, seam, ringLen, limb, spec.seamColor)
                         else
                             c = c0
                         end
@@ -493,6 +494,7 @@ function Rig.Build(scene, world, parent, spec)
     self.restPos = {}
     for name, node in pairs(self.bones) do self.restPos[name] = node.position end
 
+    if self.wingRest then self:ResetPose() end
     local nParts = 0
     for _ in pairs(self.parts) do nParts = nParts + 1 end
     print(string.format("DragonRig[%s]: %d bones, %d voxel parts, %d voxels, body %.2fs, total %.2fs",
@@ -529,6 +531,16 @@ function Rig:BuildWing(sfx, sign, world, material)
         -- 指尖弯曲轴：翼平面内、垂直于指骨（右翼坐标，左翼由四元数镜像）
         local a = math.rad(w.fingers[i].a)
         self.curlAxis["wf" .. i .. "m" .. sfx] = { axis = Vector3(math.sin(a), 0, math.cos(a)), mirror = sign < 0 }
+    end
+    -- A variant can pre-bend its wrist and fingertips. The same joints drive skin and bone.
+    if spec.wingRest then
+        self.wingRest = self.wingRest or {}
+        self.wingRest["whand"..sfx] = Rig.Euler(0,0,-sign*spec.wingRest.wristDrop)
+        for i=1,#lay.fp do
+            local name="wf"..i.."m"..sfx
+            local q=Quaternion(-spec.wingRest.tipDrop,self.curlAxis[name].axis)
+            self.wingRest[name]=sign<0 and Rig.MirrorQuat(q) or q
+        end
     end
     -- 虚拟后缘指：挂在前臂上，指向贴体点
     local f5 = lay.fans[5]
@@ -569,7 +581,7 @@ function Rig:BuildWing(sfx, sign, world, material)
 
     -- 翼膜：一整张连续蒙皮网格（DragonMembrane），不再拆成刚性薄片
     local mem = Membrane.Build(self, {
-        sfx = sfx, sign = sign, lay = lay, region = MembraneRegion, color = MembraneColor,
+        sfx = sfx, sign = sign, lay = lay, region = MembraneRegion, color = spec.MembraneColor or MembraneColor,
         material = self.membraneMaterial, triBase = (sign > 0) and 0 or Membrane.MAX_TRI,
         spec = spec,
     })
@@ -599,7 +611,7 @@ end
 
 function Rig:ResetPose()
     for name, node in pairs(self.bones) do
-        node.rotation = Quaternion()
+        node.rotation = (self.wingRest and self.wingRest[name]) or Quaternion()
         node.position = self.restPos[name]
     end
 end

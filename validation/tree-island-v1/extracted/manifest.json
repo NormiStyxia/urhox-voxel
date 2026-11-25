@@ -1,0 +1,1914 @@
+{
+  "unit": "m",
+  "coordinates": "Left-handed, Y up, +Z towards the trunk from the south perch.",
+  "encoding": "Raw uint8. Air = 0. Byte index x + nx*(y + ny*z). Rotate local offsets about grid_origin.",
+  "perch": [
+    0,
+    26,
+    -25.5
+  ],
+  "entrance": [
+    0,
+    2,
+    -13.5
+  ],
+  "arena": [
+    0,
+    32,
+    0
+  ],
+  "palette": {
+    "1": {
+      "name": "basalt",
+      "srgb_hex": "#474455",
+      "emission": 0
+    },
+    "2": {
+      "name": "shale",
+      "srgb_hex": "#65616b",
+      "emission": 0
+    },
+    "3": {
+      "name": "granite",
+      "srgb_hex": "#898487",
+      "emission": 0
+    },
+    "4": {
+      "name": "sunstone",
+      "srgb_hex": "#b2a391",
+      "emission": 0
+    },
+    "5": {
+      "name": "soil",
+      "srgb_hex": "#806745",
+      "emission": 0
+    },
+    "6": {
+      "name": "moss",
+      "srgb_hex": "#788336",
+      "emission": 0
+    },
+    "7": {
+      "name": "grass",
+      "srgb_hex": "#92ab38",
+      "emission": 0
+    },
+    "8": {
+      "name": "fern",
+      "srgb_hex": "#4e792f",
+      "emission": 0
+    },
+    "9": {
+      "name": "bark",
+      "srgb_hex": "#684127",
+      "emission": 0
+    },
+    "10": {
+      "name": "furrow",
+      "srgb_hex": "#4c3429",
+      "emission": 0
+    },
+    "11": {
+      "name": "ridge",
+      "srgb_hex": "#865733",
+      "emission": 0
+    },
+    "12": {
+      "name": "heartwood",
+      "srgb_hex": "#a36d3e",
+      "emission": 0
+    },
+    "13": {
+      "name": "beam",
+      "srgb_hex": "#613b28",
+      "emission": 0
+    },
+    "14": {
+      "name": "board",
+      "srgb_hex": "#a67244",
+      "emission": 0
+    },
+    "15": {
+      "name": "boardLight",
+      "srgb_hex": "#ba8a55",
+      "emission": 0
+    },
+    "16": {
+      "name": "rail",
+      "srgb_hex": "#cd9a60",
+      "emission": 0
+    },
+    "17": {
+      "name": "tile",
+      "srgb_hex": "#475753",
+      "emission": 0
+    },
+    "18": {
+      "name": "tileEdge",
+      "srgb_hex": "#738174",
+      "emission": 0
+    },
+    "19": {
+      "name": "paper",
+      "srgb_hex": "#ffdb85",
+      "emission": 0.62
+    },
+    "20": {
+      "name": "honey",
+      "srgb_hex": "#ffac38",
+      "emission": 1.25
+    },
+    "21": {
+      "name": "paver",
+      "srgb_hex": "#a3a093",
+      "emission": 0
+    },
+    "22": {
+      "name": "paverLight",
+      "srgb_hex": "#c2b69a",
+      "emission": 0
+    },
+    "23": {
+      "name": "grout",
+      "srgb_hex": "#736f62",
+      "emission": 0
+    },
+    "24": {
+      "name": "inlay",
+      "srgb_hex": "#c2a257",
+      "emission": 0
+    },
+    "25": {
+      "name": "jade",
+      "srgb_hex": "#468dc0",
+      "emission": 0
+    },
+    "26": {
+      "name": "water",
+      "srgb_hex": "#64c5da",
+      "emission": 0
+    },
+    "27": {
+      "name": "foam",
+      "srgb_hex": "#bce9e7",
+      "emission": 0
+    },
+    "28": {
+      "name": "leafDeep",
+      "srgb_hex": "#47692d",
+      "emission": 0
+    },
+    "29": {
+      "name": "leafFern",
+      "srgb_hex": "#668631",
+      "emission": 0
+    },
+    "30": {
+      "name": "leafGreen",
+      "srgb_hex": "#8ba139",
+      "emission": 0
+    },
+    "31": {
+      "name": "leafLime",
+      "srgb_hex": "#b4b43e",
+      "emission": 0
+    },
+    "32": {
+      "name": "ochre",
+      "srgb_hex": "#ce9331",
+      "emission": 0
+    },
+    "33": {
+      "name": "gold",
+      "srgb_hex": "#edb735",
+      "emission": 0
+    },
+    "34": {
+      "name": "lemon",
+      "srgb_hex": "#f6d653",
+      "emission": 0
+    },
+    "35": {
+      "name": "blossom",
+      "srgb_hex": "#cf81a3",
+      "emission": 0
+    },
+    "36": {
+      "name": "petal",
+      "srgb_hex": "#f6c2cb",
+      "emission": 0
+    }
+  },
+  "volumes": [
+    {
+      "path": "base/crag_-2_-2.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -64.0,
+        -42.0,
+        -58.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 23118
+    },
+    {
+      "path": "base/crag_-2_-1.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -64.0,
+        -42.0,
+        -29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 87700
+    },
+    {
+      "path": "base/crag_-2_0.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -64.0,
+        -42.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 96600
+    },
+    {
+      "path": "base/crag_-2_1.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -64.0,
+        -42.0,
+        29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 26435
+    },
+    {
+      "path": "base/crag_-1_-2.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -32.0,
+        -42.0,
+        -58.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 99724
+    },
+    {
+      "path": "base/crag_-1_-1.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -32.0,
+        -42.0,
+        -29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 196506
+    },
+    {
+      "path": "base/crag_-1_0.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -32.0,
+        -42.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 197668
+    },
+    {
+      "path": "base/crag_-1_1.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -32.0,
+        -42.0,
+        29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 101240
+    },
+    {
+      "path": "base/crag_0_-2.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        -42.0,
+        -58.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 95966
+    },
+    {
+      "path": "base/crag_0_-1.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        -42.0,
+        -29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 199182
+    },
+    {
+      "path": "base/crag_0_0.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        -42.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 208918
+    },
+    {
+      "path": "base/crag_0_1.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        -42.0,
+        29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 95214
+    },
+    {
+      "path": "base/crag_1_-2.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        32.0,
+        -42.0,
+        -58.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 15977
+    },
+    {
+      "path": "base/crag_1_-1.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        32.0,
+        -42.0,
+        -29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 90150
+    },
+    {
+      "path": "base/crag_1_0.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        32.0,
+        -42.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 105428
+    },
+    {
+      "path": "base/crag_1_1.u8",
+      "dimensions": [
+        64,
+        100,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        32.0,
+        -42.0,
+        29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsGround.shader",
+      "visual_only": false,
+      "solid_count": 17925
+    },
+    {
+      "path": "base/cascade_-1.u8",
+      "dimensions": [
+        40,
+        34,
+        134
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -29.0,
+        -15.0,
+        -58.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeSpring.shader",
+      "visual_only": true,
+      "solid_count": 842
+    },
+    {
+      "path": "base/cascade_1.u8",
+      "dimensions": [
+        40,
+        34,
+        134
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        9.0,
+        -15.0,
+        -58.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeSpring.shader",
+      "visual_only": true,
+      "solid_count": 896
+    },
+    {
+      "path": "base/buttress_1.u8",
+      "dimensions": [
+        95,
+        36,
+        72
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -39.5,
+        -5.0,
+        -28.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 4560
+    },
+    {
+      "path": "base/buttress_2.u8",
+      "dimensions": [
+        85,
+        36,
+        80
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -8.0,
+        -5.0,
+        -32.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 4477
+    },
+    {
+      "path": "base/buttress_3.u8",
+      "dimensions": [
+        108,
+        36,
+        53
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -8.0,
+        -5.0,
+        -8.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 4099
+    },
+    {
+      "path": "base/buttress_4.u8",
+      "dimensions": [
+        50,
+        36,
+        102
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -8.0,
+        -5.0,
+        -8.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 4965
+    },
+    {
+      "path": "base/buttress_5.u8",
+      "dimensions": [
+        88,
+        36,
+        74
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -36.0,
+        -5.0,
+        -8.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 4808
+    },
+    {
+      "path": "base/grove_-2_-2.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -64.0,
+        -4.0,
+        -58.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 233
+    },
+    {
+      "path": "base/grove_-2_-1.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -64.0,
+        -4.0,
+        -29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 1118
+    },
+    {
+      "path": "base/grove_-2_0.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -64.0,
+        -4.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 1045
+    },
+    {
+      "path": "base/grove_-2_1.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -64.0,
+        -4.0,
+        29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 194
+    },
+    {
+      "path": "base/grove_-1_-2.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -32.0,
+        -4.0,
+        -58.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 850
+    },
+    {
+      "path": "base/grove_-1_-1.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -32.0,
+        -4.0,
+        -29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 1380
+    },
+    {
+      "path": "base/grove_-1_0.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -32.0,
+        -4.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 470
+    },
+    {
+      "path": "base/grove_-1_1.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -32.0,
+        -4.0,
+        29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 924
+    },
+    {
+      "path": "base/grove_0_-2.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        -4.0,
+        -58.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 1260
+    },
+    {
+      "path": "base/grove_0_-1.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        -4.0,
+        -29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 742
+    },
+    {
+      "path": "base/grove_0_0.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        -4.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 839
+    },
+    {
+      "path": "base/grove_0_1.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        -4.0,
+        29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 1238
+    },
+    {
+      "path": "base/grove_1_-2.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        32.0,
+        -4.0,
+        -58.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 145
+    },
+    {
+      "path": "base/grove_1_-1.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        32.0,
+        -4.0,
+        -29.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 1690
+    },
+    {
+      "path": "base/grove_1_0.u8",
+      "dimensions": [
+        64,
+        34,
+        58
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        32.0,
+        -4.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 1655
+    },
+    {
+      "path": "trunk/heartwood_0.u8",
+      "dimensions": [
+        120,
+        36,
+        120
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -15.0,
+        -1.0,
+        -15.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 162138
+    },
+    {
+      "path": "trunk/heartwood_1.u8",
+      "dimensions": [
+        80,
+        26,
+        80
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -10.0,
+        7.5,
+        -10.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 36293
+    },
+    {
+      "path": "trunk/heartwood_2.u8",
+      "dimensions": [
+        80,
+        26,
+        80
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -10.0,
+        13.5,
+        -10.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 32633
+    },
+    {
+      "path": "trunk/heartwood_3.u8",
+      "dimensions": [
+        80,
+        26,
+        80
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -10.0,
+        19.5,
+        -10.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 36464
+    },
+    {
+      "path": "trunk/heartwood_4.u8",
+      "dimensions": [
+        80,
+        26,
+        80
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -10.0,
+        25.5,
+        -10.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 38957
+    },
+    {
+      "path": "walkways/lodge_crescent.u8",
+      "dimensions": [
+        128,
+        36,
+        112
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -16.0,
+        17.5,
+        -24.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 3446
+    },
+    {
+      "path": "walkways/summit_stair.u8",
+      "dimensions": [
+        128,
+        36,
+        112
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -16.0,
+        25.0,
+        -24.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 5440
+    },
+    {
+      "path": "walkways/west_lodge.u8",
+      "dimensions": [
+        80,
+        52,
+        67
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -5.750000000000001,
+        15.5,
+        -16.5
+      ],
+      "yaw_degrees": -90,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 10609
+    },
+    {
+      "path": "walkways/east_tea_house.u8",
+      "dimensions": [
+        80,
+        54,
+        67
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        5.749999999999999,
+        12.5,
+        4.5
+      ],
+      "yaw_degrees": 90,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 9728
+    },
+    {
+      "path": "walkways/north_study.u8",
+      "dimensions": [
+        80,
+        40,
+        67
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -10.0,
+        20.0,
+        5.75
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 10015
+    },
+    {
+      "path": "perch/carved_dais.u8",
+      "dimensions": [
+        46,
+        9,
+        46
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -5.75,
+        23.75,
+        -31.25
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 13024
+    },
+    {
+      "path": "perch/high_bridge.u8",
+      "dimensions": [
+        20,
+        36,
+        65
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -2.5,
+        19.0,
+        -22.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 4044
+    },
+    {
+      "path": "walkways/crown_arena.u8",
+      "dimensions": [
+        88,
+        8,
+        64
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -8.0,
+        30.0,
+        -8.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 22296
+    },
+    {
+      "path": "base/moss_gate_steps.u8",
+      "dimensions": [
+        26,
+        11,
+        113
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -3.25,
+        -0.75,
+        -34.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 22854
+    },
+    {
+      "path": "trunk/southwest_bough.u8",
+      "dimensions": [
+        81,
+        58,
+        64
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -43.0,
+        9.5,
+        -29.5
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 7577
+    },
+    {
+      "path": "canopy/amber_southwest_bough.u8",
+      "dimensions": [
+        13,
+        25,
+        13
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -12.5,
+        9.25,
+        -9.75
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 346
+    },
+    {
+      "path": "trunk/southeast_bough.u8",
+      "dimensions": [
+        80,
+        56,
+        66
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        2.5,
+        9.5,
+        -27.5
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 6358
+    },
+    {
+      "path": "canopy/amber_southeast_bough.u8",
+      "dimensions": [
+        13,
+        25,
+        13
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        14.25,
+        11.25,
+        -9.5
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 334
+    },
+    {
+      "path": "trunk/northwest_bough.u8",
+      "dimensions": [
+        85,
+        57,
+        72
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -40.0,
+        12.5,
+        0.5
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 7202
+    },
+    {
+      "path": "canopy/amber_northwest_bough.u8",
+      "dimensions": [
+        13,
+        25,
+        13
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -15.75,
+        18.25,
+        11.75
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 308
+    },
+    {
+      "path": "trunk/northeast_bough.u8",
+      "dimensions": [
+        87,
+        57,
+        64
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -3.0,
+        13.5,
+        1.5
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 6936
+    },
+    {
+      "path": "canopy/amber_northeast_bough.u8",
+      "dimensions": [
+        13,
+        25,
+        13
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        11.75,
+        17.75,
+        10.25
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 324
+    },
+    {
+      "path": "perch/south_perch_bough.u8",
+      "dimensions": [
+        56,
+        44,
+        67
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -15.5,
+        13.0,
+        -37.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": false,
+      "solid_count": 4466
+    },
+    {
+      "path": "canopy/amber_south_perch_bough.u8",
+      "dimensions": [
+        13,
+        25,
+        13
+      ],
+      "cell_size": 0.25,
+      "grid_origin": [
+        -2.25,
+        16.5,
+        -21.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
+      "visual_only": true,
+      "solid_count": 344
+    },
+    {
+      "path": "canopy/leaf_cloud_-3_-2.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -54.0,
+        28.0,
+        -36.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 2224
+    },
+    {
+      "path": "canopy/leaf_cloud_-3_-1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -54.0,
+        28.0,
+        -18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 7395
+    },
+    {
+      "path": "canopy/leaf_cloud_-3_0.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -54.0,
+        28.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 6159
+    },
+    {
+      "path": "canopy/leaf_cloud_-3_1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -54.0,
+        28.0,
+        18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 3007
+    },
+    {
+      "path": "canopy/leaf_cloud_-2_-3.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -36.0,
+        28.0,
+        -54.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 1299
+    },
+    {
+      "path": "canopy/leaf_cloud_-2_-2.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -36.0,
+        28.0,
+        -36.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 8926
+    },
+    {
+      "path": "canopy/leaf_cloud_-2_-1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -36.0,
+        28.0,
+        -18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 7713
+    },
+    {
+      "path": "canopy/leaf_cloud_-2_0.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -36.0,
+        28.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 8358
+    },
+    {
+      "path": "canopy/leaf_cloud_-2_1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -36.0,
+        28.0,
+        18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 8789
+    },
+    {
+      "path": "canopy/leaf_cloud_-2_2.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -36.0,
+        28.0,
+        36.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 1624
+    },
+    {
+      "path": "canopy/leaf_cloud_-1_-3.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -18.0,
+        28.0,
+        -54.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 3660
+    },
+    {
+      "path": "canopy/leaf_cloud_-1_-2.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -18.0,
+        28.0,
+        -36.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 7461
+    },
+    {
+      "path": "canopy/leaf_cloud_-1_-1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -18.0,
+        28.0,
+        -18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 6140
+    },
+    {
+      "path": "canopy/leaf_cloud_-1_0.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -18.0,
+        28.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 7110
+    },
+    {
+      "path": "canopy/leaf_cloud_-1_1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -18.0,
+        28.0,
+        18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 8554
+    },
+    {
+      "path": "canopy/leaf_cloud_-1_2.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        -18.0,
+        28.0,
+        36.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 4135
+    },
+    {
+      "path": "canopy/leaf_cloud_0_-3.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        28.0,
+        -54.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 3943
+    },
+    {
+      "path": "canopy/leaf_cloud_0_-2.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        28.0,
+        -36.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 8506
+    },
+    {
+      "path": "canopy/leaf_cloud_0_-1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        28.0,
+        -18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 6579
+    },
+    {
+      "path": "canopy/leaf_cloud_0_0.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        28.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 7373
+    },
+    {
+      "path": "canopy/leaf_cloud_0_1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        28.0,
+        18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 7970
+    },
+    {
+      "path": "canopy/leaf_cloud_0_2.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        0.0,
+        28.0,
+        36.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 2761
+    },
+    {
+      "path": "canopy/leaf_cloud_1_-3.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        18.0,
+        28.0,
+        -54.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 1141
+    },
+    {
+      "path": "canopy/leaf_cloud_1_-2.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        18.0,
+        28.0,
+        -36.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 8946
+    },
+    {
+      "path": "canopy/leaf_cloud_1_-1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        18.0,
+        28.0,
+        -18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 8501
+    },
+    {
+      "path": "canopy/leaf_cloud_1_0.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        18.0,
+        28.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 8266
+    },
+    {
+      "path": "canopy/leaf_cloud_1_1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        18.0,
+        28.0,
+        18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 8935
+    },
+    {
+      "path": "canopy/leaf_cloud_1_2.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        18.0,
+        28.0,
+        36.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 2470
+    },
+    {
+      "path": "canopy/leaf_cloud_2_-3.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        36.0,
+        28.0,
+        -54.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 48
+    },
+    {
+      "path": "canopy/leaf_cloud_2_-2.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        36.0,
+        28.0,
+        -36.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 2138
+    },
+    {
+      "path": "canopy/leaf_cloud_2_-1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        36.0,
+        28.0,
+        -18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 6999
+    },
+    {
+      "path": "canopy/leaf_cloud_2_0.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        36.0,
+        28.0,
+        0.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 6256
+    },
+    {
+      "path": "canopy/leaf_cloud_2_1.u8",
+      "dimensions": [
+        36,
+        46,
+        36
+      ],
+      "cell_size": 0.5,
+      "grid_origin": [
+        36.0,
+        28.0,
+        18.0
+      ],
+      "yaw_degrees": 0,
+      "surface_shader": "Shaders/BLGL/HomeTreeLeaves.shader",
+      "visual_only": true,
+      "solid_count": 2486
+    }
+  ]
+}
