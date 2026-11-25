@@ -837,6 +837,7 @@ function C:Update(dt,controls)
     end
     -- W4 smooths arm ownership during advancement, so this must precede GetMotion.
     self.anim:SetParam('weaponInHand',self:WeaponInHand() and 1 or 0)
+    self.anim:SetParam('airborne',self.onGround==false and 1 or 0)
     local metres=self.anim:GetMotion(stepDt,dt)
     local attacking=self.clip and (self.clip:find('sword_light_',1,true) or self.clip=='sword_heavy_release')
     if attacking then metres=metres*(self.motionScale or 1) end

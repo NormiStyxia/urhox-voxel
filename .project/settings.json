@@ -30,7 +30,7 @@
   "@runtime": {
     "multiplayer": {
       "enabled": false,
-      "max_players": 4,
+      "max_players": 2,
       "background_match": false,
       "match_info": {
         "desc_name": "free_match",

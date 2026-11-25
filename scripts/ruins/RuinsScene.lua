@@ -874,7 +874,7 @@ local function StartCombat()
             local params=foot_.animOpts.params
             params.weaponInHand=combatMoves_:WeaponInHand() and 1 or 0
             params.sprintWeight,params.gaitPhase=foot_.weight,foot_.phase
-            params.sprintAccel,params.bow=1,CombatState.GetWeapon()=='bow' and 1 or 0
+            params.sprintAccel,params.bow,params.airborne=1,CombatState.GetWeapon()=='bow' and 1 or 0,nomi_.cc and not nomi_.cc.onGround and 1 or 0
             foot_.animHandle=combatAnim_:Play('sprint_loop',foot_.animOpts)
         end,
         step=function()
@@ -2200,6 +2200,7 @@ local function UpdateCombatAnimationParams()
         combatAnim_:SetParam('gaitPhase',foot_.phase)
         combatAnim_:SetParam('sprintAccel',1)
         combatAnim_:SetParam('bow',CombatState.GetWeapon()=='bow' and 1 or 0)
+        combatAnim_:SetParam('airborne',nomi_.cc and not nomi_.cc.onGround and 1 or 0)
     elseif animPreview_.index>0 then
         combatAnim_:SetParam('sprintWeight',1)
         combatAnim_:SetParam('gaitPhase',animPreview_.t/.38)
@@ -2370,8 +2371,13 @@ function Ruins_HandleUpdate(eventType, eventData)
         Safe('Animation.BowParameters',UpdateCombatAnimationParams)
     end
     if combatAnim_ and (CombatState.InCombat() or combatMoves_.dead or combatMoves_.clip~=nil or (foot_ and foot_.weight>0) or animPreview_.index>0) then Safe('Animation.Apply',combatAnim_.Apply,combatAnim_) end
-    -- 剑普攻的步法改写腿和胯，必须在布料 / 武器读姿势之前（没有带步法的招式时它什么都不做）
-    if footPlant_ and OnFoot() and animPreview_.index==0 then Safe('Animation.FootPlant',footPlant_.Apply,footPlant_,dt) end
+    -- Ground foot planting assumes a floor. Airborne light sword attacks use
+    -- the guarded leg pose authored by CombatAnim instead; applying FootPlant
+    -- there would pull both feet toward the ground and can swing them behind
+    -- the torso. The dedicated fifth jump strike keeps its authored footwork.
+    local airborneLight = combatMoves_ and combatMoves_.onGround==false
+        and combatMoves_.clip and combatMoves_.clip:match('^sword_light_[1-4]$')
+    if footPlant_ and OnFoot() and animPreview_.index==0 and not airborneLight then Safe('Animation.FootPlant',footPlant_.Apply,footPlant_,dt) end
     if foot_ and OnFoot() then
         local preview=animPreview_.index>0 and CombatAnim.DebugList()[animPreview_.index].id
         Safe('Locomotion.Ground',nomi_.GroundFeet,nomi_,foot_,dt,

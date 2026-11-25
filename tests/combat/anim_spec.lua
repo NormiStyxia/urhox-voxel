@@ -52,6 +52,25 @@ test("all active clips have complete, ordered tracks and matching event windows"
         for _,m in ipairs(c.motion) do assert(m.t1>m.t0 and m.t0>=0 and m.t1<=c.dur) end
     end
 end)
+test("airborne light attacks keep both legs in a guarded forward tuck",function()
+    local a,c=new()
+    local handle=a:Play("sword_light_1",{fadeIn=0,params={airborne=1,weaponInHand=1}})
+    for _,t in ipairs({.04,.18,.30,.52}) do
+        a:Update(t-(state(a,handle).t or 0))
+        Mock.reset(c);a:Apply()
+        local r,l=c.bones.leg_right.rotation,c.bones.leg_left.rotation
+        -- The authored ground foot tracks are -10..-22 / mirrored. Air pose
+        -- must stay at the guarded angles and never inherit a rear kick.
+        local function euler(q)
+            return q:EulerAngles()
+        end
+        local re,le=euler(r),euler(l)
+        local rp,ry,rr=re.x,re.y,re.z;local lp,ly,lr=le.x,le.y,le.z
+        assert(math.abs(rp+34)<1e-5 and math.abs(lp-18)<1e-5)
+        assert(math.abs(ry)<1e-5 and math.abs(ly)<1e-5)
+        assert(math.abs(rr)<1e-5 and math.abs(lr)<1e-5)
+    end
+end)
 test("events survive a large timestep in order and fire once",function()
     local a=new();a:Play("sword_light_1")
     a:Update(1)

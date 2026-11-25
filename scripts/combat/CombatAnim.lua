@@ -15,6 +15,12 @@ local EPS = 1e-10
 local EMPTY = {}
 -- Forearms follow their arm: the elbow bend is solved together with the shoulder.
 local BONE_NAMES = {"body","arm_left","arm_right","head","leg_right","leg_left","forearm_right","forearm_left"}
+local AIR_ATTACK_LEGS = {
+    -- 空中普攻不找地面落脚点：膝盖收在身体前下方，左右保持稳定分开。
+    -- 这组角度沿用 BlockCharacter 的空中基础姿态，避免攻击腿轨把脚甩到身后。
+    leg_right={-34,0,0},
+    leg_left={18,0,0},
+}
 local FOREARM_ARM = {forearm_right="arm_right",forearm_left="arm_left"}
 
 ---@class CombatAnimTrack
@@ -855,14 +861,24 @@ function A:Apply()
                     local track=not armName and ((s.params.legacyPose==1 and c.legacyKeys) or c.keys)[name]
                     -- Ground swings retain the base locomotion legs.
                     if layer==Data.Layer.ATTACK and (name=="leg_right" or name=="leg_left") then track=nil end
+                    local airLeg = layer==Data.Layer.ATTACK and c.weaponType=="sword"
+                        and c.id:find("^sword_light_") and s.params.airborne==1
+                        and AIR_ATTACK_LEGS[name]
+                    if airLeg then track=nil end
                     -- The imported full skeleton owns the run cycle. Keep the
                     -- game's held-weapon arms, but do not replace its legs,
                     -- torso/head or empty-hand arm phase with the old rigid run.
                     if self.character.animations and c.id=="sprint_loop"
                         and (s.params.weaponInHand~=1 or (name~="arm_right" and name~="arm_left")) then track=nil end
-                    if s.live and s.weight>0 and (s.mixLayer or c.layer)==layer and track then
+                    if s.live and s.weight>0 and (s.mixLayer or c.layer)==layer
+                        and (track or airLeg) then
                         local poseSample=entryBlend(s)<1 and c.comboEntry or s.sample
-                        local x,y,z=boneSample(c,name,poseSample,s.params,s.handWeight)
+                        local x,y,z
+                        if airLeg then
+                            x,y,z=airLeg[1],airLeg[2],airLeg[3]
+                        else
+                            x,y,z=boneSample(c,name,poseSample,s.params,s.handWeight)
+                        end
                         if c.param=="p" and s.sample>.8 and name=="body" then
                             x=x+math.sin(s.t*48)*.4
                         end
