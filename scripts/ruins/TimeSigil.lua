@@ -110,7 +110,7 @@ function S:Update(dt,aim,hand,camera,caster,radius,enabled,timeSelected)
         -- 目标钟面颜色跟随可施放的法术：蓄力/只能碎 = 红，可回溯 = 黄
         local obj=aim.object
         local rewindable=obj~=nil and obj.canRewind and (obj.state=='SHATTERED' or obj.state=='FROZEN')
-        local col=(charging or not rewindable) and Color(.78,.20,.16,1) or Color(.86,.60,.20,1)
+        local col=(charging or not rewindable) and Color(.46,.045,.03,1) or Color(.578,.262,.032,1)
         -- 准星按时间缓慢逆转，像在倒拨时间；选中时从中心展开
         self.targetReveal=math.min(1,self.targetReveal+dt/.14)
         Show(self.target,pos,face*Quaternion(self.age*12,Vector3.FORWARD),.65,col,1,EaseOut(self.targetReveal),self.age)
@@ -142,7 +142,7 @@ function S:Update(dt,aim,hand,camera,caster,radius,enabled,timeSelected)
     self.range.node.enabled=charging and aim.hit
     if self.range.node.enabled then
         self.rangeReveal=math.min(1,self.rangeReveal+dt/.18)
-        Show(self.range,aim.pos+aim.normal*.08,Quaternion(Vector3.FORWARD,aim.normal)*Quaternion(self.age*-18,Vector3.FORWARD),radius,Color(.86,.60,.20,1),1,EaseOut(self.rangeReveal),self.age)
+        Show(self.range,aim.pos+aim.normal*.08,Quaternion(Vector3.FORWARD,aim.normal)*Quaternion(self.age*-18,Vector3.FORWARD),radius,Color(.578,.262,.032,1),1,EaseOut(self.rangeReveal),self.age)
     else
         self.rangeReveal=0.0
     end

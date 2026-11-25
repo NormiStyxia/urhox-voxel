@@ -8,7 +8,7 @@
 shader_type spatial;
 render_mode shading_model_unlit, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
 
-uniform vec4 tint : source_color = vec4(0.86, 0.62, 0.22, 1.0);
+uniform vec4 tint = vec4(0.578, 0.262, 0.032, 1.0);
 uniform float tint_mix = 0.0;    // 金色笔画向 tint 偏的比例（准星用它区分可碎 / 可回溯）
 uniform float fade = 1.0;
 uniform float reveal = 1.0;
@@ -98,16 +98,17 @@ void fragment() {
 
     float k = pattern(p, r);
     float grain = vnoise(vec2(atan(p.y, p.x) * 5.0 + variant * 3.0, r * 15.0));
-    vec3 deep = vec3(0.030, 0.045, 0.150);
-    vec3 navy = vec3(0.120, 0.160, 0.390);
-    vec3 gold = mix(vec3(0.800, 0.540, 0.150), tint.rgb, tint_mix);
-    vec3 core = mix(vec3(1.000, 0.860, 0.520), tint.rgb + 0.25, tint_mix) * glow;
+    // 线性空间的值：描边 sRGB(22,28,56) / 外套藏蓝 (52,64,120) / 金饰暗金 (200,140,50) / 亮金芯 (240,196,104)
+    vec3 deep = vec3(0.008, 0.012, 0.040);
+    vec3 navy = vec3(0.034, 0.051, 0.188);
+    vec3 gold = mix(vec3(0.578, 0.262, 0.032), tint.rgb, tint_mix);
+    vec3 core = mix(vec3(0.870, 0.552, 0.138), tint.rgb * 1.5 + 0.06, tint_mix) * glow;
     if (k < 0.001) {
         // 没有笔画：手印和命中法阵垫一层半透明的深藏蓝底，线条才压得住亮地面
         bool filled = variant < 0.5 || (variant > 1.5 && variant < 2.5);
         if (!filled || r > 0.92) discard;
-        ALBEDO = mix(deep, navy * 0.55, step(0.56, grain)) + gold * front * 0.5;
-        ALPHA = 0.46;
+        ALBEDO = mix(deep, navy * 0.6, step(0.56, grain)) + gold * front * 0.5;
+        ALPHA = 0.62;
     } else {
         k = k + (grain - 0.5) * 0.24 + front * 0.5;
         vec3 col = deep;

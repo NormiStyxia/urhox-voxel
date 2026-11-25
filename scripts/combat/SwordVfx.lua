@@ -153,8 +153,9 @@ V.METEOR,V.BOLT=METEOR,BOLT
 V.PURPLE={deep={.16,.03,.42},mid={.50,.20,1.0},light={.84,.66,1.0},
     stripe={{.52,.20,1.0},{.82,.66,1.0},{1.0,.96,1.0}},stripeLen=.55,cone=BOLT,maxItems=220}
 -- 法器：角色外套的藏蓝 + 遗迹金饰的暗金，芯是淡金而不是纯白
-V.CATALYST={deep={.030,.045,.150},mid={.120,.160,.390},light={.800,.540,.150},core={1.0,.86,.52},
-    stripe={{.120,.160,.390},{.800,.540,.150},{1.0,.86,.52}},stripeLen=.40,maxItems=96,glow=1.25}
+-- （线性空间的值，对应 sRGB 描边 22,28,56 / 藏蓝 52,64,120 / 暗金 200,140,50 / 亮金 240,196,104）
+V.CATALYST={deep={.008,.012,.040},mid={.034,.051,.188},light={.578,.262,.032},core={.870,.552,.138},
+    stripe={{.034,.051,.188},{.578,.262,.032},{.870,.552,.138}},stripeLen=.40,maxItems=96,glow=1.2}
 -- 视角扭转的最大强度（1 = 侧看时完全转到正对镜头）；0 = 关掉扭转，用于 A/B 对比
 local TWIST_MAX=.72
 local function clamp(x,a,b) return math.max(a,math.min(b,x)) end
