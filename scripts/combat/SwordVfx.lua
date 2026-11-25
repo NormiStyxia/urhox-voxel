@@ -101,17 +101,25 @@ local WAKE_STEP=.09     -- 尾迹截面间距（米）
 local HEAD_LIFE=.26     -- 头部脱离剑尖后的寿命
 local HEAD_SLIDE=1.1    -- 脱离后继续前冲的距离
 local WAKE_SIDES=8
-local TAIL_RADIUS=.19
--- 头部侧面轮廓（d = 离剑尖后方的米数，负数在剑尖前方；r = 半径）：
--- 圆钝的弓形前缘包住剑尖，最粗处在剑尖附近，后缘两道向后翘的倒刺，再收成细尾。
----@type number[][]
-local HEAD_PROFILE={{-.50,0},{-.45,.14},{-.36,.26},{-.24,.35},{-.11,.41},{.02,.44},{.15,.43},{.27,.40},
-    {.36,.37},{.385,.27},{.48,.33},{.505,.23},{.60,.28},{.62,.19},{.78,TAIL_RADIUS}}
-local HEAD_BACK=.78
+-- 锥体侧面轮廓：d = 离锥尖（最前端）的米数，r = 半径。
+-- 钝圆的弓形前缘 → 最宽处 → 两道向后翘的倒刺 → 一路收尖的锥身 → 细线尾（一直拖到出发点）。
+local CONE_RADIUS=.42
+local NOSE=.38          -- 前缘长度：剑尖藏在前缘里，锥尖领先剑尖约 .3 米
+local BODY=2.6          -- 锥身全长（满速时）；之后只剩细线
+local LINE_RADIUS=.03
+---@type number[][] 头部的固定截面（d, r/CONE_RADIUS）；倒刺 = 向外一跳再向内收
+local HEAD_PROFILE={{0,0},{.04,.42},{.10,.66},{.18,.84},{.27,.95},{.38,1},{.50,.97},
+    {.60,.90},{.62,1.12},{.74,.84},{.76,1.02},{.90,.74}}
+local HEAD_BACK=.90
 -- 视角扭转的最大强度（1 = 侧看时完全转到正对镜头）；0 = 关掉扭转，用于 A/B 对比
 local TWIST_MAX=.72
 local function clamp(x,a,b) return math.max(a,math.min(b,x)) end
 local function easeOut(u) return 1-(1-u)^3 end
+local function coneRadius(d,body)
+    if d>=body then return LINE_RADIUS end
+    local u=clamp((d-HEAD_BACK)/(body-HEAD_BACK),0,1)
+    return math.max(LINE_RADIUS,.74*CONE_RADIUS*(1-u)^1.35)
+end
 
 ---@param scene Node
 ---@param camera Node|nil 不传则每帧取 0 号视口的相机
@@ -221,8 +229,8 @@ function V:ThrustSample(tip)
         -- 起步：剑尖一记小爆闪 + 向后张开的反冲环，交代“从这里蹬出去”
         local pop=self:Add('burst','thrust',.16,x,y,z,1.0)
         if pop then pop.power=.8 end
-        local kick=self:Add('flare','thrust',.22,x-th.dx*.15,y,z-th.dz*.15,.30)
-        if kick then kick.ax,kick.ay,kick.az,kick.from,kick.to,kick.power=-th.dx,0,-th.dz,.14,.70,.8 end
+        local kick=self:Add('flare','thrust',.16,x-th.dx*.15,y,z-th.dz*.15,.20)
+        if kick then kick.ax,kick.ay,kick.az,kick.from,kick.to,kick.power=-th.dx,0,-th.dz,.10,.42,.7 end
         self:Draw()
         return
     end
@@ -243,7 +251,7 @@ function V:ThrustSample(tip)
         th.hx,th.hy,th.hz=x,y,z
         -- 速度线：静止在世界里的细梭，绕着锥壳外侧，尾部先消失
         while th.s>=th.nextLine do
-            th.nextLine=th.nextLine+.45
+            th.nextLine=th.nextLine+.7
             local rx,rz=th.dz,-th.dx
             for k=0,1 do
                 local a=(th.nextLine*2.7+k*math.pi+th.seed*6.283)%(math.pi*2)
@@ -439,8 +447,8 @@ function V:Pierce(x,y,z,ax,ay,az,strong)
     if burst then burst.power=1 end
     local line=self:Add('spindle','hit',.30,x+ax*.4,y+ay*.4,z+az*.4,strong and 3.6 or 3.0)
     if line then line.ax,line.ay,line.az,line.width=ax,ay,az,strong and .26 or .2 end
-    local ring=self:Add('flare','hit',.26,x,y,z,.45)
-    if ring then ring.ax,ring.ay,ring.az,ring.from,ring.to,ring.power=ax,ay,az,.22,1.25,1 end
+    local ring=self:Add('flare','hit',.22,x,y,z,.32)
+    if ring then ring.ax,ring.ay,ring.az,ring.from,ring.to,ring.power=ax,ay,az,.16,.80,1 end
     -- 绕突进轴的一圈薄片，与轴成 35°：正面看是放射，侧面看是向前的锥
     local ux,uy,uz=0.0,1.0,0.0
     if math.abs(ay)>.9 then ux,uy,uz=1.0,0.0,0.0 end
@@ -676,29 +684,30 @@ function V:DrawThrust(g)
     ringCount=0
     local headU=th.released and clamp(th.age/HEAD_LIFE,0,1) or 0.0
     local slide=th.released and HEAD_SLIDE*easeOut(clamp(th.age/(HEAD_LIFE*.85),0,1)) or 0.0
-    local grow=math.min(1,th.s/.7)^.6
-    local sHead=th.s+slide
-    local back=HEAD_BACK*(.55+.45*grow)
+    -- 刚起步时锥体还短：头部按走过的路长大，锥身按走过的路拉长
+    local grow=math.min(1,.35+th.s/1.2)
+    local body=math.max(HEAD_BACK+.3,math.min(BODY,th.s*.8+HEAD_BACK))
+    -- 锥尖位置：剑尖前方 .3 米，脱离后继续前冲
+    local fx,fy,fz=th.hx+dx*(.30+slide),th.hy+dy*(.30+slide),th.hz+dz*(.30+slide)
+    local sTip=th.s+.30+slide
     if headAlive then
-        local expand=(1+.3*headU)*grow
-        -- 剑尖在锥头内部偏前：弓形前缘比剑尖再领先约 .35 米
-        local hx,hy,hz=th.hx+dx*(slide-.15),th.hy+dy*(slide-.15),th.hz+dz*(slide-.15)
+        -- 脱离后向外散开：越往后的截面胀得越多
         for _,p in ipairs(HEAD_PROFILE) do
-            local d=p[1]*(.55+.45*grow)
-            ring(hx-dx*d,hy-dy*d,hz-dz*d,p[2]*expand,d+.15,headU,1-.35*clamp(d/back,0,1),sHead-d)
+            local d=p[1]*grow
+            local r=p[2]*CONE_RADIUS*grow*(1+.35*headU*d/HEAD_BACK)
+            ring(fx-dx*d,fy-dy*d,fz-dz*d,r,d,headU,1-.3*d/HEAD_BACK,sTip-d)
         end
     end
-    -- 尾巴：只取接头之后的截面，从新到老
-    local junction=sHead-back-.15
-    local s0=wake[1] and wake[1].s or 0
-    local span=math.max(.05,junction-s0)
+    -- 锥身与细线尾：沿剑尖的真实路径，只取头部之后的截面，从新到老
     for i=#wake,1,-1 do
         local w=wake[i]
-        if w.s<junction-.03 or not headAlive then
+        local d=sTip-w.s
+        if d>HEAD_BACK*grow+.02 or not headAlive then
             local u=clamp(w.age/WAKE_LIFE,0,1)
-            local shape=clamp((w.s-s0)/span,0,1)^.75
-            local r=TAIL_RADIUS*grow*shape*(1+.5*u)
-            ring(w.x,w.y,w.z,r,sHead-w.s,u,.25+.5*shape,w.s)
+            -- 越老越向外胀一点（被推开的空气）
+            local r=coneRadius(d,body)*grow*(1+.3*u)
+            local heat=.25+.5*clamp(1-(d-HEAD_BACK)/body,0,1)
+            ring(w.x,w.y,w.z,r,d,u,heat,w.s)
         end
     end
     if ringCount<2 then return 0 end
