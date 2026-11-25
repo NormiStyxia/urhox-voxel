@@ -10,6 +10,7 @@ local paths = {
     wave = 'Effects/WeaponImpact/Wave.effect',
     sand = 'Effects/WeaponImpact/Sand.effect',
     burst = 'Effects/WeaponImpact/Burst.effect',
+    rubble = 'Effects/WeaponImpact/Rubble.effect',
 }
 
 -- Count per contact, lifetime in seconds, particle dimensions in metres,
@@ -51,6 +52,21 @@ M.profiles = {
     thrustQuake = {
         {shape='dust', count=18, life=.60, size={.45,.45,.45}, tint={.58,.54,.48}},
         {shape='chips', count=12, life=.55, size={.08,.04,.13}, tint={.72,.64,.52}},
+    },
+    -- Thrust breach through rock: the face bursts where the meteor head strikes
+    -- (flash + blue sparks + stone ring on the face), then the bore's contents
+    -- are blown out along the dash (rubble + dust from the exit side).
+    thrustBreach = {
+        {shape='flash', count=1, life=.18, size={2.4,2.4,2.4}, tint={2.2,2.9,3.8}},
+        {shape='burst', count=34, life=.32, size={.07,.52,.07}, tint={1.3,2.5,3.6}},
+    },
+    thrustBreachFace = {
+        {shape='wave', count=1, life=.42, lift=.06, tint={.78,.70,.58}},
+    },
+    thrustBreachRubble = {
+        {shape='rubble', count=12, life=.95, size={.26,.20,.32}, tint={.66,.60,.50}},
+        {shape='rubble', count=22, life=.80, size={.12,.09,.14}, tint={.74,.67,.55}},
+        {shape='dust', count=22, life=.85, size={.75,.75,.75}, tint={.60,.56,.50}},
     },
     swordHeavy = {
         {shape='sparks', count=7, life=.20, size={.04,.24,.04}, tint={2.3,1.65,.80}},

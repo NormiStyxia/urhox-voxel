@@ -755,6 +755,11 @@ local function StartCombat()
         position=function() return nomi_:Position() end,forward=function() return nomi_.node.worldDirection end,
         enemies=CombatEnemies,cast=CombatCast,feedback=CombatFeedback,audio=combatAudioPort,camera=combatCamera_,
         environmentMelee=CombatMeleeEnvironment,
+        breach=function(serial,dir,step)
+            if not combatEnvironment_ then return nil end
+            local ok,b=Safe('Environment.Breach',combatEnvironment_.Breach,combatEnvironment_,nomi_:Position(),dir,step,serial)
+            return ok and b or nil
+        end,
         impactRing=function(pos,dir)
             if not nomi_.cc.onGround then return end
             CombatMoves.EmitImpactRing(combatParticles_,hitParticleOwner_,pos,dir)

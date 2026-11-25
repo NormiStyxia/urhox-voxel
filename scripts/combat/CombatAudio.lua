@@ -31,6 +31,7 @@ local EVENTS = {
     hit_heavy = { files = { 'audio/sfx/cmb_hit_heavy_1.mp3', 'audio/sfx/cmb_hit_heavy_2.mp3' }, db = -3, impact = true },
     hit_core = { files = { 'audio/sfx/cmb_hit_core_1.mp3' }, db = 0, impact = true },
     armor_break = { files = { 'audio/sfx/cmb_armor_break_1.mp3', 'audio/sfx/cmb_armor_break_2.mp3' }, db = -4, impact = true, priority = 2 },
+    rock_burst = { files = { 'audio/sfx/cmb_rock_burst_1.mp3' }, db = 0, impact = true, priority = 2, interval = 0.08 },
     deflect_stone = { files = { 'audio/sfx/cmb_deflect_stone_1.mp3', 'audio/sfx/cmb_deflect_stone_2.mp3' }, db = -1, impact = true },
     bow_draw = { files = { 'audio/sfx/cmb_bow_draw.mp3' }, db = -12, loop = true, interval = 0.10 },
     bow_full = { files = { 'audio/sfx/cmb_bow_full.mp3' }, db = -4, interval = 0.10 },
@@ -50,7 +51,7 @@ local EVENTS = {
 
 local ASSETS, ASSET_LOOPS, ASSET_CUES = {}, {}, {}
 local WARM_ORDER = {'sword_whoosh','hit_heavy','hit_soft','hit_armor','hit_core',
-    'armor_break','deflect_stone','bow_draw','bow_fire','arrow_hit','bow_full',
+    'armor_break','deflect_stone','rock_burst','bow_draw','bow_fire','arrow_hit','bow_full',
     'blade_draw','blade_sheath','enemy_windup','player_hurt','run_step',
     'stagger_land','enemy_die','boss_roar','victory'}
 for _, cue in ipairs(WARM_ORDER) do

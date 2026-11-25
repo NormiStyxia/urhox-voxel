@@ -662,6 +662,16 @@ function Rig:ThrustCrash(feet,dir,grounded)
     if grounded then ImpactFX.Play(self.scene,'thrustQuake',feet+dir*.6,Vector3.UP) end
     return true
 end
+--- Rock breach: burst at the struck face, rubble blown out along the dash.
+---@param b {pos: Vector3, normal: Vector3, dir: Vector3, exit: Vector3, radius: number}
+function Rig:ThrustBreach(b)
+    if self.disposed then return false end
+    if self.swordVfx and self.trailEnabled then self.swordVfx:Contact(b.pos,true,b.dir) end
+    ImpactFX.Play(self.scene,'thrustBreach',b.pos,b.dir)
+    ImpactFX.Play(self.scene,'thrustBreachFace',b.pos,b.normal,b.radius)
+    ImpactFX.Play(self.scene,'thrustBreachRubble',b.pos+b.dir*.6,b.dir)
+    return true
+end
 --- While the meteor flies: shed a few streaks from alternating points on the
 --- rim of its head, aimed backwards and outwards.
 ---@param dt number

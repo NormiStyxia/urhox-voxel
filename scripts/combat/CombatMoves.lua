@@ -189,6 +189,14 @@ function C:Sound(name,opts)
         return handle
     end
 end
+function C:Breached(b)
+    self.breachCount=(self.breachCount or 0)+1
+    if self.rig.ThrustBreach then self.rig:ThrustBreach(b) end
+    self.soundOpts.pos=b.pos
+    self:Sound('rock_burst',self.soundOpts)
+    if self.o.camera then self.o.camera:Land() end
+    if self.observe then self.observe('breach',b) end
+end
 function C:StopDrawSound()
     if self.drawSound and self.o.audio then self.state.Isolated('Audio.Stop',self.o.audio.Stop,self.drawSound) end
     self.drawSound=nil
@@ -826,6 +834,12 @@ function C:Update(dt,controls)
         metres=metres+(self.motionDebt or 0);self.motionDebt=0
     end
     self.motion=moveDir*metres
+    -- Breakable rock ahead of the meteor bursts before this frame's slide is
+    -- clipped, so the dash carries straight through the bore.
+    if self.clip=='sword_heavy_release' and metres>0 and self.o.breach then
+        local b=self.o.breach(self.swingSerial,moveDir,metres)
+        if b then self:Breached(b) end
+    end
     if (attacking or not self.clip) and self.o.attackMotion and metres>0 then
         local stopped,debt
         self.motion,stopped,debt=self.o.attackMotion(self.motion,self.clip=='sword_heavy_release' and self.thrustAir)

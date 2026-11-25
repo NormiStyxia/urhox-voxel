@@ -395,3 +395,47 @@ damage:Melee(Vector3(-.4,1.125,0),Vector3(.65,1.125,0),Vector3(-.8,0,0),1,'sword
 assert(retired and #calls==1 and effects==1,'target removal safely ends remaining strip')
 world.ApplyDamage=originalDamage;world.damageEnvelope=nil
 print('PASS continuous strip: lower finisher, exact lateral width, floor/overhead/wall guards, bounded queries and synchronous owner removal')
+
+-- Thrust breach: world-space bore through opted-in rock only, from the struck
+-- entry face along the dash, never below the feet lip; protected stone stops it.
+world.damageEnvelope=1
+local impulses={}
+function world:ApplyDamageAtWorldPoint(center,radius,power)
+    local total=0
+    for _,target in ipairs(volumes) do
+        if target.destructible and target.collisionLayer==1 then total=total+self:ApplyDamage(target,center,radius,power) end
+    end
+    return total
+end
+function world:ApplyRadialImpulse(center,radius,impulse)impulses[#impulses+1]={center=center,radius=radius,impulse=impulse}end
+reset();impulses={}
+local floor=volume(Vector3(-4,-1,-4),.25,{x=32,y=4,z=40});floor.destructible=false
+local rock=volume(Vector3(-2,0,1.5),.25,{x=16,y=12,z=8})
+damage=new()
+local feet=Vector3(0,0,0)
+local first=damage:Breach(feet,Vector3.FORWARD,.4,7)
+assert(first and first.kind=='stone' and first.removed>0 and math.abs(first.pos.z-1.5)<1e-6,'the rock bursts at the face the head strikes')
+local g=rock:GetGrid()
+for z=0,7 do for y=2,6 do assert(not g:IsSolid(8,y,z),'bore clears the body corridor through the whole rock') end end
+for z=0,7 do assert(g:IsSolid(8,0,z),'bore never cuts below the feet lip') end
+assert(g:IsSolid(0,6,0) and g:IsSolid(15,6,0),'rock beside the corridor survives')
+for x=0,31 do for z=0,39 do assert(floor:GetGrid():IsSolid(x,3,z),'protected floor untouched') end end
+assert(#impulses==1 and impulses[1].center.z<1.5,'debris blasted forward from behind the entry')
+assert(damage:Breach(feet+Vector3(0,0,1),Vector3.FORWARD,.4,7)==nil,'open bore: nothing left to breach')
+reset();impulses={}
+local wall=volume(Vector3(-2,0,1.5),.25,{x=16,y=12,z=8});wall.destructible=false
+damage=new()
+assert(damage:Breach(feet,Vector3.FORWARD,.4,8)==nil and #calls==0 and #impulses==0,'protected stone stops the dash')
+reset();impulses={}
+local far=volume(Vector3(-2,0,4),.25,{x=16,y=12,z=8})
+damage=new()
+assert(damage:Breach(feet,Vector3.FORWARD,.4,9)==nil and #calls==0,'rock beyond the head is left for a later frame')
+reset();impulses={}
+local piece=volume(Vector3(-1,0,1.2),.25,{x=8,y=8,z=4});piece.destructible=false
+local shattered
+piece.timeObject={canShatter=true,Shatter=function(_,o)shattered=o;return true end}
+damage=new()
+local tb=damage:Breach(feet,Vector3.FORWARD,.4,10)
+assert(tb and tb.kind=='time' and shattered and shattered.dir.z>.99 and #impulses==1,'time objects shatter along the dash')
+world.damageEnvelope=nil
+print('PASS thrust breach: bore corridor, feet lip, protected stone, reach, time objects')

@@ -241,4 +241,82 @@ function E:Melee(root,tip,feet,serial,clip,active,clock)
     end
     Perf.Finish('VoxelSlash',start)
 end
+-- Thrust breach: the meteor head blows a bore through breakable rock instead
+-- of stopping against it. The rock bursts at the entry point the head strikes;
+-- the bore widens toward the exit (a bullet's exit crater) and the loosened
+-- debris is blasted forward, out of the dash corridor. Ancient stone, terrain
+-- and buildings are never destructible, so the dash still ends against them.
+E.BREACH_RADIUS=.95 -- entry; a 1.8 m body clears the bore with margin
+E.BREACH_EXIT=1.30
+E.BREACH_DEPTH=3.2
+E.BREACH_STEP=.55
+E.BREACH_FLOOR=.15 -- the bore never reaches below the feet plus this lip
+E.BREACH_LOOK=1.4 -- trigger distance ahead of the feet (meteor nose + cone)
+E.BREACH_MAX=4
+E.BREACH_MAX_RAYS=80
+E.BREACH_IMPULSE=2600
+local BREACH_RAYS={{0,1.0},{0,.45},{0,1.6},{-.45,1.0},{.45,1.0}}
+
+---@param feet Vector3
+---@param dir Vector3
+---@param step number metres the dash moves this frame
+---@return table|nil breach {kind,pos,normal,dir,exit,radius,removed}
+function E:Breach(feet,dir,step,serial)
+    if self.breachSerial~=serial then self.breachSerial,self.breaches,self.breachRays=serial,0,0 end
+    if self.breaches>=E.BREACH_MAX then return nil end
+    dir=Vector3(dir.x,0,dir.z)
+    if dir:LengthSquared()<1e-6 then return nil end
+    dir=dir:Normalized()
+    local side=Vector3(-dir.z,0,dir.x)
+    local reach=step+E.BREACH_LOOK
+    ---@type VoxelRaycastResult|nil
+    local best
+    local bestT=math.huge
+    for _,r in ipairs(BREACH_RAYS) do
+        if self.breachRays>=E.BREACH_MAX_RAYS then break end
+        self.breachRays=self.breachRays+1
+        local a=feet+side*r[1]+Vector3(0,r[2],0)
+        local t,hit=self.o.cast(a,a+dir*reach)
+        -- Upward faces are ground and ramps: walk over them, never bore down.
+        if t and t<bestT and hit and hit.hit and hit.volume and hit.normal.y<=.55 then best,bestT=hit,t end
+    end
+    if not best then return nil end
+    local entry=best.position
+    local normal=best.normal
+    local obj=self.o.timeObject and self.o.timeObject(best.volume)
+    if obj then
+        if not obj.canShatter then return nil end
+        self.breaches=self.breaches+1
+        Perf.Invalidate()
+        local ok=obj:Shatter({level=2,point=entry,dir=dir,power=1.8,radius=1.8})
+        Perf.Invalidate()
+        if not ok then return nil end
+        self.o.world:ApplyRadialImpulse(entry-dir*.6,4.0,E.BREACH_IMPULSE)
+        return {kind='time',pos=entry,normal=normal,dir=dir,exit=entry+dir*1.2,radius=1.4,removed=0}
+    end
+    local eligible,reason=self:Eligible(best)
+    if not eligible then self:Report('thrust',reason,best);return nil end
+    self.breaches=self.breaches+1
+    local start=Perf.Begin()
+    Perf.Invalidate() -- damage may split/remove volumes; only world-space damage below
+    local removed=0
+    local steps=math.floor(E.BREACH_DEPTH/E.BREACH_STEP+.5)
+    for i=0,steps do
+        local u=i/steps
+        local radius=E.BREACH_RADIUS+(E.BREACH_EXIT-E.BREACH_RADIUS)*u
+        local point=entry+dir*(i*E.BREACH_STEP-.15)
+        point=Vector3(point.x,feet.y+E.BREACH_FLOOR+radius,point.z)
+        removed=removed+VoxelDamage.AtWorldPoint(self.o.world,point,radius,E.POWER)
+    end
+    Perf.Invalidate()
+    local exit=entry+dir*E.BREACH_DEPTH
+    if removed>0 then
+        -- Blast centre sits behind the entry: loosened chunks fly forward and out.
+        self.o.world:ApplyRadialImpulse(Vector3(entry.x,feet.y+1.0,entry.z)-dir*.8,E.BREACH_DEPTH+1.6,E.BREACH_IMPULSE)
+    end
+    Perf.Finish('VoxelBreach',start)
+    self:Report('thrust',removed>0 and 'breach' or 'breach-zero',best,entry,E.BREACH_RADIUS,removed)
+    if removed<=0 then return nil end
+    return {kind='stone',pos=entry,normal=normal,dir=dir,exit=exit,radius=E.BREACH_EXIT,removed=removed}
+end
 return E
