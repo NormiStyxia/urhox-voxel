@@ -41,4 +41,18 @@
             <Module type="KillHeight" absolute="true" floor="true"><Height type="ParticleParameter" parameterName="Floor" paramMode="Direct" constant="-1000"/></Module>
         </Modules>
     </Emitter>
+    <Emitter emitterName="Embers">
+        <Required material="Effects/Rock/Ember.material" screenAlignment="Velocity" emitterDuration="1" emitterLoops="0"/>
+        <Spawn><Rate type="Constant" constant="70"/></Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="0.18" max="0.36"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-0.3 0.1 -0.3" max="0.3 1.1 0.3"/></Module>
+            <Module type="VelocityInheritParent"><Scale type="Constant" constant="0.35 0 0.35"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-1.4 0.2 -1.4" max="1.4 2.4 1.4"/></Module>
+            <Module type="AccelerationConstant" acceleration="0 -5 0" alwaysInWorldSpace="true"></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.02 0.02 0.02" max="0.034 0.034 0.034"/></Module>
+            <Module type="SizeScaleBySpeed" speedScale="1 3" maxScale="1 5"></Module>
+            <Module type="ColorOverLife"><ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="3 2.1 0.7"/><Point inVal="1" outVal="2.4 0.7 0.1"/></ColorOverLife><AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="1"/><Point inVal="0.6" outVal="1"/><Point inVal="1" outVal="0"/></AlphaOverLife></Module>
+        </Modules>
+    </Emitter>
 </ParticleSystem>

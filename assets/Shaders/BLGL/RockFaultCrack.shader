@@ -15,6 +15,8 @@ uniform vec3 extent = vec3(0.88, 0.55, 0.15);
 uniform float radius = 2.53;
 uniform vec2 facing = vec2(0.0, 1.0);
 uniform float ambient = 1.0;
+// 面片按地表起伏铺开后会比这一段大一圈，超出的部分裁掉（mode 0）
+uniform vec2 bounds = vec2(100.0, 100.0);
 
 const float TEXEL = 20.0;
 
@@ -51,11 +53,12 @@ void fragment() {
     float edge = 0.0;
     float fresh = 0.0;
     float cold = 0.0;
+    float fill = 0.0;
     if (mode < 0.5) {
         vec2 p = vec2(m.x, m.y + offset);
         float seg = floor(p.y * 2.2);
         float cx = zig(p.y);
-        float w = 0.060 + 0.060 * h11(seg + 7.0);
+        float w = 0.075 + 0.070 * h11(seg + 7.0);
         float dm = abs(p.x - cx);
         crack = step(dm, w);
         core = step(dm, w * 0.34);
@@ -71,9 +74,13 @@ void fragment() {
         // 只画两侧：五段首尾相接，前后那两条边会叠成双线
         float oct = max(a.x - extent.x, (a.x + a.y - (extent.x + extent.y - extent.z)) * 0.7071);
         float gap = step(0.30, h11(floor(m.y * 4.0 + offset * 9.0) + sign(m.x) * 3.0));
-        edge = step(abs(oct + 0.04), 0.026 + 0.012 * pulse) * gap * step(a.y, extent.y + 0.03);
+        edge = step(abs(oct + 0.04), 0.040 + 0.020 * pulse) * gap * step(a.y, extent.y + 0.03);
+        fill = step(oct, 0.0) * step(a.y, extent.y);
         float along = (m.y + 0.575) / 1.15;
         fresh = step(along + abs(m.x) * 0.22 + grain * 0.07, reveal);
+        float inb = step(abs(UV.x), bounds.x) * step(abs(UV.y), bounds.y);
+        fresh *= inb;
+        fill *= inb;
     } else {
         vec2 q = vec2(m.x * facing.y - m.y * facing.x, m.x * facing.x + m.y * facing.y);
         float r = length(q);
@@ -94,11 +101,12 @@ void fragment() {
         cold = scrape * (1.0 - step(dr, w));
         glow = exp(-dr * 6.0);
         float gap = step(0.22, h11(floor(r * 3.0) + 2.0));
-        edge = step(abs(abs(ang) - 1.0472) * r, 0.035 + 0.015 * pulse) * gap * step(0.5, r) * step(r, radius);
+        edge = step(abs(abs(ang) - 1.0472) * r, 0.050 + 0.025 * pulse) * gap * step(0.5, r) * step(r, radius);
         crack *= inside;
         core *= inside;
         lip *= inside * (1.0 - crack);
         glow *= inside;
+        fill = step(abs(ang), 1.0472) * step(r, radius) * step(0.35, r);
         fresh = step((1.0472 - ang) / 2.0944 + grain * 0.05, reveal);
     }
     lip *= 1.0 - crack;
@@ -121,6 +129,12 @@ void fragment() {
     float spill = glow * glow * clamp(heat, 0.0, 1.6) * 0.22 * (1.0 - crack) * (1.0 + 1.6 * pulse);
     col = mix(col, vec3(0.85, 0.28, 0.08) * flick, clamp(spill / max(a + spill, 0.001), 0.0, 1.0));
     a = max(a, spill);
+    a *= fresh;
+    // 判定范围内一层碎格子状的红：跟着预警一明一暗，范围从第一拍起就完整可见
+    float speck = step(0.50 - 0.30 * pulse, grain);
+    float fa = fill * (1.0 - crack * fresh) * speck * (0.10 * danger + 0.36 * pulse);
+    col = mix(col, vec3(1.0, 0.17, 0.07), clamp(fa / max(a + fa, 0.001), 0.0, 1.0));
+    a = max(a, fa);
     ALBEDO = col * col;
-    ALPHA = a * fresh * fade;
+    ALPHA = a * fade;
 }

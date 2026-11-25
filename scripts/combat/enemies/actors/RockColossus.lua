@@ -198,11 +198,11 @@ function Colossus:BuildSweep(scene)
     local node=scene:CreateChild('quarry_sweep')
     local mat,shaded=Fault.CrackMaterial(1)
     if shaded then mat:SetShaderParameter('radius',Variant(sweep.range-CAPSULE)) end
-    Fault.GroundQuad(node,sweep.range+.25,sweep.range+.25,mat)
+    local geom=Fault.GroundQuad(node,sweep.range+.25,sweep.range+.25,mat)
     node.enabled=false
     local wakeNode=scene:CreateChild('quarry_sweep_wake')
     self.sweepFx={node=node,mat=mat,shaded=shaded,wakeNode=wakeNode,wake=self.rockFx:Loop('SweepWake',wakeNode),
-        trail=FistTrail.New(scene),
+        trail=FistTrail.New(scene),geom=geom,
         on=false,reveal=-1,heat=-1,danger=-1,flash=-1,fade=-1,ambient=-1}
 end
 function Colossus:SweepParam(name,value)
@@ -225,7 +225,9 @@ end
 -- 右拳的落地点（世界坐标）：受击球已经跟着同一套姿势算好了。
 function Colossus:FistGround()
     for _,h in ipairs(self.hurtShapes) do
-        if h.id=='fist_r' then return h.center.x,self.terrain.GroundHeight(h.center.x,h.center.z) or self.position.y,h.center.z end
+        if h.id=='fist_r' then
+            return h.center.x,(self.terrain.GroundHeight(h.center.x,h.center.z) or self.position.y)+(self.surfaceLift or 0),h.center.z
+        end
     end
     return self.position.x,self.position.y,self.position.z
 end
@@ -242,7 +244,12 @@ function Colossus:UpdateSweepFx()
         if fx.trail then fx.trail:End();fx.trail:Update(dt) end
         return
     end
-    fx.node.position=Vector3(self.position.x,self.position.y+.05,self.position.z)
+    fx.node.position=Vector3(self.position.x,self.position.y,self.position.z)
+    -- 站定后按脚下的地表起伏把扇面重新铺一遍，凸起的地砖不会把它挡住
+    if fx.px~=self.position.x or fx.pz~=self.position.z or fx.py~=self.position.y then
+        fx.px,fx.py,fx.pz=self.position.x,self.position.y,self.position.z
+        Fault.Drape(fx.geom,self.world,fx.px,fx.py,fx.pz,0,1,sweep.range+.25,sweep.range+.25,sweep.range+.1)
+    end
     -- 面片不转（UV 就是世界里的米），朝向交给着色器
     if fx.shaded and (fx.fx~=self.fx or fx.fz~=self.fz) then
         fx.fx,fx.fz=self.fx,self.fz
@@ -254,7 +261,7 @@ function Colossus:UpdateSweepFx()
         self:SweepParam('reveal',p*1.35);self:SweepParam('heat',.25+.75*p)
         self:SweepParam('danger',.25+.75*math.max(0,math.min(1,(p-.72)/.2)))
         -- 红色搏动：越接近出手越亮，让扇面一直在动，不是一圈静态的暗痕
-        self:SweepParam('flash',(.30+.70*p)*(.5+.5*math.sin(p*math.pi*6.6-1.57)))
+        self:SweepParam('flash',(.45+.55*p)*(.5+.5*math.sin(p*math.pi*6.6-1.57)))
         self:SweepParam('fade',1)
     else
         local live=t<SWEEP_END
@@ -302,8 +309,29 @@ function Colossus:DamageScale(info,part)
     return 1
 end
 
+-- 地砖、镶边这类薄层不在地形高度里，巨兽按地形高度站会陷进去半条小腿。
+-- 两只脚和身体正下方各打一条射线，取最高的可见表面，整个身体（含受击球）抬到那上面。
+local FEET={{.65,.25},{-.65,.25},{0,0}}
+function Colossus:SurfaceLift()
+    if not self.world then return 0 end
+    local top=0
+    local y=self.position.y
+    for _,f in ipairs(FEET) do
+        local x,z=self.position.x+f[1]*self.fz+f[2]*self.fx,self.position.z-f[1]*self.fx+f[2]*self.fz
+        local hit=self.world:RaycastSingle(Ray(Vector3(x,y+.9,z),Vector3(0,-1,0)),1.0)
+        if hit.hit and hit.distance>.15 then top=math.max(top,.9-hit.distance) end
+    end
+    return math.min(.55,top)
+end
+
 function Colossus:UpdatePose()
     Base.UpdatePose(self)
+    local lift=self:SurfaceLift()
+    local now=self.surfaceLift or lift
+    -- 走上走下一格时缓一下，不瞬移
+    local rate=math.min(1,(self.poseDt or .016)*10)
+    self.surfaceLift=now+(lift-now)*rate
+    self.poseY=self.poseY+self.surfaceLift
     if self.attack==slam and self.state==S.TELEGRAPH then
         -- The actor owns a full-size, ground-conforming marker for this attack.
         self.warning.kind='fault_strip'
@@ -359,7 +387,7 @@ function Colossus:Update(dt,playerPos)
         self.landed=self.landed+1
         local l=LANDINGS[self.landed]
         local x,z=self.position.x+l[2]*self.fz+l[3]*self.fx,self.position.z-l[2]*self.fx+l[3]*self.fz
-        self.rockFx:Puff(x,self.terrain.GroundHeight(x,z) or self.position.y,z,l[4])
+        self.rockFx:Puff(x,(self.terrain.GroundHeight(x,z) or self.position.y)+(self.surfaceLift or 0),z,l[4])
     end
 end
 
