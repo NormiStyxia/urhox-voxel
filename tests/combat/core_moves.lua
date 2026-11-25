@@ -51,10 +51,10 @@ local function Bow()
     m=New(); State.SetBusy(false); State.SetWeapon('bow'); State.Update(.5); State.Activity(true)
 end
 Bow(); local before=shots
-Tick(.01,{heavy=true}); for i=1,45 do Tick(.02) end
-assert(shots==before,'automatic crystal cannot fire before full charge cost')
+Tick(.01,{heavy=true}); for i=1,15 do Tick(.02) end
+assert(shots==before,'Q bolt cannot fire before its snap draw completes')
 for i=1,10 do Tick(.02) end
-assert(shots==before+1 and lastShot.crystal and lastShot.charge>=1,'auto heavy fires one full crystal')
+assert(shots==before+1 and lastShot.crystal and lastShot.charge>=1,'Q fires one full piercing bolt after a .4s draw')
 for i=1,45 do Tick(.02) end
 assert(shots==before+1,'automatic heavy never repeats without another press')
 for _,reason in ipairs({'touchcancel','menu','focus','death','mount','swap','mode'}) do

@@ -92,6 +92,8 @@ local WeaponStore = require('combat.WeaponStore')
 local ForgeShowroom = require('combat.ForgeShowroom')
 local combatMoves_,combatAnim_,combatArrows_,combatEnemies_
 local bowArrowTrailFx_
+-- Q 贯穿箭（飞行中的那一支）：每帧把位置喂给紫色贯穿尾迹，停下时收尾
+local bowBolt_,bowBoltSerial_=nil,0
 ---@type ClothInertia?
 local clothInertia_
 ---@type FootPlant|nil
@@ -849,6 +851,10 @@ local function StartCombat()
             local tip=combatRig_:GetBowArrowTip()
             local fired,shot=combatArrows_:Fire(hit.origin,(target-tip):Normalized(),charge,shotStats,tip,combatRig_:GetBowModelId())
             if fired and combatTest_ and combatTest_.active then combatTest_:Arrow(shot) end
+            if fired and shot then
+                combatRig_:BowShot(tip,shot.vel,shot.full,shot.skill)
+                if shot.skill then bowBolt_,bowBoltSerial_=shot,shot.serial end
+            end
             return fired
         end,
         respawn=function()
@@ -938,6 +944,10 @@ local function StartCombat()
             entry.node.enabled=visible
             combatRig_:DrawArrow(p,visible)
             if bowArrowTrailFx_ then BowArrowTrailFx.Draw(bowArrowTrailFx_,p,visible) end
+            if p==bowBolt_ and p.serial==bowBoltSerial_ then
+                if visible and not p.embedded then combatRig_:BoltSample(p.renderPos or p.pos)
+                else combatRig_:BoltEnd();bowBolt_=nil end
+            end
             if visible then
                 entry.node.position=Vector3.ZERO
                 local current=p.renderPos or p.pos

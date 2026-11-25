@@ -45,6 +45,8 @@
 ---@field to number
 ---@field seed number
 ---@field power number
+---@field delay number|nil 出生后多久才开始显示 / 计寿命
+---@field striped boolean|nil 冲击环用条纹色
 
 ---@class SwordVfxWake 突刺尾迹的一个截面（剑尖经过的点）
 ---@field x number
@@ -65,7 +67,8 @@
 ---@field hz number
 ---@field s number 头部走过的米数
 ---@field age number 脱离后的秒数
----@field nextLine number 下一组速度线出现的路程
+---@field nextLine number 下一组速度线（贯穿箭：下一圈环）出现的路程
+---@field nextHelix number 贯穿箭下一节螺旋出现的路程
 ---@field seed number
 
 ---@class SwordVfx
@@ -82,6 +85,8 @@ local V={};V.__index=V
 V.MAX_SAMPLES=120
 V.MAX_ITEMS=64
 local SHAPE_BAND,SHAPE_WAKE,SHAPE_BURST,SHAPE_SPINDLE=0,.25,.5,1
+-- 条纹版本（shader 按 UV.x 米数每 stripe_len 换一档颜色）
+local SHAPE_BAND_STRIPED,SHAPE_WAKE_STRIPED=.06,.31
 -- 所有刀光共用同一个节奏，对齐第五段落地的前扫波（GroundWave，全程 .65 秒）：
 -- 挥砍本身约 .1 秒 + 每段 .5 秒，其中前四成完整停留，之后从内向外撕开。
 local LINGER=.5
@@ -114,20 +119,62 @@ local HEAD_PROFILE={{0,0},{.06,.36},{.16,.60},{.30,.79},{.48,.92},{.70,1},{.95,.
 local HEAD_BACK=1.62
 -- 白芯：同一条路径上更细、更短、更亮的内壳
 local CORE_SCALE,CORE_LENGTH=.52,.55
+---@class SwordVfxCone 突进锥的几何：陨石（剑 Q）或贯穿箭（弓 Q）
+---@field radius number
+---@field nose number
+---@field body number
+---@field line number
+---@field life number
+---@field step number
+---@field headLife number
+---@field slide number
+---@field sides integer
+---@field profile number[][]
+---@field back number
+---@field coreScale number
+---@field coreLength number
+---@field shape number
+---@field swell number
+---@field trim string lines = 锥外速度线；helix = 环绕路径的圈 + 双股螺旋
+---@field flat boolean 方向压到水平面（角色突进）；false = 保留俯仰（飞行物）
+---@type SwordVfxCone
+local METEOR={radius=CONE_RADIUS,nose=NOSE_LEAD,body=BODY,line=LINE_RADIUS,life=WAKE_LIFE,step=WAKE_STEP,
+    headLife=HEAD_LIFE,slide=CRASH_SLIDE,sides=WAKE_SIDES,profile=HEAD_PROFILE,back=HEAD_BACK,
+    coreScale=CORE_SCALE,coreLength=CORE_LENGTH,shape=SHAPE_WAKE,swell=.35,trim='lines',flat=true}
+-- 贯穿箭：细长的箭头形外壳领在箭尖前，身后一条比陨石长得多的条纹尾迹（紫 / 淡紫 / 白相间），
+-- 沿路径留下几圈环和两股缠绕的螺旋。尾迹活得更久，箭飞远了才从出发点开始撕开。
+---@type SwordVfxCone
+local BOLT={radius=.34,nose=.30,body=13.0,line=.022,life=.55,step=.25,headLife=.20,slide=.60,sides=10,
+    profile={{0,0},{.10,.40},{.26,.74},{.44,.94},{.58,1},{.62,.70},{.78,.90},{.84,.62},{1.02,.74},{1.20,.55}},
+    back=1.20,coreScale=.45,coreLength=.70,shape=SHAPE_WAKE_STRIPED,swell=.60,trim='helix',flat=false}
+V.METEOR,V.BOLT=METEOR,BOLT
+-- 调色板：deep / mid / light 是色阶，stripe 是条纹三档。默认（nil）= 近战冰蓝。
+V.PURPLE={deep={.16,.03,.42},mid={.50,.20,1.0},light={.84,.66,1.0},
+    stripe={{.52,.20,1.0},{.82,.66,1.0},{1.0,.96,1.0}},stripeLen=.55,cone=BOLT,maxItems=220}
+V.CATALYST={deep={.02,.10,.50},mid={.12,.40,1.0},light={.55,.82,1.0},
+    stripe={{.20,.50,1.0},{1.0,.74,.28},{.60,.86,1.0}},stripeLen=.40,maxItems=96}
 -- 视角扭转的最大强度（1 = 侧看时完全转到正对镜头）；0 = 关掉扭转，用于 A/B 对比
 local TWIST_MAX=.72
 local function clamp(x,a,b) return math.max(a,math.min(b,x)) end
 local function easeOut(u) return 1-(1-u)^3 end
-local function coneRadius(d,body)
-    if d>=body then return LINE_RADIUS end
-    local u=clamp((d-HEAD_BACK)/(body-HEAD_BACK),0,1)
-    return math.max(LINE_RADIUS,.80*CONE_RADIUS*(1-u)^.85)
+---@param c SwordVfxCone
+local function coneRadius(d,body,c)
+    if d>=body then return c.line end
+    local u=clamp((d-c.back)/(body-c.back),0,1)
+    return math.max(c.line,.80*c.radius*(1-u)^.85)
+end
+---@param material Material
+---@param name string
+---@param rgb number[]
+local function setColor(material,name,rgb)
+    material:SetShaderParameter(name,Variant(Vector3(rgb[1] or 0,rgb[2] or 0,rgb[3] or 0)))
 end
 
 ---@param scene Node
 ---@param camera Node|nil 不传则每帧取 0 号视口的相机
+---@param palette table|nil V.PURPLE / V.CATALYST；nil = 近战冰蓝
 ---@return SwordVfx
-function V.New(scene,camera)
+function V.New(scene,camera,palette)
     local self=setmetatable({},V)
     local material=Material:new()
     assert(material:SetSurfaceShader('Shaders/BLGL/SwordSheet.shader'),'SwordSheet.shader unavailable')
@@ -137,6 +184,15 @@ function V.New(scene,camera)
     end)
     -- 移动端 / Web 的泛光没有色调映射兜底，白芯的发光倍数压低。
     material:SetShaderParameter('glow',Variant((ok and lowFx==true) and 1.3 or 1.9))
+    if palette then
+        setColor(material,'deep_col',palette.deep);setColor(material,'mid_col',palette.mid)
+        setColor(material,'light_col',palette.light)
+        for i=1,3 do setColor(material,'stripe'..(i-1),palette.stripe[i]) end
+        material:SetShaderParameter('stripe_len',Variant(palette.stripeLen))
+    end
+    self.cone=palette and palette.cone or METEOR
+    self.maxItems=palette and palette.maxItems or V.MAX_ITEMS
+    self.gatherClock,self.glowClock=0.0,0.0
     self.material=material
     self.node=scene:CreateChild('SwordVfx');self.node.temporary=true;self.node.enabled=false
     local geometry=self.node:CreateComponent('CustomGeometry') --[[@as CustomGeometry]]
@@ -161,7 +217,7 @@ function V.New(scene,camera)
     self.chargeClock=0.0
     self.wake,self.wakeSpare={},{}
     self.thrust={live=false,released=false,has=false,dx=0.0,dy=0.0,dz=1.0,hx=0.0,hy=0.0,hz=0.0,
-        s=0.0,age=0.0,nextLine=0.0,seed=0.0}
+        s=0.0,age=0.0,nextLine=0.0,nextHelix=0.0,seed=0.0}
     self.vrx,self.vry,self.vrz,self.vux,self.vuy,self.vuz,self.vfx,self.vfy,self.vfz=1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0
     return self
 end
@@ -207,12 +263,13 @@ function V:BeginThrust(dir)
     -- 蓄势的剑身闪光不掐断：它按自己的寿命在起步后一瞬间退掉
     for i=#self.wake,1,-1 do self.wakeSpare[#self.wakeSpare+1]=table.remove(self.wake,i) end
     local th=self.thrust
-    local dx,dz=dir and dir.x or 0,dir and dir.z or 1
-    local l=math.sqrt(dx*dx+dz*dz)
-    if l<1e-4 then dx,dz,l=0,1,1 end
-    th.dx,th.dy,th.dz=dx/l,0.0,dz/l
+    local dx,dy,dz=dir and dir.x or 0,dir and dir.y or 0,dir and dir.z or 1
+    if self.cone.flat then dy=0 end
+    local l=math.sqrt(dx*dx+dy*dy+dz*dz)
+    if l<1e-4 then dx,dy,dz,l=0,0,1,1 end
+    th.dx,th.dy,th.dz=dx/l,dy/l,dz/l
     th.live,th.released,th.has=true,false,false
-    th.s,th.age,th.nextLine=0.0,0.0,.35
+    th.s,th.age,th.nextLine,th.nextHelix=0.0,0.0,.35,.2
     th.seed=(self.serial*.37)%1
 end
 
@@ -235,30 +292,32 @@ function V:ThrustSample(tip)
         th.hx,th.hy,th.hz=x,y,z
         self:PushWake(x,y,z)
         -- 起步：剑尖一记小爆闪 + 向后张开的反冲环，交代“从这里蹬出去”
-        local pop=self:Add('burst','thrust',.16,x,y,z,1.6)
+        local big=self.cone.radius/CONE_RADIUS
+        local pop=self:Add('burst','thrust',.16,x,y,z,1.6*math.max(.5,big))
         if pop then pop.power=.9 end
-        local kick=self:Add('flare','thrust',.20,x-th.dx*.6,y,z-th.dz*.6,.35)
-        if kick then kick.ax,kick.ay,kick.az,kick.from,kick.to,kick.width,kick.power=-th.dx,0,-th.dz,.30,1.10,.12,.7 end
+        local kick=self:Add('flare','thrust',.20,x-th.dx*.6,y-th.dy*.6,z-th.dz*.6,.35*math.max(.5,big))
+        if kick then kick.ax,kick.ay,kick.az,kick.from,kick.to,kick.width,kick.power=-th.dx,-th.dy,-th.dz,.30*big,1.10*math.max(.6,big),.12,.7 end
         self:Draw()
         return
     end
     local mx,my,mz=x-th.hx,y-th.hy,z-th.hz
     local moved=math.sqrt(mx*mx+my*my+mz*mz)
-    if moved>3.5 then
+    if moved>(self.cone.flat and 3.5 or 6.0) then
         -- 瞬移（不该发生）：只记位置，不拉出一条穿过世界的尾巴
         th.hx,th.hy,th.hz=x,y,z
         return
     end
     if moved>=.02 then
-        local n=math.ceil(moved/WAKE_STEP)
+        local n=math.ceil(moved/self.cone.step)
         for i=1,n do
             local u=i/n
             th.s=th.s+moved/n
             self:PushWake(th.hx+mx*u,th.hy+my*u,th.hz+mz*u)
         end
         th.hx,th.hy,th.hz=x,y,z
+        if self.cone.trim=='helix' then self:HelixTrim(x,y,z) end
         -- 速度线：静止在世界里的细梭，绕着锥壳外侧，尾部先消失
-        while th.s>=th.nextLine do
+        while self.cone.trim=='lines' and th.s>=th.nextLine do
             th.nextLine=th.nextLine+.55
             local rx,rz=th.dz,-th.dx
             for k=0,2 do
@@ -390,7 +449,7 @@ end
 ---@param life number
 ---@return SwordVfxItem|nil
 function V:Add(kind,tag,life,px,py,pz,size)
-    if #self.items>=V.MAX_ITEMS then return nil end
+    if #self.items>=(self.maxItems or V.MAX_ITEMS) then return nil end
     ---@type SwordVfxItem
     local item={kind=kind,tag=tag,age=0.0,life=life,px=px,py=py,pz=pz,ax=0.0,ay=0.0,az=0.0,
         size=size,width=0.0,speed=0.0,from=0.0,to=0.0,seed=(#self.items*.31+self.serial*.17)%1,power=1.0}
@@ -525,6 +584,130 @@ function V:GroundWave(pos,forward)
     if flash then flash.ax,flash.az=fx,fz end
     local wave=self:Add('wave','wave',.65,cx,cy,cz,2.6)
     if wave then wave.ax,wave.az=fx,fz end
+    self:Draw()
+end
+
+--- 贯穿箭沿路径留下的装饰：每 1.1 米一圈向后翻的条纹环，外加两股缠绕路径的螺旋细梭。
+--- 都静止在世界里，按出现顺序消失，所以从出发点开始先散。
+function V:HelixTrim(x,y,z)
+    local th=self.thrust
+    local dx,dy,dz=th.dx,th.dy,th.dz
+    local ex,ez=dz,-dx
+    local el=math.sqrt(ex*ex+ez*ez)
+    if el<1e-4 then ex,ez,el=1.0,0.0,1.0 end
+    ex,ez=ex/el,ez/el
+    local ux,uy,uz=dy*ez,dz*ex-dx*ez,-dy*ex
+    while th.s>=th.nextLine do
+        local back=th.s-th.nextLine
+        local ring=self:Add('flare','thrust',.42,x-dx*back,y-dy*back,z-dz*back,.16)
+        if ring then
+            ring.ax,ring.ay,ring.az=-dx,-dy,-dz
+            ring.from,ring.to,ring.width,ring.power,ring.striped=.30,.60,.18,.85,true
+        end
+        th.nextLine=th.nextLine+1.1
+    end
+    local radius,turn=.46,2.4
+    while th.s>=th.nextHelix do
+        local back=th.s-th.nextHelix
+        local cx,cy,cz=x-dx*back,y-dy*back,z-dz*back
+        for k=0,1 do
+            local a=th.nextHelix*turn+th.seed*6.283+k*math.pi
+            local c,sn=math.cos(a),math.sin(a)
+            local ox,oy,oz=ex*c+ux*sn,uy*sn,ez*c+uz*sn
+            -- 螺旋切线 = 前进方向 + 绕轴方向 × 半径 × 转速
+            local tx,ty,tz=dx+(-ex*sn+ux*c)*radius*turn,dy+uy*c*radius*turn,dz+(-ez*sn+uz*c)*radius*turn
+            local tl=math.sqrt(tx*tx+ty*ty+tz*tz)
+            local line=self:Add('spindle','thrust',.45,cx+ox*radius,cy+oy*radius,cz+oz*radius,.34)
+            if line then line.ax,line.ay,line.az,line.width,line.power=tx/tl,ty/tl,tz/tl,.055,.7 end
+        end
+        th.nextHelix=th.nextHelix+.32
+    end
+end
+
+--- 弓蓄力中每帧调用：细梭从箭身外一圈被吸向箭尖附近（弓的发射位置），越蓄越密、越亮；
+--- 箭尖一团光随蓄力变大。nock / tip 为箭尾 / 箭尖世界坐标。
+---@param nock Vector3
+---@param tip Vector3
+---@param charge number 0..1
+---@param dt number
+function V:Gather(nock,tip,charge,dt)
+    if self:PlaceBlade(nock,tip)<=0 then return end
+    charge=clamp(charge,0,1)
+    local bx,by,bz=self.bdx,self.bdy,self.bdz
+    self.gatherClock=self.gatherClock-dt
+    if self.gatherClock<=0 then
+        self.gatherClock=.075-.03*charge
+        local ex,ez=bz,-bx
+        local el=math.sqrt(ex*ex+ez*ez)
+        if el<1e-4 then ex,ez,el=1.0,0.0,1.0 end
+        ex,ez=ex/el,ez/el
+        local ux,uy,uz=by*ez,bz*ex-bx*ez,-by*ex
+        for k=1,2 do
+            self.gatherSeed=(self.gatherSeed or 0)+1
+            local a=self.gatherSeed*2.39996
+            local c,sn=math.cos(a),math.sin(a)
+            -- 略偏向弦一侧：像被箭吸过去，而不是从正侧面撞上来
+            local ox,oy,oz=(ex*c+ux*sn)*.86-bx*.5,uy*sn*.86-by*.5,(ez*c+uz*sn)*.86-bz*.5
+            local ol=math.sqrt(ox*ox+oy*oy+oz*oz)
+            local item=self:Add('gather','charge',.24,0,0,0,.50+.30*charge+.10*(k-1))
+            if item then
+                item.ax,item.ay,item.az=ox/ol,oy/ol,oz/ol
+                item.to=.80+.18*((self.gatherSeed*.37)%1)
+                item.width,item.power=.05+.03*charge,.55+.4*charge
+            end
+        end
+    end
+    self.glowClock=self.glowClock-dt
+    if self.glowClock<=0 then
+        self.glowClock=.10
+        local glow=self:Add('blade','charge',.16,0,0,0,.22+.40*charge)
+        if glow then glow.from,glow.to,glow.width,glow.power=.95,.95,-1,.5+.5*charge end
+    end
+end
+
+--- 弓拉满：整支箭亮一下，箭尖爆闪，一圈环绕箭尖张开。
+---@param nock Vector3
+---@param tip Vector3
+function V:FullFlash(nock,tip)
+    local len=self:PlaceBlade(nock,tip)
+    if len<=0 then return end
+    local flash=self:Add('blade','charge',.20,0,0,0,len*1.2)
+    if flash then flash.from,flash.to,flash.width=.5,.5,.16 end
+    local burst=self:Add('blade','charge',.22,0,0,0,.9)
+    if burst then burst.from,burst.to,burst.width=.96,.96,-1 end
+    local ring=self:Add('flare','charge',.24,tip.x,tip.y,tip.z,.10)
+    if ring then
+        ring.ax,ring.ay,ring.az=-self.bdx,-self.bdy,-self.bdz
+        ring.from,ring.to,ring.width,ring.power=.08,.50,.30,1
+    end
+end
+
+--- 箭离弦：蓄力的面片撤掉，箭尖一记小爆闪，沿射向一串由近到远、一道比一道大的
+--- 冲击环（音爆），近的先出现先消失，外加一条贯穿的速度线。
+---@param tip Vector3
+---@param dir Vector3
+---@param strong boolean|nil 拉满 / 技能箭：环更大
+function V:Release(tip,dir,strong)
+    for i=#self.items,1,-1 do if self.items[i].tag=='charge' then table.remove(self.items,i) end end
+    local dx,dy,dz=dir.x,dir.y,dir.z
+    local l=math.sqrt(dx*dx+dy*dy+dz*dz)
+    if l<1e-4 then return end
+    dx,dy,dz=dx/l,dy/l,dz/l
+    local x,y,z=tip.x,tip.y,tip.z
+    local k=strong and 1.25 or 1.0
+    local pop=self:Add('burst','release',.14,x,y,z,.8*k)
+    if pop then pop.power=1 end
+    -- {离箭尖米数, 起始半径, 终止半径, 寿命, 延迟}
+    local rings={{.20,.10,.42,.15,0},{.95,.14,.64,.19,.03},{1.95,.18,.88,.23,.06}}
+    for _,r in ipairs(rings) do
+        local it=self:Add('flare','release',r[4],x+dx*r[1]*k,y+dy*r[1]*k,z+dz*r[1]*k,.12*k)
+        if it then
+            it.ax,it.ay,it.az=-dx,-dy,-dz
+            it.from,it.to,it.width,it.power,it.delay=r[2]*k,r[3]*k,.28,.9,r[5]
+        end
+    end
+    local line=self:Add('spindle','release',.16,x+dx*1.7*k,y+dy*1.7*k,z+dz*1.7*k,3.2*k)
+    if line then line.ax,line.ay,line.az,line.width,line.power=dx,dy,dz,.07,.8 end
     self:Draw()
 end
 
@@ -696,7 +879,7 @@ end
 
 function V:HeadAlive()
     local th=self.thrust
-    return th.has and (th.live or (th.released and th.age<HEAD_LIFE))
+    return th.has and (th.live or (th.released and th.age<self.cone.headLife))
 end
 
 -- 锥壳的截面环：圆心、半径、离头部的米数、年龄进度、热度（头部最亮）。
@@ -715,7 +898,14 @@ function V:EmitShell(g,first,last,scale,heat)
     if last-first<1 then return 0 end
     local th=self.thrust
     local dx,dy,dz=th.dx,th.dy,th.dz
-    local ex,ez=dz,-dx
+    -- 截面基：right = up×d，up' = d×right（水平突进时就是 (dz,0,-dx) 与世界上方）
+    local ex,ey,ez=dz,0.0,-dx
+    local el=math.sqrt(ex*ex+ez*ez)
+    if el<1e-4 then ex,ez,el=1.0,0.0,1.0 end
+    ex,ez=ex/el,ez/el
+    local ux,uy,uz=dy*ez-dz*ey,dz*ex-dx*ez,dx*ey-dy*ex
+    local sides=self.cone.sides
+    local shape=self.cone.shape
     local seed=th.seed
     local count=0
     local prev=self.shellPrev
@@ -727,15 +917,15 @@ function V:EmitShell(g,first,last,scale,heat)
         local dd=ringD[b]-ringD[a]
         -- 轮廓斜率给法线：前缘朝前、倒刺的陡边朝后，shader 据此找轮廓
         local slope=math.abs(dd)>1e-4 and clamp((ringR[b]-ringR[a])/dd,-6,6) or 0
-        local color=Color(ringU[j],SHAPE_WAKE,seed,math.min(1,ringHeat[j]+heat))
+        local color=Color(ringU[j],shape,seed,math.min(1,ringHeat[j]+heat))
         local cx,cy,cz,r=ringX[j],ringY[j],ringZ[j],ringR[j]*scale
-        for k=0,WAKE_SIDES do
-            local kk=k%WAKE_SIDES
-            local ang=kk/WAKE_SIDES*math.pi*2
+        for k=0,sides do
+            local kk=k%sides
+            local ang=kk/sides*math.pi*2
             -- 每条带的半径略有起伏，倒刺不会是完美的旋转体
             local rr=r*(1+.08*math.cos(kk*2.39+seed*6.28))
             local c,sn=math.cos(ang),math.sin(ang)
-            local qx,qy,qz=ex*c,sn,ez*c
+            local qx,qy,qz=ex*c+ux*sn,ey*c+uy*sn,ez*c+uz*sn
             local nx,ny,nz=qx+dx*slope,qy+dy*slope,qz+dz*slope
             local nl=math.sqrt(nx*nx+ny*ny+nz*nz)
             local v=cur[k]
@@ -745,9 +935,9 @@ function V:EmitShell(g,first,last,scale,heat)
         end
         if colorPrev then
             local sPrev,sCur=ringS[j-1],ringS[j]
-            for k=0,WAKE_SIDES-1 do
+            for k=0,sides-1 do
                 local p0,p1,c0,c1=prev[k],prev[k+1],cur[k],cur[k+1]
-                local v0,v1=k/WAKE_SIDES,(k+1)/WAKE_SIDES
+                local v0,v1=k/sides,(k+1)/sides
                 shellVertex(g,p0[1],p0[2],p0[3],p0[4],p0[5],p0[6],sPrev,v0,colorPrev)
                 shellVertex(g,p1[1],p1[2],p1[3],p1[4],p1[5],p1[6],sPrev,v1,colorPrev)
                 shellVertex(g,c1[1],c1[2],c1[3],c1[4],c1[5],c1[6],sCur,v1,color)
@@ -774,34 +964,36 @@ function V:DrawThrust(g)
     local headAlive=self:HeadAlive()
     if #wake<2 and not headAlive then return 0 end
     local dx,dy,dz=th.dx,th.dy,th.dz
+    local C=self.cone
+    local back=C.back
     ringCount=0
     -- 飞行中头部停在“刚亮过”的阶段（.22，远在撕开之前）；撞击后从这里接着老化
-    local crash=th.released and clamp(th.age/HEAD_LIFE,0,1) or 0.0
+    local crash=th.released and clamp(th.age/C.headLife,0,1) or 0.0
     local headU=.22+.78*crash
-    local slide=CRASH_SLIDE*easeOut(crash)
+    local slide=C.slide*easeOut(crash)
     -- 起步一瞬间成形：头部在前 .5 米里长满，锥身随走过的路拉长
     local grow=math.min(1,.4+th.s/.8)
-    local body=math.max(HEAD_BACK+.4,math.min(BODY,th.s*.9+HEAD_BACK))
-    local lead=NOSE_LEAD+slide
+    local body=math.max(back+.4,math.min(C.body,th.s*.9+back))
+    local lead=C.nose+slide
     local fx,fy,fz=th.hx+dx*lead,th.hy+dy*lead,th.hz+dz*lead
     local sTip=th.s+lead
     if headAlive then
         -- 撞击：整颗头向外炸开，越靠后的截面胀得越多
         local burst=1+.55*easeOut(crash)
-        for _,p in ipairs(HEAD_PROFILE) do
+        for _,p in ipairs(C.profile) do
             local d=p[1]*grow
-            local r=p[2]*CONE_RADIUS*grow*burst*(1+.3*crash*d/HEAD_BACK)
-            ring(fx-dx*d,fy-dy*d,fz-dz*d,r,d,headU,1-.35*d/HEAD_BACK,sTip-d)
+            local r=p[2]*C.radius*grow*burst*(1+.3*crash*d/back)
+            ring(fx-dx*d,fy-dy*d,fz-dz*d,r,d,headU,1-.35*d/back,sTip-d)
         end
     end
     -- 锥身与细线尾：只取头部之后的截面，从新到老
     for i=#wake,1,-1 do
         local w=wake[i]
         local d=sTip-w.s
-        if d>HEAD_BACK*grow+.02 or not headAlive then
-            local u=clamp(w.age/WAKE_LIFE,0,1)
-            local r=coneRadius(d,body)*grow*(1+.35*u)
-            local heat=.2+.55*clamp(1-(d-HEAD_BACK)/(body-HEAD_BACK),0,1)
+        if d>back*grow+.02 or not headAlive then
+            local u=clamp(w.age/C.life,0,1)
+            local r=coneRadius(d,body,C)*grow*(1+C.swell*u)
+            local heat=.2+.55*clamp(1-(d-back)/(body-back),0,1)
             ring(w.x,w.y,w.z,r,d,u,heat,w.s)
         end
     end
@@ -811,8 +1003,8 @@ function V:DrawThrust(g)
     local count=self:EmitShell(g,1,ringCount,1,0)
     -- 白芯只到锥身前半段
     local coreLast=1
-    while coreLast<ringCount and ringD[coreLast+1]<=body*CORE_LENGTH do coreLast=coreLast+1 end
-    return count+self:EmitShell(g,1,coreLast,CORE_SCALE,.45)
+    while coreLast<ringCount and ringD[coreLast+1]<=body*C.coreLength do coreLast=coreLast+1 end
+    return count+self:EmitShell(g,1,coreLast,C.coreScale,.45)
 end
 
 --- 把当前所有刀光和面片重建进几何体。
@@ -865,7 +1057,10 @@ function V:Draw()
     count=count+self:DrawThrust(g)
     for i=1,#items do
         local it=items[i]
-        local u=clamp(it.age/it.life,0,1)
+        -- delay：同一组里后出现的元素（发射的第二、三道环）晚一点才出现
+        local age=it.age-(it.delay or 0)
+        if age<0 then goto continue end
+        local u=clamp(age/it.life,0,1)
         if it.kind=='flare' then
             -- 冲击环：一圈沿 a 方向张开的短喇叭，半径随时间外推、带宽变窄。
             -- 正面看是扩散的圆环，侧面看是一道朝外翻的 “<”
@@ -880,7 +1075,7 @@ function V:Draw()
             local rl=math.sqrt(rx*rx+ry*ry+rz*rz)
             rx,ry,rz=rx/rl,ry/rl,rz/rl
             local qx,qy,qz=ay*rz-az*ry,az*rx-ax*rz,ax*ry-ay*rx
-            local c=Color(clamp(u*.9,0,1),SHAPE_BAND,it.seed,it.power)
+            local c=Color(clamp(u*.9,0,1),it.striped and SHAPE_BAND_STRIPED or SHAPE_BAND,it.seed,it.power)
             local segments=18
             local lix,liy,liz,lox,loy,loz,ls=0.0,0.0,0.0,0.0,0.0,0.0,0.0
             for k=0,segments do
@@ -907,8 +1102,19 @@ function V:Draw()
                 Color(u,SHAPE_SPINDLE,it.seed,it.power))
         elseif it.kind=='shard' then
             -- 减速飞出：位移 = v·t·(1 - t/2T)
-            local d=.18+it.speed*it.age*(1-u*.5)
+            local d=.18+it.speed*age*(1-u*.5)
             count=count+self:Cross(g,it.px+it.ax*d,it.py+it.ay*d,it.pz+it.az*d,it.ax,it.ay,it.az,it.size*.5,it.width,
+                Color(u,SHAPE_SPINDLE,it.seed,it.power))
+        elseif it.kind=='gather' then
+            -- 汇聚：从箭身外一圈飞向箭身上的落点（跟着箭走），越近越快，
+            -- 拉长成指向落点的细梭；外侧的尾巴先消失
+            local t=it.to
+            local tx,ty,tz=self.brx+self.bdx*self.blen*t,self.bry+self.bdy*self.blen*t,self.brz+self.bdz*self.blen*t
+            local k=(1-u)*(1-u)
+            local r=it.size*k
+            local half=.04+.14*(1-u)
+            local cx,cy,cz=tx+it.ax*(r+half),ty+it.ay*(r+half),tz+it.az*(r+half)
+            count=count+self:Cross(g,cx,cy,cz,-it.ax,-it.ay,-it.az,half,it.width,
                 Color(u,SHAPE_SPINDLE,it.seed,it.power))
         elseif it.kind=='blade' then
             local t=it.from+(it.to-it.from)*easeOut(u)
@@ -948,6 +1154,7 @@ function V:Draw()
                 lx,lz,lix,liz,ls,ltop=x,z,jx,jz,arc,top
             end
         end
+        ::continue::
     end
     g:Commit()
     self.vertices=count
@@ -961,10 +1168,10 @@ function V:Update(dt)
     local wake,th=self.wake,self.thrust
     if th.released then
         th.age=th.age+dt
-        if th.age>=HEAD_LIFE then th.released=false end
+        if th.age>=self.cone.headLife then th.released=false end
     end
     for i=1,#wake do wake[i].age=wake[i].age+dt end
-    while wake[1] and wake[1].age>=WAKE_LIFE do self.wakeSpare[#self.wakeSpare+1]=table.remove(wake,1) end
+    while wake[1] and wake[1].age>=self.cone.life do self.wakeSpare[#self.wakeSpare+1]=table.remove(wake,1) end
     if #samples==0 and #items==0 and #wake==0 and not self:HeadAlive() then
         if self.node.enabled then self.node.enabled=false end
         self.vertices=0
@@ -979,7 +1186,7 @@ function V:Update(dt)
     for i=#items,1,-1 do
         local it=items[i]
         it.age=it.age+dt
-        if it.age>=it.life then table.remove(items,i) end
+        if it.age>=it.life+(it.delay or 0) then table.remove(items,i) end
     end
     self:Draw()
 end
@@ -1011,6 +1218,11 @@ end
 local function dropWake(self)
     for i=#self.wake,1,-1 do self.wakeSpare[#self.wakeSpare+1]=table.remove(self.wake,i) end
     self.thrust.live,self.thrust.released,self.thrust.has=false,false,false
+end
+
+--- 只撤掉蓄力面片（弓收弦 / 取消），已经射出的箭的尾迹照常。
+function V:DropCharge()
+    drop(self,'charge')
 end
 
 function V:ClearSword()

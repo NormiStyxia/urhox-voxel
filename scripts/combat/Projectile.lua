@@ -40,10 +40,10 @@ function P:Fire(origin,dir,charge,stats,tip,modelId)
     if not slot then return false end -- never evict a live arrow or allocate a 13th
     local p=slot
     local full=charge>=1
-    local fullSpeed=60
+    local fullSpeed=60*(stats.speedScale or 1)
     local speed=power*fullSpeed
     local random=self.opts.random or math.random
-    local spread=1-.7*charge
+    local spread=stats.skill and 0 or 1-.7*charge
     local yaw,pitch=(random()-random())*spread,(random()-random())*spread
     local rotated=Quaternion(pitch,yaw,0)*dir:Normalized()
     local direction=Vector3(rotated.x,rotated.y,rotated.z):Normalized()
@@ -67,6 +67,7 @@ function P:Fire(origin,dir,charge,stats,tip,modelId)
     p.passive=stats.passive
     p.tier=full and 'full' or (charge>=.5 and 'mid' or 'weak')
     p.pierce,p.kind=math.max(0,stats.pierce or 0),(stats.crystalRadius or 0)>0 and 'crystal' or 'arrow'
+    p.skill=stats.skill==true
     for enemy in pairs(p.hit) do p.hit[enemy]=nil end
     p.crystalRadius=stats.crystalRadius or 0
     p.crystalDamageMultiplier=stats.crystalDamageMultiplier or 0

@@ -429,6 +429,10 @@ end
 -- Dashes and leaps stop STOP_GAP short of the nearest target in front instead
 -- of carrying the player through it; with no target the full authored step plays.
 local STOP_GAP=1.0
+-- Bow Q: a near-instant draw that looses a piercing bolt.
+C.SKILL_DRAW=.40
+C.SKILL_PIERCE=99
+C.SKILL_SPEED=1.6
 function C:LimitLunge(id)
     self.motionScale=1
     local total=0
@@ -482,7 +486,11 @@ function C:Release()
         if self.o.captureBowShot then self.o.captureBowShot(shot) end
         for key in pairs(shot.stats) do shot.stats[key]=nil end
         for key,value in pairs(self.rig:GetStats()) do shot.stats[key]=value end
-        if self.fireCrystal then shot.stats.crystalRadius,shot.stats.crystalDamageMultiplier=.8,.25 end
+        if self.fireCrystal then
+            -- Q 的贯穿箭：更快、不散布、穿过沿途所有非首领敌人，命中处仍有水晶溅射
+            shot.stats.crystalRadius,shot.stats.crystalDamageMultiplier=.8,.25
+            shot.stats.pierce,shot.stats.speedScale,shot.stats.skill=C.SKILL_PIERCE,C.SKILL_SPEED,true
+        end
         self:Play('bow_release')
         self.pendingFire=shot -- release authority; the clip's fire cue cannot create a second shot
     elseif self.pending=='hold' then self.pending,self.pendingReleased='light',true end
@@ -791,7 +799,8 @@ function C:Update(dt,controls)
             -- The draw clock shares the slowed animation clock, so full
             -- draw, release, and the emitted arrow remain phase-aligned.
             self.drawElapsed=self.drawElapsed+dt*playerTimeScale
-            local drawDuration=1 -- fixed full-draw time; not a per-weapon stat
+            -- Fixed full-draw time, not a per-weapon stat. Q (autoFire) draws in a snap.
+            local drawDuration=self.autoFire and C.SKILL_DRAW or 1
             self.charge=self.drawElapsed+1e-9>=drawDuration and 1 or self.drawElapsed/drawDuration
             self.power=(self.charge*self.charge+2*self.charge)/3
             self.anim:SetParam('p',self.charge)

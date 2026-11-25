@@ -1,12 +1,21 @@
 // 剑特效面片：一张扁平的卡通刀光，硬边、几档蓝白色阶、沿挥砍方向拉长的条纹。
 // 顶点色不是颜色而是数据：r = 寿命进度 0..1，g = 形状（0 刀光带 / 0.25 破风锥壳 / 0.5 尖刺爆闪 / 1 梭形薄片），
-// b = 随机种子，a = 亮度。刀光带的 UV.x 是沿轨迹的米数，UV.y 是 0 内缘 .. 1 外缘。
+// b = 随机种子，a = 亮度。g 略高于 0 / 0.25 的值（0.06 / 0.31）是同一形状的“条纹”版本：
+// 沿 UV.x（米）每 stripe_len 换一档 stripe0 → stripe1 → stripe2 的颜色，描边和白芯照旧。
+// 色阶由材质给（deep / mid / light），同一套形状可以出蓝色近战、紫色弓、蓝金法器。刀光带的 UV.x 是沿轨迹的米数，UV.y 是 0 内缘 .. 1 外缘。
 // 锥壳的 UV.x 同样是沿路径的米数，UV.y 是绕轴一圈 0..1；它读真实法线算掠射角。
 shader_type spatial;
 render_mode shading_model_unlit, blend_mix, cull_disabled, depth_draw_never;
 
 uniform float glow = 1.9;
 uniform float cells = 22.0;   // 横向像素格数：边缘按格子阶梯走，不做柔边
+uniform vec3 deep_col = vec3(0.02, 0.10, 0.55);
+uniform vec3 mid_col = vec3(0.08, 0.34, 1.0);
+uniform vec3 light_col = vec3(0.45, 0.78, 1.0);
+uniform vec3 stripe0 = vec3(0.08, 0.34, 1.0);
+uniform vec3 stripe1 = vec3(0.45, 0.78, 1.0);
+uniform vec3 stripe2 = vec3(1.0, 1.0, 1.0);
+uniform float stripe_len = 0.45;
 
 float h21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -25,13 +34,12 @@ float vnoise(vec2 p) {
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-// 四档色阶：白芯 → 冰蓝 → 蓝 → 深蓝
-// 四档色阶：白芯 → 冰蓝 → 蓝 → 深蓝。过渡留宽度——硬 step 在面片正对镜头、
+// 四档色阶：白芯 → 浅色 → 主色 → 深色描边。过渡留宽度——硬 step 在面片正对镜头、
 // 带宽整个铺开时，色阶交界会读成一道折棱
 vec3 ramp(float k, float power) {
-    vec3 col = vec3(0.02, 0.10, 0.55);
-    col = mix(col, vec3(0.08, 0.34, 1.0), smoothstep(0.18, 0.32, k));
-    col = mix(col, vec3(0.45, 0.78, 1.0), smoothstep(0.46, 0.62, k));
+    vec3 col = deep_col;
+    col = mix(col, mid_col, smoothstep(0.18, 0.32, k));
+    col = mix(col, light_col, smoothstep(0.46, 0.62, k));
     col = mix(col, vec3(1.0) * (1.0 + (glow - 1.0) * power), smoothstep(0.74, 0.88, k));
     return col;
 }
@@ -90,6 +98,15 @@ void fragment() {
         k = 1.0 - w / max(body, 0.001) * 0.9;
     }
     if (keep < 0.5) discard;
-    ALBEDO = ramp(k, power);
+    vec3 col = ramp(k, power);
+    bool striped = (shape > 0.04 && shape < 0.125) || (shape > 0.29 && shape < 0.375);
+    if (striped) {
+        // 条纹：主体按段换色，最外一阶描边和最亮的白芯保留
+        float band = mod(floor(UV.x / stripe_len + seed * 3.0), 3.0);
+        vec3 sc = band < 0.5 ? stripe0 : (band < 1.5 ? stripe1 : stripe2);
+        float body = smoothstep(0.24, 0.34, k) * (1.0 - smoothstep(0.84, 0.94, k));
+        col = mix(col, sc * (1.0 + (glow - 1.0) * power * step(1.5, band) * 0.5), body);
+    }
+    ALBEDO = col;
     ALPHA = 0.95;
 }

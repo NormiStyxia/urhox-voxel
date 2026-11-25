@@ -298,6 +298,15 @@ function Rig:Init(scene,world,controller)
         else print('WeaponRig: sword voxel vfx unavailable: '..tostring(vfx)) end
     end
     self.pixelSwordFx=self.swordVfx~=nil
+    do
+        -- 弓：同一套面片特效的紫色版（蓄力汇聚、离弦音爆环、Q 的贯穿箭）
+        local ok,vfx=pcall(function()
+            local SwordVfx=require("combat.SwordVfx")
+            return SwordVfx.New(scene,nil,SwordVfx.PURPLE)
+        end)
+        if ok then self.bowVfx=vfx
+        else print('WeaponRig: bow sheet vfx unavailable: '..tostring(vfx)) end
+    end
     self:CreateTrail()
     do
         local fx,err=BowChargeFx.New(scene)
@@ -523,6 +532,29 @@ function Rig:ReleaseBow()
     self:UpdateBowVisual()
 end
 
+--- 箭真正射出的那一刻（方向是实际飞行方向）。skill = Q 的贯穿箭：同时起一条贯穿尾迹，
+--- 之后每帧用 BoltSample 喂箭的位置，箭停下时 BoltEnd。
+---@param tip Vector3
+---@param dir Vector3
+---@param strong boolean
+---@param skill boolean|nil
+function Rig:BowShot(tip,dir,strong,skill)
+    if self.disposed or not self.bowVfx or not self.trailEnabled then return false end
+    self.bowVfx:Release(tip,dir,strong or skill)
+    if skill then
+        self.bowVfx:Begin('thrust',dir)
+        self.bowVfx:ThrustSample(tip)
+    end
+    return true
+end
+---@param pos Vector3
+function Rig:BoltSample(pos)
+    if self.bowVfx and self.bowVfx.thrust.live then self.bowVfx:ThrustSample(pos) end
+end
+function Rig:BoltEnd()
+    if self.bowVfx then self.bowVfx:End() end
+end
+
 function Rig:CancelBow()
     self.bowReleaseAt=nil
     self.bowDraw,self.bowStage=0,0
@@ -531,6 +563,11 @@ end
 
 function Rig:FlashBowFull()
     if self.active~='bow' or self.pose~='hand' or not self.trailEnabled then return end
+    if self.bowVfx then
+        local entry=self.entries.bow
+        local launch=entry.mesh.blueprint.hit.origin
+        self.bowVfx:FullFlash(entry.pivot:LocalToWorld(Vector3(launch[1],launch[2],self:GetBowNockLocal(1).z)),self:GetBowArrowTip())
+    end
     if self.bowChargeFx then
         BowChargeFx.Full(self.bowChargeFx)
         self.flashes.socket.node.enabled=false
@@ -846,6 +883,7 @@ function Rig:StopCombatVisual()
     BowChargeFx.Stop(self.bowChargeFx)
     -- A cancelled move ends the stroke; what is already in the air fades on its own.
     if self.swordVfx then self.swordVfx:Stop() end
+    if self.bowVfx then self.bowVfx:DropCharge() end
     self:ClearTrail()
     self.hitAt,self.hitStop,self.hitWhite,self.hitAngle=-math.huge,0,0,0
     self.hitGroup,self.contactArc=nil,false
@@ -963,6 +1001,7 @@ function Rig:SetPose(pose)
     self.pose=pose
     self:StopCombatVisual()
     if pose=='hidden' and self.swordVfx then self.swordVfx:Clear() end
+    if pose=='hidden' and self.bowVfx then self.bowVfx:Clear() end
     self:SetBowDraw(0)
     if pose=='hidden' then
         self:BeginMotion('dissolve',HIDE_TIME)
@@ -1525,6 +1564,20 @@ end
 -- This keeps grains attached to the actual nock/launch geometry while the bow
 -- follows hand IK and the player moves. It never changes arrow direction or HUD.
 function Rig:UpdateBowChargeFx(dt)
+    if self.bowVfx then
+        local drawing=self.active=='bow' and self.pose=='hand' and self.visualState=='hand'
+            and self.attached=='hand' and self.bowDraw>.01 and not self.retiring.weapon and self.trailEnabled
+        if drawing then
+            local entry=self.entries.bow
+            local launch=entry.mesh.blueprint.hit.origin
+            local nock=entry.pivot:LocalToWorld(Vector3(launch[1],launch[2],self:GetBowNockLocal().z))
+            self.bowVfx:Gather(nock,self:GetBowArrowTip(),self.bowDraw,dt)
+        elseif self.bowGathering then
+            self.bowVfx:DropCharge()
+        end
+        self.bowGathering=drawing
+        self.bowVfx:Update(dt)
+    end
     if not self.bowChargeFx then return end
     local active=self.active=='bow' and self.pose=='hand' and self.visualState=='hand'
         and self.attached=='hand' and self.bowDraw>.01 and not self.retiring.weapon
@@ -1854,6 +1907,7 @@ function Rig:Dispose()
     if self.disposed then return end
     self.disposed=true
     if self.swordVfx then self.swordVfx:Dispose() end
+    if self.bowVfx then self.bowVfx:Dispose() end
     for _,layers in pairs(self.layers) do for _,layer in ipairs(layers) do DisposeEffect(self,layer) end end
     for _,mesh in ipairs(self.bowDrawMeshes) do DisposeEffect(self,mesh) end
     DisposeEffect(self,self.bowArrow)
