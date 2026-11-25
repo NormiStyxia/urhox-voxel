@@ -16,9 +16,10 @@ void fragment() {
     float shutter = mod(floor(turn * 12.0) * 5.0, 12.0) / 12.0;
     vec4 copper = texture(dial_atlas, vec2(uv.x * 0.5, uv.y));
     vec4 cold = texture(dial_atlas, vec2(uv.x * 0.5 + 0.5, uv.y));
-    float tip = fract(hand_turn);
-    float trail = fract(tip - turn + 1.0);
-    float brushed = step(turn, tip);
+    float reverseTurn = fract(1.0 - turn);
+    float tip = -hand_turn;
+    float trail = fract(tip - reverseTurn + 1.0);
+    float brushed = step(reverseTurn, tip);
     float printMask = step(r + 0.13 * shutter + 0.055 * dither, 1.25 * phase_progress + 0.025);
     float opacity = 0.74;
     if (ink_phase < 0.5) {
@@ -32,6 +33,11 @@ void fragment() {
         printMask = step(row, eraser) * (1.0 - step(0.999, phase_progress));
     }
     vec3 pigment = mix(copper.rgb, cold.rgb, brushed);
+    // Lift just the bright engraved numerals and the three concentric cuts into HDR.
+    float glyph = step(0.67,copper.r) * step(0.72,copper.g);
+    float cut = 1.0 - step(0.008,min(abs(r-0.934),min(abs(r-0.710),abs(r-0.46))));
+    float gain = (0.35 + 0.65 * step(0.5,ink_phase)) * (0.76 + 0.24*cos(12.0*turn*6.2831853));
+    pigment += (glyph * vec3(0.96,0.73,0.32) + cut * vec3(0.17,0.96,0.72)) * gain;
     float glint = (1.0 - step(0.016 + 0.009 * dither, trail)) * step(0.13, r);
     pigment = mix(pigment, vec3(0.86,1.0,0.82), glint * 0.86);
     ALBEDO = pigment;

@@ -95,7 +95,7 @@ Quaternion=function(angle) return angle end
 Variant=function(v) return v end
 Color=function(r,g,b,a) return {r,g,b,a} end
 local fx={root={}}
-for _,name in ipairs({'floor','rim','ticks','hand','dust','gold'}) do
+for _,name in ipairs({'floor','rim','ticks','hand','dust','gold','motes'}) do
     fx[name]={node={},mat={SetShaderParameter=function() end},color={1,1,1}}
 end
 local p=Vector3(7,2,-8)
@@ -109,3 +109,50 @@ local full=fx.rim.step
 field.Draw(fx,p,'release',.32); assert(fx.rim.step<full and fx.rim.step>0)
 field.Draw(fx,nil,nil,0); assert(not fx.root.enabled)
 print('TimeWraith FX: rim, sand and fade transforms passed (120 -> 9 deg/s)')
+
+-- Interrupt a fresh cast. Its personal deadline survives freezing and sleeping,
+-- while a new encounter starts with both attacks available.
+local caster,player=encounter(true)
+T.Near(caster.domainReadyAt-caster.age,9)
+assert(caster:Stagger(.8,false)); caster:SetActive(false); caster:SetActive(true)
+caster.attackIndex=1; caster:SelectAttack(); assert(caster.attack.name=='needle_sweep')
+caster:Update(8.99,player.pos)
+caster.attackIndex=1; caster:SelectAttack(); assert(caster.attack.name=='needle_sweep')
+caster:Update(.01,player.pos)
+caster.attackIndex=1; caster:SelectAttack(); assert(caster.attack.name=='hourglass_field')
+caster:Reset(); assert(caster.domainReadyAt==0 and not caster.hoverUntil)
+
+local duelist,opponent=encounter(false)
+T.Tick(duelist,.56+.32+.58,opponent.pos)
+assert(duelist.state==S.CHASE and duelist.hoverUntil)
+T.Near(duelist.hoverUntil-duelist.poseAge,1.2)
+local start=duelist.position
+T.Tick(duelist,1.19,Vector3(0,0,4)); assert(duelist.position==start and duelist.state==S.CHASE)
+T.Tick(duelist,.02,opponent.pos); assert(duelist.state==S.TELEGRAPH and duelist.attack.name=='hourglass_field')
+T.Tick(duelist,field.warning+field.duration+.82,opponent.pos)
+assert(duelist.state==S.TELEGRAPH and duelist.attack.name=='needle_sweep')
+
+field.Draw(fx,p,'active',.01);local held=fx.hand.node.rotation
+field.Draw(fx,p,'active',.05);T.Near(fx.hand.node.rotation,held)
+field.Draw(fx,p,'active',.12);T.Near(fx.hand.node.rotation,held-6)
+assert(fx.motes.node.enabled and fx.motes.node.rotation~=fx.hand.node.rotation)
+print('TimeWraith: 9.00s from windup, sweep during cooldown, 1.20s hover and reverse tick passed')
+
+local visuals=require('combat.actor_roles_support')
+for _,interrupt in ipairs({'stagger','reset','sleep','death','destroy'}) do
+    local enemy,_,combat=visuals.newVisual('TimeWraith')
+    enemy.aggro=true; assert(enemy:StartAttack())
+    T.Tick(enemy,.56+.155,combat.pos)
+    local echo=enemy.needleEcho
+    assert(echo.root.enabled and #echo.stamps==3 and echo.stamps[3].step>0)
+    assert(echo.stamps[1].node.rotation.roll>echo.stamps[3].node.rotation.roll)
+    if interrupt=='death' then enemy:ApplyHit({kind='arrow',part='hood',dmg=999})
+    elseif interrupt=='reset' then enemy:Reset()
+    elseif interrupt=='sleep' then enemy:SetActive(false)
+    elseif interrupt=='stagger' then enemy:Stagger(.8,false)
+    else enemy:Destroy() end
+    assert(not echo.root.enabled or echo.root.removed)
+    if interrupt~='destroy' then enemy:Destroy() end
+    assert(echo.root.removed and not enemy.needleEcho)
+end
+print('TimeWraith: three delayed needle silhouettes; five interrupt/teardown paths clean')

@@ -5,6 +5,7 @@ Wraith.__index = Wraith
 local S = Base.State
 local SWEEP, DOMAIN = 'needle_sweep', 'hourglass_field'
 local SWEEP_START, SWEEP_END = .10, .22
+local DOMAIN_COOLDOWN, HOVER_GAP = 9.0, 1.2
 local function unit(x) return math.max(0, math.min(1, x)) end
 
 Wraith.Config = {
@@ -26,12 +27,24 @@ Wraith.Config = {
 function Wraith.New(scene, world, terrain, combat, position, id)
     local self = setmetatable(Base.Create(scene, world, terrain, combat, Wraith.Config, position, id), Wraith)
     self.fieldAge = 0
+    self.domainReadyAt = 0
     return self
+end
+
+local function wantsDomain(e)
+    return e.attackIndex == 1 and e.age+1e-8 >= e.domainReadyAt
+end
+
+function Wraith:SelectAttack()
+    self.attackIndex = wantsDomain(self) and 2 or 1
+    self.attack = self.config.attacks[self.attackIndex]
 end
 
 function Wraith:Chase(dt, target, distance)
     self:Face(target)
-    local reach = self.attackIndex == 1 and Field.radius or self.config.attackDistance
+    if self.hoverUntil and self.poseAge+1e-8 < self.hoverUntil then return end
+    self.hoverUntil = nil
+    local reach = wantsDomain(self) and Field.radius or self.config.attackDistance
     if distance <= reach then self:StartAttack()
     else self:Move(self.fx * self.config.speed * dt, self.fz * self.config.speed * dt) end
 end
@@ -46,6 +59,9 @@ function Wraith:GetPlayerTimeScale(feet)
 end
 
 function Wraith:BeginAttack()
+    if self.attack.name == SWEEP and self.scene and not self.needleEcho then
+        self.needleEcho = Field.NewNeedleEcho(self.visual and self.visual.body or self.node or self.scene)
+    end
     if self.attack.name == DOMAIN and self.fieldStage == 'warn' then
         self.fieldStage, self.fieldAge = 'active', 0
         Field.Draw(self.fieldFx, self.fieldCenter, 'active', 0)
@@ -61,6 +77,10 @@ end
 function Wraith:ClearExtras()
     self.fieldStage, self.fieldCenter, self.fieldAge = nil, nil, 0
     Field.Draw(self.fieldFx, nil, nil, 0)
+    Field.HideNeedleEcho(self.needleEcho)
+    -- The shared death animation later removes the body that owns these nodes.
+    if self.dead and self.needleEcho then self.needleEcho.root:Remove(); self.needleEcho=nil end
+    self.hoverUntil, self.sweepRecovery = nil, false
     self.warning.visible = false
 end
 
@@ -70,9 +90,13 @@ function Wraith:UpdatePose()
 end
 
 function Wraith:SetState(state)
+    if state == S.TELEGRAPH and self.attack.name == DOMAIN and self.age+1e-8 < self.domainReadyAt then return false end
+    if state == S.TELEGRAPH and self.hoverUntil and self.poseAge+1e-8 < self.hoverUntil then return false end
+    local previous = self.state
     local changed = Base.SetState(self, state)
     if not changed or self.dead or self.state ~= state then return changed end
     if state == S.TELEGRAPH and self.attack.name == DOMAIN then
+        self.domainReadyAt = self.age + DOMAIN_COOLDOWN
         local pos = self.position
         self.fieldCenter = Vector3(pos.x,pos.y,pos.z)
         self.fieldStage, self.fieldAge = 'warn', 0
@@ -82,7 +106,15 @@ function Wraith:SetState(state)
         self.fieldStage, self.fieldAge = 'release', 0
         Field.Draw(self.fieldFx, self.fieldCenter, 'release', 0)
     elseif state ~= S.ATTACK and self.fieldStage then self:ClearExtras() end
+    if state ~= S.ATTACK then Field.HideNeedleEcho(self.needleEcho) end
+    self.sweepRecovery = state == S.RECOVER and previous == S.ATTACK and self.attack.name == SWEEP
+    if state ~= S.CHASE then self.hoverUntil = nil end
     return true
+end
+
+function Wraith:AfterRecover()
+    if self.sweepRecovery then self.hoverUntil = self.poseAge + HOVER_GAP end
+    Base.AfterRecover(self)
 end
 
 function Wraith:Update(dt, target)
@@ -98,11 +130,15 @@ function Wraith:Update(dt, target)
         if self.fieldStage == 'release' and self.fieldAge+1e-8 >= Field.release then self:ClearExtras() end
     end
     Base.Update(self, dt, target)
+    if self.needleEcho and self.state == S.ATTACK and self.attack.name == SWEEP and self.active then
+        Field.DrawNeedleEcho(self.needleEcho, self.stateTime, self.poseAge)
+    end
     if self.fieldStage == 'warn' then self.fieldAge = self.stateTime end
     if self.fieldStage then Field.Draw(self.fieldFx, self.fieldCenter, self.fieldStage, self.fieldAge) end
 end
 
 function Wraith:Destroy()
+    if self.needleEcho then self.needleEcho.root:Remove(); self.needleEcho=nil end
     Base.Destroy(self)
     if self.fieldFx then self.fieldFx.root:Remove(); self.fieldFx=nil end
 end
@@ -117,6 +153,7 @@ end
 
 function Wraith:Reset()
     if not Base.Reset(self) then return false end
+    self.domainReadyAt = 0
     self.stoppedClock = nil
     return true
 end
@@ -129,10 +166,10 @@ local function handAngle(e)
         if name == DOMAIN then return -45 end
         return -75 * unit(t / .38)
     elseif e.state == S.ATTACK then
-        if name == DOMAIN then return -45 + 30 * unit(t / Field.duration) end
+        if name == DOMAIN then return -45 - 12 * math.floor(unit(t / Field.duration)*5) end
         return -75 + 185 * unit((t - .045) / .18)
     elseif e.state == S.RECOVER then
-        local endAngle = name == DOMAIN and -15 or 110
+        local endAngle = name == DOMAIN and -105 or 110
         return endAngle * (1 - unit(t / e.attack.recover))
     end
     return (math.floor(e.poseAge * 2) % 12) * 30
@@ -188,9 +225,11 @@ function Wraith.Config.posePart(e, id, p)
         return
     end
     local t, state = e.stateTime, e.state
-    local chase = state == S.CHASE or state == S.PATROL
+    local hovering = state == S.CHASE and e.hoverUntil and e.poseAge < e.hoverUntil
+    local chase = (state == S.CHASE and not hovering) or state == S.PATROL
     local wave = math.sin(e.poseAge * (chase and 5 or 2.6))
     p.y = wave * (chase and .055 or .025)
+    if hovering then p.y = p.y + .085 * math.sin(math.pi*unit((e.hoverUntil-e.poseAge)/HOVER_GAP)) end
     if id == 'clock_hand' then p.roll = handAngle(e) - recoil(e)
     elseif id == 'clock_ring' then p.roll = bezelAngle(e)
     elseif id == 'tail' then p.pitch = (chase and -18 or 0) + 7 * wave
