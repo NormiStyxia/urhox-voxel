@@ -693,6 +693,18 @@ end
 ---@field windStrength number
 ---@field windSpeed number
 ---@field SetInteractor fun(self:RuinsGrassField, slot:integer, pos:Vector3, radius:number)
+local function cloneGrassMaterial(original, recompileShaders)
+    local material = original:Clone()
+    if recompileShaders then
+        -- The Android ESSL package and the runtime compiler use different varying names.
+        -- Give both stages fresh cache keys on the cloned material so they compile as a pair.
+        local cacheDefine = " RUINS_GRASS_GLES_LINK_FIX"
+        material:SetVertexShaderDefines(material:GetVertexShaderDefines() .. cacheDefine)
+        material:SetPixelShaderDefines(material:GetPixelShaderDefines() .. cacheDefine)
+    end
+    return material
+end
+
 local function nativeGrass(field,prepareMaps)
     local node = field.terrainNode
     local create=node.CreateComponent --[[@as fun(self:Node,name:string):RuinsGrassField|nil]]
@@ -719,7 +731,8 @@ local function nativeGrass(field,prepareMaps)
     grass.gustSize = 14
     grass.flutter = 0.35
     grass.trampleRecoveryTime = 5
-    local gm = grass.material:Clone()
+    local recompileShaders = GetPlatform() == "Android"
+    local gm = cloneGrassMaterial(grass.material, recompileShaders)
     -- 线性色。草尖是阳光下的亮黄绿，根部保留深色给层次；原值（尖 .17/.30/.06）真机上偏橄榄、发闷。
     gm:SetShaderParameter("GrassRootColor", Variant(Vector4(0.024, 0.060, 0.012, 1.1)))
     gm:SetShaderParameter("GrassTipColor", Variant(Vector4(0.26, 0.44, 0.07, 0)))
@@ -747,7 +760,7 @@ local function nativeGrass(field,prepareMaps)
     fl.windDirection = grass.windDirection
     fl.windStrength = grass.windStrength
     fl.windSpeed = grass.windSpeed
-    local fm = fl.material:Clone()
+    local fm = cloneGrassMaterial(fl.material, recompileShaders)
     fm:SetShaderParameter("GrassFlowerColor", Variant(Vector4(0.85, 0.85, 0.80, 0)))
     fm:SetShaderParameter("GrassFlowerColor2", Variant(Vector4(0.25, 0.42, 0.95, 0.35)))
     fm:SetShaderParameter("GrassFlowerCenter", Variant(Vector4(0.95, 0.70, 0.20, 0.3)))
