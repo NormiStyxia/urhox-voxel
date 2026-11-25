@@ -552,7 +552,7 @@ end
 
 -- ---------------------------------------------------------------- 外城墙 + 角楼 + 城门
 M.WALL_R = Terrain.WALL_R
-local function BuildOuterWall(world)
+local function BuildOuterWall(world, onStep)
     local R = M.WALL_R
     local baseY = Terrain.RING_Y
     local H = 6.0
@@ -653,6 +653,7 @@ local function BuildOuterWall(world)
             return MossyStone(along / 1.5, y / 1.5, 0, baseY / 1.5)
         end, InRing)
         Keep(b:Finish({ masonry = "ring" }))
+        if onStep then onStep("wall", seg + 1, segments + 4) end
     end
     -- 角楼：4 座（45° 方向），东北的倒塌
     for i = 0, 3 do
@@ -701,6 +702,7 @@ local function BuildOuterWall(world)
             return true
         end)
         Keep(b:Finish({ masonry = "ashlar" }))
+        if onStep then onStep("wall", segments + i + 1, segments + 4) end
     end
 end
 
@@ -882,11 +884,13 @@ local function Crystal(b, x, y, z, h, r, tilt, a)
 end
 M.Crystal = Crystal
 
-local function BuildVegetation(world)
+local function BuildVegetation(world, onStep)
     local rng = Noise.Rng(2026)
     -- 金叶古树：龙庭东南、西北各一棵，内环上（作为构图焦点）
     Tree(world, 30.5, -14, { id = 'east_ancient', force = true, h = 9, r = 4.5, trunk = 0.7, gold = true, lean = 1.2, leanA = pi })
+    if onStep then onStep("vegetation", 1, 2 + 22 + 6 + 160 + 18) end
     Tree(world, -31, 15, { id = 'west_ancient', force = true, h = 10, r = 5.0, trunk = 0.75, gold = true, lean = 1.4, leanA = 0.3 })
+    if onStep then onStep("vegetation", 2, 2 + 22 + 6 + 160 + 18) end
     -- 外环普通树：沿外环随机，避开道路和城墙
     local placed = 0
     for i = 1, 60 do
@@ -897,6 +901,7 @@ local function BuildVegetation(world)
         if Terrain.HasGround(x,z,1.5) and abs(x) > 6 and gy < Terrain.RING_Y + 1.5 and not (z > 50 and abs(x) < 14) then
             Tree(world, x, z, { h = rng:Range(5, 8), r = rng:Range(2.4, 3.6), lean = rng:Range(0, 0.8), leanA = rng:Range(0, 6.28), gold = rng:Next() < 0.12 })
             placed = placed + 1
+            if onStep then onStep("vegetation", 2 + placed, 2 + 22 + 6 + 160 + 18) end
             if placed >= 22 then break end
         end
     end
@@ -906,6 +911,7 @@ local function BuildVegetation(world)
         local r = rng:Range(33.5, 37)
         local x, z = cos(a) * r, sin(a) * r
         if abs(x) > 6 then Tree(world, x, z, { h = rng:Range(4.5, 6), r = rng:Range(2.0, 2.8), lean = 0.5, leanA = a }) end
+        if onStep then onStep("vegetation", 24 + i, 2 + 22 + 6 + 160 + 18) end
     end
     -- 灌木（网格叶团）
     for i = 1, 160 do
@@ -915,6 +921,7 @@ local function BuildVegetation(world)
         local ok = Terrain.HasGround(x,z,1) and r > 27 and r < 68 and abs(x) > 4.5 and gy <= Terrain.RING_Y + 0.6 and gy >= Terrain.RING_Y - 0.1
             and abs(r - M.WALL_R) > 2.5 and (r < Terrain.RAVINE_IN - 1 or r > Terrain.RAVINE_OUT + 1)
         if ok and not Reserved(x, z) then Trees.Bush(M.scene, x, gy - 0.05, z, rng:Range(0.6, 1.2), rng) end
+        if onStep and i % 4 == 0 then onStep("vegetation", 30 + i, 2 + 22 + 6 + 160 + 18) end
     end
     -- 少量晶簇嵌在岛唇下的斜岩侧面，不在虚空造晶簇地板。
     local nCrystal = 0
@@ -928,6 +935,7 @@ local function BuildVegetation(world)
             Trees.Crystal(M.scene,x,y,z,rng:Range(.8,1.6),rng:Range(.18,.32),
                 rng:Range(.15,.4),a,rng:Next()<.3)
             nCrystal=nCrystal+1
+            if onStep then onStep("vegetation", 190 + nCrystal, 2 + 22 + 6 + 160 + 18) end
         end
     end
     print("RuinsBuild: crystals " .. nCrystal)
@@ -1013,7 +1021,8 @@ function M.Stop()
 end
 ---@param world VoxelPhysicsWorld
 ---@param scene Scene
-function M.Build(world, scene)
+---@param onStep? fun(stage: string, completed: number, total: number)
+function M.Build(world, scene, onStep)
     M.Stop()
     M.scene = scene
     local t0 = os.clock()
@@ -1024,10 +1033,15 @@ function M.Build(world, scene)
         { "aqueduct", BuildAqueduct }, { "vegetation", BuildVegetation }, { "floaters", BuildFloaters },
     }
     for _, s in ipairs(steps) do
+        if onStep then onStep(s[1], 0, 1) end
         local t1 = os.clock()
-        local ok, err = pcall(s[2], world)
-        if not ok then print("RuinsBuild: " .. s[1] .. " FAILED: " .. tostring(err)) end
+        local ok, err = pcall(s[2], world, onStep)
+        if not ok then
+            print("RuinsBuild: " .. s[1] .. " FAILED: " .. tostring(err))
+            if onStep then error(err) end -- 分帧启动失败必须停住，不能显示虚假的完成。
+        end
         print(string.format("RuinsBuild: %s %.2fs (volumes %d)", s[1], os.clock() - t1, #M.volumes))
+        if onStep then onStep(s[1], 1, 1) end
     end
     print(string.format("RuinsBuild: total %.2fs, %d volumes", os.clock() - t0, #M.volumes))
 end

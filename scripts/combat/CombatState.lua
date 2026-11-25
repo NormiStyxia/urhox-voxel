@@ -1,5 +1,6 @@
 -- Weapon presentation and live enemy engagement are independent.
 local M = { EXPLORE='EXPLORE', IDLE='COMBAT_IDLE', ACTIVE='COMBAT_ACTIVE' }
+local DebugLog=require('ruins.DebugLog')
 local state, weapon = M.EXPLORE, 'sword'
 local quiet, idle, transition, spellDelay, glow = 0, 0, 0, 0, 1
 local mounted, dead, busy = false, false, false
@@ -37,6 +38,7 @@ function M.Isolated(key,fn,...)
     local fault=faults[key]
     if fault and now<fault.resumeAt then return false end
     local ok,a,b,c,d=pcall(fn,...)
+    if DebugLog.enabled then DebugLog.RecordSample(key,math.max(0,Milliseconds()-now)) end
     if ok then return true,a,b,c,d end
     if not fault then fault={lastLog=-math.huge};faults[key]=fault end
     fault.resumeAt=now+3000

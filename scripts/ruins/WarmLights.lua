@@ -25,10 +25,9 @@ M.__index = M
 
 -- 灯具专用调色板槽位（242..247 未被占用；240/241 是家园灰泥）。
 local IRON, IRON_DARK, BRASS, WAX, LOG, EMBER = 242, 243, 244, 245, 246, 247
--- 灯罩玻璃 / 烛焰芯复用家园的 156（window）槽：它的自发光受 window_light 控制，
--- 和窗户一起在夜里变亮，白天看起来是暗玻璃。
-local GLASS = 156
-M.PALETTE = { IRON = IRON, IRON_DARK = IRON_DARK, BRASS = BRASS, WAX = WAX, LOG = LOG, EMBER = EMBER }
+-- 灯罩玻璃：独立的发光槽，白天暗琥珀色，夜里由 SetGlow 点亮（不依赖家园窗户的 window_light）。
+local GLASS = 248
+M.PALETTE = { IRON = IRON, IRON_DARK = IRON_DARK, BRASS = BRASS, WAX = WAX, LOG = LOG, EMBER = EMBER, GLASS = GLASS }
 
 ---@param world VoxelPhysicsWorld
 function M.SetupPalette(world)
@@ -37,11 +36,12 @@ function M.SetupPalette(world)
         { IRON, { .16, .155, .15 }, .62, .55, nil },
         { IRON_DARK, { .09, .088, .085 }, .70, .45, nil },
         { BRASS, { .55, .40, .19 }, .42, .85, nil },
-        -- 蜡：奶白，带一点自发光让烛身被火焰"透亮"
-        { WAX, { .90, .85, .72 }, .60, 0, { 1, .78, .48, .05 } },
+        -- 蜡：奶白，由烛火点光照亮
+        { WAX, { .90, .85, .72 }, .60, 0, nil },
         { LOG, { .30, .20, .12 }, .92, 0, nil },
-        -- 炭火：夜里由点光与粒子负责主要亮度，这里只是暗红余烬（白天也只是微红）
-        { EMBER, { .45, .14, .05 }, .85, 0, { 1, .36, .10, .22 } },
+        -- 炭火：夜里由点光与粒子负责主要亮度，这里只是暗红余烬（alpha 是 0..16 的强度）
+        { EMBER, { .45, .14, .05 }, .85, 0, { 1, .36, .10, .5 } },
+        { GLASS, { .42, .30, .16 }, .20, 0, nil },
     }) do
         local id, c, rough, metal, emi = e[1], e[2], e[3], e[4], e[5]
         world:SetPaletteEntry(id, Color(c[1], c[2], c[3]), 50)
@@ -51,14 +51,14 @@ end
 
 -- 光源类型：点光范围 / 亮度（夜间满强度）/ 颜色 / 火焰特效 / 点光离火焰的高度
 local KIND = {
-    campfire = { range = 11, brightness = 14, color = { 1, .52, .20 }, effect = 'Effects/Warm/Campfire.effect', lift = .55 },
+    campfire = { range = 13, brightness = 12, color = { 1, .46, .16 }, effect = 'Effects/Warm/Campfire.effect', lift = 1.1 },
     streetlamp = { range = 9.0, brightness = 7.5, color = { 1, .62, .30 }, effect = 'Effects/Warm/LanternFlame.effect', lift = 0 },
     wall = { range = 5.0, brightness = 4.0, color = { 1, .60, .30 }, effect = 'Effects/Warm/LanternFlame.effect', lift = 0 },
-    floor = { range = 4.6, brightness = 3.6, color = { 1, .60, .30 }, effect = 'Effects/Warm/LanternFlame.effect', lift = 0 },
+    floor = { range = 5.2, brightness = 5.0, color = { 1, .60, .30 }, effect = 'Effects/Warm/LanternFlame.effect', lift = 0 },
     torch = { range = 6.5, brightness = 6.0, color = { 1, .50, .18 }, effect = 'Effects/Warm/TorchFlame.effect', lift = .25 },
     candles = { range = 2.8, brightness = 2.0, color = { 1, .64, .34 }, effect = 'Effects/Warm/LanternFlame.effect', lift = .05 },
     -- 室内吊灯：从天花板垂链吊下的铁灯笼
-    hanging = { range = 6.0, brightness = 5.0, color = { 1, .66, .38 }, effect = 'Effects/Warm/LanternFlame.effect', lift = 0 },
+    hanging = { range = 7.5, brightness = 8.0, color = { 1, .66, .38 }, effect = 'Effects/Warm/LanternFlame.effect', lift = 0 },
     -- 已有体素灯具（家园正墙小壁灯）只补一盏点光和火苗，不建外壳
     fixture = { range = 4.2, brightness = 3.0, color = { 1, .62, .32 }, effect = 'Effects/Warm/LanternFlame.effect', lift = 0 },
 }
@@ -288,7 +288,7 @@ function M:Add(o)
         elseif o.kind == 'hanging' then flame = BuildHanging(b, o.drop or 1.2)
         else flame, flames = BuildCandles(b, o.seed) end
         -- 路灯、篝火有碰撞（玩家不会穿过灯柱）；小灯具只渲染。
-        -- 家园灯具用 homeWindows 材质：灯罩玻璃（156 槽）跟窗户一起由 window_light 点亮。
+        -- 家园灯具用家园的砌体材质（木 / 铁的纹理一致）；遗迹里用默认体素材质。
         local solid = o.kind == 'streetlamp' or o.kind == 'campfire'
         local v = b:Finish({ visual = not solid, masonry = o.home and 'homeWindows' or nil })
         if v then
@@ -371,6 +371,8 @@ function M:SetStage(stage)
 end
 
 local function Smooth(x) x = math.max(0, math.min(1, x)); return x * x * (3 - 2 * x) end
+---@type table<VoxelPhysicsWorld, number>
+local glassLevel = setmetatable({}, { __mode = 'k' })
 
 -- 夜间强度：黄昏太阳落到地平线附近就上灯，黎明熄灭（与 DayNight.nightK 连续）
 ---@param dn DayNight
@@ -383,6 +385,12 @@ function M:Update(dt, dn)
     if self.disposed then return end
     self.clock = self.clock + dt
     local k = M.NightLevel(dn)
+    -- 灯罩玻璃的自发光与火焰共用强度；量化到 1/32 才写调色板（全局一次，所有灯共享）
+    local q = math.floor(k * 32 + .5) / 32
+    if q ~= glassLevel[self.world] then
+        glassLevel[self.world] = q
+        self.world:SetPaletteEntryPBR(GLASS, .2, 0, .5, Color(1, .66, .32, 1.2 * q))
+    end
     local on = k > .01
     if on ~= self.on then
         self.on = on

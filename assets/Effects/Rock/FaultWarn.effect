@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 裂地预警：裂缝推进到某一段后，这一段地面的碎砂被顶得微微跳动，冒少量土气和地热微粒。循环播放，破土时停用。 -->
+<ParticleSystem version="2">
+    <Parameters>
+        <Parameter name="Light" paramType="Scalar" scalar="1"/>
+    </Parameters>
+    <Emitter emitterName="Wisp">
+        <Required material="Effects/Rock/RockDust.material" screenAlignment="Square" emitterDuration="1" emitterLoops="0"/>
+        <Spawn><Rate type="Constant" constant="6"/></Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="0.5" max="0.9"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-0.6 0 -0.5" max="0.6 0.05 0.5"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.15 0.25 -0.15" max="0.15 0.6 0.15"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.18 0.18 0.18" max="0.3 0.3 0.3"/></Module>
+            <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="0.8 0.8 0.8"/><Point inVal="1" outVal="1.8 1.8 1.8"/></LifeMultiplier></Module>
+            <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
+            <Module type="RotationRate"><StartRotationRate type="Uniform" min="-30" max="30"/></Module>
+            <Module type="ColorOverLife"><ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.20 0.17 0.14"/><Point inVal="1" outVal="0.40 0.36 0.31"/></ColorOverLife><AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.12" outVal="0.28"/><Point inVal="0.5" outVal="0.196"/><Point inVal="1" outVal="0"/></AlphaOverLife></Module>
+            <Module type="ColorScaleOverLife"><ColorScaleOverLife type="ParticleParameter" parameterName="Light" paramModes="Direct Direct Direct" constant="1 1 1"/></Module>
+            <Module type="ParameterDynamic"><DynamicParam index="0" paramName="Seed" spawnTimeOnly="true"><ParamValue type="Uniform" min="0" max="1"/></DynamicParam></Module>
+        </Modules>
+    </Emitter>
+    <Emitter emitterName="Grit">
+        <Required material="Effects/Rock/RockChip.material" screenAlignment="Square" emitterDuration="1" emitterLoops="0"/>
+        <Spawn><Rate type="Constant" constant="10"/></Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="0.25" max="0.45"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-0.55 0.02 -0.5" max="0.55 0.04 0.5"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.35 0.8 -0.35" max="0.35 1.9 0.35"/></Module>
+            <Module type="AccelerationConstant" acceleration="0 -9 0" alwaysInWorldSpace="true"></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.028 0.028 0.028" max="0.06 0.06 0.06"/></Module>
+            <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="1 1 1"/><Point inVal="0.8" outVal="1 1 1"/><Point inVal="1" outVal="0 0 0"/></LifeMultiplier></Module>
+            <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
+            <Module type="RotationRate"><StartRotationRate type="Uniform" min="-540" max="540"/></Module>
+            <Module type="Color"><StartColor type="Uniform" min="0.07 0.07 0.07" max="0.24 0.24 0.24" lockedAxes="XYZ"/><StartAlpha type="Constant" constant="1"/></Module>
+            <Module type="ColorScaleOverLife"><ColorScaleOverLife type="ParticleParameter" parameterName="Light" paramModes="Direct Direct Direct" constant="1 1 1"/></Module>
+            <Module type="ParameterDynamic"><DynamicParam index="0" paramName="Seed" spawnTimeOnly="true"><ParamValue type="Uniform" min="0" max="1"/></DynamicParam></Module>
+        </Modules>
+    </Emitter>
+    <Emitter emitterName="Motes">
+        <Required material="Effects/Rock/Ember.material" screenAlignment="Square" emitterDuration="1" emitterLoops="0"/>
+        <Spawn><Rate type="Constant" constant="4"/></Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="0.4" max="0.7"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-0.2 0.02 -0.5" max="0.2 0.05 0.5"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.1 0.3 -0.1" max="0.1 0.8 0.1"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.022 0.022 0.022" max="0.03 0.03 0.03"/></Module>
+            <Module type="ColorOverLife"><ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="1 0.62 0.20"/><Point inVal="1" outVal="1 0.20 0.03"/></ColorOverLife><AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.2" outVal="0.8"/><Point inVal="1" outVal="0"/></AlphaOverLife></Module>
+            <Module type="ColorScaleOverLife"><ColorScaleOverLife type="Constant" constant="2.2 2.2 2.2"/></Module>
+        </Modules>
+    </Emitter>
+</ParticleSystem>

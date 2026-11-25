@@ -10,8 +10,12 @@ for f = 60, 260, 2 do SHOTS[f] = true end
 local pending = nil
 ---@type Vector3[]|nil
 local eyeAt = nil
-V.atFrame(8, function()
+local armed = false
+local function arm()
     local game = _G["RUINS"]
+    -- 场景是分帧搭起来的：还没就绪就等下一次
+    if armed or not (game and game.combat and game.nomiCtl) then return end
+    armed = true
     local moves, state = game.combat.moves, game.combat.state
     state.SetBusy(false)
     state.FinishTransition()
@@ -50,8 +54,9 @@ V.atFrame(8, function()
             local camNode = game.scene:CreateChild("FootworkCamera")
             local cam = camNode:CreateComponent("Camera") --[[@as Camera]]
             cam.fov = 38
-            camNode.worldPosition = p + right * 4.6 + d * 1.0 + Vector3(0, 0.6, 0)
-            camNode:LookAt(p + d * 1.0 + Vector3(0, 0.62, 0))
+            -- 右前方斜上：既看得到转身，也看得到脚
+            camNode.worldPosition = p + right * 3.4 + d * 3.6 + Vector3(0, 1.5, 0)
+            camNode:LookAt(p + d * 0.5 + Vector3(0, 0.7, 0))
             renderer:GetViewport(0):SetCamera(cam)
             eyeAt = { camNode.worldPosition, d }
         end
@@ -76,12 +81,9 @@ V.atFrame(8, function()
         end
         if SHOTS[frame] then pending = frame end
         local result = update(self, dt, controls)
-        if frame >= 58 and frame <= 76 then
-            local m = self.motion or Vector3.ZERO
-            print(string.format("MOTION %d onGround=%s motion=(%.3f,%.3f) debt=%.3f scale=%.2f", frame,
-                tostring(nomi.cc.onGround), m.x, m.z, self.motionDebt or 0, self.motionScale or -1))
-        end
         return result
     end
     print("FootworkView: armed")
-end)
+end
+for f = 8, 60000, 10 do V.atFrame(f, arm) end
+

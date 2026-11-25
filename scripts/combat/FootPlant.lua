@@ -35,6 +35,9 @@
 ---@field gx number
 ---@field gz number
 ---@field limit number
+---@field ox number
+---@field oz number
+---@field oyaw number
 
 ---@class FootPlant
 ---@field character BlockCharacter
@@ -46,6 +49,7 @@
 ---@field active boolean
 ---@field drop number
 ---@field weight number
+---@field spin number
 local F={};F.__index=F
 
 local LEGS={
@@ -137,7 +141,7 @@ function F.New(character,anim)
     self.character,self.anim=character,anim
     self.pelvis=bones.DownBody
     self.active,self.handle,self.clip=false,0,nil
-    self.drop,self.weight=0.0,0.0
+    self.drop,self.weight,self.spin=0.0,0.0,0.0
     self.legs={}
     for i,def in ipairs(LEGS) do
         local hip,knee,ankle=bones[def.hip],bones[def.knee],bones[def.ankle]
@@ -146,7 +150,7 @@ function F.New(character,anim)
         local restX,ankleY=restPoint(character,ankle)
         self.legs[i]={def=def,hip=hip,knee=knee,ankle=ankle,
             upper=length(k.x,k.y,k.z),lower=length(a.x,a.y,a.z),
-            kx=k.x,ky=k.y,kz=k.z,ax=a.x,ay=a.y,az=a.z,ankleY=ankleY,restX=restX,settling=false,gx=0.0,gz=0.0,limit=0.0,
+            kx=k.x,ky=k.y,kz=k.z,ax=a.x,ay=a.y,az=a.z,ankleY=ankleY,restX=restX,settling=false,gx=0.0,gz=0.0,limit=0.0,ox=0.0,oz=0.0,oyaw=0.0,
             x=0.0,y=0.0,z=0.0,yaw=0.0,pitch=0.0,
             swing=false,fx=0.0,fy=0.0,fz=0.0,fyaw=0.0,cursor=1,steps={},heel=0.0}
     end
@@ -162,11 +166,29 @@ function F:Frame()
     self.px,self.py,self.pz,self.yaw=p.x,p.y,p.z,yaw
     local r=math.rad(yaw)
     self.cos,self.sin=math.cos(r),math.sin(r)
+    -- 回旋：骨架根相对静止朝向转了多少（CombatAnim 写的 clip.spin）
+    local bone=self.character.bones.root
+    local rotations=(self.character --[[@as table]]).baseRotation
+    local rest=rotations and rotations.root
+    local q=rest and inverse(rest)*bone.rotation or bone.rotation
+    local s=q*Vector3(0,0,1)
+    self.spin=math.deg(math.atan(s.x,s.z))
+end
+
+---@param turn number|nil 在身体朝向上再转多少度（回旋中的身体坐标）
+---@return number x, number z
+function F:ToWorld(x,z,turn)
+    local c,s=self.cos,self.sin
+    if turn then local r=math.rad(self.yaw+turn);c,s=math.cos(r),math.sin(r) end
+    return self.px+x*c+z*s,self.pz-x*s+z*c
 end
 
 ---@return number x, number z
-function F:ToWorld(x,z)
-    return self.px+x*self.cos+z*self.sin,self.pz-x*self.sin+z*self.cos
+function F:ToLocal(wx,wz,turn)
+    local r=math.rad(self.yaw+turn)
+    local c,s=math.cos(r),math.sin(r)
+    local dx,dz=wx-self.px,wz-self.pz
+    return dx*c-dz*s,dx*s+dz*c
 end
 
 -- 新的一段：按脚分好这段的步子。上一段还在迈的脚就地落下，从那里接着走。
@@ -201,13 +223,28 @@ function F:Advance(leg,t,rise)
     while true do
         local st=leg.steps[leg.cursor]
         if not st or t<st[2] then return end
+        local orbit=st[9] and self.spin or nil
         if not leg.swing then
             leg.swing=true
             leg.fx,leg.fy,leg.fz,leg.fyaw=leg.x,leg.y,leg.z,leg.yaw
+            if orbit then
+                leg.ox,leg.oz=self:ToLocal(leg.x,leg.z,orbit)
+                leg.oyaw=wrap(leg.yaw-self.yaw-orbit)
+            end
         end
-        local tx,tz=self:ToWorld(st[4],st[5])
-        local tyaw=self.yaw+leg.def.side*(st[7] or 0)
+        local tx,tz=self:ToWorld(st[4],st[5],orbit)
+        local tyaw=self.yaw+(orbit or 0)+leg.def.side*(st[7] or 0)
         local ground=self.py+leg.ankleY
+        if orbit and t<st[3] then
+            -- 跟着转身扫一圈：在转动中的身体坐标里从起脚点走到落脚点
+            local u=(t-st[2])/(st[3]-st[2])
+            local e=smooth(u)
+            leg.x,leg.z=self:ToWorld(leg.ox+(st[4]-leg.ox)*e,leg.oz+(st[5]-leg.oz)*e,orbit)
+            leg.y=leg.fy+(ground-leg.fy)*e+(st[6] or .08)*math.sin(math.pi*u)+(st[8] and rise or 0)
+            leg.yaw=self.yaw+orbit+leg.oyaw+(leg.def.side*(st[7] or 0)-leg.oyaw)*e
+            leg.pitch=TOE_PITCH*math.sin(math.pi*math.min(1,u*1.4))
+            return
+        end
         if t>=st[3] then
             leg.x,leg.y,leg.z,leg.yaw,leg.pitch=tx,ground,tz,tyaw,0
             leg.swing=false
@@ -241,10 +278,17 @@ function F:Support(leg,t,support)
     end
     local dx,dz=leg.x-rx,leg.z-rz
     local d=math.sqrt(dx*dx+dz*dz)
-    local drag=math.max(support.drag or .3,leg.limit)
+    local base=support.drag or .3
+    local drag=math.max(base,leg.limit)
+    if support.pivot and t>=support.pivot then
+        -- 回旋的轴心脚：脚掌跟着身体原地碾转，并贴地收到胯下
+        drag=drag+(base-drag)*smooth(clamp((t-support.pivot)/.12,0,1))
+        leg.yaw=self.yaw+self.spin
+        leg.limit=math.min(leg.limit,drag)
+    end
     if d>drag then leg.x,leg.z=rx+dx*drag/d,rz+dz*drag/d end
     -- 身体追上来以后，拖拽上限跟着收紧，不会再被往回拽
-    leg.limit=math.min(leg.limit,math.max(d,support.drag or .3))
+    leg.limit=math.min(leg.limit,math.max(d,base))
 end
 
 local function sample(keys,t)

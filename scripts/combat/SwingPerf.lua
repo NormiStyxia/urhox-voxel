@@ -1,6 +1,7 @@
 -- R10: elapsed seconds timestamp frames; static milliseconds measure stages.
 -- No per-sample wrappers/tables, file IO, or forced GC.
-local P={frame=0,revision=0,enabled=true,attackId=0,combo=0,clip='none',
+local DebugLog=require('ruins.DebugLog')
+local P={frame=0,revision=0,enabled=false,attackId=0,combo=0,clip='none',
     motionRays=0,rangeRays=0,gridCalls=0,volumes=0,cells=0,substeps=0,
     fallbackReason='none',fallbacks=0,gridBudgetExceeded=0,rangeUsed=0}
 local names={'input','motion','QueryZone','HitEvent','recovery','GridHit','range','VoxelSlash','VoxelArrow'}
@@ -15,8 +16,9 @@ end
 function P.BeginFrame(state)
     P.frame=P.frame+1;P.revision=P.revision+1
     if state then
-        if state.swingPerf==nil then state.swingPerf=true end
-        P.enabled=state.swingPerf~=false
+        P.enabled=DebugLog.enabled or state.swingPerf==true
+    else
+        P.enabled=DebugLog.enabled
     end
     P.motionRays,P.rangeRays,P.gridCalls,P.volumes,P.cells,P.substeps=0,0,0,0,0,0
     P.fallbacks,P.gridBudgetExceeded,P.rangeUsed=0,0,0
@@ -51,7 +53,8 @@ function P.EndFrame()
     P.lastAt=now
     if now<nextLog then return end
     nextLog=now+.5
-    print(string.format('SwingPerf stage=%s ms=%.0f frame=%d attackId=%d combo=%d clip=%s motionRays=%d rangeRays=%d substeps=%d gridCalls=%d fallbackReason=%s fallbacks=%d volumes=%d cells=%d gridBudgetExceeded=%d heapDeltaKB=%.2f clock=static-ms at=%.3f',
-        name,peak,P.frame,P.attackId,P.combo,P.clip,P.motionRays,P.rangeRays,P.substeps,P.gridCalls,P.fallbackReason,P.fallbacks,P.volumes,P.cells,P.gridBudgetExceeded,P.heapDelta,now))
+    local line=string.format('SwingPerf stage=%s ms=%.0f frame=%d attackId=%d combo=%d clip=%s motionRays=%d rangeRays=%d substeps=%d gridCalls=%d fallbackReason=%s fallbacks=%d volumes=%d cells=%d gridBudgetExceeded=%d heapDeltaKB=%.2f clock=static-ms at=%.3f',
+        name,peak,P.frame,P.attackId,P.combo,P.clip,P.motionRays,P.rangeRays,P.substeps,P.gridCalls,P.fallbackReason,P.fallbacks,P.volumes,P.cells,P.gridBudgetExceeded,P.heapDelta,now)
+    if DebugLog.enabled then DebugLog.Log('SwingPerf','%s',line) else print(line) end
 end
 return P

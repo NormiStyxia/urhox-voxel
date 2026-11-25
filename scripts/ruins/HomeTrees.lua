@@ -2,6 +2,8 @@
 -- 先在统一格点上合并体积，再将外层色块合并为两个模型；没有叶片卡或透明贴图。
 local Noise = require("ruins.Noise")
 local SurfaceMesh = require("ruins.TreeSurfaceMesh")
+-- 仅启动构建协程会让出时间片；正常同步调用保持原行为。
+local Checkpoint = require("ruins.BuildScheduler").Checkpoint
 local M = {}
 -- 每种叶粒尺寸一份材质：着色器按 leaf_cell 画方粒棱边。
 ---@type table<number, Material>
@@ -109,8 +111,9 @@ local LEAVES = {
 ---@param material Material
 ---@return integer
 function Grid:Build(parent, name, palette, material)
+    Checkpoint()
     local cells = self.cells
-    for _, c in ipairs(self.order) do
+    for index, c in ipairs(self.order) do
         local x, y, z = c.x, c.y, c.z
         if not cells[key(x-1,y,z)] or not cells[key(x+1,y,z)]
             or not cells[key(x,y-1,z)] or not cells[key(x,y+1,z)]
@@ -128,6 +131,7 @@ function Grid:Build(parent, name, palette, material)
                 c.ao=255-floor(covered/7)*28
             end
         end
+        if index % 128 == 0 then Checkpoint() end
     end
     -- 仅输出真正朝外的面，颜色/AO/格点保持不变；不再为每簇复制完整六面盒。
     local quads = SurfaceMesh.Build(self, parent, name, palette, material)
@@ -154,7 +158,9 @@ end
 ---@param endRadius number
 ---@param seed integer
 local function woodPath(target, points, startRadius, endRadius, seed)
+    Checkpoint()
     local s = target.size
+    local work = 0
     for k = 1,#points-1 do
         local a = points[k] --[[@as Vector3]]
         local b = points[k+1] --[[@as Vector3]]
@@ -174,6 +180,8 @@ local function woodPath(target, points, startRadius, endRadius, seed)
                     if max(dx,dy,dz) <= r and dx+dz <= r*1.75 then
                         target:Set(x,y,z,barkTone(x,y,z,seed))
                     end
+                    work = work + 1
+                    if work % 128 == 0 then Checkpoint() end
                 end
             end
         end
@@ -188,9 +196,11 @@ end
 ---@param seed integer
 ---@param bias number
 local function crownClump(target,center,radius,seed,bias)
+    Checkpoint()
     local s = target.size
     local rx,rz = radius,radius*(.78+Noise.Hash3(seed,3,1)*.24)
     local ry = max(s*1.6,radius*.50)
+    local work = 0
     for y=floor((center.y-ry)/s),floor((center.y+ry)/s) do
         local height=((y+.5)*s-center.y)/ry
         local terrace = 1.0
@@ -214,6 +224,8 @@ local function crownClump(target,center,radius,seed,bias)
                     local tone=max(1,min(8,1+floor(shade*8)))
                     target:Set(x,y,z,tone)
                 end
+                work = work + 1
+                if work % 128 == 0 then Checkpoint() end
             end
         end
     end
@@ -225,6 +237,7 @@ end
 local function leafRelief(target,seed)
     ---@type {x:integer,y:integer,z:integer,tone:integer}[]
     local buds={}
+    local work = 0
     local function bud(x,y,z,tone)
         if not target.cells[key(x,y,z)] then
             buds[#buds+1]={x=x,y=y,z=z,tone=max(1,min(8,tone))}
@@ -240,8 +253,13 @@ local function leafRelief(target,seed)
         if n<.12 then bud(x-1,y,z,c.tone-1) end
         if n>.42 and n<.54 then bud(x,y,z+1,c.tone) end
         if n>.23 and n<.35 then bud(x,y,z-1,c.tone) end
+        work = work + 1
+        if work % 128 == 0 then Checkpoint() end
     end
-    for _,c in ipairs(buds) do target:Set(c.x,c.y,c.z,c.tone) end
+    for index,c in ipairs(buds) do
+        target:Set(c.x,c.y,c.z,c.tone)
+        if index % 128 == 0 then Checkpoint() end
+    end
 end
 
 ---@class HomeTreeOptions

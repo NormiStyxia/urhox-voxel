@@ -1,5 +1,6 @@
 local Base = require('combat.enemies.EnemyBase')
 local Fault=require('combat.enemies.actors.RockColossusFault')
+local Fx=require('combat.enemies.actors.RockColossusFx')
 local S = Base.State
 local Colossus = setmetatable({}, {__index = Base})
 Colossus.__index = Colossus
@@ -117,6 +118,13 @@ end
 function Colossus.New(scene,world,terrain,combat,position,id)
     local self=setmetatable(Base.Create(scene,world,terrain,combat,Colossus.Config,position,id),Colossus)
     self.fault=Fault.New(scene)
+    self.rockFx=self.fault.vfx
+    self.landed=0
+    if self.rockFx then
+        -- 受击 / 倒地 / 死亡的碎屑改出面片粒子；池本身照常共享
+        self.particles=Fx.Port(self.particles,self.rockFx) --[[@as EnemyParticles]]
+        self:BuildSweep(scene)
+    end
     self.shapePose={}
     self.chips={kind='phase',material='stone',dir=Vector3.UP,normal=Vector3.UP}
     self.dust={kind='dust', material='stone', dir=Vector3.UP, normal=Vector3.UP, tier='light'}
@@ -169,6 +177,70 @@ function Colossus:BeginAttack()
     self.impacted=false
 end
 
+-- 横扫的地面预警与拳风：一圈被拳头将要犁过的弧形裂口，代替通用的红色像素扇形。
+function Colossus:BuildSweep(scene)
+    local node=scene:CreateChild('quarry_sweep')
+    local mat,shaded=Fault.CrackMaterial(1)
+    if shaded then mat:SetShaderParameter('radius',Variant(sweep.range-CAPSULE)) end
+    Fault.GroundQuad(node,sweep.range+.25,sweep.range+.25,mat)
+    node.enabled=false
+    local wakeNode=scene:CreateChild('quarry_sweep_wake')
+    self.sweepFx={node=node,mat=mat,shaded=shaded,wakeNode=wakeNode,wake=self.rockFx:Loop('SweepWake',wakeNode),
+        on=false,reveal=-1,heat=-1,danger=-1,fade=-1,ambient=-1}
+end
+function Colossus:SweepParam(name,value)
+    local fx=self.sweepFx
+    if fx[name]~=value then
+        fx[name]=value
+        if fx.shaded then fx.mat:SetShaderParameter(name,Variant(value+0.0)) end
+    end
+end
+function Colossus:SweepWake(on)
+    local fx=self.sweepFx
+    if not fx or not fx.wake or fx.on==on then return end
+    fx.on=on
+    if on then
+        fx.wake:SetFloatParameter('Light',self.rockFx:Light())
+        fx.wake:SetFloatParameter('Floor',self.position.y-.05)
+        fx.wake:Activate(true)
+    else fx.wake:Deactivate() end
+end
+-- 右拳的落地点（世界坐标）：受击球已经跟着同一套姿势算好了。
+function Colossus:FistGround()
+    for _,h in ipairs(self.hurtShapes) do
+        if h.id=='fist_r' then return h.center.x,self.terrain.GroundHeight(h.center.x,h.center.z) or self.position.y,h.center.z end
+    end
+    return self.position.x,self.position.y,self.position.z
+end
+function Colossus:UpdateSweepFx()
+    local fx=self.sweepFx
+    if not fx then return end
+    local state,t=self.state,self.stateTime
+    local show=self.active and not self.dead and self.attack==sweep and (state==S.TELEGRAPH or state==S.ATTACK)
+    fx.node.enabled=show
+    if not show then self:SweepWake(false);return end
+    fx.node.position=Vector3(self.position.x,self.position.y+.05,self.position.z)
+    -- 面片不转（UV 就是世界里的米），朝向交给着色器
+    if fx.shaded and (fx.fx~=self.fx or fx.fz~=self.fz) then
+        fx.fx,fx.fz=self.fx,self.fz
+        fx.mat:SetShaderParameter('facing',Variant(Vector2(self.fx,self.fz)))
+    end
+    if state==S.TELEGRAPH then
+        local p=self.warning.progress
+        self:SweepParam('ambient',self.rockFx:Light())
+        self:SweepParam('reveal',p*1.35);self:SweepParam('heat',.25+.75*p)
+        self:SweepParam('danger',.25+.75*math.max(0,math.min(1,(p-.72)/.2)));self:SweepParam('fade',1)
+    else
+        local live=t<SWEEP_END
+        self:SweepParam('reveal',2);self:SweepParam('danger',live and 1 or 0)
+        self:SweepParam('heat',live and 1.6 or 1.2*math.max(0,1-(t-SWEEP_END)/.10))
+        self:SweepParam('fade',math.max(0,math.min(1,(sweep.duration-t)/.14)))
+        local x,y,z=self:FistGround()
+        fx.wakeNode.position=Vector3(x,y+.03,z)
+        self:SweepWake(t>=SWEEP_START-.04 and t<SWEEP_END+.02)
+    end
+end
+
 function Colossus:AttackStep(dt,target)
     local t=self.stateTime
     if self.attack==sweep then
@@ -181,6 +253,10 @@ function Colossus:AttackStep(dt,target)
     if t>=IMPACT and not self.impacted then
         self.impacted=true
         self:EmitEvent('stagger_land'); self:EmitEvent('camera_shake')
+        if self.rockFx then
+            local x,y,z=self:FistGround()
+            self.rockFx:Puff(x,y,z,1.7)
+        end
     end
     self.fault:Step(self,t,dt,target)
 end
@@ -195,8 +271,12 @@ function Colossus:UpdatePose()
     if self.attack==slam and self.state==S.TELEGRAPH then
         -- The actor owns a full-size, ground-conforming marker for this attack.
         self.warning.kind='fault_strip'
-        self.fault:Brush(self.warning.progress)
+        self.fault:Telegraph(self.warning.progress)
+    elseif self.sweepFx and self.attack==sweep and self.state==S.TELEGRAPH then
+        -- 自己画的弧形裂口；通用的红色像素扇形不再显示
+        self.warning.kind='sweep_gouge'
     end
+    self:UpdateSweepFx()
 end
 
 function Colossus:SetState(state)
@@ -214,6 +294,7 @@ end
 function Colossus:ClearExtras()
     self.impacted=false
     if self.fault then self.fault:Clear() end
+    if self.sweepFx then self.sweepFx.node.enabled=false;self:SweepWake(false) end
     if self.particles then self.particles:ClearOwner(self) end
     self.warning.visible=false
     if self.dead then self.poseY,self.posePitch,self.poseRoll=0,0,0 end
@@ -222,6 +303,23 @@ end
 function Colossus:Destroy()
     Base.Destroy(self)
     if self.fault then self.fault:Destroy();self.fault=nil end
+    if self.sweepFx then
+        self.sweepFx.node:Remove();self.sweepFx.wakeNode:Remove();self.sweepFx=nil
+    end
+end
+
+-- 倒下时每块大石头落地各扬一次尘：腿、躯干、头，最后是滚落的肩晶。
+local LANDINGS={{.37,0,0,1.0},{.67,0,-.38,2.0},{.78,-.33,-.94,1.2},{1.04,.91,-.37,.7}}
+function Colossus:Update(dt,playerPos)
+    Base.Update(self,dt,playerPos)
+    if not self.dead then self.landed=0;return end
+    if not self.rockFx then return end
+    while self.landed<#LANDINGS and self.deathTime>=LANDINGS[self.landed+1][1] do
+        self.landed=self.landed+1
+        local l=LANDINGS[self.landed]
+        local x,z=self.position.x+l[2]*self.fz+l[3]*self.fx,self.position.z-l[2]*self.fx+l[3]*self.fz
+        self.rockFx:Puff(x,self.terrain.GroundHeight(x,z) or self.position.y,z,l[4])
+    end
 end
 
 function Colossus:SetActive(active)

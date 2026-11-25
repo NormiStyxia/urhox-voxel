@@ -106,7 +106,7 @@ local function Layout()
         Add('上一页',x,box.y+box.h-96,bw/2-4,44,function() advancedPage=(advancedPage-2)%pages+1; Layout() end,false)
         Add('下一页',x+bw/2,box.y+box.h-96,bw/2-4,44,function() advancedPage=advancedPage%pages+1; Layout() end,false)
     elseif page==3 then
-        Add('调试日志：'..(Settings.Get('debugLog') and '开启' or '关闭'),x,y,bw,44,function() Settings.Set('debugLog',not Settings.Get('debugLog')); Layout() end,Settings.Get('debugLog'))
+        Add('性能诊断 Shift+F3：'..(Settings.Get('debugLog') and '开启' or '关闭'),x,y,bw,44,function() Settings.Set('debugLog',not Settings.Get('debugLog')); Layout() end,Settings.Get('debugLog'))
         Add('性能小字：'..(Settings.Get('perfHud') and '开启' or '关闭'),x,y+44,bw,44,function() Settings.Set('perfHud',not Settings.Get('perfHud')); Layout() end,Settings.Get('perfHud'))
         Add('打印最近日志',x,y+88,bw,44,function() for _,line in ipairs(DebugLog.GetRecent(40)) do print(line) end end,false)
     end

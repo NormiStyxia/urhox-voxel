@@ -239,7 +239,9 @@ function Spawner:GetEnemies() return self.enemies end
 -- W2 may emit player/arrow flecks into this SAME pool, ticking its own owner once/frame.
 function Spawner:GetParticlePool()
     if self.training then return self.trainingPool end
-    return self.enemies[1] and self.enemies[1].particles or nil
+    local pool=self.enemies[1] and self.enemies[1].particles or nil
+    -- An actor may wrap the shared pool to present its own debris; hand out the pool itself.
+    return pool and rawget(pool,'pool') or pool
 end
 
 function Spawner:Update(dt,playerPos)

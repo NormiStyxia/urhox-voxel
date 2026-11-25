@@ -11,6 +11,7 @@ for _, a in ipairs(GetArguments()) do
 end
 local R = 6.1 -- RING_Y 附近
 local HX, HB = 720, 6
+---@type table<string, table[]>
 local VIEWS = {
     ruins = {
         { name = "gate_noon", hour = 12, pos = Vector3(4, R + 2.2, -74), look = Vector3(0, R + 1, -40) },
@@ -63,10 +64,38 @@ local VIEWS = {
         { name = "home_w_court", stage = 3, hour = 21.5, pos = Vector3(HX + 9, HB + 3.6, -3.5), look = Vector3(HX + 15, HB + 2.2, 4) },
         { name = "home_w_day", stage = 3, hour = 14, pos = Vector3(HX + 9, HB + 3.6, -3.5), look = Vector3(HX + 15, HB + 2.2, 4) },
     },
+    warm2 = {
+        { name = "w_gate_night", hour = 22, pos = Vector3(-2, R + 2.6, -66), look = Vector3(-7, R + .3, -55) },
+        { name = "home_w_inside", stage = 3, hour = 21.5, pos = Vector3(HX - 1.9, HB + 2.6, 14), look = Vector3(HX - 15, HB + 1.6, 8) },
+        { name = "home_w_terrace", stage = 3, hour = 21.5, pos = Vector3(HX - 5.2, HB + 12.6, 8.4), look = Vector3(HX - 2.2, HB + 10.4, 12.2) },
+        { name = "nomi_day", hour = 13, nomi = true, pos = Vector3(1.6, R + 1.5, -61.6), look = Vector3(0, R + .9, -64) },
+        { name = "nomi_night", hour = 22, nomi = true, pos = Vector3(1.6, R + 1.5, -61.6), look = Vector3(0, R + .9, -64) },
+        { name = "nomi_fire", hour = 22, nomi = true, at = Vector3(-5.4, R + .1, -56.2), pos = Vector3(-3.2, R + 1.5, -57.8), look = Vector3(-5.4, R + .9, -56.2) },
+    },
+    warm3 = {
+        { name = "w_gate_night", hour = 22, pos = Vector3(-2, R + 2.6, -66), look = Vector3(-7, R + .3, -55) },
+        { name = "w_overview_night", hour = 22, pos = Vector3(-60, 30, -70), look = Vector3(0, 0, 0) },
+        { name = "home_w_front", stage = 3, hour = 21.5, pos = Vector3(HX - 8.5, HB + 4, -12), look = Vector3(HX - 8.5, HB + 6, 10) },
+        { name = "home_w_inside", stage = 3, hour = 21.5, pos = Vector3(HX - 1.9, HB + 2.6, 14), look = Vector3(HX - 15, HB + 1.6, 8) },
+        { name = "home_w_terrace", stage = 3, hour = 21.5, pos = Vector3(HX - 5.2, HB + 12.6, 8.4), look = Vector3(HX - 2.2, HB + 10.4, 12.2) },
+        { name = "home_w_court", stage = 3, hour = 21.5, pos = Vector3(HX + 9, HB + 3.6, -3.5), look = Vector3(HX + 15, HB + 2.2, 4) },
+        { name = "home_w_day", stage = 3, hour = 14, pos = Vector3(HX - 8.5, HB + 4, -12), look = Vector3(HX - 8.5, HB + 6, 10) },
+        { name = "nomi_night", hour = 22, nomi = true, pos = Vector3(1.6, R + 1.5, -61.6), look = Vector3(0, R + .9, -64) },
+        { name = "nomi_fire", hour = 22, nomi = true, at = Vector3(-5.4, R + .1, -56.2), pos = Vector3(-3.2, R + 1.5, -57.8), look = Vector3(-5.4, R + .9, -56.2) },
+    },
+    warm4 = {
+        { name = "home_w_terrace", stage = 3, hour = 21.5, pos = Vector3(HX - 5.2, HB + 12.6, 8.4), look = Vector3(HX - 2.2, HB + 10.4, 12.2) },
+        { name = "nomi_fire", hour = 22, nomi = true, at = Vector3(-5.4, R + .1, -56.2), pos = Vector3(-3.2, R + 1.5, -57.8), look = Vector3(-5.4, R + .9, -56.2) },
+    },
     nomi = {
         { name = "nomi_day", hour = 13, nomi = true, pos = Vector3(1.2, R + 1.4, -61.8), look = Vector3(0, R + .9, -64) },
         { name = "nomi_night", hour = 22, nomi = true, pos = Vector3(1.2, R + 1.4, -61.8), look = Vector3(0, R + .9, -64) },
         { name = "nomi_fire", hour = 22, nomi = true, at = Vector3(-5.6, R + .1, -56.4), pos = Vector3(-3.4, R + 1.4, -57.6), look = Vector3(-5.6, R + .9, -56.4) },
+    },
+    stone = {
+        -- 白昼 12:19：同一视野覆盖东南池岸、木桥和锻炉后的旧拱门。
+        { name = "home_stone_day", stage = 0, hour = 12 + 19 / 60, pos = Vector3(HX + 5.6, HB + 3.9, -10.5), look = Vector3(HX + 2, HB + 2.2, -8.1) },
+        { name = "home_stone_night", stage = 0, hour = 21.5, pos = Vector3(HX + 5.6, HB + 3.9, -10.5), look = Vector3(HX + 2, HB + 2.2, -8.1) },
     },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
@@ -108,6 +137,7 @@ for _, a in ipairs(GetArguments()) do local w = a:match("^%-ta%-wait=(%d+)$"); i
 local index, wait, pendingName = 0, 0, nil
 local frame = 0
 local homeBuilt = false
+---@type { nomiCtl: NomiController, dayNight: DayNight, world: VoxelPhysicsWorld, scene: Scene, region: string }
 local game
 
 local function Apply(v)

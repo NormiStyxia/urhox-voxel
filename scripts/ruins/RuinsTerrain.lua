@@ -720,9 +720,10 @@ local function nativeGrass(field,prepareMaps)
     grass.flutter = 0.35
     grass.trampleRecoveryTime = 5
     local gm = grass.material:Clone()
-    gm:SetShaderParameter("GrassRootColor", Variant(Vector4(0.020, 0.045, 0.012, 1.2)))
-    gm:SetShaderParameter("GrassTipColor", Variant(Vector4(0.17, 0.30, 0.06, 0)))
-    gm:SetShaderParameter("GrassDryColor", Variant(Vector4(0.32, 0.26, 0.08, 0.18)))
+    -- 线性色。草尖是阳光下的亮黄绿，根部保留深色给层次；原值（尖 .17/.30/.06）真机上偏橄榄、发闷。
+    gm:SetShaderParameter("GrassRootColor", Variant(Vector4(0.024, 0.060, 0.012, 1.1)))
+    gm:SetShaderParameter("GrassTipColor", Variant(Vector4(0.26, 0.44, 0.07, 0)))
+    gm:SetShaderParameter("GrassDryColor", Variant(Vector4(0.44, 0.38, 0.10, 0.16)))
     grass.material = gm
     grass.enabled=true
     -- 野花：白 / 金 / 时之蓝

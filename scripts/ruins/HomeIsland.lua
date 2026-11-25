@@ -390,7 +390,7 @@ function H.RegisterWindowLamps(root,sockets,first,last)
 end
 
 -- 家园暖光点光预算（高 / 中 / 低）
-local WARM_BUDGET={high=14,medium=9,low=4}
+local WARM_BUDGET={high=18,medium=11,low=5}
 function H.SetWindowLightingActive(on,quality)
     if quality and WARM_BUDGET[quality]~=H.warmBudget then
         H.warmBudget=WARM_BUDGET[quality]

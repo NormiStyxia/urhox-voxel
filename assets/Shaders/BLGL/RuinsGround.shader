@@ -47,8 +47,8 @@ vec3 cloud_illumination(vec3 position) {
 }
 // CLOUD_SHADOW_SHARED_END
 
-uniform vec3 grass_dark = vec3(0.16, 0.30, 0.10);
-uniform vec3 grass_light = vec3(0.36, 0.52, 0.20);
+uniform vec3 grass_dark = vec3(0.15, 0.33, 0.11);
+uniform vec3 grass_light = vec3(0.36, 0.58, 0.21);
 uniform vec3 grass_dry = vec3(0.55, 0.52, 0.28);
 uniform vec3 dirt_color = vec3(0.36, 0.28, 0.20);
 uniform vec3 path_color = vec3(0.62, 0.58, 0.51);
@@ -66,7 +66,7 @@ uniform vec3 snow_color = vec3(0.93, 0.94, 0.97);
 // GrassField 可见距离（x=开始淡出，y=完全消失）。超出后地面直接呈现草冠色，
 // 近处草根下的压暗随之退去，避免草叶消失处出现一圈深色接缝。x>=y 表示没有原生草。
 uniform vec2 grass_far = vec2(39.0, 48.0);
-uniform vec3 grass_canopy = vec3(0.36, 0.48, 0.19);
+uniform vec3 grass_canopy = vec3(0.35, 0.54, 0.20);
 
 float hash2(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
