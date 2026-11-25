@@ -101,7 +101,7 @@ local WAKE_LIFE=.34
 local WAKE_STEP=.10     -- 尾迹截面间距（米）
 local HEAD_LIFE=.24     -- 撞击后头部炸开到消失
 local CRASH_SLIDE=.35   -- 撞击后头部惯性前冲
-local WAKE_SIDES=10
+local WAKE_SIDES=14
 -- 外壳侧面轮廓：d = 离锥尖（最前端）的米数，r = 半径（CONE_RADIUS 的倍数）。
 -- 钝圆的弓形前缘领先剑尖 NOSE_LEAD 米 → 最宽处罩住胸口 → 两道向后翘的倒刺 → 收尖的锥身 → 细线尾。
 local CONE_RADIUS=1.05
@@ -238,7 +238,7 @@ function V:ThrustSample(tip)
         local pop=self:Add('burst','thrust',.16,x,y,z,1.6)
         if pop then pop.power=.9 end
         local kick=self:Add('flare','thrust',.20,x-th.dx*.6,y,z-th.dz*.6,.35)
-        if kick then kick.ax,kick.ay,kick.az,kick.from,kick.to,kick.power=-th.dx,0,-th.dz,.30,1.10,.7 end
+        if kick then kick.ax,kick.ay,kick.az,kick.from,kick.to,kick.width,kick.power=-th.dx,0,-th.dz,.30,1.10,.12,.7 end
         self:Draw()
         return
     end
@@ -456,7 +456,7 @@ function V:Pierce(x,y,z,ax,ay,az,strong)
     local line=self:Add('spindle','hit',.30,x+ax*.4,y+ay*.4,z+az*.4,strong and 3.6 or 3.0)
     if line then line.ax,line.ay,line.az,line.width=ax,ay,az,strong and .26 or .2 end
     local ring=self:Add('flare','hit',.24,x,y,z,.40)
-    if ring then ring.ax,ring.ay,ring.az,ring.from,ring.to,ring.power=ax,ay,az,.25,1.40,1 end
+    if ring then ring.ax,ring.ay,ring.az,ring.from,ring.to,ring.width,ring.power=ax,ay,az,.25,1.40,.15,1 end
     -- 绕突进轴的一圈薄片，与轴成 35°：正面看是放射，侧面看是向前的锥
     local ux,uy,uz=0.0,1.0,0.0
     if math.abs(ay)>.9 then ux,uy,uz=1.0,0.0,0.0 end
@@ -490,11 +490,12 @@ function V:Crash(feetY)
     local cx,cy,cz=th.hx-dx*.3,th.hy,th.hz-dz*.3
     local flash=self:Add('burst','crash',.24,cx,cy,cz,3.2)
     if flash then flash.power=1 end
-    local front=self:Add('flare','crash',.30,th.hx+dx*.4,cy,th.hz+dz*.4,.55)
-    if front then front.ax,front.ay,front.az,front.from,front.to,front.power=dx,0,dz,.6,2.4,1 end
+    local front=self:Add('flare','crash',.22,th.hx+dx*.4,cy,th.hz+dz*.4,.22)
+    if front then front.ax,front.ay,front.az,front.from,front.to,front.width,front.power=dx,0,dz,.7,2.2,.08,1 end
     if feetY then
-        local quake=self:Add('flare','crash',.42,th.hx,feetY+.04,th.hz,.45)
-        if quake then quake.ax,quake.ay,quake.az,quake.from,quake.to,quake.power=0,1,0,.5,3.2,.85 end
+        -- 贴地一圈：内缘贴地、外缘向外向上翻起的冠状冲击波
+        local quake=self:Add('flare','crash',.32,th.hx,feetY+.04,th.hz,.32)
+        if quake then quake.ax,quake.ay,quake.az,quake.from,quake.to,quake.width,quake.power=0,1,0,.6,3.0,.10,.85 end
     end
     local rx,rz=dz,-dx
     for i=1,8 do
@@ -871,6 +872,7 @@ function V:Draw()
             local grow=easeOut(u)
             local r=it.from+(it.to-it.from)*grow
             local len=it.size*(1-.5*u)
+            local flareOut=it.width>0 and it.width or .35
             local ax,ay,az=it.ax,it.ay,it.az
             local ux,uy,uz=0.0,1.0,0.0
             if math.abs(ay)>.9 then ux,uy,uz=1.0,0.0,0.0 end
@@ -886,7 +888,7 @@ function V:Draw()
                 local cs,sn=math.cos(a),math.sin(a)
                 local ox,oy,oz=rx*cs+qx*sn,ry*cs+qy*sn,rz*cs+qz*sn
                 local ix,iy,iz=it.px+ox*r,it.py+oy*r,it.pz+oz*r
-                local fx,fy,fz=ix+ax*len+ox*r*.35,iy+ay*len+oy*r*.35,iz+az*len+oz*r*.35
+                local fx,fy,fz=ix+ax*len+ox*r*flareOut,iy+ay*len+oy*r*flareOut,iz+az*len+oz*r*flareOut
                 local arc=r*a
                 if k>0 then
                     vertex(g,lix,liy,liz,ls,0,c);vertex(g,lox,loy,loz,ls,1,c);vertex(g,fx,fy,fz,arc,1,c)
