@@ -182,4 +182,6 @@ void fragment() {
     float fallAlpha=(.88+.12*sheetNoise)*fallEdges*(1.0-die);
     fallAlpha=max(fallAlpha,.96*fall_foam*fallEdges*(1.0-die));
     ALPHA=mix(mix(1.0,.55+.19*strands,cascade),fallAlpha,isFall);
+    // DEBUG：把水渠落水画成实心洋红，确认几何位置。
+    if (stream && isFall>0.5) { ALBEDO=vec3(1.0,0.05,0.9); ALPHA=1.0; EMISSION=vec3(0.3,0.0,0.25); }
 }
