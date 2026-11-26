@@ -23,6 +23,9 @@ local window = 156
 local cedarPost, oakPlankZ, cedarBeamZ = 157,158,159
 local WATER_LEVEL = -.375
 local WATER_VIEW = 0x10000000
+-- 瀑布：水道两壁之间的净宽、底端高度，以及下坠时向外倾出的距离。
+local FALL_LEFT, FALL_RIGHT = -13.375, -10.125
+local FALL_BOTTOM, FALL_LEAN, FALL_TOP = -9.4, .26, .06
 local MIRROR_VIEW = 0x08000000
 -- The mirror keeps direct sun lighting but must not prepare the sun shadow map.
 -- The generated Lua metadata leaves this enum nil; UrhoXRuntime registers 2.
@@ -44,6 +47,19 @@ local function pool(x,z)
     return ((x+7.5)/10)^2 + ((z+5.25)/6.25)^2
 end
 local function channel(x,z) return abs(x+11.75)<1.65 and z < -6 end
+-- 水道南口的真实岸线：从水道内侧向外走到 edge<=0，再二分细化到厘米级。
+-- 水帘上沿按这条线走，才能贴着潭面和两壁，而不是按格子取整留下台阶。
+local function shorelineZ(x)
+    local z=-5.5
+    while z>-34 and edge(x,z)>0 do z=z-.5 end
+    if edge(x,z)>0 then return nil end
+    local inside,outside=z+.5,z
+    for _=1,6 do
+        local m=(inside+outside)*.5
+        if edge(x,m)>0 then inside=m else outside=m end
+    end
+    return (inside+outside)*.5
+end
 function H.DragonLandingPosition() return Perch.SurfacePosition(H) end
 local function top(x,z)
     -- The water mesh occupies half-metre cells. Keep the submerged columns on that footprint.
@@ -1500,21 +1516,66 @@ local function water(scene)
         if waterBed(x+.25,z+.25) then
             local h=WATER_LEVEL
             quad(Vector3(x,h,z),Vector3(x,h,z+.5),Vector3(x+.5,h,z+.5),Vector3(x+.5,h,z),false)
-            if channel(x+.25,z+.25) and edge(x+.25,z-.25)<=0 then
-                local low=-9.5-2*cos(x*3)
-                quad(Vector3(x,h,z),Vector3(x+.5,h,z),Vector3(x+.5,low,z-.7),Vector3(x,low,z-.7),true)
-            end
         end
     end end
+    -- 瀑布：一条共享顶点的连续水帘。旧实现每个格子单独一片斜板，底边各按
+    -- cos(x*3) 起伏、片与片之间还会重叠露缝，所以上下都对不齐。
+    local function waterfall()
+        local columns=12
+        local xs,zs={},{}
+        for i=0,columns do
+            local x=FALL_LEFT+(FALL_RIGHT-FALL_LEFT)*i/columns
+            xs[i],zs[i]=x,shorelineZ(x) or -17
+        end
+        -- 相邻列取平均，抹掉岸线分段的锯齿；上沿仍然跟着真实岸形走。
+        for i=1,columns-1 do zs[i]=(zs[i-1]+zs[i]*2+zs[i+1])*.25 end
+        local height=WATER_LEVEL+.01-FALL_BOTTOM
+        local function vert(x,y,z,u,v,foam)
+            g:DefineVertex(Vector3(x,y,z))
+            g:DefineNormal(Vector3(0,0,-1))
+            g:DefineTexCoord(Vector2(u,v))
+            g:DefineColor(Color(1,foam and 1 or 0,0,1))
+        end
+        for i=0,columns-1 do
+            local u0,u1=i/columns,(i+1)/columns
+            local a0,a1=zs[i]+FALL_TOP,zs[i+1]+FALL_TOP
+            local b0,b1=zs[i]-FALL_LEAN,zs[i+1]-FALL_LEAN
+            local top=WATER_LEVEL+.01
+            vert(xs[i],top,a0,u0,0,false)
+            vert(xs[i+1],top,a1,u1,0,false)
+            vert(xs[i+1],FALL_BOTTOM,b1,u1,height,false)
+            vert(xs[i],top,a0,u0,0,false)
+            vert(xs[i+1],FALL_BOTTOM,b1,u1,height,false)
+            vert(xs[i],FALL_BOTTOM,b0,u0,height,false)
+        end
+        return (FALL_LEFT+FALL_RIGHT)*.5,(zs[0]+zs[columns])*.5,height
+    end
+    local fallX,fallZ,fallHeight=waterfall()
     g:Commit()
     local mat=Material:new()
     if mat:SetSurfaceShader('Shaders/BLGL/HomeSpring.shader') then
         H.spring=mat
+        -- 竖直米数：流速、唇口与落底泡沫带都按真实落差换算，长帘不会被拉长。
+        mat:SetShaderParameter('fall_height',Variant(fallHeight))
     else
         mat:SetTechnique(0,cache:GetResource('Technique','Techniques/PBR/PBRNoTextureAlpha.xml'))
         mat:SetShaderParameter('MatDiffColor',Variant(Color(.19,.62,.60,.76)))
     end
     g:SetMaterial(mat);g.castShadows=false
+    -- 水花：上唇的小飞溅 + 落底的白雾与水滴。挂在同一节点下，家园卸载时一起移除。
+    local cascadeParticle=rawget(_G,'CascadeParticle')
+    if cascadeParticle and cascadeParticle.SpawnEmitterAttached then
+        local splash=cache:GetResource('CascadeParticleSystem','Effects/Water/WaterfallSplash.effect')
+        if splash then
+            cascadeParticle.SpawnEmitterAttached(splash,node,
+                Vector3(fallX,FALL_BOTTOM+.15,fallZ-FALL_LEAN-.25),Quaternion(),Vector3.ONE,false)
+        end
+        local lip=cache:GetResource('CascadeParticleSystem','Effects/Water/WaterfallLip.effect')
+        if lip then
+            cascadeParticle.SpawnEmitterAttached(lip,node,
+                Vector3(fallX,WATER_LEVEL+.02,fallZ+FALL_TOP-.08),Quaternion(),Vector3.ONE,false)
+        end
+    end
 end
 local function shoreDetails(world)
     local rng=Noise.Rng(9423)

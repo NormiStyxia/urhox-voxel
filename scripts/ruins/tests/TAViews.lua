@@ -97,6 +97,12 @@ local VIEWS = {
         { name = "home_stone_day", stage = 0, hour = 12 + 19 / 60, pos = Vector3(HX + 5.6, HB + 3.9, -10.5), look = Vector3(HX + 2, HB + 2.2, -8.1) },
         { name = "home_stone_night", stage = 0, hour = 21.5, pos = Vector3(HX + 5.6, HB + 3.9, -10.5), look = Vector3(HX + 2, HB + 2.2, -8.1) },
     },
+    waterfall = {
+        -- 水道南口的瀑布：侧下方看整条水帘，再回到唇口看落水衔接。
+        { name = "home_waterfall_side", stage = 0, hour = 13, pos = Vector3(HX - 22, HB - 3.5, -29), look = Vector3(HX - 11.7, HB - 3.8, -17.5) },
+        { name = "home_waterfall_lip", stage = 0, hour = 12 + 19 / 60, pos = Vector3(HX - 7.4, HB + 2.0, -10.2), look = Vector3(HX - 11.7, HB - 4.2, -18.2) },
+        { name = "home_waterfall_night", stage = 0, hour = 21.5, pos = Vector3(HX - 22, HB - 3.5, -29), look = Vector3(HX - 11.7, HB - 3.8, -17.5) },
+    },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
         { name = "house_forge_n", stage = 3, hour = 21.5, pos = Vector3(HX - 15.5, HB + 2.2, -0.5), look = Vector3(HX - 19, HB + 1.2, 5.5) },
