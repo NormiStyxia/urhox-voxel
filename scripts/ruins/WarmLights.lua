@@ -18,6 +18,8 @@ local P = require('ruins.RuinsPalette').P
 ---@field disposed boolean
 ---@field stage integer|nil
 ---@field on boolean|nil
+---@field focus Vector3|nil
+---@field rankClock number|nil
 ---@field PALETTE table<string, integer>
 ---@field KIND table<string, table>
 local M = {}
@@ -255,7 +257,7 @@ local function Effect(path)
 end
 
 -- o = { kind, pos (Vector3 世界坐标，底部中心), yaw (度), height (路灯), priority (越小越优先拿点光), seed }
----@param o { kind: string, pos: Vector3, yaw: number?, height: number?, priority: number?, seed: number?, drop: number?, range: number?, brightness: number?, first: integer?, last: integer?, home: boolean? }
+---@param o { kind: string, pos: Vector3, yaw: number?, height: number?, priority: number?, seed: number?, drop: number?, range: number?, brightness: number?, first: integer?, last: integer?, home: boolean?, flame: boolean? }
 function M:Add(o)
     local kind = KIND[o.kind]
     assert(kind, 'WarmLights: unknown kind ' .. tostring(o.kind))
@@ -315,7 +317,8 @@ function M:Add(o)
     local lamp = { kind = o.kind, def = kind, node = node, shell = lamp_shell, priority = o.priority or 5, light = nil, fx = {},
         phase = (#self.lamps + 1) * 2.1, first = o.first or 0, last = o.last or 99, shown = true }
     -- 火焰粒子：蜡烛每根一簇，其余一处
-    local fx = Effect(kind.effect)
+    -- flame=false：已有发光体（琥珀灯、灯盒）只补点光，不再塞火苗粒子
+    local fx = o.flame ~= false and Effect(kind.effect) or nil
     if fx then
         local points = flames or { flame }
         for _, p in ipairs(points) do
@@ -341,21 +344,35 @@ function M:Add(o)
     -- 远处的点光直接淡出，只留火焰和自发光
     light.drawDistance = o.kind == 'campfire' and 70 or 45
     light.fadeDistance = light.drawDistance * .75
+    light.enabled = false
     lamp.light = light
+    lamp.w = 0
     lamp.brightness = o.brightness or kind.brightness
     self.lamps[#self.lamps + 1] = lamp
     return lamp
 end
 
 -- 点光预算：按 priority 排序后前 N 盏发光；其余只保留火焰。
+-- 设了 focus（SetFocus）时改按「距离 + priority×4 米」排序，只点亮玩家身边的灯。
 function M:SetLightBudget(n)
     self.lightBudget = math.max(0, math.floor(n))
     local order = {}
     for _, l in ipairs(self.lamps) do if l.shown then order[#order + 1] = l end end
-    table.sort(order, function(a, b) if a.priority ~= b.priority then return a.priority < b.priority end return a.phase < b.phase end)
+    local f = self.focus
+    if f then
+        for _, l in ipairs(order) do l.rank = (l.node.worldPosition - f):Length() + l.priority * 4 end
+        table.sort(order, function(a, b) if a.rank ~= b.rank then return a.rank < b.rank end return a.phase < b.phase end)
+    else
+        table.sort(order, function(a, b) if a.priority ~= b.priority then return a.priority < b.priority end return a.phase < b.phase end)
+    end
     for _, l in ipairs(self.lamps) do l.lit = false end
     for i, l in ipairs(order) do l.lit = i <= self.lightBudget end
-    for _, l in ipairs(self.lamps) do if not l.lit then l.light.brightness = 0 end end
+end
+
+-- 动态预算的焦点（玩家位置）；每 0.5 秒重排一次，换灯时点光淡入淡出
+---@param pos Vector3|nil
+function M:SetFocus(pos)
+    self.focus = pos
 end
 
 -- 家园房屋阶段：只显示 first..last 覆盖当前阶段的灯（废墟阶段没有室内灯）
@@ -403,14 +420,25 @@ function M:Update(dt, dn)
         end
     end
     if not on then return end
+    if self.focus then
+        self.rankClock = (self.rankClock or 0) + dt
+        if self.rankClock >= .5 then self.rankClock = 0; self:SetLightBudget(self.lightBudget) end
+    end
     local t = self.clock
+    local rate = math.min(1, dt * 2)
     for _, l in ipairs(self.lamps) do
-        if l.lit then
+        local target = l.lit and 1 or 0
+        if l.w ~= target then
+            l.w = l.w + math.max(-rate, math.min(rate, target - l.w))
+            -- 权重归零的点光整个关掉（亮度 0 的灯仍会参与光照批次）
+            l.light.enabled = l.w > 0
+        end
+        if l.w > 0 then
             local p = l.phase
             -- 明火闪烁更大，灯笼与蜡烛（玻璃罩内 / 小火苗）更稳
             local amp = (l.kind == 'campfire' or l.kind == 'torch') and 1 or .45
             local flicker = 1 + amp * (.05 * math.sin(t * 7.3 + p) + .03 * math.sin(t * 13.1 + p * 1.7) + .02 * math.sin(t * 23.7 + p * .6))
-            l.light.brightness = l.brightness * k * flicker
+            l.light.brightness = l.brightness * k * flicker * l.w
         end
     end
 end
