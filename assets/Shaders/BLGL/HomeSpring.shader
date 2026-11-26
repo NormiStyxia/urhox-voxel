@@ -17,9 +17,12 @@ uniform vec4 foot_wave4 = vec4(0.0);
 uniform vec4 zone_fallback = vec4(0.0);
 // W=1 for voxel streams, whose vertex colours encode palette IDs and lack flow UVs.
 uniform vec4 stream_frame = vec4(0.0);
+// 水帘高度（米）。UV.y 直接存离唇口的垂直距离，流速与泡沫带不随落差变形。
+uniform float fall_height = 9.8;
 varying float cascade;
 varying vec2 flow_uv;
 varying float foam_bank;
+varying float fall_foam;
 
 vec2 phases(vec2 p, float t) {
     return vec2(dot(p,vec2(.86,1.25))-t*1.1, dot(p,vec2(-1.65,.92))+t*1.45);
@@ -27,6 +30,7 @@ vec2 phases(vec2 p, float t) {
 void vertex() {
     flow_uv=UV;
     foam_bank=0.0;
+    fall_foam=0.0;
     cascade=COLOR.r;
     if (stream_frame.w>1.5) {
         foam_bank=COLOR.g;
@@ -40,6 +44,8 @@ void vertex() {
     } else {
         vec2 waves=sin(phases(UV,TIME));
         VERTEX.y+=dot(waves,vec2(.028,.012))*(1.0-cascade)*smoothstep(-16.0,-13.0,UV.y);
+        // 水帘顶点带：R=帘体，G=泡沫。体素流（R 存调色板号）不进这个分支。
+        fall_foam=cascade>0.5 ? step(0.5,COLOR.g) : 0.0;
     }
 }
 float depth_at(vec2 uv, mat4 inv_proj, sampler2D depth_map) {
@@ -74,8 +80,18 @@ void fragment() {
     }
     vec3 pool_normal=normalize(vec3(-slope.x,1.0,-slope.y));
     float strands=.5+.5*sin(flow_uv.x*9.0+sin(flow_uv.y*1.3+TIME*4.5));
+    // 水帘：UV.x 横跨水道宽度，UV.y 是从唇口量起的垂直米数。两套不同速度的
+    // 竖向条纹让水幕知道自己"在往下走"，而不是整片一起闪。
+    float fallT=clamp(flow_uv.y/max(fall_height,0.5),0.0,1.0);
+    float isFall=step(0.5,cascade);
+    float flow=flow_uv.y*.9+TIME*2.6;
+    float laneA=sin(flow_uv.x*27.0+sin(flow_uv.x*6.3+flow*.25)*1.2+flow*1.9);
+    float laneB=sin(flow_uv.x*61.0-flow*3.1);
+    float fallEdges=smoothstep(0.0,0.055,flow_uv.x)*(1.0-smoothstep(0.945,1.0,flow_uv.x));
+    float sheetNoise=clamp(.5+.30*laneA+.16*laneB,0.0,1.0);
     vec3 sheet=vec3(.12*(strands-.5),.06,-1.0);
     if (stream_frame.w>0.5) { sheet=NORMAL+vec3(.10*wind.x,.06,.10*wind.y); }
+    else if (cascade>0.5) { sheet=normalize(NORMAL+vec3(.16*laneB,.05,0.0)); }
     NORMAL=normalize(mix(pool_normal,sheet,cascade));
     vec3 view_pos=(VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
     float surface_depth=abs(view_pos.z);
@@ -116,14 +132,25 @@ void fragment() {
     RADIANCE=vec4((local_light*local_weight+zone_fallback.rgb*fallback_weight)/max(weight,.001),weight);
     float crest=min(ripple.z,1.0);
     vec3 scatter=vec3(.025,.135,.119)*(1.0-transmit)*(1.0-fres)+vec3(.12,.24,.22)*crest;
-    ALBEDO=mix(scatter,mix(vec3(.11,.38,.40),vec3(.40,.67,.66),strands),cascade);
-    float foam=foam_bank*smoothstep(.28,.78,strands+.14*wind.x);
-    ALBEDO=mix(ALBEDO,vec3(.63,.82,.76),foam*.70);
+    vec3 poolColor=mix(vec3(.11,.38,.40),vec3(.40,.67,.66),strands);
+    // 水帘比潭面亮一档：只透一层薄水，靠竖向条纹和上下口泡沫读出体积。
+    vec3 fallColor=mix(vec3(.22,.45,.47),vec3(.62,.81,.80),sheetNoise);
+    ALBEDO=mix(mix(scatter,poolColor,cascade),fallColor,isFall);
+    // 唇口薄白边 + 落底飞沫 + 独立泡沫面片。
+    float lipFoam=(1.0-smoothstep(0.015,0.085,fallT))*isFall;
+    float baseFoam=smoothstep(.82,.97,fallT)*isFall;
+    float foam=clamp(foam_bank*smoothstep(.28,.78,strands+.14*wind.x)+lipFoam+baseFoam+fall_foam,0.0,1.0);
+    ALBEDO=mix(ALBEDO,vec3(.72,.86,.85),foam*.82);
     // Opaque scene colour already includes Zone fog; the Forward mirror fogs
     // its own shore geometry. Fogging this composite would haze both twice.
-    EMISSION=texture(scene_color,bend).rgb*transmit*(1.0-fres)*(1.0-cascade)*(1.0-.65*foam);
+    EMISSION=texture(scene_color,bend).rgb*transmit*(1.0-fres)*(1.0-cascade)*(1.0-.65*foam)
+        +vec3(.012,.024,.026)*isFall;
     // PBR supplies the moving sun, moon and local fire highlights in their
     // actual light colours. Small differences in facet roughness break up the path.
     ROUGHNESS=mix(.12+.045*wind.x+.035*crest,.29,cascade); METALLIC=0.0; SPECULAR=mix(.25,.48,cascade);
-    ALPHA=mix(1.0,.55+.19*strands,cascade);
+    // 水帘横向收边、末端化雾；潭面保持原来的透明度曲线。
+    float fallAlpha=clamp(.52+.26*(sheetNoise-.5),.30,.78)*fallEdges;
+    fallAlpha*=1.0-.80*smoothstep(.86,1.0,fallT);
+    fallAlpha=max(fallAlpha,.86*fall_foam*fallEdges);
+    ALPHA=mix(mix(1.0,.55+.19*strands,cascade),fallAlpha,isFall);
 }
