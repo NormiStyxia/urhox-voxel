@@ -9,8 +9,8 @@ local touchCount,touchPan=0,nil
 local ink={49,62,68}; local muted={86,100,98};local edge={137,151,143}
 local paper={226,226,207};local light={250,244,222};local line={183,192,180}
 local green={46,82,75};local gold={215,177,102};local red={134,69,52}
-local names={ruins='时之遗迹',home='家园小岛'}
-local ids={'ruins','home'}
+local names={ruins='时之遗迹',home='家园小岛',tree='苍翠神木'}
+local ids={'ruins','home','tree'}
 -- The Maker 1920px preview scales the logical map several times. 5px keeps
 -- the labels at the same visual density as the 6px single-file reference.
 local mapFontSize=5
@@ -241,12 +241,17 @@ function Map.StepClosing()
 end
 local function selectIsland(id)
     if not id then return end
-    if selected~=id then
-        selected,notice,pointed=id,nil,nil
-        view.targetYaw=id=='ruins' and -.32 or .32
-    else
-        selected,notice,pointed=id,nil,nil
+    selected,notice,pointed=id,nil,nil
+    if id=='ruins' then view.targetYaw=-.32
+    elseif id=='home' then view.targetYaw=.32
+    elseif id=='tree' then view.targetYaw=0
     end
+end
+local function selectNext(delta)
+    local idx=1
+    for i,id in ipairs(ids) do if selected==id then idx=i end end
+    local nextIdx=math.max(1,math.min(#ids,idx+delta))
+    selectIsland(ids[nextIdx])
 end
 local function travel()
     if selected==current then return end
@@ -256,16 +261,18 @@ end
 function Map.Key(key)
     if key==KEY_M or key==KEY_ESCAPE then dismiss()
     elseif progress()<1 or closing then return
-    elseif key==KEY_LEFT or key==KEY_A then selectIsland('ruins')
-    elseif key==KEY_RIGHT or key==KEY_D then selectIsland('home')
+    elseif key==KEY_LEFT or key==KEY_A then selectNext(-1)
+    elseif key==KEY_RIGHT or key==KEY_D then selectNext(1)
     elseif key==KEY_RETURN or key==KEY_SPACE then travel() end
 end
 local function target(x,y,W,H)
     if y>=0 and y<33 and x>W-66 and x<W then return 'close' end
     if y>=H-52 and y<=H-26 then
         if x>=W-90 and x<=W-18 and y>=H-50 and y<=H-28 then return 'travel' end
-        if x>=16 and x<=77 then return 'ruins' end
-        if x>=78 and x<=141 then return 'home' end
+        for i,id in ipairs(ids) do
+            local bx=16+(i-1)*62
+            if x>=bx and x<=bx+58 then return id end
+        end
     end
     if x>=13 and x<W-13 and y>=34 and y<H-54 then return 'chart' end
 end

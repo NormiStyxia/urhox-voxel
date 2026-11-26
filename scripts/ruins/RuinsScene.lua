@@ -31,6 +31,7 @@ local VoidRewind = require("ruins.VoidRewind")
 local TouchInput = require("ui.TouchInput")
 local TouchControls = require("ui.TouchControls")
 local HomeIsland = require("ruins.HomeIsland")
+local TreeIsland = require("ruins.TreeIsland")
 local HomeTrees = require("ruins.HomeTrees")
 local RuinsWarmLayout = require("ruins.RuinsWarmLayout")
 local WarmLights = require("ruins.WarmLights")
@@ -1042,6 +1043,15 @@ local function TravelToRegion(region)
         destination=Vector3(HomeIsland.x+5,HomeIsland.base+.1,HomeIsland.z-12)
         yaw=-28
         lastRuinsLanding=nomi_.safePos
+    elseif region=='tree' then
+        if not Terrain.tree then
+            TreeIsland.Build(world_,scene_,TreeIsland.origin)
+            Terrain.tree=TreeIsland
+            RenderBudget.Apply(scene_)
+        end
+        destination=TreeIsland.EntrancePosition()
+        yaw=0
+        lastRuinsLanding=nomi_.safePos
     else
         destination=lastRuinsLanding or M.SPAWN
         yaw=0
@@ -1055,18 +1065,19 @@ local function TravelToRegion(region)
         HomeIsland.SetWindowLightingActive(false)
         HomeIsland.ReleaseReflection()
     end
-    nomi_.fallbackPos=region=='home' and destination or M.SPAWN
+    nomi_.fallbackPos=(region=='home' or region=='tree') and destination or M.SPAWN
     if M.ride then
         M.ride.pos=destination
         M.ride.vy,M.ride.speed=0,0
     end
     if M.dragonAwake then
-        local nest=region=='home' and HomeIsland.DragonLandingPosition() or M.DRAGON_POS
-        M.ctrl.loco.arenaX=region=='home' and HomeIsland.x or 0
-        M.ctrl.loco.arenaZ=region=='home' and HomeIsland.z or 0
+        local nest=region=='home' and HomeIsland.DragonLandingPosition()
+            or (region=='tree' and TreeIsland.DragonLandingPosition() or M.DRAGON_POS)
+        M.ctrl.loco.arenaX=region=='home' and HomeIsland.x or (region=='tree' and TreeIsland.x or 0)
+        M.ctrl.loco.arenaZ=region=='home' and HomeIsland.z or (region=='tree' and TreeIsland.z or 0)
         M.ctrl:Teleport(nest,M.DRAGON_YAW)
         M.ride.wander.center=nest
-        M.ride.aiOff=region=='home' or not M.settled
+        M.ride.aiOff=region=='home' or region=='tree' or not M.settled
         M.ctrl.input.move,M.ctrl.input.turn=0,0
         if M.ctrl.state=='WALK' then M.ctrl:Request('IDLE') end
     end
@@ -2708,7 +2719,7 @@ function M.Stop()
     WorldMap.Close(); TouchControls.onMap=nil
     if homeJob then homeJob:Cancel();homeJob=nil end
     HomeTrees.Stop()
-    HomeIsland.Stop(); HomeIsland.GetHouseOccupants=nil; Terrain.home=nil; lastRuinsLanding=nil
+    HomeIsland.Stop(); HomeIsland.GetHouseOccupants=nil; Terrain.home=nil; Terrain.tree=nil; lastRuinsLanding=nil
     if M.warm then M.warm:Release(false); M.warm=nil end
     SettingsMenu.Stop()
     PerformanceHUD.Stop()
