@@ -98,9 +98,12 @@ local VIEWS = {
         { name = "home_stone_night", stage = 0, hour = 21.5, pos = Vector3(HX + 5.6, HB + 3.9, -10.5), look = Vector3(HX + 2, HB + 2.2, -8.1) },
     },
     waterfall = {
-        -- 水道南口的瀑布：侧下方看整条水帘，再回到唇口看落水衔接。
+        -- 水道南口的瀑布：正前方看上下对齐，侧下方看整条水帘，再回到唇口看落水衔接。
+        { name = "home_waterfall_front", stage = 0, hour = 12 + 40 / 60, pos = Vector3(HX - 11.7, HB - 3.0, -31), look = Vector3(HX - 11.7, HB - 3.9, -17.5) },
         { name = "home_waterfall_side", stage = 0, hour = 13, pos = Vector3(HX - 22, HB - 3.5, -29), look = Vector3(HX - 11.7, HB - 3.8, -17.5) },
-        { name = "home_waterfall_lip", stage = 0, hour = 12 + 19 / 60, pos = Vector3(HX - 7.4, HB + 2.0, -10.2), look = Vector3(HX - 11.7, HB - 4.2, -18.2) },
+        { name = "home_waterfall_lip", stage = 0, hour = 12 + 19 / 60, pos = Vector3(HX - 13.6, HB + 1.5, -21.5), look = Vector3(HX - 11.7, HB - .4, -17.6) },
+        { name = "home_waterfall_crest", stage = 0, hour = 12.5, pos = Vector3(HX - 11.7, HB - .05, -22.6), look = Vector3(HX - 11.7, HB - .55, -17.4) },
+        { name = "home_waterfall_top", stage = 0, hour = 12.5, pos = Vector3(HX - 11.7, HB + 7.5, -16.2), look = Vector3(HX - 11.7, HB - .5, -17.4) },
         { name = "home_waterfall_night", stage = 0, hour = 21.5, pos = Vector3(HX - 22, HB - 3.5, -29), look = Vector3(HX - 11.7, HB - 3.8, -17.5) },
     },
     forge = {
@@ -207,8 +210,11 @@ function TAViews_PostUpdate(eventType, eventData)
     if wait == 0 then pendingName = v.name end
 end
 
-V.atFrame(4, function()
+local armed = false
+local function Arm()
+    if armed then return true end
     game = _G["RUINS"]
+    if not game or not game.nomiCtl then return false end
     local Settings = require("ruins.GameSettings")
     Settings.Set("quality", "high")
     Settings.Set("volumetric", false)
@@ -219,4 +225,19 @@ V.atFrame(4, function()
     if root and root.SetVisible then root:SetVisible(false) end
     SubscribeToEvent("PostUpdate", "TAViews_PostUpdate")
     print("TAViews: armed set=" .. set .. " views=" .. #views)
+    armed = true
+    return true
+end
+-- 场景加载时长会随机器波动：用一个本地脚本节点Poll，等 RUINS 就绪再武装。
+-- 不能用 V.atFrame 只赌某一帧，也不能用全局 Update 订阅（会顶掉游戏自己的处理函数）。
+local bootstrap = Node()
+local poller = bootstrap:CreateScriptObject('LuaScriptObject')
+local waits = 0
+poller:SubscribeToEvent('Update', function()
+    waits = waits + 1
+    if Arm() then
+        bootstrap:Remove()
+    elseif waits % 120 == 0 then
+        print("TAViews: waiting for RUINS, updates=" .. waits)
+    end
 end)

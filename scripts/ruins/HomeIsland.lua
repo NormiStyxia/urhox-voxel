@@ -23,9 +23,12 @@ local window = 156
 local cedarPost, oakPlankZ, cedarBeamZ = 157,158,159
 local WATER_LEVEL = -.375
 local WATER_VIEW = 0x10000000
--- 瀑布：水道两壁之间的净宽、底端高度，以及下坠时向外倾出的距离。
+-- 瀑布：水道两壁之间的净宽、底端高度、下坠时向外倾出的距离，以及帘顶压到
+-- 岸线之外的距离。崖口是按 0.5 米整格生成的，实际石块会探出解析岸线小半格。
 local FALL_LEFT, FALL_RIGHT = -13.375, -10.125
-local FALL_BOTTOM, FALL_LEAN, FALL_TOP = -9.4, .26, .06
+local FALL_BOTTOM, FALL_LEAN, FALL_CREST = -9.4, .55, .45
+-- 唇带从帘顶回到水道内侧这么远，和潭面最后一格水重叠，唇口不会露出干河床。
+local FALL_INNER = .60
 local MIRROR_VIEW = 0x08000000
 -- The mirror keeps direct sun lighting but must not prepare the sun shadow map.
 -- The generated Lua metadata leaves this enum nil; UrhoXRuntime registers 2.
@@ -1521,34 +1524,60 @@ local function water(scene)
     -- 瀑布：一条共享顶点的连续水帘。旧实现每个格子单独一片斜板，底边各按
     -- cos(x*3) 起伏、片与片之间还会重叠露缝，所以上下都对不齐。
     local function waterfall()
-        local columns=12
+        -- 横向一格 0.25 米（3.25 米 = 13 格），和体素网格对齐，水股才不会被切碎。
+        local columns,rows=13,10
         local xs,zs={},{}
+        local outer=math.huge
         for i=0,columns do
             local x=FALL_LEFT+(FALL_RIGHT-FALL_LEFT)*i/columns
             xs[i],zs[i]=x,shorelineZ(x) or -17
+            outer=math.min(outer,zs[i])
         end
         -- 相邻列取平均，抹掉岸线分段的锯齿；上沿仍然跟着真实岸形走。
         for i=1,columns-1 do zs[i]=(zs[i-1]+zs[i]*2+zs[i+1])*.25 end
-        local height=WATER_LEVEL+.01-FALL_BOTTOM
-        local function vert(x,y,z,u,v,foam)
+        local lipY=WATER_LEVEL+.01
+        local height=lipY-FALL_BOTTOM
+        local centre=(FALL_LEFT+FALL_RIGHT)*.5
+        -- 帘顶统一压到最外沿之外：贴解析岸线的话，探出来的石块会把上半截水帘挡成梳齿。
+        local crestZ=outer-FALL_CREST
+        local function spread(x,t) return centre+(x-centre)*(1+.075*t) end
+        local function put(x,y,z,u,v,slope,flat)
             g:DefineVertex(Vector3(x,y,z))
-            g:DefineNormal(Vector3(0,0,-1))
+            -- 帘面外倾时法线跟着抬起，落底那段才吃得到顶光。
+            g:DefineNormal(flat and Vector3(0,1,0) or Vector3(0,slope,-1):Normalized())
             g:DefineTexCoord(Vector2(u,v))
-            g:DefineColor(Color(1,foam and 1 or 0,0,1))
+            g:DefineColor(Color(1,0,0,1))
         end
+        -- 唇带：水面从水道里一路铺到帘顶外沿，水是整片翻出去的，不是从石头缝里漏。
         for i=0,columns-1 do
             local u0,u1=i/columns,(i+1)/columns
-            local a0,a1=zs[i]+FALL_TOP,zs[i+1]+FALL_TOP
-            local b0,b1=zs[i]-FALL_LEAN,zs[i+1]-FALL_LEAN
-            local top=WATER_LEVEL+.01
-            vert(xs[i],top,a0,u0,0,false)
-            vert(xs[i+1],top,a1,u1,0,false)
-            vert(xs[i+1],FALL_BOTTOM,b1,u1,height,false)
-            vert(xs[i],top,a0,u0,0,false)
-            vert(xs[i+1],FALL_BOTTOM,b1,u1,height,false)
-            vert(xs[i],FALL_BOTTOM,b0,u0,height,false)
+            local w0,w1=zs[i]-FALL_INNER,zs[i+1]-FALL_INNER
+            put(xs[i],lipY,w0,u0,0,0,true)
+            put(xs[i+1],lipY,w1,u1,0,0,true)
+            put(xs[i+1],lipY,crestZ,u1,0,0,true)
+            put(xs[i],lipY,w0,u0,0,0,true)
+            put(xs[i+1],lipY,crestZ,u1,0,0,true)
+            put(xs[i],lipY,crestZ,u0,0,0,true)
         end
-        return (FALL_LEFT+FALL_RIGHT)*.5,(zs[0]+zs[columns])*.5,height
+        -- 自由落体的抛物线：越往下越往外倾，整条帘子有弧度，不是一块斜板。
+        for j=0,rows-1 do
+            local t0,t1=j/rows,(j+1)/rows
+            local y0,y1=lipY-height*t0,lipY-height*t1
+            local dz0,dz1=crestZ-FALL_LEAN*t0*t0,crestZ-FALL_LEAN*t1*t1
+            local n0,n1=2*FALL_LEAN*t0/height,2*FALL_LEAN*t1/height
+            for i=0,columns-1 do
+                local u0,u1=i/columns,(i+1)/columns
+                local xl0,xl1=spread(xs[i],t0),spread(xs[i],t1)
+                local xr0,xr1=spread(xs[i+1],t0),spread(xs[i+1],t1)
+                put(xl0,y0,dz0,u0,height*t0,n0)
+                put(xr0,y0,dz0,u1,height*t0,n0)
+                put(xr1,y1,dz1,u1,height*t1,n1)
+                put(xl0,y0,dz0,u0,height*t0,n0)
+                put(xr1,y1,dz1,u1,height*t1,n1)
+                put(xl1,y1,dz1,u0,height*t1,n1)
+            end
+        end
+        return centre,crestZ-FALL_LEAN,height
     end
     local fallX,fallZ,fallHeight=waterfall()
     g:Commit()
@@ -1568,12 +1597,12 @@ local function water(scene)
         local splash=cache:GetResource('CascadeParticleSystem','Effects/Water/WaterfallSplash.effect')
         if splash then
             cascadeParticle.SpawnEmitterAttached(splash,node,
-                Vector3(fallX,FALL_BOTTOM+.15,fallZ-FALL_LEAN-.25),Quaternion(),Vector3.ONE,false)
+                Vector3(fallX,FALL_BOTTOM+.15,fallZ-.22),Quaternion(),Vector3.ONE,false)
         end
         local lip=cache:GetResource('CascadeParticleSystem','Effects/Water/WaterfallLip.effect')
         if lip then
             cascadeParticle.SpawnEmitterAttached(lip,node,
-                Vector3(fallX,WATER_LEVEL+.02,fallZ+FALL_TOP-.08),Quaternion(),Vector3.ONE,false)
+                Vector3(fallX,WATER_LEVEL+.02,fallZ+FALL_LEAN+.06),Quaternion(),Vector3.ONE,false)
         end
     end
 end
