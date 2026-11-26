@@ -164,8 +164,8 @@ void fragment() {
     // actual light colours. Small differences in facet roughness break up the path.
     ROUGHNESS=mix(.12+.045*wind.x+.035*crest,.29,cascade); METALLIC=0.0; SPECULAR=mix(.25,.48,cascade);
     // 水帘横向收边、末端化雾；潭面保持原来的透明度曲线。
-    // 帘体本身要够实：太透会让后面崖壁的暗槽透出来，变成一排竖条。
-    float fallAlpha=(.70+.28*sheetNoise)*fallEdges*(1.0-die);
-    fallAlpha=max(fallAlpha,.90*fall_foam*fallEdges*(1.0-die));
+    // 帘体要接近不透明：和潭面同一水体，透出去就会把崖壁的暗槽读成一排石头。
+    float fallAlpha=(.88+.12*sheetNoise)*fallEdges*(1.0-die);
+    fallAlpha=max(fallAlpha,.96*fall_foam*fallEdges*(1.0-die));
     ALPHA=mix(mix(1.0,.55+.19*strands,cascade),fallAlpha,isFall);
 }

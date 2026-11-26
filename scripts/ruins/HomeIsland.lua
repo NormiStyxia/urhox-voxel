@@ -1541,23 +1541,24 @@ local function water(scene)
         -- 帘顶统一压到最外沿之外：贴解析岸线的话，探出来的石块会把上半截水帘挡成梳齿。
         local crestZ=outer-FALL_CREST
         local function spread(x,t) return centre+(x-centre)*(1+.075*t) end
-        local function put(x,y,z,u,v,slope,flat)
+        local function put(x,y,z,u,v,slope,flat,pool)
             g:DefineVertex(Vector3(x,y,z))
             -- 帘面外倾时法线跟着抬起，落底那段才吃得到顶光。
             g:DefineNormal(flat and Vector3(0,1,0) or Vector3(0,slope,-1):Normalized())
             g:DefineTexCoord(Vector2(u,v))
-            g:DefineColor(Color(1,0,0,1))
+            -- R 通道区分潭面水和落水帘：唇带按潭面着色，才不会在崖口糊成一块白板。
+            g:DefineColor(Color(pool and 0 or 1,0,0,1))
         end
         -- 唇带：水面从水道里一路铺到帘顶外沿，水是整片翻出去的，不是从石头缝里漏。
         for i=0,columns-1 do
             local u0,u1=i/columns,(i+1)/columns
             local w0,w1=zs[i]-FALL_INNER,zs[i+1]-FALL_INNER
-            put(xs[i],lipY,w0,u0,0,0,true)
-            put(xs[i+1],lipY,w1,u1,0,0,true)
-            put(xs[i+1],lipY,crestZ,u1,0,0,true)
-            put(xs[i],lipY,w0,u0,0,0,true)
-            put(xs[i+1],lipY,crestZ,u1,0,0,true)
-            put(xs[i],lipY,crestZ,u0,0,0,true)
+            put(xs[i],lipY,w0,u0,0,0,true,true)
+            put(xs[i+1],lipY,w1,u1,0,0,true,true)
+            put(xs[i+1],lipY,crestZ,u1,0,0,true,true)
+            put(xs[i],lipY,w0,u0,0,0,true,true)
+            put(xs[i+1],lipY,crestZ,u1,0,0,true,true)
+            put(xs[i],lipY,crestZ,u0,0,0,true,true)
         end
         -- 自由落体的抛物线：越往下越往外倾，整条帘子有弧度，不是一块斜板。
         for j=0,rows-1 do

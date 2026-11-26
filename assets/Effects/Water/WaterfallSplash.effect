@@ -7,17 +7,17 @@
             <Rate type="Constant" constant="30"/>
         </Spawn>
         <Modules>
-            <Module type="Lifetime"><Lifetime type="Uniform" min="1.6" max="2.8"/></Module>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="1.8" max="3.0"/></Module>
             <Module type="Location"><StartLocation type="Uniform" min="-1.9 -0.20 -0.45" max="1.9 0.12 0.45"/></Module>
             <Module type="Velocity"><StartVelocity type="Uniform" min="-0.45 0.10 -0.40" max="0.45 0.58 0.40"/></Module>
             <Module type="AccelerationDrag"><DragCoefficientRaw type="Constant" constant="1.7"/></Module>
-            <Module type="Size"><StartSize type="Uniform" min="1.0 1.0 1.0" max="2.0 2.0 2.0"/></Module>
-            <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="0.45 0.45 0.45"/><Point inVal="0.5" outVal="1.0 1.0 1.0"/><Point inVal="1" outVal="1.6 1.6 1.6"/></LifeMultiplier></Module>
+            <Module type="Size"><StartSize type="Uniform" min="1.4 1.4 1.4" max="2.4 2.4 2.4"/></Module>
+            <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="0.45 0.45 0.45"/><Point inVal="0.5" outVal="1.0 1.0 1.0"/><Point inVal="1" outVal="1.55 1.55 1.55"/></LifeMultiplier></Module>
             <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
             <Module type="RotationRate"><StartRotationRate type="Uniform" min="-12" max="12"/></Module>
             <Module type="ColorOverLife">
                 <ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.84 0.94 0.95"/><Point inVal="1" outVal="0.70 0.82 0.86"/></ColorOverLife>
-                <AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.20" outVal="0.19"/><Point inVal="0.62" outVal="0.12"/><Point inVal="1" outVal="0"/></AlphaOverLife>
+                <AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.22" outVal="0.14"/><Point inVal="0.62" outVal="0.09"/><Point inVal="1" outVal="0"/></AlphaOverLife>
             </Module>
         </Modules>
     </Emitter>
