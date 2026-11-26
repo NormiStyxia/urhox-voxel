@@ -50,19 +50,29 @@ local function SurfaceSprites(root, name, material, count)
 end
 
 ---@param root Node
-local function NewContact(root)
+local function NewContact(root, flame)
     local smoke = Material:new()
     assert(smoke:SetSurfaceShader('Shaders/BLGL/ParticleSmokeSoft.shader'), 'Frost mist shader unavailable')
+    local crest = smoke
+    if flame then
+        crest = Material:new()
+        assert(crest:SetSurfaceShader('Shaders/BLGL/WeaponDustRing.shader'), 'Flame impact ring shader unavailable')
+    end
     ---@class DragonStreamContact
     local contact = {
-        core=SurfaceSprites(root, 'FrostContactGlow', smoke, 1),
+        core=SurfaceSprites(root, flame and 'FlameContactGlow' or 'FrostContactGlow', smoke, 1),
+        flame=flame,
         waves={}, nextWave=1, mistAt=0, burstAt=0, idleBurstAt=0, coreStrength=0, coreAt=0,
         lastPos=nil, lastNormal=nil, lastVolume=nil,
-        chips=VoxelFX.Motes(root, 'ContactIce', 32, 'star', true),
+        chips=VoxelFX.Motes(root, flame and 'LavaSparks' or 'ContactIce', flame and 64 or 32, flame and 'square' or 'star', true),
         chipColors={},
     }
     for i = 1, math.ceil(WAVE_LIFE / WAVE_INTERVAL) do
-        contact.waves[i] = SurfaceSprites(root, 'FrostMist' .. i, smoke, LOBES + 1)
+        contact.waves[i] = SurfaceSprites(root, (flame and 'FlameContactRing' or 'FrostMist') .. i, crest, flame and 1 or LOBES + 1)
+    end
+    if flame then
+        contact.chipColors = {Color(1,.96,.66,1), Color(1,.66,.12,1), Color(1,.24,.035,.95), Color(.60,.045,.025,.55)}
+        return contact
     end
     for i = 1, 12 do
         local u = (i-1)/11
@@ -81,7 +91,7 @@ local function AgeContact(c, dt, time)
         local pulse = .90 + .10 * math.sin(time * 11)
         local size = c.core.radius * pulse
         b.size = Vector2(size, size)
-        b.color = Color(.84, .97, 1, .78 * opacity * pulse)
+        b.color = c.flame and Color(1,.92,.54,.95*opacity*pulse) or Color(.84, .97, 1, .78 * opacity * pulse)
         c.core.sprites:Commit()
         c.core.node.enabled = opacity > 0
     end
@@ -95,21 +105,29 @@ local function AgeContact(c, dt, time)
             local size = wave.radius * (.58 + .86*sweep)
             local fade = (1-u)^1.55
 
-            -- A continuous thin sheet moves with the softer crests, including
-            -- after release when the anchored core has already faded out.
-            local sheet = wave.sprites:GetBillboard(LOBES)
-            local sheetSize = spread + .77*size
-            sheet.size = Vector2(sheetSize, sheetSize)
-            sheet.rotation = math.deg(wave.angle)
-            sheet.color = Color(.31, .70, .89, .30*fade)
-            local crestColor = Color(.46+.14*u, .80+.07*u, .98, .35*fade)
-            for i = 0, LOBES-1 do
-                local a = wave.angle + TAU*i/LOBES + .25*u
-                local b = wave.sprites:GetBillboard(i)
-                b.position = Vector3(math.cos(a)*spread, math.sin(a)*spread, .04*u)
-                b.size = Vector2(size, size*(.86+.07*math.sin(a)))
-                b.rotation = math.deg(a) + 90
-                b.color = crestColor
+            if c.flame then
+                local ring = wave.sprites:GetBillboard(0)
+                local reach = wave.radius * (.28 + 1.24*sweep)
+                ring.size = Vector2(reach, reach)
+                ring.rotation = math.deg(wave.angle)
+                ring.color = Color(1, .20 + .56*fade, .045 + .24*fade, .84*fade)
+            else
+                -- A continuous thin sheet moves with the softer crests, including
+                -- after release when the anchored core has already faded out.
+                local sheet = wave.sprites:GetBillboard(LOBES)
+                local sheetSize = spread + .77*size
+                sheet.size = Vector2(sheetSize, sheetSize)
+                sheet.rotation = math.deg(wave.angle)
+                sheet.color = Color(.31, .70, .89, .30*fade)
+                local crestColor = Color(.46+.14*u, .80+.07*u, .98, .35*fade)
+                for i = 0, LOBES-1 do
+                    local a = wave.angle + TAU*i/LOBES + .25*u
+                    local b = wave.sprites:GetBillboard(i)
+                    b.position = Vector3(math.cos(a)*spread, math.sin(a)*spread, .04*u)
+                    b.size = Vector2(size, size*(.86+.07*math.sin(a)))
+                    b.rotation = math.deg(a) + 90
+                    b.color = crestColor
+                end
             end
             wave.sprites:Commit()
         end
@@ -146,14 +164,20 @@ local function EmitContact(c, hit, dir, radius, time, strength)
     if not swept and time < c.idleBurstAt then return end
     c.burstAt, c.idleBurstAt = time + .12, time + .29
     c.lastPos, c.lastNormal, c.lastVolume = hit.position, normal, hit.volume
-    local count = swept and 7 or 3
+    local count = c.flame and (swept and 13 or 7) or (swept and 7 or 3)
     local phase = math.random()*TAU
     for i = 1, count do
         local angle = phase + (i + .4*math.random())*TAU/count
         local tangent = rotation * Vector3(math.cos(angle), math.sin(angle), 0)
-        c.chips:Spawn({pos=pos+tangent*.22*radius,
-            vel=tangent*((3.5+math.random()*2.4)*radius) + normal*(.35+.85*math.random()),
-            life=.30+.16*math.random(), size=.068+.063*math.random(), drag=1.7, colors=c.chipColors})
+        if c.flame then
+            c.chips:Spawn({pos=pos+tangent*.12*radius,
+                vel=tangent*((1.8+math.random()*2.7)*radius) + normal*(.9+1.65*math.random()),
+                grav=6, life=.29+.21*math.random(), size=.040+.047*math.random(), drag=1.2, colors=c.chipColors})
+        else
+            c.chips:Spawn({pos=pos+tangent*.22*radius,
+                vel=tangent*((3.5+math.random()*2.4)*radius) + normal*(.35+.85*math.random()),
+                life=.30+.16*math.random(), size=.068+.063*math.random(), drag=1.7, colors=c.chipColors})
+        end
     end
 end
 
@@ -165,7 +189,8 @@ function M.New(scene,breath)
         strength=0,time=0,castId=0,particles=0,pitch=0,yaw=0,requiresRelease=false},S)
     local root=scene:CreateChild('OrdinaryDragonBreath')
     self.root=root
-    self.node=root:CreateChild('FrostRibbon')
+    self.flame=breath.cfg~=nil and breath.cfg.element=='fire'
+    self.node=root:CreateChild(self.flame and 'FlameJet' or 'FrostRibbon')
     local g=self.node:CreateComponent('CustomGeometry')
     g:BeginGeometry(0,TRIANGLE_LIST)
     for side=0,2 do
@@ -182,8 +207,12 @@ function M.New(scene,breath)
     self.mat=Material:new()
     assert(self.mat:SetSurfaceShader('Shaders/BLGL/DragonStream.shader'),'DragonStream shader unavailable')
     g:SetMaterial(self.mat);self.node.enabled=false
-    self.motes=VoxelFX.Motes(root,'FrostFlecks',96,'square',false)
-    self.contact = NewContact(root)
+    self.motes=VoxelFX.Motes(root,self.flame and 'FlameEmbers' or 'FrostFlecks',96,'square',self.flame)
+    if self.flame then
+        self.mat:SetShaderParameter('flame',Variant(1.0))
+        self.emberColors={Color(1,.78,.24,1),Color(.9,.12,.025,1),Color(1,.48,.06,.84),Color(.53,.035,.015,.40)}
+    end
+    self.contact = NewContact(root,self.flame)
     -- W6: clone only visual sources; real breath/pool state stays untouched.
     self.shaderWarmup=S.ENABLE_SHADER_WARMUP and ShaderWarmup.New(root,self.node,self.motes.bb,breath.rings and breath.rings[1] and breath.rings[1].node or nil) or nil
     self.ctrl.stream=self
@@ -258,18 +287,27 @@ function S:Update(dt,held,target,allowed)
     self.node.scale=Vector3(radius,radius,length)
     self.mat:SetShaderParameter('strength',Variant(self.strength))
     -- Bounded particles complement the ribbon; the ordinary attack has no cinematic crystal forest.
-    self.particles=self.particles+dt*26
+    self.particles=self.particles+dt*(self.flame and 62 or 26)
     while self.particles>=1 do
         self.particles=self.particles-1
         local travel=math.max(.01,length-.2)
         local along=math.random()*travel
-        self.motes:Spawn({pos=origin+dir*along,vel=dir*7,
-            life=math.min(.22,math.max(.01,(travel-along)/7)),size=.045+.045*math.random(),
-            colors={Color(.7,.95,1,.7),Color(.25,.65,.85,.3)},drag=1.2})
+        if self.flame then
+            local angle=math.random()*TAU
+            local radial=self.node.worldRotation*Vector3(math.cos(angle),math.sin(angle),0)
+            local edge=radius*(.12+.88*along/length)
+            self.motes:Spawn({pos=origin+dir*along+radial*(edge*(.56+.40*math.random())),
+                vel=dir*5.5+radial*(.6+math.random()), grav=1.3, drag=1.7,
+                life=math.min(.39,math.max(.01,(travel-along)/6)),size=.035+.038*math.random(),colors=self.emberColors})
+        else
+            self.motes:Spawn({pos=origin+dir*along,vel=dir*7,
+                life=math.min(.22,math.max(.01,(travel-along)/7)),size=.045+.045*math.random(),
+                colors={Color(.7,.95,1,.7),Color(.25,.65,.85,.3)},drag=1.2})
+        end
     end
     if hit.hit and self.strength>.2 then
         local info={pos=hit.position,normal=hit.normal,volume=hit.volume,origin=origin,dir=dir,
-            radius=radius,power=M.POWER,element='frost',ordinary=true,cast='stream:'..self.castId}
+            radius=radius,power=M.POWER,element=self.flame and 'fire' or 'frost',ordinary=true,cast='stream:'..self.castId}
         for _,fn in ipairs(self.breath.listeners) do fn(info) end
         EmitContact(self.contact, hit, dir, radius, self.time, self.strength)
     else

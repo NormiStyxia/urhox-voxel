@@ -17,6 +17,11 @@ Companion.__index = Companion
 local FOLLOW_START = 4.5
 local FOLLOW_STOP = 2.5
 local MOVE_SPEED = 7.8
+local ROAM_SPEED = 3.4      -- 闲逛是小跑，不是赶路
+local STRAFE_SPEED = 5.6    -- 战斗绕圈
+local ROAM_MIN, ROAM_MAX = 1.8, 3.8   -- 闲逛目标离诺米的距离，始终小于起追距离
+local RING_NEAR, RING_FAR, RING_MID = 5, 10, 7
+local LEASH = 13            -- 战斗中离诺米超过这个距离先回防
 
 local function flat(a,b)
     return Vector3(a.x-b.x,0,a.z-b.z)
@@ -33,6 +38,12 @@ local function center(enemy)
     return enemy.position+Vector3(0,1,0)
 end
 
+-- 确定性伪随机：同一实例同一序列，便于离线回归复现。
+local function rand(self)
+    self.seed=(self.seed*1103515245+12345)%2147483648
+    return self.seed/2147483648
+end
+
 local function filterCopy(filter)
     local copy={}
     for id,excluded in pairs(filter) do
@@ -44,7 +55,7 @@ end
 
 function Companion.New(ports)
     local self=setmetatable({ports=ports,mode=4,excluded={},shots={},notices={},cooldown=0,
-        scan=0,noticeTime=0,following=false,wardCooldown=0,wards={},recoil=0},Companion)
+        scan=0,noticeTime=0,following=false,wardCooldown=0,wards={},recoil=0,roam=true,seed=20261126},Companion)
     self.GetMode=function() return self.mode end
     self.SetMode=function(mode)
         if mode~=1 and mode~=2 and mode~=3 and mode~=4 then return false end
@@ -79,6 +90,7 @@ function Companion:CancelAction()
     self.drop,self.target,self.charge=nil,nil,nil
     self.shots={}
     self.scan,self.following=0,false
+    self.roamState,self.strafe=nil,nil
     self.ports.clearFX()
 end
 
@@ -150,12 +162,12 @@ function Companion:Protect(who,info)
     return true
 end
 
-function Companion:Move(goal,dt,stopDistance)
+function Companion:Move(goal,dt,stopDistance,speed)
     local delta=flat(goal,self.position)
     local distance=delta:Length()
     local remaining=distance-(stopDistance or 0)
     if remaining<(stopDistance and .001 or .06) then return 0 end
-    local step=math.min(remaining,MOVE_SPEED*dt)
+    local step=math.min(remaining,(speed or MOVE_SPEED)*dt)
     local dir=delta/distance
     for _,angle in ipairs({0,.65,-.65}) do
         local c,s=math.cos(angle),math.sin(angle)
@@ -168,6 +180,45 @@ function Companion:Move(goal,dt,stopDistance)
         end
     end
     return 0
+end
+
+-- 闲逛：在诺米身边走走停停。目标是围着诺米的环形点，走到后停一会儿再换下一个；
+-- 目标不可站立、或诺米走远时放弃当前目标，交给跟随接管。
+function Companion:Roam(dt,player)
+    local r=self.roamState
+    if not r then r={wait=.3+rand(self)}; self.roamState=r end
+    if r.goal and flat(r.goal,player):Length()>FOLLOW_START-.3 then r.goal=nil end
+    if r.wait>0 then r.wait=r.wait-dt; return 0 end
+    if not r.goal then
+        for _=1,4 do
+            local a,d=rand(self)*math.pi*2,ROAM_MIN+rand(self)*(ROAM_MAX-ROAM_MIN)
+            local q=self.ports.ground(player+Vector3(math.sin(a)*d,0,math.cos(a)*d),player)
+            if q and flat(q,self.position):Length()>1.2 then r.goal=q;break end
+        end
+        if not r.goal then r.wait=.5;return 0 end
+    end
+    local speed=self:Move(r.goal,dt,nil,ROAM_SPEED)
+    if speed==0 then
+        -- 到了就歇一歇；没到却走不动，说明被挡住，换个目标。
+        r.wait=flat(r.goal,self.position):Length()<.2 and .8+rand(self)*1.8 or .4
+        r.goal=nil
+    end
+    return speed
+end
+
+-- 战斗走位：在敌人外圈 5–10 米的环带里绕圈，隔一阵换方向；被挡住立刻反向。
+function Companion:StrafePoint(enemy,away,dist,dt)
+    local s=self.strafe
+    if not s then s={dir=rand(self)<.5 and 1 or -1,time=1.6+rand(self)*1.8}; self.strafe=s end
+    s.time=s.time-dt
+    if s.time<=0 then
+        s.dir=rand(self)<.35 and -s.dir or s.dir
+        s.time=1.6+rand(self)*1.8
+    end
+    local u=away/dist
+    local a=s.dir*.55
+    local c,sn=math.cos(a),math.sin(a)
+    return enemy.position+Vector3(u.x*c-u.z*sn,0,u.z*c+u.x*sn)*RING_MID
 end
 
 function Companion:Enemy()
@@ -265,18 +316,22 @@ function Companion:Update(dt,grounded,paused,engaged)
         return
     end
     local enemy=self.mode==3 and engaged and self:Enemy() or nil
-    local goal,casting
+    local goal,casting,goalSpeed,strafing
     if enemy then
         local away=flat(self.position,enemy.position)
         local dist=away:Length()
-        if dist<5 or dist>10 then
-            if dist<.01 then away=flat(player,enemy.position); dist=away:Length() end
-            goal=enemy.position+(dist>.01 and away/dist or Vector3.FORWARD)*7
+        if dist<.01 then away=flat(player,enemy.position); dist=away:Length() end
+        if dist<RING_NEAR or dist>RING_FAR then
+            goal=enemy.position+(dist>.01 and away/dist or Vector3.FORWARD)*RING_MID
         elseif self.cooldown==0 and self.recoil==0 and not self.ports.wall(self.position+Vector3(0,1.2,0),center(enemy)) then
             if self.target~=enemy then self.charge=0 end
             self.target=enemy
             self.charge=(self.charge or 0)+dt
             casting=true
+        elseif self.roam and flat(player,self.position):Length()>LEASH then
+            goal,goalSpeed=player,MOVE_SPEED   -- 绕得离诺米太远，先回防
+        elseif self.roam then
+            goal,goalSpeed,strafing=self:StrafePoint(enemy,away,dist,dt),STRAFE_SPEED,true
         end
     elseif self.mode==2 and not engaged and grounded then
         if self.scan<=0 then
@@ -305,7 +360,15 @@ function Companion:Update(dt,grounded,paused,engaged)
         self.following=distance>(self.following and FOLLOW_STOP+.001 or FOLLOW_START)
         if self.following then goal,stopDistance=player,FOLLOW_STOP end
     end
-    local speed=goal and self:Move(goal,dt,stopDistance) or 0
+    local speed=0
+    if goal then
+        self.roamState=nil
+        speed=self:Move(goal,dt,stopDistance,goalSpeed)
+        if strafing and speed==0 then self.strafe.time=0;self.strafe.dir=-self.strafe.dir end
+    else
+        if not enemy then self.strafe=nil end
+        if self.roam and not enemy then speed=self:Roam(dt,player) end
+    end
     if enemy then
         local face=flat(enemy.position,self.position)
         self.heading=math.deg(math.atan(face.x,face.z))

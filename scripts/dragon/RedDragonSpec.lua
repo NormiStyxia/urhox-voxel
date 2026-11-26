@@ -36,6 +36,17 @@ Red.WING = setmetatable({
     },
 }, {__index=Base.WING})
 
+-- Seat the rider on the flatter rear of the chest. This offset is expressed
+-- in the base chest frame; the variant builder applies its rest deformation.
+Red.SOCKETS={}
+for i,socket in ipairs(Base.SOCKETS) do
+    if socket.name=="saddle" then
+        Red.SOCKETS[i]={name="saddle",bone="chest",offset={0,.47,-.54}}
+    else
+        Red.SOCKETS[i]=socket
+    end
+end
+
 -- Keep the base anatomy's scale/plate roles, but write only our own palette entries.
 local swatches = {
     BLUE_L={20,0x8C1628}, BLUE_L2={21,0x7A1224}, BLUE_M={22,0x651429}, BLUE_P={23,0xA72639},
@@ -361,15 +372,20 @@ end
 local function AddMane(prims,spike)
     local y,z=spike.base[2],spike.base[3]
     local level=tonumber(spike.bone:sub(-1))
+    -- The saddle is directly behind neck1. Let the scales form a clean
+    -- neckline there; restart the fan low on the flanks of the next segment.
+    if level==1 then return end
+    local span=level==2 and .45 or 1
+    local flank=level==2 and .14 or 0
     for _,side in ipairs({-1,1}) do
         for rank=0,1 do
             local ribs={}
             for _,r in ipairs({{0,.09},{.28,.15},{.60,.12},{.83,.064},{1,.004}}) do
-                local t,half=r[1],r[2]
-                local x=.09+.11*rank+t*(.21+.17*rank)
-                local cy=y-.13*rank+(.24-.18*rank)*t+.08*t*t
+                local t,half=r[1],r[2]*span
+                local x=.09+flank+.11*rank+t*(.21+.17*rank)*span
+                local cy=y-.13*rank+((.24-.18*rank)*t+.08*t*t)*span
                 if level==4 then cy=cy-.13-.22*t end
-                local cz=z+.105-(.59+.09*level-.13*rank)*t
+                local cz=z+.105+flank-(.59+.09*level-.13*rank)*t*span
                 ribs[#ribs+1]={{x,cy-half,cz},{x-.035,cy+half,cz}}
             end
             AddStrip(prims,spike.bone,"mane",side,ribs,.105,FeatherFinish)
@@ -442,7 +458,8 @@ function Red.ExpandRaw()
             p.r={.049,.020}
             p.color=P.CLAW
             prims[#prims+1]=p
-        elseif p.tag ~= "tailblade" and p.tag ~= "horn" and p.tag ~= "cheek" then
+        elseif p.tag ~= "tailblade" and p.tag ~= "horn" and p.tag ~= "cheek"
+            and not (p.bone=="chest" and p.tag=="spike") then
             p.color = BodyColor(p)
             prims[#prims+1] = p
         end

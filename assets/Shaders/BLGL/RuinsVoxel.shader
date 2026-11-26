@@ -562,6 +562,11 @@ void fragment() {
     // Dry limestone has no polish: halve the dielectric highlight on dressed stone.
     SPECULAR = dressed ? pbr.b*0.55 : pbr.b;
     EMISSION = srgb_to_linear(emi.rgb) * emiK * 16.0;
+    vec4 charred = ruins_scorch(VERTEX, NORMAL);
+    if (charred.a > 0.0) {
+        ALBEDO = mix(ALBEDO, vec3(0.026, 0.011, 0.014), charred.a * 0.91);
+        EMISSION += charred.rgb * charred.a;
+    }
     float ice = ruins_frost(VERTEX, NORMAL);
     // Frost is evaluated after all derivatives; a zero mask needs no vein sin/pow or PBR mixes.
     if (ice != 0.0) {

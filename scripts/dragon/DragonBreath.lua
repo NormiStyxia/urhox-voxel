@@ -89,6 +89,20 @@ CFG.large = {
     },
 }
 
+CFG.red_dragon = {
+    name = "烬冠龙焰", style = "flame", element = "fire",
+    total = 1.65, fireStart = 0.50, fireEnd = 1.20,
+    aimDist = 10.0, maxLen = 17.0, wings = 0.68,
+    lightColor = Color(1.0, 0.42, 0.12),
+    keys = {
+        { 0,    { neck=2,   curve=2,  head=-2, jaw=1,  chest=0, pitch=0,  dy=0,    tail=0 } },
+        { 0.43, { neck=-21, curve=-7, head=-9, jaw=12, chest=1, pitch=-5, dy=.04,  tail=5 } },
+        { 0.57, { neck=24,  curve=5,  head=0,  jaw=38, chest=0, pitch=5,  dy=-.10, tail=-4 } },
+        { 1.20, { neck=21,  curve=4,  head=0,  jaw=33, chest=0, pitch=3,  dy=-.06, tail=-2 } },
+        { 1.65, { neck=2,   curve=2,  head=-2, jaw=1,  chest=0, pitch=0,  dy=0,    tail=0 } },
+    },
+}
+
 ---@class DragonAnimationController
 ---@field breathCfg table|nil 当前型号的吐息配置（DragonBreath.New 写入）
 ---@field breathAim number|nil 吐息瞄准：额外的头部俯仰（度）
@@ -297,7 +311,16 @@ function M.New(scene, rig, ctrl, variantId, ground)
         print("DragonBreath: variant " .. tostring(variantId) .. " has no breath")
         return self
     end
-    SetupPalette(self.world)
+    if self.cfg.style == "flame" then
+        if ground then
+            self.world:SetPaletteEntry(78, Color(.12,.075,.075), 2)
+            self.world:SetPaletteEntryPBR(78, .94, 0, .1, Color(0,0,0,0))
+            self.world:SetPaletteEntry(79, Color(.87,.14,.025), 2)
+            self.world:SetPaletteEntryPBR(79, .76, 0, .2, Color(1,.18,.035,.65))
+        end
+    else
+        SetupPalette(self.world)
+    end
     if ground ~= nil then
         self.ground = VoxelFX.GroundPainter(ground.volume, ground.origin, ground.cell, 0)
     end
@@ -331,15 +354,9 @@ function B:Trigger()
     return c.state == "BREATH"
 end
 
-function B:Build(scene)
+local function BuildIce(self, root)
     local cfg, S = self.cfg, self.S
-    local root = scene:CreateChild("DragonBreathFX")
-    root.temporary = true
-    self.root = root
-    ---@type VoxelFXCrystal[]
-    self.crystals = {}
     local frost = (cfg.style == 0)
-
     -- 法阵
     self.runes = {}
     if frost then
@@ -532,6 +549,16 @@ function B:Build(scene)
     end
     self.crystalLinger = frost and 2.2 or 3.0  -- 喷射结束后晶簇停留多久再碎
 
+end
+
+function B:Build(scene)
+    local cfg, S = self.cfg, self.S
+    local frost = cfg.style == 0
+    local root = scene:CreateChild("DragonBreathFX")
+    root.temporary = true
+    self.root, self.crystals = root, {}
+    if cfg.style == "flame" then self:BuildFlame(root) else BuildIce(self, root) end
+
     -- 灯光
     local function MakeLight(name, range)
         local nd = root:CreateChild(name)
@@ -559,13 +586,97 @@ function B:Build(scene)
     self.snd.mouth = Src("mouth")
     self.snd.impact = Src("impact")
     self.snd.extra = Src("extra")
-    self.sounds = frost and {
+    self.sounds = cfg.style=="flame" and {
+        charge="audio/sfx/breath_astral_charge.mp3", blast="audio/sfx/breath_astral_beam.mp3",
+        grow="audio/sfx/cmb_rock_burst_1.mp3",
+    } or frost and {
         charge = "audio/sfx/breath_frost_charge.mp3", blast = "audio/sfx/breath_frost_blast.mp3",
         grow = "audio/sfx/breath_ice_grow.mp3", shatter = "audio/sfx/breath_ice_shatter.mp3",
     } or {
         charge = "audio/sfx/breath_astral_charge.mp3", blast = "audio/sfx/breath_astral_beam.mp3",
         grow = "audio/sfx/breath_astral_impact.mp3", shatter = "audio/sfx/breath_ice_shatter.mp3",
     }
+end
+
+-- The fire palette is also used for heat stages as the ejected material cools.
+local flamePalette={C(.09,.015,.025), C(.73,.045,.07), C(1,.53,.07), C(1,.96,.77)}
+
+local function FlameEmitter(root,name,core,S)
+    return VoxelFX.Emitter(root,name,{
+        kind=core and "square" or "cloud", additive=core, n=math.floor((core and 420 or 300)*FX_COUNT),
+        setup=function(fx)
+            local spread=core and .065 or .18
+            local w=core and .14 or .28
+            fx:SetEmitterType(EMITTER_SPHERE)
+            fx:SetEmitterSize(Vector3(w,w,w)*S)
+            fx:SetMinDirection(Vector3(-spread,-spread,1))
+            fx:SetMaxDirection(Vector3(spread,spread,1))
+            fx:SetMinVelocity((core and 30 or 20)*S)
+            fx:SetMaxVelocity((core and 35 or 26)*S)
+            fx:SetMinTimeToLive(.35)
+            fx:SetMaxTimeToLive(.68)
+            fx:SetMinParticleSize(Vector2(w,w)*S)
+            fx:SetMaxParticleSize(Vector2(w*2,w*2)*S)
+            fx:SetSizeAdd((core and .16 or 1.1)*S)
+            VoxelFX.Steps(fx,core and {
+                {0, flamePalette[4]}, {.13,flamePalette[3]}, {.32,C(1,.24,.035)}, {.53,C(.69,.055,.04,.72)}
+            } or {
+                {0,C(1,.37,.035,.80)}, {.16,C(.92,.13,.025,.68)}, {.36,C(.54,.045,.055,.51)}, {.55,C(.22,.045,.047,.27)}
+            })
+        end,
+    })
+end
+
+-- A surface-aligned mosaic for the ruins' multi-volume ground. Sparse
+-- square gaps and incandescent seams keep the burn mark visibly pixelated.
+local function MakeScorch(root,material,seed)
+    local node=root:CreateChild("LavaScorch")
+    local g=node:CreateComponent("CustomGeometry")
+    g:BeginGeometry(0,TRIANGLE_LIST)
+    local pitch=.21
+    for x=-11,11 do for y=-11,11 do
+        local distance=math.sqrt(x*x+y*y)
+        local noise=VoxelFX.Hash(x*23.9+y*1.7+seed)
+        if distance<8.5+noise*2.7 and noise>.08 then
+            local seam=math.abs(x*.46+math.sin(y*.7+seed)*1.45-y*.38)<.85 or noise>.92
+            local color=seam and C(.98,.17,.035) or C(.13+.09*noise,.065,.065)
+            local function vertex(dx,dy)
+                g:DefineVertex(Vector3((x+dx)*pitch,(y+dy)*pitch,0))
+                g:DefineNormal(Vector3.FORWARD)
+                g:DefineColor(color)
+                g:DefineTexCoord(Vector2(.5,.5))
+            end
+            vertex(-.5,-.5); vertex(.5,-.5); vertex(.5,.5)
+            vertex(-.5,-.5); vertex(.5,.5); vertex(-.5,.5)
+        end
+    end end
+    g:Commit()
+    g:SetMaterial(material)
+    g.castShadows=false
+    node.enabled=false
+    return node
+end
+
+function B:BuildFlame(root)
+    local S=self.S
+    local mouth=MakeRune(root,"FlameMouthRune",1,flamePalette,52,7)
+    mouth.size=2.8*S
+    self.runes={mouth}
+    self.groundRune=MakeRune(root,"FlameGroundRune",1,flamePalette,72,13)
+    self.groundRune.size=8.0*S
+    self.rings={}
+    for i=1,6 do
+        local r=MakeRune(root,"FlameRing"..i,2,flamePalette,64,i*3)
+        r.age=1
+        self.rings[i]=r
+    end
+    self.em={core=FlameEmitter(root,"FlameCore",true,S),mist=FlameEmitter(root,"FlameMist",false,S)}
+    self.beam=MakeBeamSegs(root,1,flamePalette[4],flamePalette[3])
+    SetC(self.beam[1].mat,"dark_color",flamePalette[2])
+    self.motes=VoxelFX.Motes(root,"FlameChargePixels",math.floor(250*FX_COUNT),"square",true)
+    self.debris=VoxelFX.Debris(root,96,true)
+    self.ringTimer=0
+    if not self.ground then self.scorch=MakeScorch(root,VoxelFX.Material("dot",false),7) end
 end
 
 function B:Play(which, src, gain, pitch)
@@ -704,6 +815,154 @@ function B:ShatterCrystals()
     if any then self:Play("shatter", "extra", 0.9, frost and 1.0 or 0.8); self:Kick(0.25) end
 end
 
+-- Only floor impacts leave a burn. In the arena restore the original palette
+-- through GroundPainter; on ruins geometry use a pooled tangent-plane stamp.
+function B:MarkScorch(surface)
+    local pos=surface.position
+    self.scorchAge=0
+    if self.ground then
+        self.paintCenter=pos
+        self.ground:Paint(pos.x,pos.z,2.6*self.S,function(i,k,d)
+            return VoxelFX.Hash(i*4.7+k*2.9)>.64+.18*d and 79 or 78
+        end)
+        self.ground:Flush()
+    else
+        self.scorch.position=pos+surface.normal*.045
+        self.scorch.rotation=Quaternion(Vector3.FORWARD,surface.normal)
+        self.scorch.scale=Vector3(self.S,self.S,1)
+        self.scorch.enabled=true
+    end
+end
+
+function B:CoolScorch(dt)
+    if self.scorchAge==nil then return end
+    self.scorchAge=self.scorchAge+dt
+    if self.scorchAge<1.65 then return end
+    local step=math.max(0,1-math.floor((self.scorchAge-1.65)*8)/6)
+    if self.ground then
+        self.ground:Recede(self.paintCenter.x,self.paintCenter.z,2.6*self.S*step)
+        self.ground:Flush()
+    else
+        self.scorch.enabled=step>0
+        self.scorch.scale=Vector3(self.S*step,self.S*step,1)
+    end
+    if step==0 then self.scorchAge=nil; self.paintCenter=nil end
+end
+
+local function FlameSpiral(self,origin,dir,side,up,remaining)
+    local a=Rand(0,math.pi*2)
+    local radius=Rand(1.2,2.75)*self.S
+    local axial=Rand(.4,1.6)*self.S
+    local start=origin+dir*axial+(side*math.cos(a)+up*math.sin(a))*radius
+    local tone=flamePalette[math.random(2,4)]
+    self.motes:Spawn{pos=start,life=math.max(.06,math.min(remaining,Rand(.19,.36))),
+        size=Rand(.065,.145)*self.S,colors={tone,tone,flamePalette[4]},
+        fn=function(mote,_,u)
+            local mouth,forward=self:MouthFrame()
+            local x,y=Basis(forward)
+            local angle=a+u*4.8
+            mote.pos=mouth+forward*(.20*self.S+axial*(1-u))
+                +(x*math.cos(angle)+y*math.sin(angle))*(radius*(1-u*u))
+        end}
+end
+
+function B:FlameImpact(surface,first)
+    local pos,n=surface.position,surface.normal
+    local side,up=Basis(n)
+    self:SpawnRing(pos,(first and 5.8 or 4.4)*self.S,.52,n)
+    for i=1,first and 36 or 6 do
+        local a=i*2.399963
+        local lateral=side*math.cos(a)+up*math.sin(a)
+        self.debris:Spawn{pos=pos+(n*.13+lateral*Rand(.05,.36))*self.S,
+            vel=(n*Rand(2.8,6.7)+lateral*Rand(1.6,5.0))*math.sqrt(self.S),
+            size=Rand(.075,.19)*self.S, color=flamePalette[2+i%3],glow=.78,grav=14,
+            spin=Rand(230,500),bounce=.37,groundFn=self.groundFn,life=Rand(.78,1.48)}
+    end
+    if n.y>.5 then self:MarkScorch(surface) end
+    if first then self:Kick(.20);self:Play("grow","impact",.78) end
+end
+
+function B:UpdateFlame(dt,t,prevT,active,origin,dir,len,surface)
+    local cfg,S=self.cfg,self.S
+    local elapsed=t-cfg.fireStart
+    local burning=active and elapsed>=0 and t<cfg.fireEnd
+    local fire=burning and (.74+.26*Smooth(elapsed/.06)) or 0
+    local charge=active and t<cfg.fireStart
+    local open=Smooth(t/.36)
+    local fade=active and (1-Smooth((t-cfg.fireEnd)/.20)) or 0
+    local side,up=Basis(dir)
+    local q=Quaternion(Vector3.FORWARD,dir)
+    local mouth=self.runes[1]
+    mouth.node.position=origin+dir*(.70*S)
+    mouth.node.rotation=q
+    local diameter=mouth.size*(.52+.48*open)
+    mouth.node.scale=Vector3(diameter,diameter,1)
+    SetRune(mouth,fade*Smooth(t/.10),open,StepAngle(t,2.3,12),-StepAngle(t,3.3,12),
+        fire,.30*fire,(1.65+.48*fire)*FX_GAIN)
+    local chest=self.rig.bones.chest.worldPosition
+    local ground=self.groundRune
+    ground.node.position=Vector3(chest.x,self.ctrl:GroundHeight(chest.x,chest.z)+.05,chest.z)
+    ground.node.rotation=Quaternion(90,Vector3.RIGHT)
+    ground.node.scale=Vector3(ground.size,ground.size,1)
+    SetRune(ground,fade*Smooth(t/.15),open,-StepAngle(t,.8,8),StepAngle(t,1.5,8),
+        fire,.18*fire,1.55*FX_GAIN)
+
+    self.snd.mouth.node.position=origin
+    if surface then self.snd.impact.node.position=surface.position end
+    if active and Crossed(prevT,t,.03) then self:Play("charge","mouth",.68) end
+    if active and Crossed(prevT,t,cfg.fireStart) then
+        self:Play("blast","mouth",.97)
+        self:Kick(.73)
+        self.hitstop=.045
+        self:SpawnRing(origin+dir*(.55*S),3.3*S,.25,dir)
+    end
+    if charge then
+        self.chargeAcc=(self.chargeAcc or 0)+dt*200*FX_COUNT
+        while self.chargeAcc>=1 do
+            self.chargeAcc=self.chargeAcc-1
+            FlameSpiral(self,origin,dir,side,up,cfg.fireStart-t)
+        end
+    end
+
+    self:UpdateBeam(origin,dir,len,fire,t,t)
+    local emitting=burning and len>.30*S
+    for _,e in pairs(self.em) do
+        e.node.position=origin+dir*(.2*S)
+        e.node.rotation=q
+        local travel=math.max(.008,(len-.25*S)/e.fx:GetMaxVelocity())
+        e.fx:SetMinTimeToLive(math.min(.35,travel*.82))
+        e.fx:SetMaxTimeToLive(math.min(.68,travel))
+        VoxelFX.SetEmit(e,emitting)
+    end
+    local pulse=.89+.11*math.sin(t*28)
+    VoxelFX.SetRate(self.em.core,460*pulse*FX_COUNT)
+    VoxelFX.SetRate(self.em.mist,225*pulse*FX_COUNT)
+
+    local landed=burning and surface and self.beamLen>=len-.06
+    if landed then
+        self.ringTimer=self.ringTimer-dt
+        local first=self.lastImpactCast~=self.castId
+        if first or self.ringTimer<=0 then
+            self:FlameImpact(surface,first)
+            self.lastImpactCast=self.castId
+            self.ringTimer=.20
+        end
+        local info={pos=surface.position,radius=2.6*S,power=3*fire,element=cfg.element,
+            dir=dir,origin=origin,normal=surface.normal,volume=surface.volume,cast=self.castId or 0}
+        for _,fn in ipairs(self.listeners) do fn(info) end
+    end
+    self.mouthLight.node.enabled=charge or burning
+    self.mouthLight.node.position=origin+dir*.42*S
+    self.mouthLight.light.brightness=(charge and 13*open or 32*fire)*FX_GAIN
+    self.impactLight.node.enabled=landed and true or false
+    if landed then
+        self.impactLight.node.position=surface.position+surface.normal*.5*S
+        self.impactLight.light.brightness=53*pulse*FX_GAIN
+    end
+    if burning then self.trauma=math.max(self.trauma,.29) end
+    self.shake=self.trauma*self.trauma
+end
+
 -- ---------------------------------------------------------------- 主更新
 function B:Update()
     if self.cfg == nil or self.root == nil then return end
@@ -723,11 +982,15 @@ function B:Update()
 
     -- 一直要跑的：碎块 / Lua 粒子 / 晶簇 / 地面霜蔓延 / 冲击环
     self.motes:Update(dt)
-    self.motesA:Update(dt)
+    if self.motesA then self.motesA:Update(dt) end
     self.debris:Update(dt)
     self:UpdateCrystals(dt)
     self:UpdateRings(dt)
-    self:UpdateGround(dt, t, active)
+    if cfg.style=="flame" then
+        self:CoolScorch(dt)
+    else
+        self:UpdateGround(dt, t, active)
+    end
     self.trauma = math.max(0, self.trauma - dt * 1.4)
     self.hitstop = math.max(0, self.hitstop - dt)
     -- 晶簇在喷射结束后停留 crystalLinger 秒再碎（BREATH 状态结束后照样计时）
@@ -774,6 +1037,11 @@ function B:Update()
     local hitG=hitSurface and surface.position or hit
     self.hitPos=hitSurface and hitG or nil
     local frontQ = Quaternion(Vector3.FORWARD, dir)
+
+    if cfg.style=="flame" then
+        self:UpdateFlame(dt,t,prevT,active,origin,dir,len,hitSurface and surface or nil)
+        return
+    end
 
     -- ---------------- 时间事件
     if active then

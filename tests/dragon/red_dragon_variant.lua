@@ -55,7 +55,7 @@ local function count(rig)
     return n
 end
 
-local expected={small=19016,medium=21833,large=52465,red_dragon=65827}
+local expected={small=19016,medium=21833,large=52465,red_dragon=65409}
 local medium=build('medium')
 local old={}
 for slot,c in pairs(world.palette) do old[slot]=c end
@@ -264,7 +264,13 @@ for slot in pairs(head.volume:GetGrid().colors) do
     assert(c[3]-c[1]<.2,'blue left on final head')
 end
 print('black-and-white eyes, two chest streamers, both lacquer gradients and bilateral embroidered pauldrons/spars verified')
-for i=1,4 do assert(keyedParts['neck'..i]=='mane') end
+assert(not keyedParts.neck1)
+for i=2,4 do assert(keyedParts['neck'..i]=='mane') end
+for _,prim in ipairs(spec.Expand()) do
+    if prim.bone=='neck1' or prim.bone=='chest' then
+        assert(prim.tag~='spike' and prim.tag~='mane','spine inside saddle area')
+    end
+end
 for _,side in ipairs({'_R','_L'}) do
     assert(keyedParts['armU'..side]=='pauldron' and keyedParts['legU'..side]=='tasset')
     for _,limb in ipairs({'armL','legL','legM'}) do assert(keyedParts[limb..side]=='greave') end
@@ -278,7 +284,7 @@ for _,bone in ipairs({'chest','waist','pelvis'}) do
     local colors=red.parts[bone].volume:GetGrid().colors
     assert(not colors[P.BLUE_D] and not colors[P.GOLD],'joint armor spilled onto the belly')
 end
-print(('paired horns: short/long %.1f%%; classic inset eye boxes; four cervical fans and bilateral joint armor'):format(hornRatio*100))
+print(('paired horns: short/long %.1f%%; classic inset eye boxes; upper cervical fans and a clear saddle and bilateral joint armor'):format(hornRatio*100))
 local hooks=spec.WingBonePrims(spec.WING)
 local firstHook,lastHook
 for _,p in ipairs(hooks) do
@@ -391,6 +397,35 @@ print(('red dragon: %d bones, %d voxels/cells, ivory wing area %.1f%%; paired fi
 -- The rest arch follows the same animated joints on each wing and does not accumulate.
 local Pose=require('dragon.DragonPose')
 local Poses=require('dragon.DragonPoses')
+-- Saddle-space envelopes from the seated YSM hips/knees, torso and hair.
+-- Inflate by the voxel's half-diagonal so even a touching corner is caught.
+local seated={
+    {x=.34,y0=-.32,y1=.10,z0=-.09,z1=.43},
+    {x=.26,y0=.10,y1=.44,z0=-.20,z1=.21},
+    {x=.31,y0=.44,y1=1.04,z0=-.22,z1=.25},
+}
+local seat=red.sockets.saddle
+for _,motion in ipairs({{}, {pitch=2,curve=2}, {pitch=9,curve=1,yaw=3}, {pitch=58,curve=-4}}) do
+    local pose=Pose.New()
+    Poses.Neck(pose,motion)
+    Pose.Apply(red,pose)
+    local origin,q=seat.worldPosition,seat.worldRotation
+    local inverse=Quaternion(q.w,-q.x,-q.y,-q.z)
+    for n=1,4 do
+        local part=red.parts['neck'..n]
+        local offset=inverse*(part.node.worldPosition-origin)
+        local rotation=inverse*part.node.worldRotation
+        local pad=part.size*math.sqrt(3)*.5
+        for _,c in ipairs(part.volume:GetGrid().cells) do
+            local p=offset+rotation*Vector3((c[1]+.5)*part.size,(c[2]+.5)*part.size,(c[3]+.5)*part.size)
+            for _,box in ipairs(seated) do
+                assert(math.abs(p.x)>box.x+pad or p.y<box.y0-pad or p.y>box.y1+pad
+                    or p.z<box.z0-pad or p.z>box.z1+pad,'neck'..n..' enters seated rider envelope')
+            end
+        end
+    end
+end
+print('all four neck grids clear seated legs, torso and head in four sampled poses')
 for _,wing in ipairs({Poses.WING_FOLD,Poses.WING_DISPLAY,Poses.WING_SPREAD}) do
     local pose=Pose.New()
     Poses.Wings(pose,wing)

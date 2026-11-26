@@ -19,7 +19,13 @@ function scene:CreateChild()
     local node={enabled=true,children={},CreateChild=self.CreateChild,SetDeepEnabled=function(n,on)
         n.enabled=on
         for _,child in ipairs(n.children) do child:SetDeepEnabled(on) end
-    end,CreateComponent=function()
+    end,CreateComponent=function(_,kind)
+        if kind=='StaticModel' then return {SetModel=noop,SetMaterial=noop} end
+        if kind=='BillboardSet' then
+            return {slots={},SetMaterial=noop,SetRelative=noop,SetSorted=noop,Commit=noop,
+                SetNumBillboards=function(bb,n) for j=0,n-1 do bb.slots[j]={} end end,
+                GetBillboard=function(bb,j)return bb.slots[j] end}
+        end
         local g={SetDynamic=noop,SetNumGeometries=noop,SetMaterial=noop,DefineNormal=noop,groups={},vertices={}}
         function g:BeginGeometry(k) self.current=k;self.groups[k]=0 end
         function g:DefineVertex(v)
@@ -42,26 +48,35 @@ Color=function(r,g,b,a) return {r=r,g=g,b=b,a=a} end
 Variant=function(v) return v end
 Vector2=function(x,y)return {x=x,y=y}end
 Vector4=function(x,y,z,w)return {x=x,y=y,z=z,w=w}end
-Quaternion=function(angle,axis)return {angle=angle,axis=axis}end
+local quat={__mul=function(a,b)return a end}
+Quaternion=function(angle,axis)return setmetatable({angle=angle,axis=axis},quat) end
+Image=function() return {SetSize=noop,SetPixel=noop} end
+Texture2D={new=function()return {SetNumLevels=noop,SetFilterMode=noop,SetData=noop}end}
 cache={GetResource=function(_,_,id) return id end}
 Material={new=function() return {SetTechnique=noop,SetShaderParameter=function(s,k,v)s[k]=v end,SetCullMode=noop,
-    SetSurfaceTexture=noop,SetSurfaceShader=function(_,path)return path=='Shaders/BLGL/CrystalWard.shader' or path=='Shaders/BLGL/WardSpirit.shader' end} end}
+    SetSurfaceTexture=noop,SetSurfaceShader=function(_,path)return path=='Shaders/BLGL/CrystalWard.shader' or path=='Shaders/BLGL/WardSpirit.shader' or path=='Shaders/BLGL/VoxelSprite.shader' or path=='Shaders/BLGL/VoxelCube.shader' end} end}
+GetPlatform=function() return 'Mac OS X' end
 local fx=require('dragon.ButterflyFlight').New(scene)
 fx:InitWards(scene)
--- Read the actual triangle fans. All ten drawables are open, flat regular
--- hexagons, with equal angular spacing and a physical gap between neighbours.
+-- One six-sided micro-block per occupied cell; validate the actual grid,
+-- open area and staircase outline rather than just the mesh bounds.
 assert(#meshes==12)
 for j=3,#meshes do
-    local v=meshes[j].vertices
-    assert(#v==18)
-    for i=1,18,3 do
-        local a,b,c=v[i],v[i+1],v[i+2]
-        assert(a.p:Length()==0 and b.p.z==0 and c.p.z==0)
-        assert(a.uv.x==0 and b.uv.x==1 and c.uv.x==1)
-        assert(math.abs(b.p:Length()-.41)<1e-6 and math.abs((b.p-c.p):Length()-.41)<1e-6)
-        assert((b.p:CrossProduct(c.p)).z>0 and a.normal.z==1)
-        assert((c.p-v[(i+2)%18+2].p):Length()<1e-6)
+    local vertices=meshes[j].vertices
+    assert(#vertices%36==0)
+    local cells,outline,interior={},0,0
+    for i=1,#vertices,36 do
+        local a,c=vertices[i],vertices[i+2]
+        local center=(a.p+c.p)*.5
+        assert(center.z>0 and vertices[i+6].p.z<0)
+        local x,y=math.floor(center.x/.034+.5),math.floor(center.y/.034+.5)
+        local key=x..','..y
+        assert(not cells[key]);cells[key]=true
+        if a.uv.x>0 then outline=outline+1 else interior=interior+1 end
     end
+    assert(outline>=56 and interior>20 and interior<50)
+    assert(cells['0,11'] and cells['0,-11'] and cells['10,0'] and cells['-10,0'])
+    assert(not cells['1,1'] and not cells['10,10'])
 end
 for _,barrier in pairs(fx.barriers) do
     assert(#barrier.plates==5)
@@ -108,6 +123,7 @@ local c=require('dragon.DragonCompanion').New({
     end,
     claim=function(id,pos) assert(id==drops and (pos-Vector3(1,0,1)):Length()<=1);drops=drops-1;return true end
 })
+c.roam=false -- 旧回归逐项验证静止、追赶与出手；闲逛和绕圈在文件末尾单独验证
 local function tick(n,engaged,ground,paused)
     for _=1,n do c:Update(.05,ground~=false,paused==true,engaged==true) end
 end
@@ -160,18 +176,68 @@ for i,plate in ipairs(playerBarrier.plates) do
     assert(math.abs(plate.node.position.y)<=.055)
 end
 assert(hitCount==1 or hitCount==2)
+assert(#fx.debris.live==18)
 assert(meshes[2].groups[0]==2*4*2*4*6)
 assert(playerBarrier.node.position.y==.95)
 local yaw,height=playerBarrier.node.rotation.angle,playerBarrier.plates[1].node.position.y
 tick(1,true)
+assert(#fx.debris.live==18,'one burst per incoming hit')
 assert(playerBarrier.node.rotation.angle>yaw and playerBarrier.plates[1].node.position.y~=height)
 assert(c:Protect('player',info) and not c.wards.player and shatters==1)
-assert(not c:Protect('player',info) and c.wards.companion.charges==2)
+assert(not c:Protect('player',info) and c.wards.companion.charges==2 and #fx.debris.live==36)
 assert(c:Protect('companion',info));tick(182);assert(not c.wards.companion and shatters==2)
 assert(not c:Protect('companion',info));tick(180);assert(c:Protect('companion',info))
 assert(c.wards.player.charges==2 and c.wards.companion.charges==1)
 assert(c.SetMode(1));assert(not next(c.wards) and not fx.wardNode.enabled)
 assert(not c:Protect('player',info))
+-- 闲逛与战斗走位
+local function flat(a,b) return Vector3(a.x-b.x,0,a.z-b.z) end
+c.roam=true;enemies={};p=Vector3.ZERO;y=0
+assert(c.SetMode(1) and c.Recall())
+local roamStart,roamMax,roamMoved,roamIdle=c.position,0,0,0
+local roamSpeeds={}
+for _=1,400 do
+    tick(1)
+    roamMax=math.max(roamMax,(c.position-p):Length())
+    if moveSpeed>0 then roamMoved=roamMoved+1;roamSpeeds[moveSpeed]=true else roamIdle=roamIdle+1 end
+end
+assert(roamMoved>60 and roamIdle>60,'闲逛：走走停停，不是一直走也不是一直站')
+assert(roamMax<=4.6,'闲逛始终在起追距离以内：'..roamMax)
+for speed in pairs(roamSpeeds) do assert(speed<=3.5,'闲逛速度小于追赶速度') end
+assert((c.position-roamStart):Length()>.2 or roamMoved>60)
+local far=Vector3(30,0,0);p=far;tick(1);tick(100)
+assert((c.position-far):Length()<4.6,'诺米走远后仍回到身边：'..(c.position-far):Length())
+p=Vector3.ZERO;assert(c.Recall())
+assert(c.SetMode(4))
+local standing=c.position;tick(100)
+assert(c.position==standing and moveSpeed==0,'原地待命不闲逛')
+assert(c.SetMode(2) and c.Recall());drops=0
+roamMoved=0;for _=1,200 do tick(1);if moveSpeed>0 then roamMoved=roamMoved+1 end end
+assert(roamMoved>20,'拾取优先没有掉落时也会闲逛')
+-- 战斗：冷却中不站桩，在 5–10 米环带内绕敌人转圈，且始终面向敌人
+enemy.position=Vector3(0,0,6);enemy.hurtShapes[1].center=enemy.position+Vector3.UP
+enemies={enemy};assert(c.SetMode(3) and c.Recall());blocked=false
+tick(1,true)
+local path,last,minDist,maxDist,sides=0,c.position,99,0,{}
+for _=1,160 do
+    c.cooldown=3.5
+    tick(1,true)
+    path=path+(c.position-last):Length();last=c.position
+    local d=flat(c.position,enemy.position):Length()
+    minDist,maxDist=math.min(minDist,d),math.max(maxDist,d)
+    local sideKey=c.position.x>enemy.position.x and 'r' or 'l';sides[sideKey]=true
+    local face=flat(enemy.position,c.position)
+    assert(math.abs(((heading-math.deg(math.atan(face.x,face.z))+180)%360)-180)<1,'绕圈时面向敌人')
+end
+assert(path>12,'战斗走位：冷却中持续移动 '..path)
+assert(minDist>=4.8 and maxDist<=10.2,'始终留在环带内 '..minDist..'~'..maxDist)
+assert(sides.r and sides.l,'会换方向，来回绕')
+c.cooldown=0;c.recoil=0;tick(1,true);local castAt=c.position
+tick(3,true);assert(c.charge and c.position==castAt and moveSpeed==0,'出手前摇站定')
+assert(c.SetMode(1)) -- 退出战斗清空走位状态
+assert(not c.strafe)
+print('PASS roam keeps near the player, stays idle in stay mode, pickup mode roams, combat strafe orbits inside the ring and faces the enemy')
+
 enemies={};c:Withdraw();assert(not shown and not c.position and not c.Recall())
 tick(50);assert(not shown)
 local model=require('game.LongnuYSMData')
@@ -191,45 +257,27 @@ end
 fx:Wards(.23,{player={flash=0}},Vector3.ZERO,Vector3.ZERO)
 for i=1,2 do assert(playerBarrier.plates[i].material.impact.y==0) end
 
--- Moving owners leave the previously emitted samples in world space.
+-- The same pool and square sprite as an attack retain emitted motes in world space.
 fx:ClearWards()
-local ward={time=6,flash=0};local wards={player=ward}
-local shell=fx.barriers.player
-fx:Wards(.01,wards,p,p)
-local first=shell.samples[1].orbit[1]
+local ward={time=6,flash=0}
+fx:Wards(.01,{player=ward},p,p)
+local pool=playerBarrier.motes
+local first=pool.list[1]
+local firstPos=first.pos
+assert(pool:Count()==8 and first.life==.35)
 for _,plate in ipairs(fx.barriers.companion.plates) do assert(not plate.node.enabled) end
-local nextPos=p+Vector3(.55,0,0)
-meshes[2].capture=true
-fx:Wards(.20,wards,nextPos,p)
-assert(shell.samples[1].orbit[1]==first and shell.last.center.x==nextPos.x)
-assert(meshes[2].groups[2]>48 and #shell.samples>=6)
--- Inspect the submitted rails. Each live strip ends at the tail and has a
--- raised central fold, with both halves sharing exactly the same seam.
-local rails={}
-for _,v in ipairs(meshes[2].vertices) do
-    if v.uv.x>=2 then rails[#rails+1]=v end
-end
-local stride=#rails/4
-for i=1,4 do
-    local h=i*stride
-    local left,crest,right=rails[h-6],rails[h-9],rails[h-3]
-    assert(left.uv.x==2 and crest.uv.x==2.5 and right.uv.x==3)
-    assert(left.uv.y==1 and right.uv.y==1 and rails[h].p==crest.p)
-    local width=(right.p-left.p):Length()
-    assert(width>.28 and width<.29)
-    local midpoint=(left.p+right.p)*.5
-    assert((midpoint-shell.last.flight[i].tail):Length()<1e-6)
-    assert((midpoint-crest.p):Length()>.04)
-    local oldest=(i-1)*stride
-    assert((rails[oldest+1].p-rails[oldest+8].p):Length()<width*.70)
-end
-meshes[2].capture=false
-fx:Wards(.1,{},nextPos,p)
-assert(fx.wardNode.enabled and meshes[2].groups[0]==0 and meshes[2].groups[2]>0)
-fx:Wards(.301,{},nextPos,p)
-assert(not fx.wardNode.enabled and #shell.samples==0)
-fx:Wards(.01,wards,p,p)
-fx:Wards(.05,wards,p+Vector3(8,0,0),p)
-assert(#shell.samples==1 and meshes[2].groups[2]==0)
-fx:ClearWards();assert(not shell.last and #shell.samples==0)
-print('PASS moving world-space wake, tapered folded ribbon attached to tail, natural 0.40 s expiry, teleport reset, flexing wings')
+fx:Wards(.20,{player=ward},p+Vector3(.55,0,0),p)
+assert(pool:Count()>40 and (first.pos-firstPos):Length()<1e-6)
+fx:Wards(.11,{},p,p)
+local sprite=pool.bb:GetBillboard(first.idx)
+assert(sprite.enabled and sprite.size.x==first.size*.5)
+assert(pool:Count()>0 and (sprite.position-firstPos):Length()<1e-6)
+fx:Wards(.24,{},p,p)
+assert(pool:Count()==0 and not sprite.enabled)
+fx:Wards(.01,{player=ward},p,p)
+fx:Wards(.05,{player=ward},p+Vector3(8,0,0),p)
+assert(pool:Count()==8)
+for _,m in ipairs(pool.list) do assert(m.pos.x>p.x+6) end
+fx:ClearWards()
+assert(pool:Count()==0 and #fx.debris.live==0 and not playerBarrier.last)
+print('PASS open voxel lattice, directional 18-cube bursts, world-space square mote chain, stepped shrink, 0.35 s expiry and teleport reset')

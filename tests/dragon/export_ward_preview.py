@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 def export(frames, output):
-    captions = ('Orbiting hex shields', 'Wing and ribbon detail', 'Impact  +12 ms', 'Edge pulse  +117 ms')
+    captions = ('Pixel lattice in orbit', 'Pixel wing and square motes', 'Impact  +12 ms', 'Impact debris  +167 ms')
     panel = 550
     sheet = Image.new('RGB', (2 * panel, 2 * (panel + 46)), '#232129')
     draw = ImageDraw.Draw(sheet)

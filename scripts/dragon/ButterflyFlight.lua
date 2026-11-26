@@ -197,6 +197,51 @@ function FX:Update(dt,shots,palm,charge,yaw)
     end
     mesh:Commit()
 end
+local VoxelFX=require('dragon.VoxelFX')
+local SlashRibbon=require('combat.SlashRibbon')
+
+-- Cell coordinates describe a point-up hex. Boundary cells interlock while
+-- smaller interior pixels are separated by real holes even at grazing angles.
+local cell=.034
+local function hexDistance(x,y)
+    return math.max(math.abs(x)/10, (math.abs(x)*.5+math.abs(y)*.8660254)/10)
+end
+
+local function lattice(mesh)
+    local function block(x,y,size,kind,r)
+        local p=Vector3(x*cell,y*cell,0)
+        local dx,dy,dz=Vector3.RIGHT*size,Vector3.UP*size,Vector3.FORWARD*(size*.55)
+        local uv=Vector2(kind,r)
+        local function face(center,u,v,normal)
+            local a,b,c,d=center-u-v,center+u-v,center+u+v,center-u+v
+            for _,q in ipairs({a,b,c,a,c,d}) do
+                mesh:DefineVertex(q);mesh:DefineNormal(normal);mesh:DefineTexCoord(uv)
+            end
+        end
+        face(p+dz,dx,dy,Vector3.FORWARD)
+        face(p-dz,dy,dx,Vector3.FORWARD*-1)
+        face(p+dx,dy,dz,Vector3.RIGHT)
+        face(p-dx,dz,dy,Vector3.RIGHT*-1)
+        face(p+dy,dz,dx,Vector3.UP)
+        face(p-dy,dx,dz,Vector3.UP*-1)
+    end
+    for x=-10,10 do
+        for y=-12,12 do
+            local ax,ay=math.abs(x),math.abs(y)
+            local r=hexDistance(ax,ay)
+            if r<=1 then
+                local edge=hexDistance(ax+1,ay)>1 or hexDistance(ax,ay+1)>1
+                if edge then
+                    local accent=(ax+ay)%7<3
+                    block(x,y,cell*.49,accent and 2 or 1,r)
+                elseif x%3==0 and (y+x//3)%3==0 then
+                    block(x,y,cell*.29,0,r)
+                end
+            end
+        end
+    end
+end
+
 local plateCount,orbitRadius,orbitSpeed=5,1.02,.78
 local hitArc=math.cos(math.rad(45))
 
@@ -208,20 +253,7 @@ local function crystalBarrier(parent,name)
         local plate=node:CreateChild('HexWard'..i)
         local mesh=plate:CreateComponent('CustomGeometry')
         mesh:BeginGeometry(0,TRIANGLE_LIST)
-        local function vertex(p,edge)
-            mesh:DefineVertex(p)
-            mesh:DefineNormal(Vector3.FORWARD)
-            mesh:DefineTexCoord(Vector2(edge,p.y/.41))
-        end
-        local function corner(k)
-            local angle=k*math.pi/3+math.pi*.5
-            return Vector3(.41*math.cos(angle),.41*math.sin(angle),0)
-        end
-        for k=0,5 do
-            vertex(Vector3.ZERO,0)
-            vertex(corner(k),1)
-            vertex(corner(k+1),1)
-        end
+        lattice(mesh)
         mesh:Commit()
         local glass=Material:new()
         assert(glass:SetSurfaceShader('Shaders/BLGL/CrystalWard.shader'),'Crystal ward shader missing')
@@ -255,49 +287,86 @@ local function movePlates(barrier,center,ward,now)
     end
 end
 
+local wakeLife,sampleStep=.35,1/30
+local pigment={
+    Color(.78,.09,.19,1),Color(1,.70,.27,1),Color(1,.95,.81,1)
+}
+
+local function newPixelWake(parent,name)
+    local pool=VoxelFX.Motes(parent,name,128,'square',true)
+    local colors={}
+    for i,c in ipairs(pigment) do
+        colors[i]={c,c,Color(c.r*.91,c.g*.84,c.b*.83,.80),Color(c.r*.82,c.g*.76,c.b*.76,.48)}
+    end
+    local streams={}
+    for i=1,4 do
+        local seq=i
+        streams[i]=SlashRibbon.NewSampler(function(stream,rx,ry,rz,tx,ty,tz)
+            seq=seq+1
+            local tail=Vector3(tx,ty,tz)
+            local radial=(tail-Vector3(rx,ry,rz)):Normalized()
+            local spark=seq%4
+            local tone=spark==0 and 3 or (spark==2 and 2 or 1)
+            local mote=pool:Spawn{pos=tail,size=.038,life=wakeLife,colors=colors[tone]}
+            if mote then mote.age=stream.age end
+            local stray=pool:Spawn{pos=tail+radial*.039+Vector3.UP*(.034*math.sin(seq*2.4)),
+                vel=Vector3.UP*.09,size=.018,life=.27,colors=colors[seq%3+1]}
+            if stray then stray.age=stream.age end
+        end)
+    end
+    return pool,streams
+end
+
 function FX:InitWards(scene)
     self.wardNode=scene:CreateChild('LongnuCrystalWards')
     self.wardMesh=self.wardNode:CreateComponent('CustomGeometry')
     local mesh=self.wardMesh
     mesh:SetDynamic(true)
-    mesh:SetNumGeometries(4)
     mesh.castShadows=false
-    for k=0,3 do mesh:BeginGeometry(k,TRIANGLE_LIST) end
+    mesh:BeginGeometry(0,TRIANGLE_LIST)
     mesh:Commit()
-    local silk=Material:new()
-    assert(silk:SetSurfaceShader('Shaders/BLGL/WardSpirit.shader'),'Missing ward spirit shader')
-    silk:SetSurfaceTexture('wing_tex',assert(cache:GetResource('Texture2D','Textures/fx/WardButterfly.png')))
-    mesh:SetMaterial(0,silk)
-    mesh:SetMaterial(1,material(Color(1,.95,.83,1)))
-    mesh:SetMaterial(2,silk)
-    mesh:SetMaterial(3,material(Color(1,.91,.72,1)))
+    local wings=Material:new()
+    assert(wings:SetSurfaceShader('Shaders/BLGL/WardSpirit.shader'),'Missing ward spirit shader')
+    wings:SetSurfaceTexture('wing_tex',assert(cache:GetResource('Texture2D','Textures/fx/WardButterfly.png')))
+    mesh:SetMaterial(wings)
     self.barriers={player=crystalBarrier(self.wardNode,'NomiWard'),companion=crystalBarrier(self.wardNode,'LongnuWard')}
+    for name,barrier in pairs(self.barriers) do
+        barrier.motes,barrier.streams=newPixelWake(self.wardNode,name..'WardPixels')
+    end
+    self.debris=VoxelFX.Debris(self.wardNode,72,true)
     self:ClearWards()
 end
 
 function FX:ClearWards()
-    self.crystals={}
     self.wardTime=0
+    self.debris:Clear()
     for _,barrier in pairs(self.barriers) do
-        barrier.samples,barrier.last={},nil
+        barrier.last,barrier.lastFlash=nil,0
+        barrier.motes:Clear()
         barrier.node:SetDeepEnabled(false)
     end
     self.wardNode.enabled=false
 end
 
-function FX:Shatter(p,angle)
-    self.crystals[#self.crystals+1]={p=p,angle=angle or 0,age=0}
+-- Fan physical cubes away from the point of contact; the shared debris pool
+-- supplies gravity, tumbling, and the combat effect's last two shrinking steps.
+local function splinters(pool,origin,angle)
+    local outward=Vector3(math.sin(angle),0,math.cos(angle))
+    local side=Vector3(outward.z,0,-outward.x)
+    for k=1,18 do
+        local a=k*2.39996
+        local fan=side*math.cos(a)+Vector3.UP*math.sin(a)
+        pool:Spawn{pos=origin+fan*(.07+.037*(k%4)),vel=outward*(.55+.25*(k%5))+fan*(.88+.24*(k%6))+Vector3.UP*.46,
+            size=.026+.009*(k%4),grav=5.5,spin=200+19*k,life=.32+.024*(k%6),color=pigment[k%3+1],glow=.52}
+    end
 end
 
-local function facet(mesh,a,b,c)
-    local normal=(b-a):CrossProduct(c-a):Normalized()
-    mesh:DefineVertex(a); mesh:DefineNormal(normal)
-    mesh:DefineVertex(b); mesh:DefineNormal(normal)
-    mesh:DefineVertex(c); mesh:DefineNormal(normal)
+function FX:Shatter(p,angle)
+    angle=angle or 0
+    splinters(self.debris,p+Vector3(math.sin(angle)*orbitRadius,.95,math.cos(angle)*orbitRadius),angle)
 end
 
 local inclinations={25,-30,38,-21}
-local wakeLife,sampleStep=.40,1/30
 local function sample(center,t)
     local s={center=center,time=t,orbit={},flight={}}
     for i,tilt in ipairs(inclinations) do
@@ -312,40 +381,36 @@ local function sample(center,t)
         local forward=(z*math.cos(a)-x*math.sin(a))*(speed>0 and 1 or -1)
         local right=Vector3(forward.z,0,-forward.x):Normalized()
         local up=forward:CrossProduct(right)
-        local twist=.58+.64*math.sin(2*a+i)
         s.orbit[i]=at
-        s.flight[i]={forward=forward,right=right,up=up,tail=at-forward*.072,
-            across=right*math.cos(twist)+up*math.sin(twist),
-            fold=up*math.cos(twist)-right*math.sin(twist)}
+        s.flight[i]={forward=forward,right=right,up=up,tail=at-forward*.072}
     end
     return s
 end
 
--- Keep the world-space path at 30 Hz plus a live endpoint at the butterfly.
--- Sampling interpolated owner positions keeps old silk behind a moving wearer.
-local function advanceWake(barrier,center,now)
-    local samples=barrier.samples
-    while samples[1] and now-samples[1].time>=wakeLife do table.remove(samples,1) end
-    local last=barrier.last
-    if not center then
-        if last and now-last.time<wakeLife and (not samples[#samples] or last.time>samples[#samples].time) then
-            samples[#samples+1]=last
-        end
-        barrier.last=nil
-        return
-    end
+local function advanceWake(barrier,center,now,dt)
+    local pool,last=barrier.motes,barrier.last
+    pool:Update(dt)
+    if not center then barrier.last=nil;return end
     if not last or now-last.time>wakeLife or (center-last.center):Length()>1.5 then
-        samples={sample(center,now)}
-        barrier.samples=samples
-    elseif now>last.time then
-        local t=samples[#samples] and samples[#samples].time+sampleStep or now
-        while t<=now do
-            local u=(t-last.time)/(now-last.time)
-            samples[#samples+1]=sample(last.center+(center-last.center)*u,t)
-            t=t+sampleStep
-        end
+        if last then pool:Clear() end
+        barrier.nextSample=now
+        for _,stream in ipairs(barrier.streams) do stream.lastValid=false end
     end
-    barrier.last=sample(center,now)
+    local current=sample(center,now)
+    while barrier.nextSample<=now do
+        local t=barrier.nextSample
+        local s=current
+        if last and t<now and now>last.time then
+            s=sample(last.center+(center-last.center)*((t-last.time)/(now-last.time)),t)
+        end
+        for i,stream in ipairs(barrier.streams) do
+            stream.age=now-t
+            stream:Sample(s.center,s.flight[i].tail)
+        end
+        barrier.nextSample=t+sampleStep
+    end
+    barrier.last=current
+    pool:Update(0)
 end
 
 -- Bridge two successive cross-sections with one textured quad.
@@ -381,74 +446,39 @@ local function spirit(mesh,s,i)
     end
 end
 
-local function wake(mesh,barrier,i,now)
-    local samples=barrier.samples
-    local left,crest,right,previousLife
-    local count=#samples
-    if barrier.last and (count==0 or barrier.last.time>samples[count].time) then count=count+1 end
-    for j=1,count do
-        local s=samples[j] or barrier.last
-        local life=math.max(0,1-(now-s.time)/wakeLife)
-        local width=.143*life^.80
-        local f=s.flight[i]
-        local l=f.tail-f.across*width
-        local m=f.tail+f.fold*(width*.30)
-        local r=f.tail+f.across*width
-        if left then
-            stripQuad(mesh,left,crest,m,l,2,2.5,previousLife,life)
-            stripQuad(mesh,crest,right,r,m,2.5,3,previousLife,life)
-        end
-        left,crest,right,previousLife=l,m,r,life
-    end
-end
-
 function FX:Wards(dt,wards,player,companion)
-    for i=#self.crystals,1,-1 do
-        local shard=self.crystals[i]
-        shard.age=shard.age+dt
-        if shard.age>=.38 then table.remove(self.crystals,i) end
-    end
     self.wardTime=self.wardTime+dt
     local now=self.wardTime
-    local visible=next(wards)~=nil or #self.crystals>0
-    local mesh=self.wardMesh
+    local active=next(wards)~=nil
     for wearer,barrier in pairs(self.barriers) do
         local ward=wards[wearer]
-        local active=ward~=nil
-        if barrier.node.enabled~=active then barrier.node:SetDeepEnabled(active) end
+        if barrier.node.enabled~=(ward~=nil) then barrier.node:SetDeepEnabled(ward~=nil) end
+        local feet=wearer=='player' and player or companion
+        local center=ward and feet+Vector3.UP*.95
+        advanceWake(barrier,center,now,dt)
         if ward then
-            local feet=wearer=='player' and player or companion
-            local center=feet+Vector3.UP*.95
-            advanceWake(barrier,center,now)
             movePlates(barrier,center,ward,now)
-        else
-            advanceWake(barrier,nil,now)
-            visible=visible or #barrier.samples>0
+            if ward.flash>barrier.lastFlash then
+                local hitYaw=(now-(.22-ward.flash))*orbitSpeed
+                local nearest,best=nil,-2
+                for _,plate in ipairs(barrier.plates) do
+                    local facing=math.cos(hitYaw+plate.phase-(ward.angle or 0))
+                    if facing>best then best,nearest=facing,plate end
+                end
+                local a=hitYaw+nearest.phase
+                splinters(self.debris,center+Vector3(math.sin(a)*orbitRadius,nearest.node.position.y,math.cos(a)*orbitRadius),a)
+            end
         end
+        barrier.lastFlash=ward and ward.flash or 0
     end
-    self.wardNode.enabled=visible
-    if not visible then return end
-    for k=0,3 do
-        mesh:BeginGeometry(k,TRIANGLE_LIST)
-        if k==0 or k==2 then
-            for _,barrier in pairs(self.barriers) do
-                for i=1,4 do
-                    if k==2 then wake(mesh,barrier,i,now)
-                    elseif barrier.last then spirit(mesh,barrier.last,i) end
-                end
-            end
-        end
-        if k==1 or k==3 then
-            for _,burst in ipairs(self.crystals) do
-                for i=(k==1 and 1 or 2),17,2 do
-                    local a=i*2.4+burst.angle
-                    local radial=Vector3(math.sin(a),.72*math.cos(i*3.1),math.cos(a))
-                    local t=burst.age/.38
-                    local at=burst.p+Vector3.UP*.97+radial*(.55+.74*t)
-                    local width=Vector3.UP*(.042*(1-t))
-                    facet(mesh,at+radial*.20*(1-t),at+width,at-width)
-                end
-            end
+    self.debris:Update(dt)
+    self.wardNode.enabled=active
+    if not active then return end
+    local mesh=self.wardMesh
+    mesh:BeginGeometry(0,TRIANGLE_LIST)
+    for _,barrier in pairs(self.barriers) do
+        if barrier.last then
+            for i=1,4 do spirit(mesh,barrier.last,i) end
         end
     end
     mesh:Commit()

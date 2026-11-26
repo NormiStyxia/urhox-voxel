@@ -157,7 +157,7 @@ end
 M.breathStyle = "pixel"
 
 function M.NewBreath(id)
-    if M.breathStyle == "classic" then return BreathClassic.New(scene_, rig_, ctrl_, id) end
+    if id ~= "red_dragon" and M.breathStyle == "classic" then return BreathClassic.New(scene_, rig_, ctrl_, id) end
     return Breath.New(scene_, rig_, ctrl_, id, M.groundInfo)
 end
 
@@ -170,7 +170,7 @@ local function DestroyStream()
 end
 local function CreateStream()
     local source=breath_ --[[@as DragonBreath]]
-    if M.breathStyle=="classic" then
+    if M.variant~="red_dragon" and M.breathStyle=="classic" then
         ordinarySource=Breath.New(scene_,rig_,ctrl_,M.variant,M.groundInfo)
         source=ordinarySource
     end
@@ -181,6 +181,7 @@ end
 
 -- 切换龙息特效版本（吐息中途切换会直接中断当前这一口）
 function M.ToggleBreathStyle()
+    if M.variant=="red_dragon" then return end
     M.breathStyle = (M.breathStyle == "pixel") and "classic" or "pixel"
     DestroyStream()
     if breath_ ~= nil then breath_:Destroy() end
@@ -281,6 +282,7 @@ end
 function M.Stop()
     TouchControls.Stop()
     DestroyStream()
+    if breath_ then breath_:Destroy(); breath_=nil; M.breath=nil end
     TouchHUD.Stop()
 end
 
@@ -462,7 +464,8 @@ function M.Update(dt)
         local allowed=M.playMode and ride_.mode=="mounted" and ctrl_.state~="BREATH"
             and input.focus and not input.minimized and not TouchControls.IsBlocked()
         local target=camNode_.worldPosition+camNode_.worldDirection*100
-        M.stream:Update(dt,TouchInput.Down("breath"),target,allowed)
+        local held=TouchInput.Down("breath") or (not TouchInput.IsEnabled() and input:GetMouseButtonDown(MOUSEB_LEFT))
+        M.stream:Update(dt,held,target,allowed)
         if ordinarySource then ordinarySource:UpdateRings(dt) end
     end
     local rush = M.playMode and ride_.mode == "mounted" and (ctrl_.loco.stream or 0) or 0

@@ -420,7 +420,15 @@ function D:Hit(info)
         local removed=self.world:ApplyDamage(info.volume,info.pos,math.min(info.radius,3.5),info.ordinary and info.power or 3.0)
         if removed>0 then self.world:ApplyRadialImpulse(info.pos,info.radius,350) end
     end
-    if info.normal.y>.5 then self:AddIce(info.pos,math.min(info.radius*1.5,5.5)) end
+    if info.normal.y>.5 then
+        if info.element=='fire' then
+            if not info.ordinary then
+                self.scorch={pos=info.pos,radius=math.min(info.radius*1.35,4.5),age=0}
+            end
+        else
+            self:AddIce(info.pos,math.min(info.radius*1.5,5.5))
+        end
+    end
 end
 function D:Update(dt)
     self.time=self.time+dt
@@ -443,17 +451,34 @@ function D:Update(dt)
         end
         h.stream:Update(dt,held,h.breath.aimTarget,allowed and h.ride.mode=="mounted")
     end
-    if #self.patches == 0 and not self.hadFrost then return end
+    if self.scorch then
+        self.scorch.age=self.scorch.age+dt
+        if self.scorch.age>=9 then self.scorch=nil end
+    end
+    if #self.patches==0 and not self.hadFrost and not self.scorch and not self.hadScorch then return end
     if self.time<self.nextMaterial then return end
     self.nextMaterial=self.time+.1
-    self.hadFrost = #self.patches > 0
+    local refreshFrost=#self.patches>0 or self.hadFrost
+    local refreshScorch=self.scorch or self.hadScorch
+    self.hadFrost=#self.patches>0
+    self.hadScorch=self.scorch~=nil
     local mats={}
     if self.terrain.groundMaterial then mats[#mats+1]=self.terrain.groundMaterial end
     for _,m in pairs(self.host.surfaceMaterials or {}) do mats[#mats+1]=m end
-    for _,m in ipairs(mats) do for i=1,6 do
-        local p=self.patches[i]
-        m:SetShaderParameter('frost_patch'..i,Variant(p and Vector4(p.pos.x,p.pos.y,p.pos.z,p.radius) or Vector4(0,0,0,0)))
-        m:SetShaderParameter('frost_weight'..i,Variant(p and Clamp((18-p.age)/5,0,1) or 0.0))
-    end end
+    if self.host.treeIsland and self.host.treeIsland.ground then mats[#mats+1]=self.host.treeIsland.ground end
+    for _,m in ipairs(mats) do
+        if refreshFrost then
+            for i=1,6 do
+                local p=self.patches[i]
+                m:SetShaderParameter('frost_patch'..i,Variant(p and Vector4(p.pos.x,p.pos.y,p.pos.z,p.radius) or Vector4(0,0,0,0)))
+                m:SetShaderParameter('frost_weight'..i,Variant(p and Clamp((18-p.age)/5,0,1) or 0.0))
+            end
+        end
+        if refreshScorch then
+            local p=self.scorch
+            m:SetShaderParameter('scorch_patch',Variant(p and Vector4(p.pos.x,p.pos.y,p.pos.z,p.radius) or Vector4(0,0,0,0)))
+            m:SetShaderParameter('scorch_heat',Variant(p and (1-p.age/9) or 0))
+        end
+    end
 end
 return M

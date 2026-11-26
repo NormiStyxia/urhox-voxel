@@ -2,7 +2,7 @@
 -- samples of the same impact. Step the production wake clock between views.
 local scene,fx,eye,player,model
 local index,frames=1,0
-local elapsed={.83,1.82,2.012,2.117}
+local elapsed={.83,1.82,2.012,2.167}
 function Start()
     scene=Scene()
     scene:CreateComponent('Octree')

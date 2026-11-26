@@ -338,6 +338,11 @@ void fragment() {
     ROUGHNESS = clamp(mix(0.92, 0.78, wPath) + (chips - 0.5) * 0.12 * bumpWeight * detailFade, 0.0, 1.0);
     METALLIC = 0.0;
     SPECULAR = mix(0.25, 0.4, wRock);
+    vec4 charred = ruins_scorch(VERTEX, NORMAL);
+    if (charred.a > 0.0) {
+        ALBEDO = mix(ALBEDO, vec3(0.026, 0.011, 0.014), charred.a * 0.91);
+        EMISSION = charred.rgb * charred.a;
+    }
     float ice = ruins_frost(VERTEX, NORMAL);
     // Frost is evaluated after all derivatives; a zero mask needs no vein sin/pow or PBR mixes.
     if (ice != 0.0) {

@@ -133,3 +133,25 @@ s:Stop(true);s:Update(1/60,true,nil,true);assert(not s.active)
 s:Update(1/60,false,nil,true);s:Update(1/60,true,nil,true);assert(s.castId==oldCast+1)
 s:Destroy();assert(ctrl.stream==nil and ctrl.overlayPose==nil)
 print('ordinary stream PASS: held/release, ground+air, first-hit limit, cancel/rearm, special exclusion, bounded geometry')
+
+
+-- Switch the same input/controller port to Longnu's element. Existing frost
+-- budgets above must still hold after loading and destroying the fire path.
+breath.cfg={element='fire'}
+local fireHits=0
+breath.listeners={function(info)
+    assert(info.element=='fire' and info.ordinary and info.volume==hit.volume)
+    fireHits=fireHits+1
+end}
+local red=Stream.New(Node(),breath)
+assert(red.flame and red.contact.flame)
+for i=1,24 do red:Update(1/60,true,nil,true) end
+assert(fireHits>0 and red.motes:Count()>0 and red.contact.chips:Count()>0)
+local ember=red.motes.list[1]
+assert(ember.grav>0 and ember.colors[1].r>ember.colors[1].b)
+local before=fireHits
+for i=1,90 do red:Update(1/60,false,nil,true) end
+assert(before==fireHits and red.motes:Count()==0 and red.contact.chips:Count()==0)
+red:Destroy()
+assert(not red.root and not ctrl.stream)
+print('fire stream PASS: warm square embers, impact sparks, fire event, release and destroy')

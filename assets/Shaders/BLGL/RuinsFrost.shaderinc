@@ -35,3 +35,17 @@ float ruins_frost(vec3 p, vec3 n) {
     f = max(f, max(frost_patch_mask(p, frost_patch5, frost_weight5, jag), frost_patch_mask(p, frost_patch6, frost_weight6, jag)));
     return f * facing;
 }
+
+// The latest dragon-fire impact cools from glowing voxel cracks to charcoal.
+uniform vec4 scorch_patch = vec4(0.0);
+uniform float scorch_heat = 0.0;
+vec4 ruins_scorch(vec3 p, vec3 n) {
+    if (scorch_heat <= 0.0 || n.y < 0.45 || abs(p.y - scorch_patch.y) > 0.45) { return vec4(0.0); }
+    vec2 cell = floor(p.xz * 7.0) / 7.0;
+    float radius = length(cell - scorch_patch.xz) / max(0.01, scorch_patch.w);
+    if (radius > 1.0) { return vec4(0.0); }
+    float vein = abs(sin(cell.x * 6.3 + 1.6 * sin(cell.y * 3.1)) + 0.25 * sin(cell.y * 5.0));
+    float hot = (1.0 - smoothstep(0.05, 0.26, vein)) * scorch_heat;
+    float cover = (1.0 - smoothstep(0.65, 1.0, radius)) * smoothstep(0.0, 0.30, scorch_heat);
+    return vec4(vec3(1.15, 0.095, 0.008) * hot, cover);
+}

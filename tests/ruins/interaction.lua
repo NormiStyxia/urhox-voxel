@@ -99,7 +99,22 @@ info.cast=2;D.time=D.time+.2;D:Hit(info);assert(times==2)
 for i=1,20 do D:AddIce(Vector3(i*12,0,0),5) end
 assert(#D.patches==6,'frost patch pool bounded')
 host.ride.mode='mounted';D:Update(19);assert(#D.patches==0,'ice expires')
+-- Fire shares damage delivery, but only a special floor hit leaves a cooling scorch.
+local material={SetShaderParameter=function(self,k,v)self[k]=v end}
+host.surfaceMaterials={floor=material}
+info.element='fire';info.ordinary=true;info.cast=3
+D.time=D.time+.2;D:Hit(info)
+assert(#D.patches==0 and D.scorch==nil)
+info.ordinary=false;info.normal=Vector3.FORWARD
+D.time=D.time+.2;D:Hit(info)
+assert(D.scorch==nil)
+info.normal=Vector3.UP
+D.time=D.time+.2;D:Hit(info);D:Update(.2)
+assert(#D.patches==0 and material.scorch_patch.w>0 and material.scorch_heat>0)
+D:Update(9)
+assert(not D.scorch and material.scorch_patch.w==0 and material.scorch_heat==0)
 local B=require('dragon.DragonBreath')
+assert(B.CFG.medium.style==0 and B.CFG.large.style==1 and B.CFG.red_dragon.element=='fire')
 local breath=B.New(nil,rig,{world=world,time=0},'no-breath',nil)
 local hit={hit=true,position=Vector3(0,1,3),normal=Vector3(0,0,-1),distance=3,volume=vol}
 world.RaycastSingle=function(_,ray,d)assert(d==30 and ray.origin.y==1);return hit end

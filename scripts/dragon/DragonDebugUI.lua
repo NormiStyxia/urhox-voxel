@@ -165,9 +165,9 @@ function M.Build(ctrl, T)
                         SectionTitle("动作状态"),
                         UI.SimpleGrid { columns = 2, gap = 4, children = stateButtons },
                         Btn("▶ 完整演示序列", function() ctrl:StartDemo() end, "primary"),
-                        Btn((T.breath ~= nil and T.breath:Available()) and ("龙息 · " .. T.breath.cfg.name .. "（B）") or "龙息（仅中号 / 大号）",
+                        Btn((T.breath ~= nil and T.breath:Available()) and ("龙息 · " .. T.breath.cfg.name .. "（B）") or "此型号无龙息",
                             function() if T.breath ~= nil then T.breath:Trigger() end end, "primary"),
-                        Btn("龙息特效：" .. ((T.breathStyle == "classic") and "柔光经典版" or "体素像素版") .. "（V 切换）",
+                        Btn(T.variant=="red_dragon" and "龙息特效：烈焰" or "龙息特效：" .. ((T.breathStyle == "classic") and "柔光经典版" or "体素像素版") .. "（V 切换）",
                             function() T.pendingBreathToggle = true end),
 
                         SectionTitle("播放控制"),

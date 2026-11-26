@@ -349,7 +349,7 @@ local function SetupDragon()
     local ctrl = Controller.New(rig, world_)
     M.rig, M.ctrl = rig, ctrl
     ctrl:Teleport(M.DRAGON_POS, M.DRAGON_YAW)
-    M.breath = Breath.New(scene_, rig, ctrl, "large", nil) -- retain the playable astral breath skill
+    M.breath = Breath.New(scene_, rig, ctrl, M.variant, nil)
     -- DragonRide 需要 DragonTest 风格的宿主表：nomi、nomiNode、rig、ctrl、breath
     M.nomi = nomi_.nomi
     M.nomiNode = nomi_.node
@@ -2542,6 +2542,14 @@ local function UpdateBaseCamera(dt)
         nomi_:UpdateCombatPreview(dt,animPreview_.view or 4,animPreview_.orbit or 0)
     elseif M.mounted or not OnFoot() then
         nomi_:UpdateCamera(dt, "mounted", M.rig.bones.chest)
+        local breath=M.breath
+        if M.mounted and breath and breath.cfg and breath.cfg.element=='fire'
+            and breath.shake>.001 and CombatState.GetSetting('cameraShake') then
+            local camera=nomi_:CameraNode()
+            local phase=M.ctrl.time
+            local offset=camera.worldRight*math.sin(phase*67)+camera.worldUp*math.sin(phase*83)
+            nomi_:ApplyCombatOffset(offset*(.075*breath.shake))
+        end
     else
         local mode = farView and "far" or ((caster_.charging or caster_.castAnim > 0) and "aim" or "normal")
         if CombatState.Engaged() and not farView then
@@ -2789,7 +2797,8 @@ function M.Stop()
     UnsubscribeFromEvent("InputFocus")
     UnsubscribeFromEvent("EnemyAttackCue")
     pointer:Release("stop")
-    if M.stream then M.stream:Stop(true) end
+    if M.stream then M.stream:Destroy(); M.stream=nil end
+    if M.breath then M.breath:Destroy(); M.breath=nil end
     Puzzles.Stop()
     Build.Stop()
     Terrain.Stop()

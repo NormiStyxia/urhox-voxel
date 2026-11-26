@@ -167,6 +167,11 @@ function R:Sample(root,tip)
     self.lx,self.ly,self.lz,self.ltx,self.lty,self.ltz=rx,ry,rz,tx,ty,tz
     self.lastValid=true
 end
+-- Reuse the blade-angle subdivision for other world-space pixel strokes.
+function R.NewSampler(push)
+    return {Sample=R.Sample,Push=push,emitting=true,lastValid=false}
+end
+
 local function vertex(g,x,y,z,r,gr,b,a)
     g:DefineVertex(Vector3(x,y,z))
     g:DefineColor(Color(r,gr,b,a))
