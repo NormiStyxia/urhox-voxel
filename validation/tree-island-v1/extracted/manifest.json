@@ -287,6 +287,1829 @@
       "emission": 0
     }
   },
+  "fixture_volumes": [
+    {
+      "path": "fixtures/01-streetlamp.u8",
+      "dimensions": [
+        20,
+        52,
+        14
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -4.7375,
+        2.5,
+        -31.4375
+      ],
+      "yaw_degrees": 0,
+      "visual_only": false,
+      "solid_count": 686
+    },
+    {
+      "path": "fixtures/02-streetlamp.u8",
+      "dimensions": [
+        20,
+        52,
+        14
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        4.7375,
+        0.5,
+        -30.5625
+      ],
+      "yaw_degrees": 180,
+      "visual_only": false,
+      "solid_count": 686
+    },
+    {
+      "path": "fixtures/03-streetlamp.u8",
+      "dimensions": [
+        20,
+        52,
+        14
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -4.7375,
+        1.0,
+        -21.9375
+      ],
+      "yaw_degrees": 0,
+      "visual_only": false,
+      "solid_count": 686
+    },
+    {
+      "path": "fixtures/04-streetlamp.u8",
+      "dimensions": [
+        20,
+        52,
+        14
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        4.7375,
+        1.0,
+        -21.0625
+      ],
+      "yaw_degrees": 180,
+      "visual_only": false,
+      "solid_count": 686
+    },
+    {
+      "path": "fixtures/05-wall.u8",
+      "dimensions": [
+        16,
+        15,
+        17
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -3.25,
+        3.5999999999999996,
+        -8.314999999999806
+      ],
+      "yaw_degrees": 180,
+      "visual_only": true,
+      "solid_count": 176
+    },
+    {
+      "path": "fixtures/06-wall.u8",
+      "dimensions": [
+        16,
+        15,
+        17
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        4.25,
+        3.5999999999999996,
+        -8.414999999999807
+      ],
+      "yaw_degrees": 180,
+      "visual_only": true,
+      "solid_count": 176
+    },
+    {
+      "path": "fixtures/07-hanging.u8",
+      "dimensions": [
+        8,
+        25,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -6.0,
+        16.25,
+        -9.5
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 188
+    },
+    {
+      "path": "fixtures/08-hanging.u8",
+      "dimensions": [
+        8,
+        20,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        0.5,
+        16.5625,
+        -9.5
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 218
+    },
+    {
+      "path": "fixtures/09-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        6.5625,
+        14.0,
+        -10.4375
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 312
+    },
+    {
+      "path": "fixtures/14-hanging.u8",
+      "dimensions": [
+        8,
+        23,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -18.75,
+        29.875,
+        -5.349999999999999
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 186
+    },
+    {
+      "path": "fixtures/19-hanging.u8",
+      "dimensions": [
+        8,
+        23,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        18.25,
+        27.375,
+        -3.949999999999999
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 186
+    },
+    {
+      "path": "fixtures/24-hanging.u8",
+      "dimensions": [
+        8,
+        23,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        1.15,
+        27.375,
+        18.25
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 186
+    },
+    {
+      "path": "fixtures/25-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -8.79778137423857,
+        25.5,
+        -8.797781374238571
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/26-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -5.760385996874562,
+        26.75,
+        -11.004578290260415
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/27-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        9.260343677508084,
+        33.27,
+        -19.100263569035928
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/28-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        12.5391657480655,
+        35.27,
+        -13.164165748065503
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/29-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        13.287823585211248,
+        37.27,
+        -7.242210988024444
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/30-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -2.1625,
+        32.0,
+        -20.8125
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/31-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        1.5375,
+        32.0,
+        -20.8125
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/32-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        4.637247468305833,
+        38.0,
+        4.637247468305832
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/33-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -5.262247468305832,
+        38.0,
+        4.637247468305833
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/34-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -5.262247468305834,
+        38.0,
+        -5.262247468305832
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/35-floor.u8",
+      "dimensions": [
+        10,
+        21,
+        10
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        4.637247468305832,
+        38.0,
+        -5.262247468305834
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 348
+    },
+    {
+      "path": "fixtures/36-candles.u8",
+      "dimensions": [
+        16,
+        20,
+        16
+      ],
+      "cell_size": 0.03125,
+      "grid_origin": [
+        -5.3,
+        2.0,
+        -42.25
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 95
+    },
+    {
+      "path": "fixtures/37-candles.u8",
+      "dimensions": [
+        16,
+        20,
+        16
+      ],
+      "cell_size": 0.03125,
+      "grid_origin": [
+        -4.335535821593484,
+        2.0,
+        -45.218315524076985
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 94
+    },
+    {
+      "path": "fixtures/38-candles.u8",
+      "dimensions": [
+        16,
+        20,
+        16
+      ],
+      "cell_size": 0.03125,
+      "grid_origin": [
+        -1.810535821593485,
+        2.0,
+        -47.05283540729052
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 94
+    },
+    {
+      "path": "fixtures/39-candles.u8",
+      "dimensions": [
+        16,
+        20,
+        16
+      ],
+      "cell_size": 0.03125,
+      "grid_origin": [
+        1.3105358215934835,
+        2.0,
+        -47.05283540729052
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 93
+    },
+    {
+      "path": "fixtures/40-candles.u8",
+      "dimensions": [
+        16,
+        20,
+        16
+      ],
+      "cell_size": 0.03125,
+      "grid_origin": [
+        3.835535821593484,
+        2.0,
+        -45.21831552407699
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 95
+    },
+    {
+      "path": "fixtures/41-candles.u8",
+      "dimensions": [
+        16,
+        20,
+        16
+      ],
+      "cell_size": 0.03125,
+      "grid_origin": [
+        4.8,
+        2.0,
+        -42.25
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 98
+    },
+    {
+      "path": "fixtures/42-wall.u8",
+      "dimensions": [
+        16,
+        15,
+        17
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        6.106765814600811,
+        5.7,
+        -0.9821589920287284
+      ],
+      "yaw_degrees": -85.5,
+      "visual_only": true,
+      "solid_count": 176
+    },
+    {
+      "path": "fixtures/43-wall.u8",
+      "dimensions": [
+        16,
+        15,
+        17
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -6.106765814600811,
+        14.7,
+        0.9821589920287317
+      ],
+      "yaw_degrees": -265.5,
+      "visual_only": true,
+      "solid_count": 176
+    },
+    {
+      "path": "fixtures/44-wall.u8",
+      "dimensions": [
+        16,
+        15,
+        17
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        0.9821589920287288,
+        19.2,
+        6.106765814600811
+      ],
+      "yaw_degrees": -175.5,
+      "visual_only": true,
+      "solid_count": 176
+    },
+    {
+      "path": "fixtures/45-wall.u8",
+      "dimensions": [
+        16,
+        15,
+        17
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -6.106765814600811,
+        26.7,
+        0.9821589920287317
+      ],
+      "yaw_degrees": -265.5,
+      "visual_only": true,
+      "solid_count": 176
+    },
+    {
+      "path": "fixtures/51-hanging.u8",
+      "dimensions": [
+        8,
+        29,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -39.25,
+        32.132,
+        -8.25
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 208
+    },
+    {
+      "path": "fixtures/52-hanging.u8",
+      "dimensions": [
+        8,
+        29,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -26.14358321104514,
+        36.10087374607995,
+        -12.504685919810807
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 208
+    },
+    {
+      "path": "fixtures/53-hanging.u8",
+      "dimensions": [
+        8,
+        29,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        42.08495281771447,
+        35.90313016657153,
+        0.03810340095887277
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 208
+    },
+    {
+      "path": "fixtures/54-hanging.u8",
+      "dimensions": [
+        8,
+        29,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -32.83393506732073,
+        36.22639611765279,
+        20.78197735901369
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 208
+    },
+    {
+      "path": "fixtures/55-hanging.u8",
+      "dimensions": [
+        8,
+        29,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        -0.1814339019575204,
+        37.49393944352593,
+        37.87425413044436
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 208
+    },
+    {
+      "path": "fixtures/56-hanging.u8",
+      "dimensions": [
+        8,
+        29,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        23.75,
+        34.49,
+        19.75
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 208
+    },
+    {
+      "path": "fixtures/57-hanging.u8",
+      "dimensions": [
+        8,
+        29,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        2.4125849107948945,
+        33.27511191378631,
+        29.60380654359791
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 208
+    },
+    {
+      "path": "fixtures/58-hanging.u8",
+      "dimensions": [
+        8,
+        29,
+        8
+      ],
+      "cell_size": 0.0625,
+      "grid_origin": [
+        1.6011665467734257,
+        35.35752691438591,
+        -33.53107626867254
+      ],
+      "yaw_degrees": 0,
+      "visual_only": true,
+      "solid_count": 208
+    }
+  ],
+  "fixture_palette": {
+    "194": [
+      0.5,
+      0.49,
+      0.45
+    ],
+    "193": [
+      0.7,
+      0.66,
+      0.58
+    ],
+    "242": [
+      0.16,
+      0.155,
+      0.15
+    ],
+    "243": [
+      0.09,
+      0.088,
+      0.085
+    ],
+    "244": [
+      0.55,
+      0.4,
+      0.19
+    ],
+    "248": [
+      0.42,
+      0.3,
+      0.16
+    ],
+    "245": [
+      0.9,
+      0.85,
+      0.72
+    ]
+  },
+  "warm_lamps": [
+    {
+      "kind": "streetlamp",
+      "room": null,
+      "priority": 3,
+      "position": [
+        -3.8625,
+        4.8125,
+        -31.0
+      ],
+      "range": 9.0,
+      "brightness": 7.5,
+      "color": [
+        1,
+        0.62,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/01-streetlamp.u8"
+    },
+    {
+      "kind": "streetlamp",
+      "room": null,
+      "priority": 3,
+      "position": [
+        3.8625,
+        2.8125,
+        -31.0
+      ],
+      "range": 9.0,
+      "brightness": 7.5,
+      "color": [
+        1,
+        0.62,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/02-streetlamp.u8"
+    },
+    {
+      "kind": "streetlamp",
+      "room": null,
+      "priority": 1,
+      "position": [
+        -3.8625,
+        3.3125,
+        -21.5
+      ],
+      "range": 9.0,
+      "brightness": 7.5,
+      "color": [
+        1,
+        0.62,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/03-streetlamp.u8"
+    },
+    {
+      "kind": "streetlamp",
+      "room": null,
+      "priority": 1,
+      "position": [
+        3.8625,
+        3.3125,
+        -21.5
+      ],
+      "range": 9.0,
+      "brightness": 7.5,
+      "color": [
+        1,
+        0.62,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/04-streetlamp.u8"
+    },
+    {
+      "kind": "wall",
+      "room": null,
+      "priority": 1,
+      "position": [
+        -3.75,
+        3.8199999999999994,
+        -8.752499999999806
+      ],
+      "range": 5.0,
+      "brightness": 4.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/05-wall.u8"
+    },
+    {
+      "kind": "wall",
+      "room": null,
+      "priority": 1,
+      "position": [
+        3.75,
+        3.8199999999999994,
+        -8.852499999999807
+      ],
+      "range": 5.0,
+      "brightness": 4.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/06-wall.u8"
+    },
+    {
+      "kind": "hanging",
+      "room": "guest_rooms",
+      "priority": 1,
+      "position": [
+        -5.75,
+        16.35,
+        -9.25
+      ],
+      "range": 7,
+      "brightness": 7.2,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/07-hanging.u8"
+    },
+    {
+      "kind": "hanging",
+      "room": "guest_rooms",
+      "priority": 1,
+      "position": [
+        0.75,
+        16.725,
+        -9.25
+      ],
+      "range": 7,
+      "brightness": 7.2,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/08-hanging.u8"
+    },
+    {
+      "kind": "floor",
+      "room": "guest_rooms",
+      "priority": 1,
+      "position": [
+        6.875,
+        14.78,
+        -10.125
+      ],
+      "range": 6.4,
+      "brightness": 6.8,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/09-floor.u8"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        -15.375,
+        30.125,
+        -10.0
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 4,
+      "position": [
+        -20.875,
+        30.125,
+        -9.999999999999998
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        -15.375,
+        30.125,
+        -2.999999999999999
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 4,
+      "position": [
+        -20.875,
+        30.125,
+        -2.9999999999999987
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "hanging",
+      "room": "west_lodge",
+      "priority": 1,
+      "position": [
+        -18.5,
+        29.975,
+        -5.099999999999999
+      ],
+      "range": 7,
+      "brightness": 6.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/14-hanging.u8"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        15.375,
+        27.625,
+        -1.9999999999999991
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 4,
+      "position": [
+        20.875,
+        27.625,
+        -1.9999999999999987
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        15.375,
+        27.625,
+        -9.0
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 4,
+      "position": [
+        20.875,
+        27.625,
+        -8.999999999999998
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "hanging",
+      "room": "east_tea_house",
+      "priority": 1,
+      "position": [
+        18.5,
+        27.475,
+        -3.699999999999999
+      ],
+      "range": 7,
+      "brightness": 6.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/19-hanging.u8"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        -3.5,
+        27.625,
+        15.375
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 4,
+      "position": [
+        -3.5,
+        27.625,
+        20.875
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        3.5,
+        27.625,
+        15.375
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 4,
+      "position": [
+        3.5,
+        27.625,
+        20.875
+      ],
+      "range": 5.5,
+      "brightness": 3.2,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect"
+    },
+    {
+      "kind": "hanging",
+      "room": "north_study",
+      "priority": 1,
+      "position": [
+        1.4,
+        27.475,
+        18.5
+      ],
+      "range": 7,
+      "brightness": 6.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/24-hanging.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 3,
+      "position": [
+        -8.48528137423857,
+        26.28,
+        -8.485281374238571
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/25-floor.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 3,
+      "position": [
+        -5.447885996874562,
+        27.53,
+        -10.692078290260415
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/26-floor.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 3,
+      "position": [
+        9.572843677508084,
+        34.050000000000004,
+        -18.787763569035928
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/27-floor.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 3,
+      "position": [
+        12.8516657480655,
+        36.050000000000004,
+        -12.851665748065503
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/28-floor.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 3,
+      "position": [
+        13.600323585211248,
+        38.050000000000004,
+        -6.929710988024444
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/29-floor.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 3,
+      "position": [
+        -1.85,
+        32.78,
+        -20.5
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/30-floor.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 3,
+      "position": [
+        1.85,
+        32.78,
+        -20.5
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/31-floor.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 2,
+      "position": [
+        4.949747468305833,
+        38.78,
+        4.949747468305832
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/32-floor.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 4,
+      "position": [
+        -4.949747468305832,
+        38.78,
+        4.949747468305833
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/33-floor.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 2,
+      "position": [
+        -4.949747468305834,
+        38.78,
+        -4.949747468305832
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/34-floor.u8"
+    },
+    {
+      "kind": "floor",
+      "room": null,
+      "priority": 4,
+      "position": [
+        4.949747468305832,
+        38.78,
+        -4.949747468305834
+      ],
+      "range": 5.2,
+      "brightness": 5.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/35-floor.u8"
+    },
+    {
+      "kind": "candles",
+      "room": null,
+      "priority": 6,
+      "position": [
+        -5.05,
+        2.2800000000000002,
+        -42.0
+      ],
+      "range": 2.8,
+      "brightness": 2.0,
+      "color": [
+        1,
+        0.64,
+        0.34
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/36-candles.u8"
+    },
+    {
+      "kind": "candles",
+      "room": null,
+      "priority": 6,
+      "position": [
+        -4.085535821593484,
+        2.2800000000000002,
+        -44.968315524076985
+      ],
+      "range": 2.8,
+      "brightness": 2.0,
+      "color": [
+        1,
+        0.64,
+        0.34
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/37-candles.u8"
+    },
+    {
+      "kind": "candles",
+      "room": null,
+      "priority": 6,
+      "position": [
+        -1.560535821593485,
+        2.2800000000000002,
+        -46.80283540729052
+      ],
+      "range": 2.8,
+      "brightness": 2.0,
+      "color": [
+        1,
+        0.64,
+        0.34
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/38-candles.u8"
+    },
+    {
+      "kind": "candles",
+      "room": null,
+      "priority": 6,
+      "position": [
+        1.5605358215934835,
+        2.2800000000000002,
+        -46.80283540729052
+      ],
+      "range": 2.8,
+      "brightness": 2.0,
+      "color": [
+        1,
+        0.64,
+        0.34
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/39-candles.u8"
+    },
+    {
+      "kind": "candles",
+      "room": null,
+      "priority": 6,
+      "position": [
+        4.085535821593484,
+        2.2800000000000002,
+        -44.96831552407699
+      ],
+      "range": 2.8,
+      "brightness": 2.0,
+      "color": [
+        1,
+        0.64,
+        0.34
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/40-candles.u8"
+    },
+    {
+      "kind": "candles",
+      "room": null,
+      "priority": 6,
+      "position": [
+        5.05,
+        2.2800000000000002,
+        -42.0
+      ],
+      "range": 2.8,
+      "brightness": 2.0,
+      "color": [
+        1,
+        0.64,
+        0.34
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/41-candles.u8"
+    },
+    {
+      "kind": "wall",
+      "room": null,
+      "priority": 2,
+      "position": [
+        5.70984402895649,
+        5.92,
+        -0.4493744707812322
+      ],
+      "range": 5.0,
+      "brightness": 4.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/42-wall.u8"
+    },
+    {
+      "kind": "wall",
+      "room": null,
+      "priority": 2,
+      "position": [
+        -5.70984402895649,
+        14.92,
+        0.44937447078123577
+      ],
+      "range": 5.0,
+      "brightness": 4.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/43-wall.u8"
+    },
+    {
+      "kind": "wall",
+      "room": null,
+      "priority": 2,
+      "position": [
+        0.44937447078123266,
+        19.419999999999998,
+        5.70984402895649
+      ],
+      "range": 5.0,
+      "brightness": 4.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/44-wall.u8"
+    },
+    {
+      "kind": "wall",
+      "room": null,
+      "priority": 2,
+      "position": [
+        -5.70984402895649,
+        26.919999999999998,
+        0.44937447078123577
+      ],
+      "range": 5.0,
+      "brightness": 4.0,
+      "color": [
+        1,
+        0.6,
+        0.3
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/45-wall.u8"
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        -10.781031250000002,
+        20.707187500000003,
+        -8.216656250000002
+      ],
+      "range": 10,
+      "brightness": 6,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": null
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        21.525496999999998,
+        27.061079749999998,
+        -13.30108125
+      ],
+      "range": 10,
+      "brightness": 6,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": null
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        -14.115744000000001,
+        28.64448,
+        13.268544
+      ],
+      "range": 10,
+      "brightness": 6,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": null
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        13.3440795,
+        28.124357000000003,
+        11.800493750000001
+      ],
+      "range": 10,
+      "brightness": 6,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": null
+    },
+    {
+      "kind": "fixture",
+      "room": null,
+      "priority": 2,
+      "position": [
+        -6.655584,
+        26.790991999999996,
+        -18.883152
+      ],
+      "range": 10,
+      "brightness": 6,
+      "color": [
+        1,
+        0.62,
+        0.32
+      ],
+      "effect": null
+    },
+    {
+      "kind": "hanging",
+      "room": null,
+      "priority": 5,
+      "position": [
+        -39.0,
+        32.232,
+        -8.0
+      ],
+      "range": 6,
+      "brightness": 4.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/51-hanging.u8"
+    },
+    {
+      "kind": "hanging",
+      "room": null,
+      "priority": 5,
+      "position": [
+        -25.89358321104514,
+        36.20087374607995,
+        -12.254685919810807
+      ],
+      "range": 6,
+      "brightness": 4.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/52-hanging.u8"
+    },
+    {
+      "kind": "hanging",
+      "room": null,
+      "priority": 5,
+      "position": [
+        42.33495281771447,
+        36.00313016657153,
+        0.28810340095887277
+      ],
+      "range": 6,
+      "brightness": 4.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/53-hanging.u8"
+    },
+    {
+      "kind": "hanging",
+      "room": null,
+      "priority": 5,
+      "position": [
+        -32.58393506732073,
+        36.32639611765279,
+        21.03197735901369
+      ],
+      "range": 6,
+      "brightness": 4.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/54-hanging.u8"
+    },
+    {
+      "kind": "hanging",
+      "room": null,
+      "priority": 5,
+      "position": [
+        0.0685660980424796,
+        37.59393944352593,
+        38.12425413044436
+      ],
+      "range": 6,
+      "brightness": 4.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/55-hanging.u8"
+    },
+    {
+      "kind": "hanging",
+      "room": null,
+      "priority": 5,
+      "position": [
+        24.0,
+        34.59,
+        20.0
+      ],
+      "range": 6,
+      "brightness": 4.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/56-hanging.u8"
+    },
+    {
+      "kind": "hanging",
+      "room": null,
+      "priority": 5,
+      "position": [
+        2.6625849107948945,
+        33.37511191378631,
+        29.85380654359791
+      ],
+      "range": 6,
+      "brightness": 4.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/57-hanging.u8"
+    },
+    {
+      "kind": "hanging",
+      "room": null,
+      "priority": 5,
+      "position": [
+        1.8511665467734257,
+        35.45752691438591,
+        -33.28107626867254
+      ],
+      "range": 6,
+      "brightness": 4.5,
+      "color": [
+        1,
+        0.66,
+        0.38
+      ],
+      "effect": "Effects/Warm/LanternFlame.effect",
+      "fixture": "fixtures/58-hanging.u8"
+    }
+  ],
   "night_spotlights": [
     {
       "position": [
@@ -476,16 +2299,16 @@
       -22,
       22
     ],
-    "inn_bounce_west": [
-      -20,
-      20,
-      -14,
-      26
-    ],
     "inn_bounce_east": [
       16,
       20,
       -13,
+      26
+    ],
+    "inn_bounce_west": [
+      -20,
+      20,
+      -14,
       26
     ]
   },
@@ -1710,7 +3533,7 @@
       "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 15666
+      "solid_count": 15802
     },
     {
       "path": "walkways/lodge_crescent.u8",
@@ -1786,7 +3609,7 @@
       "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 16650
+      "solid_count": 16706
     },
     {
       "path": "walkways/east_tea_house.u8",
@@ -1805,7 +3628,7 @@
       "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 8480
+      "solid_count": 8536
     },
     {
       "path": "walkways/north_study.u8",
@@ -1824,7 +3647,7 @@
       "surface_shader": "Shaders/BLGL/RuinsVoxel.shader",
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 8527
+      "solid_count": 8583
     },
     {
       "path": "perch/carved_dais.u8",

@@ -8,6 +8,7 @@ function mt.__add(a,b) return Vector3(a.x+b.x,a.y+b.y,a.z+b.z) end
 function mt.__sub(a,b) return Vector3(a.x-b.x,a.y-b.y,a.z-b.z) end
 mt.__index=mt
 function mt.__mul(a,b) return Vector3(a.x*b,a.y*b,a.z*b) end
+function mt:Length() return math.sqrt(self:LengthSquared()) end
 function mt:LengthSquared() return self.x^2+self.y^2+self.z^2 end
 function mt:CrossProduct(b) return Vector3(self.y*b.z-self.z*b.y,self.z*b.x-self.x*b.z,self.x*b.y-self.y*b.x) end
 function mt:Normalized() local s=assert(math.sqrt(self.x^2+self.y^2+self.z^2)); return Vector3(self.x/s,self.y/s,self.z/s) end
@@ -23,6 +24,7 @@ function rotation.__mul(a,b)
     return a.apply(b)
 end
 Quaternion=function(degrees,axis)
+    degrees,axis=degrees or 0,axis or Vector3.UP
     local c,s=math.cos(math.rad(degrees)),math.sin(math.rad(degrees))
     return setmetatable({c=c,s=s,yaw=degrees,apply=function(v)
         if axis.x==1 then return Vector3(v.x,c*v.y-s*v.z,s*v.y+c*v.z) end
@@ -52,6 +54,7 @@ function Material:new()
         SetSurfaceTexture=function(m,k,v) m.textures[k]=v end}
 end
 cache={GetResource=function(_,kind,path)
+    if kind=="CascadeParticleSystem" then local f=assert(io.open("assets/"..path));f:close();return {path=path} end
     if kind=="Texture2D" then assert(path=="Textures/RuinsLeaves.png"); return {path=path} end
     assert(kind=="Material")
     local m=Material:new()
@@ -63,6 +66,11 @@ local function noop() end
 local meshes={}
 local function sceneNode(parent,name)
     local node={parent=parent,name=name,CreateChild=sceneNode,Remove=noop,RemoveComponent=noop,SetWorldDirection=function(self,d) self.direction=d end}
+    node.position=Vector3.ZERO
+    node.SetDeepEnabled=function(self,v) self.enabled=v end
+    setmetatable(node,{__index=function(n,k)
+        if k=="worldPosition" then return (n.parent and n.parent.worldPosition or Vector3.ZERO)+n.position end
+    end})
     function node:CreateComponent(kind)
         if kind=="Terrain" then return {} end
         if kind=="Light" then return {node=node} end
@@ -117,10 +125,11 @@ Image={new=function() return {SetSize=function(im,w,h) im.w=w; im.h=h; im.width=
 Texture2D={new=function() return {SetNumLevels=noop,SetAddressMode=noop,SetFilterMode=noop,
     SetData=function(t,img) t.image=img;return true end} end}
 local world={palette={},allocations=0,removed=0}
+world.SetPaletteCutColor=noop
 function world:GetPaletteTexture() return self.palette end
 function world:GetPaletteBankCount() return 1 end
 function world:GetPaletteBankLimit() return 256 end
-function world:SetPaletteEntry(slot,color) assert(slot>256); self.palette[slot]=color end
+function world:SetPaletteEntry(slot,color) assert(slot>0); self.palette[slot]=color end
 function world:SetPaletteEntryPBR(slot,rough,metal,spec,emissive) self.palette[slot].emission=emissive[4] end
 function world:FinalizeVolume(v) assert(not v.finalized); v.finalized=true end
 function world:RemoveVolume() self.removed=self.removed+1 end
@@ -143,7 +152,7 @@ function world:CreateVolume(nx,ny,nz,s,pos,rot)
     end
     function g:SetVoxelMaterial(i,j,k,m)
         local p=address(i,j,k)
-        assert(cells[p] and world.palette[256+m],"material write to air or unregistered slot")
+        assert(cells[p] and (world.palette[256+m] or world.palette[m]),"material write to air or unregistered slot")
         cells[p]=m
     end
     function g:FillBox(i,j,k,ii,jj,kk,on)
@@ -153,7 +162,7 @@ function world:CreateVolume(nx,ny,nz,s,pos,rot)
         for z=k,kk do for y=j,jj do for x=i,ii do self:SetVoxelMaterial(x,y,z,m) end end end
     end
     local drawable={}
-    local v={grid=g,pos=pos,rot=rot,drawable=drawable,node={position=pos,GetComponents=function(_,kind)
+    local v={grid=g,cellSize=s,pos=pos,rot=rot,drawable=drawable,node={position=pos,GetComponents=function(_,kind)
         return kind=="StaticModel" and {drawable} or {}
     end}}
     function v:SetCollisionBox(size,offset,rot) self.box=size; self.orientation=rot end
@@ -844,4 +853,58 @@ assert(world.palette[256+20].emission>=1.25)
 assert(noon<sunset and sunset<midnight)
 print(("PASS grounded arrival, gateway, recessed guest rooms and gallery, three fork lodges, skybridge and 16 m arena; %d clearance probes"):format(probes))
 print(("PASS %d lattice windows, %d luminous paper cells, 9 night uplights and 5 pendant lanterns; noon / dusk / night multiplier %.2f / %.2f / %.2f"):format(windows,windowCells,noon,sunset,midnight))
+-- Run the production fixture and allocation path, including particle activation.
+LIGHT_POINT=2
+CASCADE_POOL_NONE=0
+CascadeParticle={SpawnEmitterAttached=function(effect)
+    return {effect=effect,Activate=function(e) e.on=true end,Deactivate=function(e) e.on=false end}
+end}
+require("ruins.RuinsPalette").Setup(world)
+local warm=require("ruins.TreeWarmLayout").Build(sceneNode(),world,ctx)
+ctx.warm=warm
+local core=0
+local definitions=require("ruins.TreeWarmLayout").Definitions(ctx)
+for index,l in ipairs(warm.lamps) do
+    if l.room then
+        core=core+1
+        assert(l.priority==1 and l.light.lightType==LIGHT_POINT and l.light.range>=6 and l.light.range<=8)
+        assert(l.brightness>=6 and l.brightness<=8 and #l.fx==1)
+        assert(l.fx[1].effect.path=="Effects/Warm/LanternFlame.effect")
+        local p=l.node.worldPosition
+        air(p.x,p.y,p.z)
+        local m=ctx.roomMaterials[l.room]
+        assert(m and m==byName[l.room].volume.material)
+        local mount=definitions[index].pos.y+(l.kind=="floor" and -.02 or .02)
+        assert(hit(p.x,mount,p.z),"unseated fixture in "..l.room)
+    end
+end
+assert(core==6)
+local daytime={day=1,dusk=0,nightK=0}
+local night={day=0,dusk=0,nightK=1}
+for _,focus in ipairs({ctx.perch,ctx.arena,ctx.entrance}) do
+    warm:SetFocus(focus)
+    for _,budget in ipairs({7,9,12}) do
+        warm:SetLightBudget(budget)
+        warm:Update(.5,night)
+        assert(warm:LitCount()==budget)
+        for _,l in ipairs(warm.lamps) do
+            if l.room then assert(l.lit and l.light.enabled and l.light.brightness>5 and l.fx[1].on) end
+        end
+    end
+end
+for _,group in pairs(warm.roomWindows) do
+    for i,l in ipairs(group.lamps) do
+        local pos=l.node.worldPosition-ctx.origin
+        local source=group.material.params["room_wick_"..i]
+        assert(source.x==pos.x and source.y==pos.y and source.z==pos.z and source.w==l.light.range)
+    end
+    assert(group.material.params.room_flux.x>0)
+end
+warm:Update(.5,daytime)
+for _,group in pairs(warm.roomWindows) do assert(group.material.params.room_flux.x==0) end
+for _,l in ipairs(warm.lamps) do for _,fx in ipairs(l.fx) do assert(not fx.on) end end
+Island.UpdateLight(ctx,daytime);assert(ctx.leaves.params.crown_night==0)
+Island.UpdateLight(ctx,night);assert(ctx.leaves.params.crown_night==1)
+warm:SetFocus(ctx.perch);warm:SetLightBudget(7);warm:Update(.5,night)
+print(("PASS %d room points with wick, particle and window bindings; low/mid/high budgets from 3 destinations; %d fixture volumes"):format(core,#warm.volumes))
 return ctx

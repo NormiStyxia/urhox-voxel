@@ -165,6 +165,11 @@ function Construct.New(scene,world,terrain,combat,position,id)
         self.crystalMaterial:SetCullMode(CULL_NONE)
         self.boltNode=crystal(scene,self.crystalMaterial)
         self.optics=Optics.New(scene)
+        if self.visual then
+            for _,part in ipairs(self.visual.parts) do
+                if part.id=='core' then self.optics.coreGroup=part.hitGroup end
+            end
+        end
     end
     self:SyncShapes()
     return self
@@ -398,6 +403,7 @@ function Construct:SetState(state)
     if changed and self.attack==beam and state==Base.State.TELEGRAPH then
         self.warning.visible=false
         self.beamReadyAt=self.age+beam.cooldown
+        if self.optics then self.optics:ChargeSound(self.position+Vector3(0,1.4,0)) end
     end
     return changed
 end

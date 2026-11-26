@@ -15,7 +15,8 @@ all_pts = []
 all_colors = []
 all_sizes = []
 
-for vol in manifest['volumes']:
+fixture_palette = {int(slot): np.array(rgb) for slot, rgb in manifest.get("fixture_palette", {}).items()}
+for vol in manifest['volumes'] + manifest.get("fixture_volumes", []):
     if vol.get('render_proxy'):
         continue
     rel_path = vol['path']
@@ -61,7 +62,8 @@ for vol in manifest['volumes']:
     all_sizes.append(np.full(len(pts), size, dtype=np.float32))
     
     colors = np.zeros((len(pts), 3), dtype=np.float32)
-    for mid, rgb in palette.items():
+    colors_by_slot = fixture_palette if rel_path.startswith("fixtures/") else palette
+    for mid, rgb in colors_by_slot.items():
         mask = (mat_ids == mid)
         if np.any(mask):
             colors[mask] = rgb

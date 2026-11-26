@@ -33,6 +33,9 @@ local function node(name)
     return n
 end
 function sample(t)
+    local v=getmetatable(Vector3.ZERO)
+    v.CrossProduct=function(a,b)return Vector3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x)end
+    v.Normalized=function(a)return a*(1/math.sqrt(a.x*a.x+a.y*a.y+a.z*a.z))end
     getmetatable(Vector3.ZERO).LengthSquared=function(v)return v.x*v.x+v.y*v.y+v.z*v.z end
     local terrain,combat=T.Fixture();local e=C.New(nil,nil,terrain,combat,Vector3.ZERO,'sample')
     local scene=node('scene');local fx=FX.New(scene);e.optics=fx
@@ -44,7 +47,7 @@ function sample(t)
     local poses={}
     for _,p in ipairs(model.parts) do local v={x=0,y=0,z=0,pitch=0,yaw=0,roll=0,sx=1,sy=1,sz=1}
         C.Config.posePart(e,p.id,v);poses[p.id]=v end
-    return model,poses,e.poseY,scene
+    return model,poses,e.poseY,scene,fx.coreLevel
 end
 ''')
 
@@ -62,11 +65,11 @@ faces=[((-1,0,0),[0,2,6,4]),((1,0,0),[1,5,7,3]),((0,-1,0),[0,4,5,1]),
        ((0,1,0),[2,3,7,6]),((0,0,-1),[0,1,3,2]),((0,0,1),[4,6,7,5])]
 
 def frame(t, wide):
-    model,pose,offset,scene=lua.globals().sample(t)
+    model,pose,offset,scene,energy=lua.globals().sample(t)
     fx=scene.children[1]
     view=np.array([.92,.20,.35]) if wide else np.array([.12,.12,1.])
     view/=np.linalg.norm(view);right=np.cross(view,[0,1,0]);right/=np.linalg.norm(right);up=np.cross(right,view)
-    center=np.array([0,1.23,1.65 if wide else 0]);scale=89 if wide else 108
+    center=np.array([0,1.35,1.65 if wide else .35]);scale=89 if wide else 88
     polygons=[]
     def face(vertices, rgba, texture=None):
         rel=vertices-center
@@ -88,7 +91,7 @@ def frame(t, wide):
     active.extend((n,np.zeros(3)) for n in list(scene.children.values())[1:])
     swatches={}
     for n,origin in active:
-        if not n.enabled: continue
+        if not n.enabled or n.mat is None: continue
         axis=vec(n.rotation.axis)*n.rotation.degrees if n.rotation else [0,0,0]
         rot=rotation(*axis)
         if n.aim:
@@ -135,12 +138,12 @@ def frame(t, wide):
 atlas=np.array(Image.open("assets/Textures/fx/RuinConstructOptics.png").convert("RGBA"))
 sheet=Image.new('RGB',(1410,940),(17,22,28));d=ImageDraw.Draw(sheet)
 font=ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc',19) if Path('/System/Library/Fonts/Helvetica.ttc').exists() else ImageFont.load_default()
-for i,(t,label,wide) in enumerate([(.39,'Gilt relief / outer sweep',False),(1.10,'Inner seal / locked line',True),
-                                   (1.29,'Charge packets',True),(1.59,'Wall overload',True),
-                                   (1.91,'Open core / hot vent',False),(2.27,'Open core / cold vent',False)]):
+for i,(t,label,wide) in enumerate([(.22,'Four streams / intake',False),(.78,'Spiral convergence',False),
+                                   (1.10,'Overload / final draw',False),(1.32,'Counter-rotating pinions',False),
+                                   (1.64,'Cutting beam / impact spray',True),(2.27,'Vent / emitter cleared',False)]):
     x,y=i%3*470,i//3*470;scene_image,swatches=frame(t,wide);sheet.paste(scene_image,(x,y+40));d.text((x+12,y+10),f'{t:.2f} s   {label}',font=font,fill=(220,229,235))
     # Nearest texel enlargement of the actual active stamp and exposure.
-    ids=([0,1],[0,1],[2,3],[3,4],[5],[5])[i]
+    ids=([0],[0,1],[0,1],[2,3],[3,4],[5])[i]
     labels=['Outer seal','Inner seal','Charge','Corona','Wall scar','Vent']
     for j,row in enumerate(ids):
         if row not in swatches:continue

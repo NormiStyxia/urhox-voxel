@@ -10,6 +10,7 @@ uniform vec4 foliage_target = vec4(0.0);
 uniform sampler2D palette_tex : filter_nearest, repeat_disable;
 #include "res://Shaders/BLGL/Voxel/VoxelPalette.shaderinc"
 uniform float palette_leaves = 0.0;
+uniform float crown_night = 0.0;
 uniform float leaf_cell = 0.1875;
 varying vec3 leaf_local;
 
@@ -45,6 +46,15 @@ void fragment() {
     METALLIC = 0.0;
     SPECULAR = 0.30;
     AO = occlusion;
+    if (palette_leaves>0.5 && crown_night>0.0) {
+        float gold=step(31.5,voxel_palette_index(COLOR));
+        float vein=sin(VERTEX.x*.32+sin(VERTEX.z*.27)*2.3+VERTEX.y*.49);
+        vein=pow(.5+.5*vein,5.0);
+        float breath=.97+.03*sin(TIME*.55+VERTEX.z*.09);
+        vec3 moon=vec3(.014,.033,.054)*(.65+.35*n.y);
+        vec3 sap=srgb_to_linear(leafColor)*vec3(.34,.24,.065)*(.52+.60*vein)*breath;
+        EMISSION=mix(moon,sap,gold)*crown_night*occlusion;
+    }
 
     vec3 ray = foliage_target.xyz - foliage_eye.xyz;
     float length2 = max(dot(ray,ray),0.001);

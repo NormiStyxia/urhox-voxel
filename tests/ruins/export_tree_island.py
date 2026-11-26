@@ -24,7 +24,7 @@ def sync_extracted(archive, destination):
             target = destination / member
             target.parent.mkdir(parents=True, exist_ok=True)
             (stage / member).replace(target)
-        for group in ("volumes", "meshes", "textures"):
+        for group in ("volumes", "meshes", "textures", "fixture_volumes"):
             for entry in previous.get(group, []):
                 member = entry["path"]
                 target = destination / member
@@ -78,6 +78,9 @@ def export():
         },
         "palette": {i: {"name": p[1], "srgb_hex": "#%06x" % p[2], "emission": p[3] or 0}
                     for i, p in palette.items()},
+        "fixture_volumes": [],
+        "fixture_palette": {},
+        "warm_lamps": [],
         "night_spotlights": [
             {"position": xyz(light.node.position), "direction": xyz(light.node.direction),
              "color": [light.color.r, light.color.g, light.color.b], "range": light.range,
@@ -148,6 +151,33 @@ def export():
                     "surface_shader": f"Shaders/BLGL/{c.shader}.shader",
                     "render_proxy": c.proxy, "visual_only": c.visual, "solid_count": c.solids,
                 })
+            # Lamps use the shared world palette and a finer grid than the island.
+            # Keep them separate from the quarter-metre terrain ownership check.
+            volumes = iter(ctx.warm.volumes.values())
+            for index, lamp in enumerate(ctx.warm.lamps.values(), 1):
+                entry = {"kind": lamp.kind, "room": lamp.room, "priority": lamp.priority,
+                         "position": xyz(lamp.node.worldPosition), "range": lamp.light.range,
+                         "brightness": lamp.brightness, "color": [lamp.color.r, lamp.color.g, lamp.color.b],
+                         "effect": lamp["def"].effect if len(lamp.fx) else None}
+                if lamp.shell is not None:
+                    v = next(volumes)
+                    dims = v.grid.GetDimensions(v.grid)
+                    dims = [int(dims[k]) for k in ("x", "y", "z")]
+                    assert max(dims) <= 256
+                    data = bytearray(int(np.prod(dims)))
+                    for address, slot in v.grid.cells.items():
+                        data[address - 1] = slot
+                        if slot not in manifest["fixture_palette"]:
+                            color = ctx.world.palette[slot]
+                            manifest["fixture_palette"][slot] = [color.r, color.g, color.b]
+                    name = f"fixtures/{index:02}-{lamp.kind}.u8"
+                    entry["fixture"] = name
+                    archive.writestr(name, data)
+                    manifest["fixture_volumes"].append({"path": name, "dimensions": dims, "cell_size": v.cellSize,
+                        "grid_origin": xyz(v.pos), "yaw_degrees": v.rot.yaw, "visual_only": v.collidable is False,
+                        "solid_count": v.grid.GetSolidCount(v.grid)})
+                manifest["warm_lamps"].append(entry)
+            assert next(volumes, None) is None
             for name, data in meshes.items():
                 assert len(data) % (36 * 3) == 0
                 member = f"surfaces/{name}.bin"

@@ -44,18 +44,24 @@ function M.Definitions(ctx)
         local x, z = Island.BarkHit(side * 3.75, -22, 0, 1, 4.1)
         lamp(list, { kind = 'wall', pos = Vector3(x, 4.1, z - .04), yaw = 180, priority = 1 })
     end
+    local f=Island.GUEST_Y
+    for _,x in ipairs({-5.75,.75}) do
+        lamp(list,{kind='hanging',room='guest_rooms',priority=1,pos=Vector3(x,f+3.75,-9.25),
+            drop=x<0 and 1.35 or 1.05, range=7,brightness=7.2})
+    end
+    lamp(list,{kind='floor',room='guest_rooms',priority=1,pos=Vector3(6.875,f,-10.125),range=6.4,brightness=6.8})
     -- 三座树屋
     for i, p in ipairs(Island.PORCHES) do
         local f = p.y
         -- 檐柱顶的琥珀灯盒（体素已发光）只补点光
         for _, x in ipairs({ -3.5, 3.5 }) do
             for _, z in ipairs({ 14.75, 20.25 }) do
-                lamp(list, { kind = 'fixture', pos = porchPoint(p, x, f + 2.625, z + .625), flame = false,
+                lamp(list, { kind = 'fixture', pos = porchPoint(p, x, f + 2.625, z + .625),
                     range = 5.5, brightness = 3.2, priority = z < 15 and 2 or 4 })
             end
         end
         -- 屋内吊灯：从屋脊下垂到檐口高度，纸窗与后墙从里面透出暖光
-        lamp(list, { kind = 'hanging', pos = porchPoint(p, 0, f + 6.4, 17.6), drop = 2.4, priority = 1,
+        lamp(list, { kind = 'hanging', pos = porchPoint(p, i==2 and -1.8 or 1.4, f+3.75, 18.5), drop = 1.25, priority = 1, room=p.name,
             range = 7, brightness = 6.5, seed = i })
     end
     -- 西南回廊（r=10.75，栏杆在 r>12.47）：栏杆内侧两盏落地灯盏
@@ -69,7 +75,7 @@ function M.Definitions(ctx)
         local step = math.floor((t - .18) / .6 * 25)
         local r = Island.SummitRadius(t) + 1.3
         local a = t * pi / 2
-        lamp(list, { kind = 'floor', pos = Vector3(r * sin(a), 26 + .25 * step + .02, -r * cos(a)), priority = 3 })
+        lamp(list, { kind = 'floor', pos = Vector3(r * sin(a), Island.ARENA_Y-6 + .25 * step + .02, -r * cos(a)), priority = 3 })
     end
     -- 空中栈桥（落龙台 → 树干）两侧灯盏
     for _, side in ipairs({ -1, 1 }) do
@@ -78,13 +84,13 @@ function M.Definitions(ctx)
     -- 树顶圆台（y=32，半径 8；+X 方向接登顶阶梯）四个斜角
     for k = 0, 3 do
         local a = pi / 4 + k * pi / 2
-        lamp(list, { kind = 'floor', pos = Vector3(7.0 * cos(a), 32, 7.0 * sin(a)), priority = k % 2 == 0 and 2 or 4 })
+        lamp(list, { kind = 'floor', pos = Vector3(7.0 * cos(a), Island.ARENA_Y, 7.0 * sin(a)), priority = k % 2 == 0 and 2 or 4 })
     end
     -- 落龙台外圈（半径 5.75，北侧接栈桥）蜡烛簇
     local pz = Island.PERCH_Z
     for k = 0, 5 do
         local a = pi + k * pi / 5
-        lamp(list, { kind = 'candles', pos = Vector3(5.05 * cos(a), 26, pz + 5.05 * sin(a)), seed = k, priority = 6 })
+        lamp(list, { kind = 'candles', pos = Vector3(5.05 * cos(a), Island.PERCH_Y, pz + 5.05 * sin(a)), seed = k, priority = 6 })
     end
     -- 螺旋梯（树干内，踏面 r 2.25..5.95，内壁 r≈6.05）：每层在一处平台壁上挂灯，朝向树心。
     -- 平台方位避开南拱门、栈桥入口和三座树屋的门洞（东 / 西 / 北各有一处）。
@@ -123,10 +129,23 @@ end
 function M.Build(scene, world, ctx)
     WarmLights.SetupPalette(world)
     local lights = WarmLights.New(scene, world, 'TreeWarmLights')
+    lights.roomWindows={}
     local o = ctx.origin
     for _, d in ipairs(M.Definitions(ctx)) do
         d.pos = d.pos + o
-        lights:Add(d)
+        local l=lights:Add(d)
+        if d.room then
+            local m=assert(ctx.roomMaterials[d.room])
+            local group=lights.roomWindows[d.room]
+            if not group then
+                group={material=m,lamps={}}
+                lights.roomWindows[d.room]=group
+            end
+            local lamps=group.lamps
+            lamps[#lamps+1]=l
+            local wick=l.node.worldPosition-o
+            m:SetShaderParameter('room_wick_'..#lamps,Variant(Vector4(wick.x,wick.y,wick.z,l.light.range)))
+        end
     end
     print(('TreeWarmLayout: %d lamps'):format(#lights.lamps))
     return lights

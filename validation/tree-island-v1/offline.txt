@@ -10,10 +10,10 @@ PASS 64 separate one-cell collision ramps
 occupied bounds XYZ [-59.00 -35.50 -56.50] .. [61.50 62.00 53.50]
 base: 24 volumes, 1670794 occupied / 7615592 allocated, 208057.38 m3
 trunk: 15 volumes, 387216 occupied / 3357608 allocated, 9027.00 m3
-walkways: 39 volumes, 122707 occupied / 3830080 allocated, 1917.30 m3
+walkways: 39 volumes, 123011 occupied / 3830080 allocated, 1922.05 m3
 perch: 2 volumes, 9880 occupied / 32784 allocated, 154.38 m3
 canopy: 37 volumes, 157716 occupied / 2841221 allocated, 19573.95 m3
-TOTAL 117 volumes (74 physical, 43 visual), 2348313 occupied / 17677285 allocated, max axis 144
+TOTAL 117 volumes (74 physical, 43 visual), 2348617 occupied / 17677285 allocated, max axis 144
 PASS surface bindings, paper and amber emission, 287 wind-grass tiles / 59504 blades
 PASS camera occlusion, shared pool plane and entry ripple
 PASS intact terrain: 41484 occupied ground columns, 360 shoreline transects
@@ -31,4 +31,7 @@ PASS waterwheel lift express, intermediate stops, empty car calls and passenger 
 PASS contact atlas 280x260: 41484 visible heights, 5782 contact and 2740 penumbra cells; 68 pegged corbels, 11 cutout plants, 714/717 firefly bank samples
 PASS grounded arrival, gateway, recessed guest rooms and gallery, three fork lodges, skybridge and 16 m arena; 516621 clearance probes
 PASS 38 lattice windows, 2040 luminous paper cells, 9 night uplights and 5 pendant lanterns; noon / dusk / night multiplier 0.23 / 0.68 / 1.00
+RuinsPalette: 61 entries
+TreeWarmLayout: 58 lamps
+PASS 6 room points with wick, particle and window bindings; low/mid/high budgets from 3 destinations; 41 fixture volumes
 PASS world-space voxel ownership: zero overlapping cells and duplicate outward faces at 0.25 m

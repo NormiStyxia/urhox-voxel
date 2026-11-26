@@ -1,0 +1,36 @@
+第八轮神木岛 · 室内点光与夜冠
+
+Maker Web 实拍，800 × 500，两个版本采用相同的相机、视场角、时间及渲染配置，点光按各自的低档预算（3 / 7）。全景夜间的预算焦点在停龙台。树冠远景、窗外、左厢房与茶楼的截图见 revision-overview.jpg。
+
+室内实际点光（岛局部米坐标；位置是灯芯）
+guest_rooms hanging  XYZ -5.750, 16.350, -9.250  range 7  brightness 7.2
+guest_rooms hanging  XYZ 0.750, 16.725, -9.250  range 7  brightness 7.2
+guest_rooms floor  XYZ 6.875, 14.780, -10.125  range 6.4  brightness 6.8
+west_lodge hanging  XYZ -18.500, 29.975, -5.100  range 7  brightness 6.5
+east_tea_house hanging  XYZ 18.500, 27.475, -3.700  range 7  brightness 6.5
+north_study hanging  XYZ 1.400, 27.475, 18.500  range 7  brightness 6.5
+
+第八轮 Web 运行记录（point 为分配名额；room 为已启用且亮度大于零的核心实体点光；fx 为已创建的粒子实例）
+TREE_VIEW_1 point=7 room=0 fx=65
+TREE_VIEW_2 point=7 room=6 fx=65
+TREE_VIEW_3 point=7 room=6 fx=65
+TREE_VIEW_4 point=7 room=6 fx=65
+TREE_VIEW_5 point=7 room=6 fx=65
+
+Lua 5.4 · tests/ruins/tree_island.lua 全部通过。详细体积与净空探测见 offline.txt。
+Lua 5.4 · tests/ruins/world_map.lua
+PASS blank tap and dragged release never initiate travel
+PASS island selection is separate from travel button	644.0	221.0
+PASS mouse orbit exposes back; island order reverses
+PASS right-button pan without travel
+PASS island selection is separate from travel button	468.0	269.0
+PASS rotated model click upon release, combat gate and asynchronous home arrival
+PASS one-finger orbit, two-finger pan, selection, and explicit travel button
+PASS keyboard travel, Escape, reopen, pointer restoration, build reuse and dragon pad
+PASS F to depart and touch to call a lift after tree island travel
+PASS tree island fast travel and dragon nest coordination
+PASS mobile map button tap opens once; drag and cancellation do not open
+
+归档通过 CRC，168 项与 extracted/ 逐字节吻合。
+117 个岛体分块与 41 个独立灯壳，最大轴 144 格；其中灯壳最大轴 52 格。
+SHA-256 bbd8f5e64e9f7aa61814166dcaa1cb9b6390e769baa645d88d57c7a82bafbb10

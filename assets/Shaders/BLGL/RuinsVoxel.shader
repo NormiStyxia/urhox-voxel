@@ -31,6 +31,10 @@ uniform float home_house_draw = 0.0;
 uniform vec3 meadow_origin = vec3(0.0);
 uniform float meadow_sun = 0.0;
 uniform float window_light = 0.0;
+uniform vec4 room_wick_1 = vec4(0.0);
+uniform vec4 room_wick_2 = vec4(0.0);
+uniform vec4 room_wick_3 = vec4(0.0);
+uniform vec3 room_flux = vec3(0.0);
 uniform vec4 inn_bounce_gate = vec4(0.0);
 uniform vec4 inn_bounce_west = vec4(0.0);
 uniform vec4 inn_bounce_east = vec4(0.0);
@@ -98,6 +102,15 @@ float inn_reflected_light(vec3 p, vec3 normal, vec4 lamp) {
     float falloff = 1.0 - smoothstep(.025,1.0,distance2/max(1.0,lamp.w*lamp.w));
     float facing = max(0.0,dot(normal,-d*inversesqrt(max(.01,distance2))));
     return falloff * smoothstep(-1.0,3.0,d.y) * (.22+.78*facing);
+}
+
+// Paper diffuses the interior wick. The ray samples a shallow depth behind
+// the lattice and the finite range is shared with the real point light.
+float paper_lux(vec3 p, vec3 n, vec4 wick) {
+    vec3 d=wick.xyz-p;
+    float r2=dot(d,d);
+    float fade=1.0-smoothstep(.12,1.0,r2/max(.01,wick.w*wick.w));
+    return fade * (.3+.7*abs(dot(n,d*inversesqrt(max(.01,r2))))) / (1.0+.60*r2);
 }
 
 void fragment() {
@@ -582,7 +595,15 @@ void fragment() {
         float amber=.5+.5*sin(behind.y*2.25-along*.52);
         base*=.72+.28*room;
         emi.rgb=mix(vec3(1.0,.55,.27),vec3(1.0,.84,.53),.22*room+.56*amber);
-        emiK*=window_light*(.53+.47*room)*(.78+.22*facing);
+        if (room_wick_1.w>0.0) {
+            vec3 samplePos=behind-home_stone_origin;
+            float lux=dot(room_flux,vec3(paper_lux(samplePos,n,room_wick_1),
+                paper_lux(samplePos,n,room_wick_2),paper_lux(samplePos,n,room_wick_3)));
+            emiK*=.011+1.9*lux;
+            emi.rgb=mix(vec3(.80,.44,.22),vec3(1.0,.79,.43),smoothstep(.02,.48,lux));
+        } else {
+            emiK*=window_light*(.53+.47*room)*(.78+.22*facing);
+        }
     } else if (tree_surface>0.5 && idx==20.0) {
         emiK*=window_light;
     } else if (idx==99.0) {
@@ -603,7 +624,7 @@ void fragment() {
             vec3 p=wp-home_stone_origin;
             float light=max(inn_reflected_light(p,n,inn_bounce_gate),
                         max(inn_reflected_light(p,n,inn_bounce_west),inn_reflected_light(p,n,inn_bounce_east)));
-            EMISSION += base*shade*vec3(2.8,1.55,.68)*light*smoothstep(.25,.96,window_light);
+            EMISSION += base*shade*vec3(2.8,1.55,.68)*light*(room_wick_1.w>0.0 ? .09 : 1.0)*smoothstep(.25,.96,window_light);
         }
     }
     vec4 charred = ruins_scorch(VERTEX, NORMAL);

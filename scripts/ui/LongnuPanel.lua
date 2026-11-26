@@ -5,11 +5,12 @@ local Catalog=require('combat.MaterialCatalog')
 local Panel={}
 Panel.__index=Panel
 
-local PAPER,STAGE,INK={234,231,216},{217,210,187},{27,23,20}
+local PAPER,INK={234,231,216},{27,23,20}
 local MUTED,GOLD={81,68,59},{121,89,40}
-local WHITE,CRIMSON,DARK={255,255,255},{150,45,64},{53,40,32}
+local WHITE,CRIMSON,FOCUS={255,255,255},{150,45,64},{200,36,56}
 local DISABLED,DISABLED_INK={214,206,187},{87,75,64}
 local atlas='ui/touch/longnu_portrait.png'
+local portraits={gentle=0,alert=64,happy=128,sleep=192}
 local snap=Draw.Snap
 local TITLE_SIZE,BODY_SIZE,DETAIL_SIZE=8,6,5
 local presets={{'all','全部拾取'},{'exclude_stone','排除普通石料'},{'monster_only','仅怪物素材'}}
@@ -23,175 +24,6 @@ local function button(panel,kind,key,x,y,w,h,title)
     local b={kind=kind,key=key,x=snap(x),y=snap(y),w=snap(x+w)-snap(x),h=snap(y+h)-snap(y),title=title}
     panel.buttons[#panel.buttons+1]=b
     return b
-end
-
-local stageW,stageH=128,152
-local idle={onGround=true,moveSpeed=0}
-
-local function stageOrigin(panel)
-    if panel.single then return 44,panel.listTop-panel.scroll end
-    return 24,22
-end
-
-local function disposeStage(s)
-    if not s then return end
-    s.build=nil
-    if s.image and s.image~=0 then nvgDeleteVideo(s.vg,s.image) end
-    if s.surface then s.surface:SetNumViewports(0) end
-    if s.rig then s.rig:Destroy() end
-    if s.scene then s.scene:Clear() end
-    if s.texture then s.texture:Dispose() end
-end
-
-function Panel:ReleaseStage()
-    disposeStage(self.stage)
-    disposeStage(self.nextStage)
-    self.stage,self.nextStage=nil,nil
-end
-
-local function buildStage(s,form,vg)
-    s.scene=Scene()
-    s.scene:CreateComponent('Octree')
-    local zone=s.scene:CreateComponent('Zone')
-    zone.boundingBox=BoundingBox(Vector3(-100,-100,-100),Vector3(100,100,100))
-    zone.ambientColor=Color(.7,.66,.63)
-    local sun=s.scene:CreateChild('KeyLight')
-    sun.direction=Vector3(.36,-.75,-.54)
-    sun:CreateComponent('Light').lightType=LIGHT_DIRECTIONAL
-
-    local model=s.scene:CreateChild('Companion')
-    if form=='human' then
-        s.human=require('game.BlockCharacter').Create(model,require('game.LongnuYSMData'),.25)
-        s.human:SetSceneLight(1)
-        s.human:Update(.05,idle)
-    else
-        local world=s.scene:CreateComponent('VoxelPhysicsWorld')
-        s.rig=require('dragon.DragonRig').Build(s.scene,world,model,require('dragon.DragonVariants').Get('red_dragon'),function(rig)
-            s.rig=rig
-            coroutine.yield()
-        end)
-        local pose=require('dragon.DragonPose')
-        local poses=require('dragon.DragonPoses')
-        local rest=pose.New()
-        poses.Wings(rest,poses.LerpWing(poses.WING_DISPLAY,poses.WING_FOLD,.6))
-        pose.Apply(s.rig,rest)
-        s.rig:UpdateMembranes()
-    end
-    -- Frame the posed mesh, including horns, hair, tail and wing tips, at any yaw.
-    local bounds=BoundingBox()
-    local corners={}
-    if s.rig then
-        -- The membrane shader deforms its vertices on the GPU. Its culling
-        -- bounds include unused space below the feet; fit to the posed bones.
-        for _,part in pairs(s.rig.parts) do
-            if part.volume then
-                local dims=part.volume:GetGrid():GetDimensions()
-                for ix=0,1 do for iy=0,1 do for iz=0,1 do
-                    local corner=part.node:LocalToWorld(Vector3(ix*dims.x,iy*dims.y,iz*dims.z)*part.size)
-                    bounds:Merge(corner)
-                    corners[#corners+1]=corner
-                end end end
-            end
-        end
-    else
-        for _,mesh in ipairs(model:GetComponents('CustomGeometry',true)) do bounds:Merge(mesh.worldBoundingBox) end
-    end
-    local size=bounds.size
-    local diameter=math.sqrt(size.x*size.x+size.z*size.z)
-    s.center=bounds.center
-    if s.rig then
-        diameter=0
-        for _,v in ipairs(corners) do
-            local x,z=v.x-s.center.x,v.z-s.center.z
-            diameter=math.max(diameter,2*math.sqrt(x*x+z*z))
-        end
-    end
-    -- A low plinth makes the feet readable against the scroll paper.
-    local plinth=s.scene:CreateChild('Plinth')
-    local thickness=size.y*.025
-    plinth.position=Vector3(s.center.x,bounds.min.y-thickness*.5,s.center.z)
-    local width=math.max(size.x,size.z)*1.06
-    plinth.scale=Vector3(width,thickness,width)
-    local geom=plinth:CreateComponent('StaticModel')
-    geom:SetModel(cache:GetResource('Model','Models/Cylinder.mdl'))
-    local mat=Material:new()
-    mat:SetTechnique(0,cache:GetResource('Technique','Techniques/NoTextureUnlit.xml'))
-    mat:SetShaderParameter('MatDiffColor',Variant(Color(.73,.68,.57)))
-    geom:SetMaterial(mat)
-    s.eye=s.scene:CreateChild('StageCamera')
-    local camera=s.eye:CreateComponent('Camera')
-    camera.orthographic=true
-    camera.orthoSize=math.max(size.y+.18*diameter,diameter*stageH/stageW)*1.13
-    camera.nearClip=.1
-    camera.farClip=100
-
-    s.texture=Texture2D:new()
-    s.texture:SetNumLevels(1)
-    assert(s.texture:SetSize(stageW*2,stageH*2,Graphics:GetRGBAFormat(),TEXTURE_RENDERTARGET))
-    s.texture:SetFilterMode(FILTER_NEAREST)
-    s.viewport=Viewport:new(s.scene,camera)
-    s.viewport:SetRenderPath(assert(cache:GetResource('XMLFile','RenderPaths/Forward.xml')))
-    local path=s.viewport:GetRenderPath()
-    for i=0,path:GetNumCommands()-1 do
-        local cmd=path:GetCommand(i)
-        if cmd.type==CMD_CLEAR then cmd.useFogColor=false;cmd.clearColor=Color(0,0,0,0) end
-    end
-    s.surface=s.texture:GetRenderSurface()
-    s.surface:SetViewport(0,s.viewport)
-    s.surface:SetUpdateMode(SURFACE_MANUALUPDATE)
-    s.image=nvgCreateVideo(vg,s.texture)
-    assert(s.image and s.image~=0,'could not bind stage render target')
-end
-
-function Panel:DrawStage(vg,x,y)
-    Draw.Rect(vg,x,y,stageW,stageH,STAGE)
-    local now,form=clock(),self.port.form()
-    local s=self.stage
-    if (s and s.vg~=vg) or (self.nextStage and self.nextStage.vg~=vg) then self:ReleaseStage();s=nil end
-    local pending=self.nextStage
-    if pending and pending.form~=form then disposeStage(pending);self.nextStage=nil;pending=nil end
-    local opacity=1
-    if not s or s.form~=form then
-        if not pending then
-            pending={vg=vg,form=form}
-            pending.build=coroutine.create(buildStage)
-            self.nextStage=pending
-        end
-        if pending.build then
-            local ok,err=coroutine.resume(pending.build,pending,form,vg)
-            if not ok then
-                disposeStage(pending)
-                self.nextStage={form=form,vg=vg,failed=true}
-                pending=self.nextStage
-                print('Companion stage: '..tostring(err))
-            elseif coroutine.status(pending.build)=='dead' then pending.build=nil end
-        end
-        if not pending.build and not pending.failed then
-            if s then
-                s.exitAt=s.exitAt or now
-                opacity=math.max(0,1-(now-s.exitAt)/.12)
-            end
-            if not s or opacity==0 then
-                disposeStage(s)
-                s=pending
-                self.stage,self.nextStage=s,nil
-                s.born=now
-                opacity=1
-            end
-        end
-    elseif s then s.exitAt=nil end
-    if not s then return end
-    if s.yaw~=self.stageYaw or not s.last or (s.human and now-s.last>=1/24) then
-        if s.human then s.human:Update(math.min(.1,now-(s.last or now)),idle) end
-        local a=math.rad(self.stageYaw)
-        s.eye.position=s.center+Vector3(math.sin(a)*24,4.2,math.cos(a)*24)
-        s.eye:LookAt(s.center)
-        s.surface:QueueUpdate()
-        s.yaw,s.last=self.stageYaw,now
-    end
-    nvgBeginPath(vg);nvgRect(vg,x,y,stageW,stageH)
-    nvgFillPaint(vg,nvgImagePattern(vg,x,y,stageW,stageH,0,s.image,opacity*math.min(1,(now-s.born)/.18)))
-    nvgFill(vg)
 end
 
 function Panel:Metrics()
@@ -278,7 +110,7 @@ function Panel:Layout()
         local x=self.single and 12 or main and 164 or 24
         local width=(main or self.single) and 192 or 332
         self.listX,self.listTop,self.listBottom=x,q+14,h-12
-        local cursor=self.listTop+(main and self.single and 156 or 0)
+        local cursor=self.listTop+(main and self.single and 164 or 0)
         local half=2*math.floor((width-4)/4)
         for _,b in ipairs(self.buttons) do
             if b.kind=='close' or b.kind=='back' then
@@ -308,7 +140,6 @@ end
 
 function Panel:SetPage(page)
     local returning=self.page=='filters' and page=='main' and self.opened~=nil
-    if page~='main' then self:ReleaseStage() end
     self.page,self.sheet,self.contact=page,1,nil
     self.focus=returning and 4 or 1
     self.scroll=0
@@ -324,7 +155,6 @@ function Panel:Open()
     self.closing=nil
     self.closeFrom=nil
     self.recallFailedUntil=0
-    self.stageYaw=25
     self.page,self.keyboard=nil,false
     self:SetPage('main')
     self.port.changed(true)
@@ -332,7 +162,6 @@ function Panel:Open()
 end
 
 function Panel:Close()
-    self:ReleaseStage()
     self.morphRequested=nil
     self.contact=nil
     self.open=false
@@ -469,16 +298,6 @@ end
 
 function Panel:Down(id,x,y)
     if self.contact then return self.open end
-    if self.open and self.page=='main' and not self.closing and self:Progress()==1 then
-        local l,t,k=self:SyncLayout()
-        local sx,sy=stageOrigin(self)
-        local dx,dy=(x-l)/k,(y-t)/k
-        if not self.tiny and dx>=sx and dx<sx+stageW and dy>=sy and dy<sy+stageH
-            and (not self.single or dy>=self.listTop and dy<self.listBottom) then
-            self.contact={stage=true,id=id,x=x,k=k,left=l+sx*k,right=l+(sx+stageW)*k,yaw=self.stageYaw}
-            return true
-        end
-    end
     local b=self:Hit(x,y)
     local list=false
     if self.open and self.compact and not self.tiny then
@@ -496,11 +315,6 @@ end
 
 function Panel:Move(id,x,y)
     local c=self.contact
-    if c and c.id==id and c.stage then
-        local px=math.max(c.left,math.min(c.right,x))
-        self.stageYaw=(c.yaw+(px-c.x)*1.8/c.k)%360
-        return
-    end
     if c and c.id==id and (math.abs(x-c.x)>8 or math.abs(y-c.y)>8) then
         c.cancelled=true
         if c.scroll then
@@ -515,7 +329,6 @@ function Panel:Up(id,x,y)
     if not c or c.id~=id then return self.open end
     self:Move(id,x,y)
     self.contact=nil
-    if c.stage then return true end
     local b=self:Hit(x,y)
     if b and c.b and not c.cancelled and b.kind==c.b.kind and b.key==c.b.key then self:Act(b) end
     return true
@@ -523,11 +336,11 @@ end
 
 local function frame(vg,x,y,w,h,edge,fill)
     Draw.Rect(vg,x,y,w,h,edge)
-    Draw.Rect(vg,x+2,y+2,w-4,h-4,fill)
+    Draw.Rect(vg,x+1,y+1,w-2,h-2,fill)
 end
 
 local glyphs={
-    close={'1001','0110','0110','1001'},
+    close={'1000001','0100010','0010100','0001000','0010100','0100010','1000001'},
     cycle={'011101','100011','000111','100000','110001','101110'},
     enter={'100','010','001','010','100'},
     check={'00001','00010','10100','01000'},
@@ -535,12 +348,12 @@ local glyphs={
 local function glyph(vg,id,x,y,color)
     for row,pattern in ipairs(glyphs[id]) do
         for col=1,#pattern do
-            if pattern:sub(col,col)=='1' then Draw.Rect(vg,x+(col-1)*2,y+(row-1)*2,2,2,color) end
+            if pattern:sub(col,col)=='1' then Draw.Rect(vg,x+col-1,y+row-1,1,1,color) end
         end
     end
 end
 
--- Rule-card portrait. Every source texel covers 2 x 2 D.
+-- The same atlas column supplies the bust and its chibi expression.
 local function sprite(vg,x,y,sx,sy,w,h)
     Draw.Save(vg)
     nvgTranslate(vg,snap(x),snap(y))
@@ -555,23 +368,22 @@ local function drawButton(vg,self,b,cfg,i)
     local focused=self.keyboard and self.focus==i or self.contact and self.contact.b==b
     local active=k=='mode' or k=='preset' and cfg.preset==id or k=='category' and cfg.categories[id]
     local disabled=k=='toggle' and cfg.stay
-    local fill=k=='morph' and CRIMSON or active and DARK or disabled and DISABLED or PAPER
+    local fill=(k=='morph' or active) and CRIMSON or disabled and DISABLED or PAPER
     local ink=(active or k=='morph') and WHITE or disabled and DISABLED_INK or INK
-    if focused and not disabled then Draw.Rect(vg,x-2,y-2,w+4,h+4,GOLD) end
+    local edge=focused and FOCUS or GOLD
+    if focused and not disabled then Draw.Rect(vg,x-1,y-1,w+2,h+2,FOCUS) end
     if k=='filters' then
-        frame(vg,x,y,w,h,GOLD,WHITE)
-        frame(vg,x+4,y+4,w-8,h-8,GOLD,WHITE)
-        Draw.Rect(vg,x+6,y+6,64,62,STAGE)
-        sprite(vg,x+6,y+6,322,2,32,32)
-        Draw.Text(vg,b.title,x+80,cy-6,BODY_SIZE,INK)
-        Draw.Text(vg,'当前：'..cfg.summary,x+80,cy+6,DETAIL_SIZE,MUTED)
-        glyph(vg,'enter',x+w-18,y+30,GOLD)
+        frame(vg,x,y,w,h,edge,WHITE)
+        Draw.ImagePixels(vg,atlas,x+14,cy-16,portraits[cfg.expression],80,32,32)
+        Draw.Text(vg,b.title,x+58,cy-6,BODY_SIZE,INK)
+        Draw.Text(vg,'当前：'..cfg.summary,x+58,cy+6,DETAIL_SIZE,MUTED)
+        glyph(vg,'enter',x+w-16,cy-2,GOLD)
     else
-        frame(vg,x,y,w,h,disabled and DISABLED_INK or GOLD,fill)
+        frame(vg,x,y,w,h,disabled and DISABLED_INK or edge,fill)
         if k=='toggle' then
-            local mark=disabled and DISABLED_INK or DARK
-            frame(vg,x+8,cy-6,12,12,mark,cfg[id] and mark or fill)
-            if cfg[id] then glyph(vg,'check',x+10,cy-4,WHITE) end
+            local mark=disabled and DISABLED_INK or CRIMSON
+            frame(vg,x+8,cy-6,12,12,GOLD,fill)
+            if cfg[id] then glyph(vg,'check',x+11,cy-2,mark) end
             Draw.Text(vg,b.title,x+28,cy,BODY_SIZE,ink)
         elseif k=='item' then
             Draw.Text(vg,b.title,x+6,cy,BODY_SIZE,INK)
@@ -581,8 +393,8 @@ local function drawButton(vg,self,b,cfg,i)
         else
             local title=b.title
             if k=='mode' then
-                title=cfg.stay and '原地驻留' or '随行伴战'
-                glyph(vg,'cycle',x+w-20,cy-6,WHITE)
+                title=cfg.stay and '原地待命' or '随行伴战'
+                glyph(vg,'cycle',x+w-16,cy-3,WHITE)
             elseif k=='recall' and clock()<self.recallFailedUntil then title='附近无安全落点'
             elseif k=='morph' and self.port.form()=='dragon' then title='恢复人形' end
             Draw.Text(vg,title,cx,cy,BODY_SIZE,ink,NVG_ALIGN_CENTER)
@@ -597,8 +409,7 @@ function Layer:Render(vg)
         if not p.port.near() then return end
         local b=entry()
         Draw.Begin(vg,true)
-        Draw.Rect(vg,b.x,b.y,b.w,b.h,GOLD)
-        Draw.Rect(vg,b.x+2,b.y+2,b.w-4,b.h-4,DARK)
+        frame(vg,b.x,b.y,b.w,b.h,GOLD,CRIMSON)
         Draw.Text(vg,Touch.IsEnabled() and '伙伴随行' or 'F 伙伴随行 · Shift+F 骑乘',b.x+b.w/2,b.y+b.h/2,BODY_SIZE,WHITE,NVG_ALIGN_CENTER)
         Draw.Finish(vg)
         return
@@ -630,7 +441,6 @@ function Layer:Render(vg)
         local x=p.single and 12 or 164
         Draw.Text(vg,'伙伴',x,headerY,TITLE_SIZE,INK)
         local badge=p.single and 64 or p.compact and 230 or 254
-        Draw.Rect(vg,badge,headerY-8,60,16,STAGE)
         Draw.Text(vg,p.port.status(),badge+30,headerY,DETAIL_SIZE,MUTED,NVG_ALIGN_CENTER)
     else
         local headerX=p.single and snap(W/2) or 86
@@ -644,12 +454,12 @@ function Layer:Render(vg)
     end
     if main and not p.tiny then
         Draw.Save(vg)
-        local x,y=stageOrigin(p)
+        local x=p.single and 44 or 24
+        local y=p.single and p.listTop-p.scroll or 24
         if p.single then
             nvgIntersectScissor(vg,12,p.listTop,192,p.listBottom-p.listTop)
         end
-        nvgIntersectScissor(vg,x,y,128,152)
-        if not p.single or y+stageH>p.listTop and y<p.listBottom then p:DrawStage(vg,x,y) end
+        sprite(vg,x,y,portraits[cfg.expression],0,64,80)
         Draw.Restore(vg)
     end
     for i,b in ipairs(p.buttons) do

@@ -15,6 +15,7 @@ local TAU = 2*pi
 local PERCH_Z, PERCH_Y, PERCH_RADIUS = -42, 2, 5.75
 local ARRIVAL_Z = PERCH_Z+4.25
 local GUEST_Y, TEA_ENTRY, ARENA_Y = 14, 26, 38
+M.GUEST_Y,M.ARENA_Y,M.PERCH_Y=GUEST_Y,ARENA_Y,PERCH_Y
 local function clamp(t) return min(1, max(0, t)) end
 
 -- sRGB swatches; emissive paper and honey lanterns are assigned actual palette PBR.
@@ -69,6 +70,7 @@ end
 
 -- All materials in this cache belong to one island and its palette bank.
 local railAlongX={}
+local roomSurfaces={guest_rooms=true,west_lodge=true,east_tea_house=true,north_study=true}
 local function surfaceFor(ctx,name,size,yaw)
     if name:match("^crag_") then return ctx.ground,"RuinsGround" end
     local shader,mode="RuinsVoxel",4
@@ -81,6 +83,7 @@ local function surfaceFor(ctx,name,size,yaw)
     elseif name=="high_bridge" or yaw==0 or yaw==180 then mode=5 end
     local alongX=railAlongX[name] or false
     local key=shader.."/"..size.."/"..mode..(alongX and "/x" or "")
+    if roomSurfaces[name] then key=key.."/"..name end
     if not ctx.materials[key] then
         local m=Material:new()
         assert(m:SetSurfaceShader("Shaders/BLGL/"..shader..".shader"),"TreeIsland surface: "..shader)
@@ -168,6 +171,7 @@ local function finishChunks(ctx)
         local b=c.brush
         local n=b.grid:GetSolidCount()
         local mat,shader=surfaceFor(ctx,c.name,c.size,c.yaw)
+        if roomSurfaces[c.name] then ctx.roomMaterials[c.name]=mat end
         local proxy=c.name:match("^stair_collision") or c.name:match("^cascade_")
         -- The collision treads and stream survey grids have an authored surface.
         -- HiddenVoxel is the shared terrain collision material.
@@ -1022,6 +1026,8 @@ local function southFront(ctx)
             b:Box(x,f+.75,-10.75,x+.25,f+3.25,-7,C.paper)
             if x>0 then b:Box(x,f+1,-14.75,x+.25,f+1.25,-11,C.rail) end
         end
+        -- Crossbeam under the south roof carries the two guest-room pendants.
+        b:Box(-8.5,f+3.75,-9.5,8.5,f+4,-9.0,C.rail)
         -- Low sleeping platforms in the recessed side bays leave the central
         -- aisle open from the spiral landing to the balcony door.
         for _,side in ipairs({-1,1}) do
@@ -1112,6 +1118,7 @@ local function pavilion(ctx,p)
                 b:Box(x-.5,f+.75,16.75,x+.5,f+1,18.25,C.boardLight)
             end
         end
+        b:Box(-3.5,f+3.75,18.25,3.5,f+4,18.75,C.rail)
         -- Rear wall, luminous paper screens and a timber transom above the entry.
         b:Box(-3.5,f,20.25,3.5,f+3.75,20.75,C.heartwood)
         for _,x in ipairs({-3.25,2}) do
@@ -1896,6 +1903,7 @@ function M.UpdateLight(ctx,dn)
     local dusk=floor(dn.dusk*64+.5)/64
     if ctx.day==day and ctx.night==night and ctx.dusk==dusk then return end
     ctx.day,ctx.night,ctx.dusk=day,night,dusk
+    ctx.leaves:SetShaderParameter("crown_night",Variant(night))
     ctx.ground:SetShaderParameter("meadow_sun",Variant(day*(1-night)))
     local dark=clamp(.65*(1-day)+.35*night+.12*dusk)
     for _,l in ipairs(ctx.lights) do
@@ -1970,7 +1978,7 @@ end
 ---@param origin? Vector3 island-local (0,0,0) in the caller's world
 function M.Build(world,scene,origin)
     assert(world and scene,"TreeIsland.Build requires the scene and its VoxelPhysicsWorld")
-    local ctx={world=world,origin=origin or Vector3(0,0,0),chunks={},pending={},materials={},bank=setupPalette(world),
+    local ctx={world=world,origin=origin or Vector3(0,0,0),chunks={},pending={},materials={},roomMaterials={},bank=setupPalette(world),
         amber={},canopyHooks={},gardenTrees={}}
     meadow(ctx,scene)
     bedrock(ctx)

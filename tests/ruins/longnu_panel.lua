@@ -92,7 +92,7 @@ inputKeys.SHIFT=true;key(KEY_F);assert(not panel.open);inputKeys.SHIFT=false
 key(KEY_F);assert(panel.open and panel.page=='main' and pointer.blocked)
 key(KEY_F,true);assert(panel.open);now=now+.2
 assert(#panel.buttons==7 and panel.buttons[panel.focus].kind=='mode')
-click('morph');assert(form=='dragon' and panel.open)
+click('morph');assert(form=='dragon' and panel.open and panel.port.config().expression=='sleep')
 companion.morph={active=true}
 assert(env.Follower.available() and panel.port.status()=='变身中')
 click('morph');assert(form=='dragon')
@@ -101,6 +101,8 @@ click('morph');assert(form=='human' and panel.open)
 local function expect(stay,pickup,assist)
     local cfg=panel.port.config()
     assert(cfg.stay==stay and cfg.pickup==pickup and cfg.assist==assist)
+    local expected=stay and 'sleep' or pickup==assist and 'gentle' or pickup and 'happy' or 'alert'
+    assert(cfg.expression==expected)
 end
 expect(true,true,true)
 click('toggle','pickup');expect(true,true,true)
@@ -119,16 +121,14 @@ assert(panel.port.config().summary=='已排除普通石料')
 local l,t,k=Draw.ScrollMetrics()
 assert(not panel:Hit(l+88*k,t+90*k),'display stage must not activate a control')
 local sx,sy=l+44*k,t+90*k
-mouse('Down',sx,sy);mouse('Move',sx+80*k,sy)
-assert(math.abs(panel.stageYaw-169)<.001)
-mouse('Up',sx+80*k,sy);mouse('Move',sx,sy)
-assert(math.abs(panel.stageYaw-169)<.001,'released stage keeps its yaw')
-mouse('Down',sx,sy);mouse('Move',l+300*k,sy)
-local edgeAngle=panel.stageYaw
-mouse('Up',l+310*k,t+130*k)
-assert(panel.page=='main' and panel.stageYaw==edgeAngle,'crossing into the card must not activate it')
-mouse('Down',sx,sy);mouse('Move',sx+80*k,sy);mouse('Up',sx+80*k,sy)
-assert(math.abs(panel.stageYaw-(edgeAngle+144)%360)<.001)
+mouse('Down',sx,sy);mouse('Move',l+300*k,sy);mouse('Up',l+310*k,t+130*k)
+assert(panel.page=='main' and not panel.contact,'portrait drag into the card must not activate it')
+companion.drop={}
+assert(panel.port.config().expression=='happy')
+companion.target={}
+assert(panel.port.config().expression=='alert')
+companion.target,companion.drop=nil,nil
+assert(panel.port.config().expression=='gentle')
 shot('main')
 click('filters');assert(panel.page=='filters')
 click('preset','exclude_stone')
@@ -172,11 +172,10 @@ print('PASS damage and aggro close immediately, stale release ignored, focus rel
 -- Scene launcher and modal dispatch through real native touch event routes.
 local ex,ey=w/2,Draw.Snap(h*.64)+22
 touch('Begin',7,ex,ey);touch('End',7,ex,ey);assert(panel.open and T.IsEnabled());now=now+.30
-local before=panel.stageYaw
 touch('Begin',3,sx,sy);touch('Move',3,sx+20*k,sy)
 touch('Begin',4,sx,sy);touch('Move',4,sx-20*k,sy);touch('End',4,sx,sy)
 touch('End',3,sx+20*k,sy)
-assert(math.abs(panel.stageYaw-(before+36)%360)<.001)
+assert(panel.page=='main' and not panel.contact)
 x,y=center(pick('filters'))
 touch('Begin',5,x,y);touch('Move',5,x+30,y);touch('End',5,x,y);assert(panel.page=='main')
 touch('Begin',6,x,y);touch('End',6,x,y);assert(panel.page=='filters');now=now+.2
@@ -212,12 +211,4 @@ x,y=center(pick('filters'));assert(panel:Hit(x,y).kind=='filters')
 key(KEY_ESCAPE);assert(not panel.open)
 print('PASS compact touch scroll, 48 dp target, snapped offset and visible hit region')
 
--- A close following a page switch may arrive again during scene shutdown.
-local released={}
-local function record(name) return function() released[#released+1]=name end end
-nvgDeleteVideo=record('image')
-panel.stage={image=9,vg=1,surface={SetNumViewports=function(_,n) assert(n==0);record('surface')() end},
-    rig={Destroy=record('rig')},scene={Clear=record('scene')},texture={Dispose=record('texture')}}
-panel:SetPage('filters');panel:Close();panel:ReleaseStage()
-assert(not panel.stage and table.concat(released,',')=='image,surface,rig,scene,texture')
-print('PASS stage mouse and touch rotation, pointer ownership, wraparound, morph-in-panel and ordered release')
+print('PASS four portrait expressions, task priority, portrait pointer isolation and in-panel morphing')

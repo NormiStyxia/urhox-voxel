@@ -13,6 +13,7 @@ local P = require('ruins.RuinsPalette').P
 ---@field root Node|nil
 ---@field lamps table[]
 ---@field volumes VoxelVolume[]
+---@field roomWindows table|nil
 ---@field lightBudget number
 ---@field clock number
 ---@field disposed boolean
@@ -201,7 +202,7 @@ end
 
 -- 吊灯：链条从 0（天花板）垂到 -drop，下面挂四面灯笼
 ---@param b VoxelBrush
-local function BuildHanging(b, drop)
+local function BuildHanging(b, drop, room)
     b:Box(-.09375, -.0625, -.09375, .09375, 0, .09375, IRON_DARK) -- 天花板吊环座
     local y = -.0625
     local i = 0
@@ -209,6 +210,11 @@ local function BuildHanging(b, drop)
         local w = i % 2 == 0 and .03125 or .015625
         b:Box(-w, y - .125, -.015625, w, y, .015625, IRON)
         y = y - .125; i = i + 1
+    end
+    if room then
+        -- On the 1/16 m lattice the narrow links can fall between cell centres.
+        -- A continuous one-cell stem connects the ceiling socket and lantern cap.
+        b:Box(0,y-.0625,0,.0625,0,.0625,BRASS)
     end
     local y1, y0 = y, y - .4375
     b:Box(-.15625, y1 - .0625, -.15625, .15625, y1, .15625, IRON_DARK)
@@ -257,7 +263,7 @@ local function Effect(path)
 end
 
 -- o = { kind, pos (Vector3 世界坐标，底部中心), yaw (度), height (路灯), priority (越小越优先拿点光), seed }
----@param o { kind: string, pos: Vector3, yaw: number?, height: number?, priority: number?, seed: number?, drop: number?, range: number?, brightness: number?, first: integer?, last: integer?, home: boolean?, flame: boolean? }
+---@param o { kind: string, pos: Vector3, yaw: number?, height: number?, priority: number?, seed: number?, drop: number?, range: number?, brightness: number?, first: integer?, last: integer?, home: boolean?, flame: boolean?, room: string? }
 function M:Add(o)
     local kind = KIND[o.kind]
     assert(kind, 'WarmLights: unknown kind ' .. tostring(o.kind))
@@ -287,8 +293,14 @@ function M:Add(o)
         elseif o.kind == 'wall' then flame = BuildWallLantern(b)
         elseif o.kind == 'floor' then flame = BuildFloorLantern(b)
         elseif o.kind == 'torch' then flame = BuildTorch(b)
-        elseif o.kind == 'hanging' then flame = BuildHanging(b, o.drop or 1.2)
+        elseif o.kind == 'hanging' then flame = BuildHanging(b, o.drop or 1.2, o.room)
         else flame, flames = BuildCandles(b, o.seed) end
+        if o.room then
+            -- Leave sightlines through the four panes to the moving wick;
+            -- retain the brass frame, top and lower glass rim.
+            b:Carve(-.0625,flame.y+.02,-.16,.0625,flame.y+.20,.16)
+            b:Carve(-.16,flame.y+.02,-.0625,.16,flame.y+.20,.0625)
+        end
         -- 路灯、篝火有碰撞（玩家不会穿过灯柱）；小灯具只渲染。
         -- 家园灯具用家园的砌体材质（木 / 铁的纹理一致）；遗迹里用默认体素材质。
         local solid = o.kind == 'streetlamp' or o.kind == 'campfire'
@@ -314,7 +326,7 @@ function M:Add(o)
     local node = root:CreateChild('Warm-' .. o.kind)
     local offset = rot * flame --[[@as Vector3]]
     node.position = base + offset
-    local lamp = { kind = o.kind, def = kind, node = node, shell = lamp_shell, priority = o.priority or 5, light = nil, fx = {},
+    local lamp = { kind = o.kind, def = kind, node = node, shell = lamp_shell, priority = o.priority or 5, room=o.room, light = nil, fx = {},
         phase = (#self.lamps + 1) * 2.1, first = o.first or 0, last = o.last or 99, shown = true }
     -- 火焰粒子：蜡烛每根一簇，其余一处
     -- flame=false：已有发光体（琥珀灯、灯盒）只补点光，不再塞火苗粒子
@@ -342,7 +354,7 @@ function M:Add(o)
     light.affectVolumetricFog = false
     light.specularIntensity = .35
     -- 远处的点光直接淡出，只留火焰和自发光
-    light.drawDistance = o.kind == 'campfire' and 70 or 45
+    light.drawDistance = o.room and 160 or (o.kind == 'campfire' and 70 or 45)
     light.fadeDistance = light.drawDistance * .75
     light.enabled = false
     lamp.light = light
@@ -359,12 +371,14 @@ function M:SetLightBudget(n)
     local order = {}
     for _, l in ipairs(self.lamps) do if l.shown then order[#order + 1] = l end end
     local f = self.focus
-    if f then
-        for _, l in ipairs(order) do l.rank = (l.node.worldPosition - f):Length() + l.priority * 4 end
-        table.sort(order, function(a, b) if a.rank ~= b.rank then return a.rank < b.rank end return a.phase < b.phase end)
-    else
-        table.sort(order, function(a, b) if a.priority ~= b.priority then return a.priority < b.priority end return a.phase < b.phase end)
+    for _, l in ipairs(order) do
+        l.rank = f and (l.node.worldPosition-f):Length()+l.priority*4 or l.priority
     end
+    table.sort(order,function(a,b)
+        if (a.room~=nil) ~= (b.room~=nil) then return a.room~=nil end
+        if a.rank~=b.rank then return a.rank<b.rank end
+        return a.phase<b.phase
+    end)
     for _, l in ipairs(self.lamps) do l.lit = false end
     for i, l in ipairs(order) do l.lit = i <= self.lightBudget end
 end
@@ -397,6 +411,10 @@ function M.NightLevel(dn)
     return Smooth(((dn.nightK or 0) * 1.15 + (dn.dusk or 0) * .35 * (1 - (dn.day or 1)) - .05) / .9)
 end
 
+local function flux(l)
+    return l and l.light.enabled and math.floor(100*l.light.brightness/8+.5) or 0
+end
+
 ---@param dn DayNight
 function M:Update(dt, dn)
     if self.disposed then return end
@@ -419,7 +437,17 @@ function M:Update(dt, dn)
             l.node:SetDeepEnabled(live)
         end
     end
-    if not on then return end
+    if not on then
+        if self.roomWindows then
+            for _,group in pairs(self.roomWindows) do
+                if group.level~=0 then
+                    group.material:SetShaderParameter('room_flux',Variant(Vector3.ZERO))
+                    group.level=0
+                end
+            end
+        end
+        return
+    end
     if self.focus then
         self.rankClock = (self.rankClock or 0) + dt
         if self.rankClock >= .5 then self.rankClock = 0; self:SetLightBudget(self.lightBudget) end
@@ -439,6 +467,17 @@ function M:Update(dt, dn)
             local amp = (l.kind == 'campfire' or l.kind == 'torch') and 1 or .45
             local flicker = 1 + amp * (.05 * math.sin(t * 7.3 + p) + .03 * math.sin(t * 13.1 + p * 1.7) + .02 * math.sin(t * 23.7 + p * .6))
             l.light.brightness = l.brightness * k * flicker * l.w
+        end
+    end
+    if self.roomWindows then
+        for _,group in pairs(self.roomWindows) do
+            local a,b,c=table.unpack(group.lamps)
+            local x,y,z=flux(a),flux(b),flux(c)
+            local level=x+128*y+16384*z
+            if level~=group.level then
+                group.material:SetShaderParameter('room_flux',Variant(Vector3(x*.01,y*.01,z*.01)))
+                group.level=level
+            end
         end
     end
 end

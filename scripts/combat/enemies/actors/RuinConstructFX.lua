@@ -104,6 +104,183 @@ local function expose(mark,frame,coverage,runs)
     if runs and runs~=mark.runs then mark.mat:SetShaderParameter('runs',Variant(runs));mark.runs=runs end
 end
 
+-- Static meshes for one cast. Animate their transforms, with no per-frame
+-- geometry commits or particle creation.
+local function toothWheel(parent,name,metal)
+    return surface(parent,name,metal,function(quad)
+        for i=0,23 do
+            local a,b=i*math.pi/12,(i+1)*math.pi/12
+            local radius=i%4<2 and .185 or .15
+            local front,back=.055,-.055
+            local p,q=polar(a,.076,front),polar(b,.076,front)
+            local r,t=polar(a,radius,front),polar(b,radius,front)
+            quad(p,r,t,q,Vector3.FORWARD)
+            quad(r,polar(a,radius,back),polar(b,radius,back),t,polar((a+b)*.5,1,0))
+            quad(polar(a,.076,back),polar(b,.076,back),polar(b,radius,back),polar(a,radius,back),Vector3(0,0,-1))
+            if i%2==0 then
+                quad(polar(a,.15,back),polar(a,.185,back),polar(a,.185,front),polar(a,.15,front),polar(a+math.pi/2,1,0))
+            end
+        end
+    end)
+end
+
+local function arcMesh(parent,name,mat)
+    return surface(parent,name,mat,function(quad)
+        local path={{.13,.01},{.23,-.05},{.28,.038},{.36,-.018},{.44,.024},{.51,0}}
+        for i=2,#path do
+            local a,b=path[i-1],path[i]
+            quad(Vector3(a[1],a[2]-.008,0),Vector3(b[1],b[2]-.008,0),
+                Vector3(b[1],b[2]+.008,0),Vector3(a[1],a[2]+.008,0),Vector3.FORWARD)
+        end
+    end)
+end
+
+local function buildEmitter(self,scene,aqua,white,gold)
+    local metal=Material:new()
+    metal:SetTechnique(0,cache:GetResource('Technique','Techniques/PBR/PBRNoTexture.xml'))
+    metal:SetShaderParameter('MatDiffColor',Variant(Color(.83,.55,.22,1)))
+    metal:SetShaderParameter('Metallic',Variant(.74));metal:SetShaderParameter('Roughness',Variant(.32))
+    metal:SetCullMode(CULL_NONE)
+    self.stars,self.wheels,self.bursts,self.streams={},{},{},{}
+    for lane=0,3 do
+        self.streams[lane+1]=surface(self.root,'InfallTrace_'..lane,lane%2==0 and aqua or gold,function(quad)
+            local function edge(s,w)
+                local r=(1.4+.18*(lane%2))*math.exp(-3.1*s)
+                return polar(5.7*s,r+w,(1.05+.35*(lane%3))*(1-s))
+            end
+            for j=0,19 do
+                local s=j/20
+                local nextS=(j+.78)/20
+                local w=.011+.009*(1-s)
+                quad(edge(s,-w),edge(s,w),edge(nextS,w*.45),edge(nextS,-w*.45),Vector3.FORWARD)
+            end
+        end)
+    end
+    for i=1,28 do self.stars[i]=box(self.root,'Infall_'..i,i%7<2 and gold or i%4==1 and white or aqua) end
+    for i=1,4 do
+        self.wheels[i]={rim=toothWheel(self.root,'FocusPinion_'..i,metal),gem=box(self.root,'InlaidCrystal_'..i,aqua),
+            arc=arcMesh(self.root,'ContactArc_'..i,i%2==0 and gold or white)}
+    end
+    for i=1,7 do self.bursts[i]=box(scene,'ContactSpark_'..i,i%3==0 and aqua or gold) end
+    self.seedMaterial=material(.06,.48,.49)
+    self.seed=box(self.root,'ChargingPrism',self.seedMaterial)
+    self.seed.rotation=Quaternion(45,Vector3.FORWARD)
+    if LIGHT_POINT~=nil then
+        self.lampNode=self.root:CreateChild('EmitterLight')
+        self.lamp=self.lampNode:CreateComponent('Light')
+        self.lamp.lightType=LIGHT_POINT;self.lamp.color=Color(.45,.91,1);self.lamp.range=6
+        self.lamp.castShadows=false
+    end
+    self.audio={}
+    if SOUND_EFFECT~=nil then
+        for _,id in ipairs({'charge','beam','impact'}) do
+            local snd=cache:GetResource('Sound','audio/sfx/breath_astral_'..id..'.mp3')
+            if snd then
+                local node=scene:CreateChild('ConstructSound_'..id)
+                local src=node:CreateComponent('SoundSource3D')
+                src:SetDistanceAttenuation(2,34,1);src.soundType=SOUND_EFFECT
+                self.audio[id]={node=node,src=src,sound=snd}
+            end
+        end
+    end
+end
+
+local function sound(self,id,pos,gain)
+    local voice=self.audio[id]
+    if voice then
+        voice.node.position=pos;voice.node.enabled=true
+        voice.src:Play(voice.sound,voice.sound.frequency,gain)
+    end
+end
+local function silence(voice)
+    if voice then voice.src:Stop();voice.node.enabled=false end
+end
+function FX:ChargeSound(pos)
+    self.soundPhase='charge'
+    sound(self,'charge',pos,.68)
+end
+local function coreLight(self,level)
+    if level~=self.coreLevel then
+        self.coreLevel=level
+        self.seedMaterial:SetShaderParameter('MatDiffColor',Variant(Color(.05+.94*level,.42+.58*level,.48+.52*level,1)))
+        local group=self.coreGroup
+        if group and group.material then group.material:SetShaderParameter('rage_glow',Variant(level*2)) end
+    end
+end
+
+local function drawEmitter(self,origin,length,progress,fire,fireProgress,wall)
+    -- Four winding streams. phase accelerates along a logarithmic spiral.
+    -- The last charge beat collapses every stream into the projector.
+    local close=math.max(0,(progress-.72)/.28)
+    for i,n in ipairs(self.streams) do
+        local depth=1.05+.35*((i-1)%3)
+        n.enabled=not fire and close<.99 and depth*(1-close)<length
+        if n.enabled then
+            n.scale=Vector3(1-close,1-close,1-close)
+            n.rotation=Quaternion((i-1)*90+math.deg(.68*progress),Vector3.FORWARD)
+        end
+    end
+    for i,n in ipairs(self.stars) do
+        n.enabled=not fire
+        if n.enabled then
+            local lane=(i-1)%4
+            local u=(math.floor((i-1)/4)/7+progress*.92)%1
+            u=u+(1-u)*close
+            local s=u^3.4
+            local a=lane*math.pi*.5+5.7*s+.68*progress
+            local r=(1.4+.18*(lane%2))*math.exp(-3.1*s)*(1-close)
+            local z=(1.05+.35*(lane%3))*(1-s)*(1-close)-.025
+            n.enabled=z+.08<length
+            n.position=polar(a,r,z)
+            local w=.032+.026*(i%4)/3
+            n.scale=Vector3(w,.10+.12*s,w)
+            n.rotation=Quaternion(math.deg(a)+27,Vector3.FORWARD)
+        end
+    end
+    local hot=fire and .94 or (progress>=.85 and 1 or .12+.12*math.floor(progress*6))
+    coreLight(self,hot)
+    self.seed.enabled=true; self.seed.position=Vector3(0,0,-.024)
+    self.seed.scale=Vector3(.11+.15*hot,.14+.16*hot,.10)
+    if self.lamp then
+        self.lampNode.position=Vector3(0,0,.04); self.lampNode.enabled=true;self.lamp.enabled=true
+        self.lamp.brightness=fire and 1.8 or hot*1.15
+    end
+    local step=math.floor(fireProgress*.75*14+1e-8)
+    for i,w in ipairs(self.wheels) do
+        local track=i%2==0 and -1 or 1
+        local a=(i-1)*math.pi*.5+track*step*math.pi/9
+        local z=track>0 and .10 or .54
+        local r=track>0 and .63 or .46
+        local show=fire and length>z+.09
+        w.rim.enabled,w.gem.enabled,w.arc.enabled=show,show,show and (step+i)%3~=0
+        if show then
+            w.rim.position=polar(a,r,z);w.rim.rotation=Quaternion(-track*step*29+i*30,Vector3.FORWARD)
+            w.gem.position=polar(a,r,z+.034);w.gem.scale=Vector3(.105,.105,.09)
+            w.gem.rotation=Quaternion(45-track*step*29+i*30,Vector3.FORWARD)
+            w.arc.position=Vector3(0,0,z);w.arc.rotation=Quaternion(math.deg(a),Vector3.FORWARD)
+            w.arc.scale=Vector3(r/.51,track*(.7+(step%3)*.22),1)
+        end
+    end
+    if fire and self.soundPhase~='beam' then
+        silence(self.audio.charge);sound(self,'beam',origin,.70);self.soundPhase='beam'
+    end
+    local contact=fire and wall and wall.position and wall.normal
+    if contact and not self.contactPlayed then sound(self,'impact',wall.position,.60);self.contactPlayed=true end
+    for i,n in ipairs(self.bursts) do
+        n.enabled=contact~=nil and contact~=false
+        if n.enabled then
+            local u=(fireProgress*2.6+i/7)%1
+            local normal=wall.normal
+            local side=math.abs(normal.y)>.9 and Vector3.RIGHT or Vector3.UP
+            local tangent=normal:CrossProduct(side):Normalized()
+            local up=normal:CrossProduct(tangent)
+            local a=i*2.4+math.floor(fireProgress*2.6+i/7)*.95
+            n.position=wall.position+normal*(.035+.30*u)+(tangent*math.cos(a)+up*math.sin(a))*(.12+.64*u)
+            local w=.06*(1-u)+.014;n.scale=Vector3(w,w*1.45,w)
+        end
+    end
+end
+
 function FX.New(scene)
     local self=setmetatable({},FX)
     self.root=scene:CreateChild('ConstructOptics')
@@ -125,6 +302,7 @@ function FX.New(scene)
     self.tip=collar(self.root,'TerminalFocus',aqua,true)
     self.sparks={}
     for i=1,8 do self.sparks[i]=box(self.root,'FlowPixel'..i,aqua) end
+    buildEmitter(self,scene,aqua,ice,brass)
     self.marks=paintedOptics(self,scene)
     self:Hide()
     return self
@@ -132,6 +310,14 @@ end
 function FX:Hide()
     -- World renderables keep their own enabled flag when their parent is disabled.
     self.root.enabled=false
+    for _,n in ipairs(self.stars) do n.enabled=false end
+    for _,n in ipairs(self.streams) do n.enabled=false end
+    for _,w in ipairs(self.wheels) do w.rim.enabled=false;w.gem.enabled=false;w.arc.enabled=false end
+    for _,n in ipairs(self.bursts) do n.enabled=false end
+    self.seed.enabled=false;coreLight(self,0)
+    if self.lamp then self.lamp.brightness=0;self.lamp.enabled=false;self.lampNode.enabled=false end
+    for _,voice in pairs(self.audio) do silence(voice) end
+    self.soundPhase,self.contactPlayed=nil,false
     self.guide.enabled=false
     self.axis.enabled=false
     self.halo.enabled=false
@@ -186,6 +372,7 @@ function FX:Draw(origin,dir,length,age,progress,locked,fire,wall,fireProgress)
             n.position=polar(angle,r,.10+u*(length-.20));n.scale=Vector3(.047,.047,.14)
         end
     end
+    drawEmitter(self,origin,length,progress,fire,fireProgress,wall)
     if not self.marks then return end
     for i=1,2 do
         local mark,ring=self.marks[i],self.rings[i]
@@ -222,6 +409,8 @@ end
 function FX:Destroy()
     self:Hide()
     if self.marks then self.marks[5].node:Remove();self.marks[6].node:Remove() end
+    for _,n in ipairs(self.bursts) do n:Remove() end
+    for _,voice in pairs(self.audio) do voice.node:Remove() end
     self.root:Remove()
 end
 return FX

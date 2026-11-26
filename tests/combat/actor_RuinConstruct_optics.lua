@@ -67,3 +67,62 @@ for _,exit in ipairs({'normal','frozen','death','disabled','clear','destroy'}) d
     if exit~='destroy' then actor:Destroy() end
 end
 print('PASS construct explicit component cleanup after completion, freeze, death, disable, clear, destroy')
+
+-- Instrument the actual Light/SoundSource3D component boundary. Ordinary
+-- geometry still goes through the shared visual mock and the production actor.
+do
+    local methods=getmetatable(H.scene).__index
+    local component,resource=methods.CreateComponent,cache.GetResource
+    local oldLight,oldSound=LIGHT_POINT,SOUND_EFFECT
+    LIGHT_POINT,SOUND_EFFECT=0,'Effect'
+    methods.CreateComponent=function(node,kind)
+        if kind=='Light' then return {} end
+        if kind=='SoundSource3D' then return {plays=0,SetDistanceAttenuation=function() end,
+            Play=function(s,asset,hz,gain) assert(hz>0 and gain>0);s.asset=asset;s.plays=s.plays+1;s.playing=true end,
+            Stop=function(s)s.playing=false end} end
+        return component(node,kind)
+    end
+    cache.GetResource=function(c,kind,path)
+        if kind=='Sound' then
+            local f=assert(io.open('assets/'..path,'rb'));f:close()
+            return {frequency=44100,path=path}
+        end
+        return resource(c,kind,path)
+    end
+    for _,exit in ipairs({'finish','freeze','death','disable','reset','destroy'}) do
+        local actor=assert(H.newVisual('RuinConstruct'));local fx=actor.optics
+        actor.world.RaycastSingle=function(_,ray,d)
+            local t=(4-ray.origin.z)/ray.direction.z
+            return {hit=t>=0 and t<=d,distance=t,position=ray.origin+ray.direction*t,normal=Vector3(0,0,-1)}
+        end
+        actor.aggro=true;actor.lastTarget=target;actor:Face(target);actor.attackIndex=1;actor:StartAttack()
+        assert(fx.audio.charge.src.playing and fx.audio.charge.src.plays==1)
+        H.T.Tick(actor,.20,target)
+        assert(fx.stars[1].enabled and fx.streams[1].enabled and not fx.wheels[1].rim.enabled)
+        local outer=fx.stars[1].position:Length()
+        H.T.Tick(actor,.88,target)
+        assert(fx.stars[1].position:Length()<outer*.55 and fx.coreLevel==1)
+        H.T.Tick(actor,.17,target)
+        assert(not fx.audio.charge.src.playing and fx.audio.beam.src.playing and fx.audio.impact.src.playing)
+        assert(fx.lamp.enabled and fx.lamp.brightness>1 and fx.lamp.range==6 and fx.bursts[1].enabled)
+        local a,b=fx.wheels[1].rim.rotation.angle,fx.wheels[2].rim.rotation.angle
+        H.T.Tick(actor,.01,target);assert(fx.wheels[1].rim.rotation.angle==a)
+        H.T.Tick(actor,.08,target)
+        assert((fx.wheels[1].rim.rotation.angle-a)*(fx.wheels[2].rim.rotation.angle-b)<0)
+        assert(fx.audio.impact.src.plays==1 and fx.audio.beam.src.plays==1)
+        if exit=='finish' then H.T.Tick(actor,.62,target)
+        elseif exit=='freeze' then actor:Stagger(.5,false)
+        elseif exit=='death' then actor:ApplyHit({dmg=9999,kind='arrow',part='torso'})
+        elseif exit=='disable' then actor:SetActive(false)
+        elseif exit=='reset' then assert(actor:Reset())
+        else actor:Destroy() end
+        assert(not fx.lamp.enabled and fx.lamp.brightness==0 and fx.coreLevel==0)
+        for _,n in ipairs(fx.root.children) do assert(not n.enabled,n.name) end
+        for _,n in ipairs(fx.bursts) do assert(not n.enabled) end
+        for _,v in pairs(fx.audio) do assert(not v.node.enabled and not v.src.playing) end
+        if exit~='destroy' then actor:Destroy() end
+    end
+    methods.CreateComponent,cache.GetResource=component,resource
+    LIGHT_POINT,SOUND_EFFECT=oldLight,oldSound
+end
+print('PASS construct: four spiral intakes, overload, 14 Hz pinions, impact sparks, light and 3 positional sounds, six exits')

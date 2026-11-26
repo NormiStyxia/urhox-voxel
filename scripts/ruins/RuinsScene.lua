@@ -2509,9 +2509,9 @@ function Ruins_HandleUpdate(eventType, eventData)
         TreeIsland.UpdateLight(island,dn)
         TreeIsland.UpdateLift(island,dt,OnFoot() and not combatMoves_.dead and nomi_ or nil)
         if island.warm then
-            -- 神木灯多：点光按离玩家远近动态分配，高 10 / 中 6 / 低 3
+            -- 六盏室内点光常驻，剩余名额按距离分给街灯与栈道。
             local tier=CombatSettings.GetProfile().quality
-            local budget=tier=='low' and 3 or (tier=='medium' and 6 or 10)
+            local budget=tier=='low' and 7 or (tier=='medium' and 9 or 12)
             island.warm:SetFocus(playerFeet)
             if budget~=island.warm.lightBudget then island.warm:SetLightBudget(budget) end
             island.warm:Update(dt,dn)
