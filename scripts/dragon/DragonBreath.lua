@@ -238,6 +238,8 @@ local function SetRune(r, fade, reveal, spin, spin2, pulse, glitch, intensity)
     RuneParam(r, "intensity", intensity)
 end
 
+M.MakeRune, M.SetRune = MakeRune, SetRune
+
 -- 旋转步进：每秒 steps 次，每次转 1/k 圈 → 像素图案一格一格地跳
 local function StepAngle(t, speed, steps)
     return math.floor(t * steps) / steps * speed

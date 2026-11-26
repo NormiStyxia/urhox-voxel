@@ -90,6 +90,7 @@ function M.Attach(host)
     Settings.RegisterQuality('scene-grass',function(p)
         M.ApplyGrass(Terrain,p)
         if Terrain.home and Terrain.home.field then M.ApplyGrass(Terrain.home.field,p) end
+        if Terrain.tree and Terrain.tree.field then M.ApplyGrass(Terrain.tree.field,p) end
     end)
 end
 return M

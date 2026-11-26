@@ -25,11 +25,15 @@ end
 ---@param eye Vector3
 ---@param target Vector3
 ---@param active boolean
-function M.UpdateView(eye,target,active)
-    for _,m in pairs(leafMaterials_) do
-        m:SetShaderParameter("foliage_eye",Variant(Vector4(eye.x,eye.y,eye.z,active and 1 or 0)))
-        m:SetShaderParameter("foliage_target",Variant(Vector4(target.x,target.y,target.z,0)))
+function M.UpdateView(eye,target,active,extraLeaves)
+    local camera=Variant(Vector4(eye.x,eye.y,eye.z,active and 1 or 0))
+    local character=Variant(Vector4(target.x,target.y,target.z,0))
+    local function apply(m)
+        m:SetShaderParameter("foliage_eye",camera)
+        m:SetShaderParameter("foliage_target",character)
     end
+    for _,m in pairs(leafMaterials_) do apply(m) end
+    if extraLeaves then apply(extraLeaves) end
 end
 
 function M.Stop()

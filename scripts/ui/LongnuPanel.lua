@@ -67,7 +67,8 @@ function Panel:Layout()
             b.icon=row[4]:find('/') and row[4] or 'ui/touch/'..row[4]..'.png'
         end
         button(self,'recall',nil,25,142,94,24,'回到身边')
-        button(self,'filters',nil,125,142,230,24,'材料过滤规则 →')
+        button(self,'filters',nil,125,142,130,24,'材料过滤规则 →')
+        button(self,'morph',nil,261,142,94,24,self.port.form()=='human' and '显现龙身' or '化为人形')
     else
         button(self,'back',nil,25,13,44,16,'← 返回')
         button(self,'close',nil,W-48,13,32,16,'关闭 ×')
@@ -88,7 +89,7 @@ function Panel:Layout()
         if self.sheet>1 then button(self,'previous',nil,25,152,42,16,'上页') end
         if self.sheet<math.ceil(#Catalog.Items/4) then button(self,'next',nil,73,152,42,16,'下页') end
     end
-    self.focus=1
+    self.focus=math.min(self.focus or 1,#self.buttons)
 end
 
 function Panel:Progress()
@@ -98,6 +99,7 @@ end
 
 function Panel:SetPage(page)
     self.page,self.sheet,self.contact,self.keyboard=page,1,nil,false
+    self.focus=1
     self.entered=clock()
     self:Layout()
 end
@@ -166,6 +168,8 @@ function Panel:Act(b)
         self.sheet=math.max(1,self.sheet-1);self:Layout()
     elseif k=='next' then
         self.sheet=math.min(math.ceil(#Catalog.Items/4),self.sheet+1);self:Layout()
+    elseif k=='morph' then
+        if self.port.morph(self.port.form()=='human' and 'dragon' or 'human') then self:Close() end
     elseif k=='recall' then
         if self.port.recall() then self:Close() else self.recallFailedUntil=clock()+1.6 end
     end

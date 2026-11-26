@@ -198,7 +198,11 @@ end
 
 -- ---------------------------------------------------------------- 骑乘
 function R:Mount()
-    if self.prepareMount and not self.prepareMount() then return end
+    if self.requestMount then return self.requestMount() end
+    self:BeginMount()
+end
+
+function R:BeginMount()
     if self.onMount ~= nil then self.onMount() end
     self.mode = "mounting"
     self.mountT = 0.0

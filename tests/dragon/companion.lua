@@ -47,12 +47,15 @@ function enemy:ApplyHit(info)
 end
 function enemy:Stumble(t) assert(t>0 and t<.3);stuns=stuns+1 end
 local enemies={enemy}
-local hand
+local hand, heading, moveSpeed
 local c=require('dragon.DragonCompanion').New({
     player=function() return p end,yaw=function() return y end,
     show=function(v) shown=v end,ground=function(q) if solid then return q end end,
     wall=function() return blocked end,enemies=function() return enemies end,
-    pose=function(pos,_,_,casting) hand=pos+Vector3(0,casting and 1.4 or .8,0) end,
+    pose=function(pos,yaw,speed,casting)
+        hand=pos+Vector3(0,casting and 1.4 or .8,0)
+        heading,moveSpeed=yaw,speed
+    end,
     hand=function() return hand end,clearFX=function() fx:Clear() end,
     fx=function(...) fx:Update(...) end,
     wardFX=function(...) fx:Wards(...) end,clearWards=function() fx:ClearWards() end,
@@ -72,7 +75,21 @@ assert(c.GetMode()==4 and c.SetMode(1) and not c.SetMode(5) and not c.SetMode('a
 c.pending=true;tick(1,false,false);assert(not shown)
 solid=false;tick(1);assert(not shown and c.pending)
 solid=true;tick(1);assert(shown and c.position.z<0 and c.position:Length()>=1.5 and c.position:Length()<=2.5)
-y=90;tick(30);assert(c.position.x< -1.5)
+local spawn=c.position
+local spawnHeading=heading
+y=90;p=spawn+Vector3(0,0,4.4);tick(30)
+assert(c.position==spawn and heading==spawnHeading and moveSpeed==0,'wait within the start radius even when facing changes')
+p=spawn+Vector3(0,0,4.6);tick(1)
+assert(c.position.z>spawn.z and heading==0 and moveSpeed>0,'chase the player in world space')
+y=180;tick(30)
+assert(math.abs((c.position-p):Length()-2.5)<.01 and moveSpeed==0,'continue past the start radius and then stop')
+local stopped=c.position
+p=stopped+Vector3(20,0,0);solid=false;tick(40)
+assert(c.position==stopped and moveSpeed==0,'blocked chase waits on safe ground')
+solid=true;tick(1)
+assert(c.position.x>stopped.x and c.position.x-stopped.x<.4 and heading==90,'resume by moving, without snapping')
+p=Vector3.ZERO;tick(1)
+assert(c.Recall())
 assert(c.SetMode(2))
 local filter={wood_resin=true};assert(c.SetFilter(filter));filter.wood_resin=false
 c.GetFilter().wood_resin=nil

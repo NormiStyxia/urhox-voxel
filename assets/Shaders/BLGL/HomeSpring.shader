@@ -28,7 +28,10 @@ void vertex() {
     flow_uv=UV;
     foam_bank=0.0;
     cascade=COLOR.r;
-    if (stream_frame.w>0.5) {
+    if (stream_frame.w>1.5) {
+        foam_bank=COLOR.g;
+        VERTEX.y+=dot(sin(phases(VERTEX.xz,TIME)),vec2(.020,.008));
+    } else if (stream_frame.w>0.5) {
         vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz-stream_frame.xyz;
         cascade=1.0-step(0.5,abs(NORMAL.y));
         float id=floor(COLOR.r*255.0+0.5);
@@ -88,7 +91,7 @@ void fragment() {
     float fres=.02+.98*pow(1.0-facing,5.0);
     float local_weight=0.0;
     vec3 local_light=vec3(0.0);
-    if (cascade<.5 && mirror_weight>.001) {
+    if (cascade<.5 && mirror_weight>.001 && (stream_frame.w<1.5 || abs(VERTEX.y-mirror_eye.w)<.20)) {
         vec3 on_plane=vec3(VERTEX.x,mirror_eye.w,VERTEX.z)-mirror_eye.xyz;
         float z=dot(mirror_forward,on_plane);
         vec2 capture=vec2(dot(mirror_right,on_plane),dot(mirror_up,on_plane))/max(z,.03)+.5;

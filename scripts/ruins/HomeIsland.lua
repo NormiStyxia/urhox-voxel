@@ -70,8 +70,7 @@ function H.Safe(x,y,z)
     return edge(lx,lz)>1.6 and pool(lx,lz)>1.06 and not channel(lx,lz) and abs(y-H.Height(x,z))<.46
 end
 local activeJob
-local ripples,nextSlot,wet,lastX,lastZ={},1,false,nil,nil
-local stepTime,travel=0,0
+H.waves={slots={},nextSlot=1,wet=false,stepTime=0,travel=0}
 local WAVE_LIFE, STEP_TIME, STEP_DISTANCE = 1.4,.35,.82
 
 -- The pool mesh samples the centre of each half-metre cell. Use the same
@@ -80,24 +79,28 @@ local function waterBed(x,z)
     local cx,cz=floor(x*2)*.5+.25,floor(z*2)*.5+.25
     if edge(cx,cz)>0 then
         local bed=top(cx,cz)
-        if bed<0 then return bed end
+        if bed<0 then return bed,WATER_LEVEL end
     end
 end
 
-function H.ClearRipples()
-    for slot in pairs(ripples) do
-        H.spring:SetShaderParameter('foot_wave'..slot,Variant(Vector4(0,0,0,0)))
-        ripples[slot]=nil
+function H.ClearRipples(owner)
+    owner=owner or H
+    local w=owner.waves
+    if not w then return end
+    for slot in pairs(w.slots) do
+        owner.spring:SetShaderParameter('foot_wave'..slot,Variant(Vector4(0,0,0,0)))
+        w.slots[slot]=nil
     end
-    nextSlot,wet,lastX,lastZ,stepTime,travel=1,false,nil,nil,0,0
+    w.nextSlot,w.wet,w.stepTime,w.travel=1,false,0,0
 end
 
 function H.ReleaseReflection()
     if not mirror then return end
     if mirror.surface then mirror.surface:SetNumViewports(0) end
-    if H.spring then
-        H.spring:SetShaderParameter('mirror_weight',Variant(0.0))
-        if mirror.bindingAttempted then H.spring:SetSurfaceTexture('mirror_color',nil) end
+    local owner=mirror.owner
+    if owner.spring then
+        owner.spring:SetShaderParameter('mirror_weight',Variant(0.0))
+        if mirror.bindingAttempted then owner.spring:SetSurfaceTexture('mirror_color',nil) end
     end
     if mirror.node then mirror.node:Remove() end
     if mirror.skybox then mirror.skybox.viewMask=mirror.skybox.viewMask | MIRROR_VIEW end
@@ -107,6 +110,7 @@ end
 
 ---@param scene Scene
 local function createReflection(r,scene,skybox,w,h)
+    local owner=r.owner
     r.texture=Texture2D:new()
     r.texture:SetNumLevels(1)
     r.texture:SetSRGB(false)
@@ -120,9 +124,9 @@ local function createReflection(r,scene,skybox,w,h)
     local camera=r.node:CreateComponent('Camera')
     r.camera=camera
     camera.useReflection=true
-    camera.reflectionPlane=Plane(Vector3.UP,Vector3(H.x,H.base+WATER_LEVEL,H.z))
+    camera.reflectionPlane=Plane(Vector3.UP,Vector3(owner.x,owner.base+(owner.level or WATER_LEVEL),owner.z))
     camera.useClipping=true
-    camera.clipPlane=Plane(Vector3.UP,Vector3(H.x,H.base+WATER_LEVEL-.06,H.z))
+    camera.clipPlane=Plane(Vector3.UP,Vector3(owner.x,owner.base+(owner.level or WATER_LEVEL)-.06,owner.z))
     camera.autoAspectRatio=false
     -- A single reserved bit selects ordinary world drawables. Sky stays in the
     -- Zone's time-sliced cube; transparent black represents a miss in this view.
@@ -155,7 +159,7 @@ local function createReflection(r,scene,skybox,w,h)
     r.surface:SetUpdateMode(SURFACE_MANUALUPDATE)
     r.surface:SetViewport(0,r.view)
     r.bindingAttempted=true
-    return H.spring:SetSurfaceTexture('mirror_color',r.texture)
+    return owner.spring:SetSurfaceTexture('mirror_color',r.texture)
 end
 
 -- On the banks, aim the capture at the pool independently of camera yaw. A
@@ -163,27 +167,29 @@ end
 ---@param dt number
 ---@param scene Scene
 ---@param source Camera
-function H.UpdateReflection(dt,scene,source,tier,skybox)
-    if not H.spring then return end
-    if not H.planarReflectionEnabled then H.ReleaseReflection(); return end
-    if not H.poolBounds then
-        H.poolBounds=BoundingBox(Vector3(H.x-18.5,H.base+WATER_LEVEL-.08,H.z-21),
-            Vector3(H.x+5,H.base+WATER_LEVEL+.08,H.z+2.5))
+function H.UpdateReflection(dt,scene,source,tier,skybox,owner)
+    owner=owner or H
+    if mirror and mirror.owner~=owner then H.ReleaseReflection() end
+    if not owner.spring then return end
+    if not owner.planarReflectionEnabled then H.ReleaseReflection(); return end
+    if not owner.poolBounds then
+        owner.poolBounds=BoundingBox(Vector3(owner.x-18.5,owner.base+(owner.level or WATER_LEVEL)-.08,owner.z-21),
+            Vector3(owner.x+5,owner.base+(owner.level or WATER_LEVEL)+.08,owner.z+2.5))
     end
     local node=source.node
     local pos=node.worldPosition
-    local beyondRange=(pos.x-H.x)^2+(pos.z-H.z)^2>110^2
+    local beyondRange=(pos.x-owner.x)^2+(pos.z-owner.z)^2>110^2
     if mirror then
         -- A failed allocation follows the same lifetime as a live capture.
         -- Crossing back inside resets the grace period even with the pool offscreen.
         mirror.farSeconds=beyondRange and ((mirror.farSeconds or 0)+dt) or 0
         if mirror.farSeconds>=1 then H.ReleaseReflection(); return end
     end
-    if pos.y<=H.base+WATER_LEVEL or beyondRange or source.viewMask & MIRROR_VIEW==0
-        or source.frustum:IsInsideFast(H.poolBounds)==OUTSIDE then
+    if pos.y<=owner.base+(owner.level or WATER_LEVEL) or beyondRange or source.viewMask & MIRROR_VIEW==0
+        or source.frustum:IsInsideFast(owner.poolBounds)==OUTSIDE then
         if mirror and mirror.queued then
             mirror.queued,mirror.weight,mirror.elapsed=false,0,1
-            H.spring:SetShaderParameter('mirror_weight',Variant(0.0))
+            owner.spring:SetShaderParameter('mirror_weight',Variant(0.0))
         end
         return
     end
@@ -194,24 +200,31 @@ function H.UpdateReflection(dt,scene,source,tier,skybox)
     local w,h=math.max(1,floor(sw*scale+.5)),math.max(1,floor(sh*scale+.5))
     if not mirror or mirror.w~=w or mirror.h~=h then
         H.ReleaseReflection()
-        mirror={w=w,h=h,elapsed=1,weight=0}
+        mirror={owner=owner,w=w,h=h,elapsed=1,weight=0}
         local ok,ready=pcall(createReflection,mirror,scene,skybox,w,h)
         if not ok or not ready then
             H.ReleaseReflection()
-            mirror={w=w,h=h,failed=true}
+            mirror={owner=owner,w=w,h=h,failed=true}
             print('HomeSpring: local reflection unavailable; using Zone environment ('..tostring(ready)..')')
         end
     end
     local r=mirror
     if r.failed then return end
+    if owner.level and r.level~=owner.level then
+        r.level=owner.level
+        local plane=Vector3(owner.x,owner.base+r.level,owner.z)
+        r.camera.reflectionPlane=Plane(Vector3.UP,plane)
+        r.camera.clipPlane=Plane(Vector3.UP,plane-Vector3(0,.06,0))
+        r.elapsed,r.queued=1,false
+    end
     if r.queued and r.weight<1 then
         r.weight=math.min(1,r.weight+dt/.22)
-        H.spring:SetShaderParameter('mirror_weight',Variant(r.weight))
+        owner.spring:SetShaderParameter('mirror_weight',Variant(r.weight))
     end
     r.elapsed=r.elapsed+dt
     local interval=1/profile.hz
     if r.elapsed<interval then return end
-    local centre=Vector3(H.x-7.5,H.base+WATER_LEVEL,H.z-5.25)
+    local centre=Vector3(owner.x+(owner.centreX or -7.5),owner.base+(owner.level or WATER_LEVEL),owner.z+(owner.centreZ or -5.25))
     local distance=sqrt((pos.x-centre.x)^2+(pos.z-centre.z)^2)
     local aim=math.max(0,math.min(1,(distance-5)/6))
     aim=aim*aim*(3-2*aim)
@@ -237,10 +250,10 @@ function H.UpdateReflection(dt,scene,source,tier,skybox)
     c.nearClip,c.farClip=source.nearClip,math.min(145,source.farClip,(pos-centre):Length()+38)
     c.lodBias=.8
     local sy=.5*c.zoom/math.tan(math.rad(c.fov)*.5)
-    H.spring:SetShaderParameter('mirror_eye',Variant(Vector4(pos.x,pos.y,pos.z,H.base+WATER_LEVEL)))
-    H.spring:SetShaderParameter('mirror_right',Variant(r.node.worldRight*(sy/c.aspectRatio)))
-    H.spring:SetShaderParameter('mirror_up',Variant(r.node.worldUp*(-sy)))
-    H.spring:SetShaderParameter('mirror_forward',Variant(r.node.worldDirection))
+    owner.spring:SetShaderParameter('mirror_eye',Variant(Vector4(pos.x,pos.y,pos.z,owner.base+(owner.level or WATER_LEVEL))))
+    owner.spring:SetShaderParameter('mirror_right',Variant(r.node.worldRight*(sy/c.aspectRatio)))
+    owner.spring:SetShaderParameter('mirror_up',Variant(r.node.worldUp*(-sy)))
+    owner.spring:SetShaderParameter('mirror_forward',Variant(r.node.worldDirection))
     r.surface:QueueUpdate()
     r.queued,r.eye,r.forward,r.fov,r.zoom=true,pos,direction,source.fov,source.zoom
 end
@@ -427,45 +440,51 @@ end
 
 ---@param dt number
 ---@param feet Vector3
-local function updateWater(dt,feet)
-    for slot,wave in pairs(ripples) do
+function H.UpdateWater(dt,feet,owner)
+    owner=owner or H
+    local w=owner.waves
+    if not w then
+        w={slots={},nextSlot=1,wet=false,stepTime=0,travel=0}
+        owner.waves=w
+    end
+    for slot,wave in pairs(w.slots) do
         wave.age=wave.age+dt
-        if wave.age>=WAVE_LIFE then wave.strength=0; ripples[slot]=nil end
-        H.spring:SetShaderParameter('foot_wave'..slot,Variant(Vector4(wave.x,wave.z,wave.age,wave.strength)))
+        if wave.age>=WAVE_LIFE then wave.strength=0; w.slots[slot]=nil end
+        owner.spring:SetShaderParameter('foot_wave'..slot,Variant(Vector4(wave.x,wave.z,wave.age,wave.strength)))
     end
     local x,z=0.0,0.0
-    local bed
-    if feet and feet.y<=H.base+WATER_LEVEL+(wet and .04 or 0) then
-        x,z=feet.x-H.x,feet.z-H.z
-        bed=waterBed(x,z)
+    local bed,level
+    if feet then
+        x,z=feet.x-owner.x,feet.z-owner.z
+        bed,level=(owner.bed or waterBed)(x,z)
     end
     -- Permit solver slop on a submerged step and reject positions below the island.
-    if not bed or feet.y<H.base+bed-.12 then
-        wet=false
+    if not bed or feet.y<owner.base+bed-.12 or feet.y>owner.base+level+(w.wet and .04 or 0) then
+        w.wet=false
         return
     end
-    if feet.y>H.base+WATER_LEVEL then
+    if feet.y>owner.base+level then
         -- Retain contact across the small surface swell, without counting dry travel.
-        lastX,lastZ=x,z
+        w.lastX,w.lastZ=x,z
         return
     end
-    if wet then
-        local distance=sqrt((x-lastX)^2+(z-lastZ)^2)
+    if w.wet then
+        local distance=sqrt((x-w.lastX)^2+(z-w.lastZ)^2)
         if distance>=.035 then
-            travel=travel+distance
-            lastX,lastZ=x,z
+            w.travel=w.travel+distance
+            w.lastX,w.lastZ=x,z
         end
-        stepTime=stepTime+dt
+        w.stepTime=w.stepTime+dt
     end
-    if not wet or (stepTime>=STEP_TIME and travel>=STEP_DISTANCE) then
-        local strength=wet and .72 or 1
-        ripples[nextSlot]={x=x,z=z,age=0,strength=strength}
-        H.spring:SetShaderParameter('foot_wave'..nextSlot,Variant(Vector4(x,z,0,strength)))
-        nextSlot=nextSlot%4+1
-        stepTime,travel=0,0
-        lastX,lastZ=x,z
+    if not w.wet or (w.stepTime>=STEP_TIME and w.travel>=STEP_DISTANCE) then
+        local strength=w.wet and .72 or 1
+        w.slots[w.nextSlot]={x=x,z=z,age=0,strength=strength}
+        owner.spring:SetShaderParameter('foot_wave'..w.nextSlot,Variant(Vector4(x,z,0,strength)))
+        w.nextSlot=w.nextSlot%4+1
+        w.stepTime,w.travel=0,0
+        w.lastX,w.lastZ=x,z
     end
-    wet=true
+    w.wet=true
 end
 
 local function linearChannel(srgb)
@@ -473,10 +492,30 @@ local function linearChannel(srgb)
     return ((srgb+.055)/1.055)^2.4
 end
 
+function H.UpdateWaterLight(dt,dn,owner)
+    if not owner.spring then return end
+    local zone=dn.zone
+    local target=(dn.capture.ready or zone.envSpecTexture) and 0 or 1
+    local fallback=target
+    if owner.zoneFallback then
+        local step=math.min(dt/.32,1)
+        fallback=math.max(owner.zoneFallback-step,math.min(target,owner.zoneFallback+step))
+    end
+
+    local color=zone.fogColor
+    local intensity=zone.envTextureSpecIntensity or 1
+    local tone=floor(color.r*255+.5)+256*floor(color.g*255+.5)+65536*floor(color.b*255+.5)
+    if fallback~=owner.zoneFallback or tone~=owner.waterTone or intensity~=owner.waterIntensity then
+        owner.zoneFallback,owner.waterTone,owner.waterIntensity=fallback,tone,intensity
+        owner.spring:SetShaderParameter('zone_fallback',Variant(Vector4(linearChannel(color.r)*intensity,
+            linearChannel(color.g)*intensity,linearChannel(color.b)*intensity,fallback)))
+    end
+end
+
 function H.Update(dt,feet,dn)
     if landingPerch then landingPerch:Update(dt) end
     if rewindFX then rewindFX:Update(dt) end
-    if H.spring then updateWater(dt,feet) end
+    if H.spring then H.UpdateWater(dt,feet) end
     if H.warm then
         H.warm:SetStage(houseStage)
         H.warm:Update(dt,dn)
@@ -487,22 +526,9 @@ function H.Update(dt,feet,dn)
         forgeFlame.material:SetShaderParameter('flame_time',Variant(hearthTime))
     end
     local day,dusk,night=floor(dn.day*128+.5)/128,floor(dn.dusk*128+.5)/128,floor(dn.nightK*128+.5)/128
-    local zone=dn.zone
-    local target=(dn.capture.ready or zone.envSpecTexture) and 0 or 1
-    local fallback=target
-    if H.zoneFallback then
-        local step=math.min(dt/.32,1)
-        fallback=math.max(H.zoneFallback-step,math.min(target,H.zoneFallback+step))
-    end
-    if day==H.lastDay and dusk==H.lastDusk and night==H.lastNight and fallback==H.zoneFallback then return end
+    H.UpdateWaterLight(dt,dn,H)
+    if day==H.lastDay and dusk==H.lastDusk and night==H.lastNight then return end
     H.lastDay,H.lastDusk,H.lastNight=day,dusk,night
-    H.zoneFallback=fallback
-    if H.spring then
-        local color=zone.fogColor
-        local intensity=zone.envTextureSpecIntensity or 1
-        H.spring:SetShaderParameter('zone_fallback',Variant(Vector4(linearChannel(color.r)*intensity,
-            linearChannel(color.g)*intensity,linearChannel(color.b)*intensity,fallback)))
-    end
     if H.meadowMaterial then H.meadowMaterial:SetShaderParameter('meadow_sun',Variant(day*(1-night))) end
     local dimmer=.035+.39*(1-day)+.10*dusk*(1-night)+.32*night
     local spill=1.15*math.max(0,1-day-.16)*(.65+.35*night)

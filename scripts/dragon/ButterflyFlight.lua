@@ -72,7 +72,8 @@ local function ring(mesh,p,u,v,r,width,segments)
     end
 end
 
-local function butterfly(mesh,shot,red)
+local function butterfly(mesh,shot,red,scale)
+    local size=scale or 1
     local p=shot.position
     local direction=(p-shot.previous):Normalized()
     local right=Vector3(direction.z,0,-direction.x)
@@ -82,7 +83,7 @@ local function butterfly(mesh,shot,red)
         local span=right*side+Vector3.UP*flap
         local function wing(x,z)
             -- Raise the inner crimson facets off the ink face along its normal.
-            return p+span*x+direction*z+(red and Vector3.UP*.012 or Vector3.ZERO)
+            return p+(span*x+direction*z+(red and Vector3.UP*.012 or Vector3.ZERO))*size
         end
         if red then
             tri(mesh,wing(.025,.01),wing(.19,.092),wing(.14,-.012))
@@ -93,9 +94,12 @@ local function butterfly(mesh,shot,red)
             tri(mesh,wing(0,-.025),wing(.15,-.03),wing(.11,-.135))
         end
     end
+    if scale then return end -- morph butterflies have detached wings without projectile trails
     local w=red and .013 or .031
     tri(mesh,p+right*w,p-right*w,shot.previous-direction*(red and .36 or .48))
 end
+
+FX.DrawButterfly=butterfly
 
 local function sigil(mesh,p,right,time,charge,batch)
     local open=math.min(1,charge/.36)

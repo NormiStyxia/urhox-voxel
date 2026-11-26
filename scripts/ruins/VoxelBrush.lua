@@ -219,7 +219,9 @@ function B:Finish(o)
     v.destructible = o.destructible == true
     v.evictable = false
     -- 统一换成带风化细节的静态体素材质（时之物件等会在之后自行覆盖）
-    if M.materialFor ~= nil then
+    if o.material then
+        v.material=o.material
+    elseif M.materialFor ~= nil then
         local mat = M.materialFor(self.s, o.masonry)
         if mat ~= nil then v.material = mat end
     end

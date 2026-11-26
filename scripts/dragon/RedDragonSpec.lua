@@ -7,7 +7,7 @@ local Red = setmetatable({ id = "red_dragon", name = "龙娘 · 真身" }, { __i
 Red.shape = {
     id=Red.id, name=Red.name, size=1, rideable=true, tags={}, wing={scale=1.07},
     voxel={
-        body=.08, head=.035, jaw=.045, wing=.095, neck1=.060, neck2=.055, neck3=.055, neck4=.055,
+        body=.08, chest=.06, head=.035, jaw=.045, wing=.095, neck1=.060, neck2=.055, neck3=.055, neck4=.055,
         armU_R=.045, armU_L=.045, armL_R=.058, armL_L=.058,
         legU_R=.058, legU_L=.058, legL_R=.058, legL_L=.058, legM_R=.058, legM_L=.058,
         hand_R=.0475, hand_L=.0475, foot_R=.0475, foot_L=.0475,
@@ -40,8 +40,8 @@ Red.WING = setmetatable({
 local swatches = {
     BLUE_L={20,0x8C1628}, BLUE_L2={21,0x7A1224}, BLUE_M={22,0x651429}, BLUE_P={23,0xA72639},
     BLUE_D={24,0x211E24}, BLUE_X={25,0x141216}, WHITE={26,0xFFFFFF}, WHITE_S={27,0xCDBFAF},
-    CLAW={28,0xDFB03E}, PUPIL={30,0x100F13}, MOUTH={31,0x4A1823},
-    MEM={32,0x851528}, MEM2={33,0xA12637}, MEM_EDGE={34,0xE6D4BD}, IVORY={35,0xFFF2DB},
+    CLAW={28,0xDFB03E}, VERMILION={29,0xDD3937}, PUPIL={30,0x100F13}, MOUTH={31,0x4A1823},
+    MEM={32,0x851528}, MEM2={33,0xA12637}, ANTHER={34,0xAD813B}, IVORY={35,0xFFF2DB},
     JADE={36,0xF7F2E8}, GOLD={37,0xC89B3C}, RIBBON={38,0xBB283D}, FOLD={39,0x631022},
 }
 local P, remap = {}, {}
@@ -52,15 +52,15 @@ for role, swatch in pairs(swatches) do
     if Base.PAL[role] then remap[Base.PAL[role]] = slot end
     Red.PALETTE[slot] = {((rgb >> 16) & 255)/255, ((rgb >> 8) & 255)/255, (rgb & 255)/255}
 end
--- Share the ice dragon's iris shade while keeping a separate world palette slot.
-P.EYE=29
-remap[Base.PAL.EYE]=P.EYE
-Red.PALETTE[P.EYE]={table.unpack(Base.PALETTE[Base.PAL.EYE])}
+P.EYE=P.PUPIL
+remap[Base.PAL.EYE]=P.PUPIL
 -- The base white body plates keep their ivory tint; the sclera and teeth use neutral white.
 remap[Base.PAL.WHITE] = P.IVORY
+P.MEM_EDGE=P.WHITE_S
+remap[Base.PAL.MEM_EDGE]=P.MEM_EDGE
 P.WING_RIM = P.GOLD
 Red.EMISSIVE = {
-    [P.IVORY] = {1,.88,.72,.065}, [P.MEM_EDGE] = {.91,.83,.78,.055},
+    [P.IVORY] = {1,.88,.72,.065},
     [P.MEM] = {.46,.065,.145,.035}, [P.MEM2] = {.59,.11,.19,.045},
 }
 Red.seamColor = P.FOLD
@@ -173,7 +173,7 @@ local function PlateTriangle(prims,bone,tag,a,b,c,side,thick,finish)
             local wc=(dx*vx+dy*vy+dz*vz)/height
             local wb=(dx*ux+dy*uy+dz*uz-wc*along)/len
             return finish(a[4]+wb*(b[4]-a[4])+wc*(c[4]-a[4]),
-                a[5]+wb*(b[5]-a[5])+wc*(c[5]-a[5]))
+                a[5]+wb*(b[5]-a[5])+wc*(c[5]-a[5]),x*side,y,z)
         end}
 end
 
@@ -188,9 +188,79 @@ local function AddStrip(prims,bone,tag,side,ribs,thick,finish)
     end
 end
 
+-- The coat's lycoris emblem: recurved petals, long radiating stamens and a fine stem.
+-- The smaller repeat is drawn for the coarser grid of the wing spar.
+local lily={
+    "............g....",
+    "...g.......r...r.",
+    "....r...r..r..r..",
+    ".rr..r.r..r..r..g",
+    "r..r.r.r.r..r..r.",
+    "...rr.rrrr.rr.r..",
+    "g...rrrRrrr..r...",
+    ".r..rRr.RR.rr..rr",
+    "..rr..RRRr..rrr..",
+    "....rr..Rr...rr..",
+    "..rr..r.r.r....r.",
+    ".r....r..r.......",
+    "......r..........",
+    ".....r...........",
+}
+local sparLily={"..g..r..g", "r.r..r.r.", ".r.rr.r.r", "..rrRrrr.", "rrrRRR.rr", "...r.r...", "..r......"}
+local silk={r=P.RIBBON,R=P.VERMILION,g=P.ANTHER}
+local function Embroidery(pattern,u,v)
+    if u<0 or u>=1 or v<0 or v>=1 then return nil end
+    local row=pattern[#pattern-math.floor(v*#pattern)]
+    local column=1+math.floor(u*#row)
+    return silk[row:sub(column,column)]
+end
+
+-- Discrete lacquer shades run from the scale-facing fold to the free black face.
+local function Lacquer(v)
+    if v>.88 then return P.BLUE_L2 end
+    if v>.74 then return P.FOLD end
+    if v>.57 then return P.MOUTH end
+    if v>.39 then return P.BLUE_D end
+    return P.BLUE_X
+end
+
+local function ChestSilk(t,v)
+    if v<.19 or (t>.45 and v>.78) then return P.RIBBON end
+    return P.VERMILION
+end
+local function AddChestBow(prims)
+    local cy,cz=2.48,1.25
+    for _,side in ipairs({-1,1}) do
+        -- The strip returns to the knot at a different depth, leaving an open loop.
+        local loop={{.045,.005,.04},{.21,.105,.095},{.40,.22,.035},{.51,.235,-.035},
+            {.54,.085,-.055},{.51,-.075,-.035},{.39,-.12,.005},{.20,-.07,.04},{.045,0,0}}
+        local ribs={}
+        for i,r in ipairs(loop) do
+            local a,b=loop[math.max(1,i-1)],loop[math.min(#loop,i+1)]
+            local dx,dy=b[1]-a[1],b[2]-a[2]
+            local w=.055/math.sqrt(dx*dx+dy*dy)
+            ribs[i]={{r[1]-dy*w,cy+r[2]+dx*w,cz+r[3]+.025},
+                {r[1]+dy*w,cy+r[2]-dx*w,cz+r[3]-.025}}
+        end
+        AddStrip(prims,"chest","chestBowLoop",side,ribs,.09,ChestSilk)
+        local ends={}
+        for i,r in ipairs({{.03,2.45,1.28,.042},{.07,2.25,1.31,.065},{.11,2.0,1.37,.069},
+                {.13,1.73,1.40,.063},{.17,1.48,1.36,.062},{.21,1.24,1.31,.061},{.25,1.04,1.33,.057}}) do
+            local t=(i-1)/6
+            local x=r[1]+(side==1 and .065*t*t or 0)
+            local y=r[2]+(side==1 and .11*t*t or 0)
+            ends[i]={{x-r[4],y,r[3]+.035},{x+r[4],y+.065*t,r[3]-.025}}
+        end
+        AddStrip(prims,"chest","chestStreamer",side,ends,.10,ChestSilk)
+    end
+    prims[#prims+1]={type="box",bone="chest",tag="chestKnot",c={0,cy,cz+.06},
+        h={.098,.095,.09},rot={0,0,9},round=.026,prio=.25,
+        color=function(x,y) return math.abs(x+.35*(y-cy))<.045 and P.VERMILION or P.RIBBON end}
+end
+
 local function ArmorFinish(t,v)
     if v<.12 and t>.10 and t<.89 then return P.GOLD end
-    return v>.64 and P.BLUE_D or P.BLUE_X
+    return Lacquer(v)
 end
 
 -- Wrap from the anterior face over the outside of the joint. Each descending
@@ -258,10 +328,13 @@ local function AddPauldron(prims,bone,side)
             BindShoulderEdge(prims,bone,side,shoulderRails[i-1][1],low,radius)
         end
     end
-    AddStrip(prims,bone,"pauldron",side,shell,.14,function() return P.BLUE_X end)
-    AddStrip(prims,bone,"pauldron",side,overlap,.10,function(_,v)
-        return v>.24 and P.BLUE_D or P.BLUE_X
-    end)
+    local function shoulderFinish(_,v,x,y,z)
+        local u=(1.25-z+.28*(x-.85))/.85
+        local h=(y-1.49)/.69
+        return Embroidery(lily,u,h) or Lacquer(v)
+    end
+    AddStrip(prims,bone,"pauldron",side,shell,.14,shoulderFinish)
+    AddStrip(prims,bone,"pauldron",side,overlap,.10,shoulderFinish)
 end
 
 -- The raised central ridge follows the front of the forearm/shin. Two folded
@@ -352,35 +425,8 @@ local function AddHorns(prims,side)
     end
 end
 
--- Paint the exposed skull in the cheek plane. Paint volumes influence ownership
--- only: none of the three eye layers contributes to the head distance field.
-local facePrims={eye=true, pupil=true, brow=true, eyelid=true}
-local function AddEyes(prims,side)
-    local cy,cz=4.495,1.66
-    local function paint(tag,depth,ry,rz,color,prio,mask)
-        prims[#prims+1]={type="box",bone="head",tag=tag,paint=true,
-            c={side*.26,cy,cz+depth},h={.22,ry,rz},color=color,prio=prio,mask=mask}
-    end
-    paint("eye",0,.11,.19,P.WHITE,.32,function(_,y,z)
-        local u=(z-cz)/.19
-        return math.abs(y-cy-.035*(cz-z))<.081*math.max(0,1-u*u)^.72
-    end)
-    local function disc(rz,ry)
-        return function(_,y,z) return ((z-cz-.015)/rz)^2+((y-cy)/ry)^2<1 end
-    end
-    paint("iris",.015,.073,.085,P.EYE,.49,disc(.085,.073))
-    paint("pupil",.015,.047,.040,P.PUPIL,.62,disc(.040,.047))
-    -- Two short, overlapping brow plates follow the narrowing cheek toward the snout.
-    for i,r in ipairs({{.28,4.598,1.54,.10},{.20,4.59,1.69,.10}}) do
-        prims[#prims+1]={type="box",bone="head",tag="brow",c={side*r[1],r[2],r[3]},
-            h={.047,.032,r[4]},rot={3,-side*25,0},round=.012,prio=.18,
-            color=function(_,y,z)
-                if i==1 and y>4.606 and z<1.55 then return P.GOLD end
-                return P.BLUE_X
-            end}
-    end
-end
-
+-- Keep the medium dragon's original mirrored eye, pupil and eyelid boxes.
+-- BodyColor only changes the sclera's base claw slot to pure white.
 function Red.ExpandRaw()
     local raw,bones = Base.ExpandRaw()
     local prims = {}
@@ -396,16 +442,15 @@ function Red.ExpandRaw()
             p.r={.049,.020}
             p.color=P.CLAW
             prims[#prims+1]=p
-        elseif p.tag ~= "tailblade" and p.tag ~= "horn" and p.tag ~= "cheek" and not facePrims[p.tag] then
+        elseif p.tag ~= "tailblade" and p.tag ~= "horn" and p.tag ~= "cheek" then
             p.color = BodyColor(p)
             prims[#prims+1] = p
         end
     end
-    AddEyes(prims,-1)
-    AddEyes(prims,1)
     AddHorns(prims,-1)
     AddHorns(prims,1)
     AddArmor(prims)
+    AddChestBow(prims)
     AddTailFins(prims,1)
     AddTailFins(prims,-1)
     return prims,bones
@@ -440,11 +485,21 @@ end
 
 function Red.WingBonePrims(w)
     local prims={}
+    local function sparFinish(x,y,z,p)
+        local trim=LeadingEdge(x,y,z,p)
+        if trim==P.GOLD then return trim end
+        local t=math.max(0,math.min(1,(x-p.ax)/p.dx))
+        local yc,zc=p.ay+p.dy*t,p.az+p.dz*t
+        local angle=math.atan(y-yc,z-zc)
+        local u=(x/w.unit-1.48)/1.18
+        local v=(angle+1.62)/4.45
+        return Embroidery(sparLily,u,v) or P.BLUE_X
+    end
     for _,p in ipairs(Base.WingBonePrims(w)) do
         if p.bone~="whand" or p.type~="cone" then
             p.color=P.BLUE_X
             if p.type=="cone" and (p.bone=="wing" or p.bone=="wfore" or p.bone=="wf1" or p.bone=="wf1m") then
-                p.color=LeadingEdge
+                p.color=p.bone=="wfore" and sparFinish or LeadingEdge
             end
             prims[#prims+1]=p
         end

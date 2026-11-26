@@ -14,6 +14,9 @@ local Hit = require('combat.Hit')
 ---@field Recall fun():boolean
 local Companion = {}
 Companion.__index = Companion
+local FOLLOW_START = 4.5
+local FOLLOW_STOP = 2.5
+local MOVE_SPEED = 7.8
 
 local function flat(a,b)
     return Vector3(a.x-b.x,0,a.z-b.z)
@@ -41,7 +44,7 @@ end
 
 function Companion.New(ports)
     local self=setmetatable({ports=ports,mode=4,excluded={},shots={},notices={},cooldown=0,
-        scan=0,noticeTime=0,blockedTime=0,wardCooldown=0,wards={},recoil=0},Companion)
+        scan=0,noticeTime=0,following=false,wardCooldown=0,wards={},recoil=0},Companion)
     self.GetMode=function() return self.mode end
     self.SetMode=function(mode)
         if mode~=1 and mode~=2 and mode~=3 and mode~=4 then return false end
@@ -65,7 +68,8 @@ function Companion.New(ports)
         if not p then return false end
         self:CancelAction()
         self.position=p
-        self.ports.pose(p,self.ports.yaw(),0,false,0)
+        self.heading=self.ports.yaw()
+        self.ports.pose(p,self.heading,0,false,0)
         return true
     end
     return self
@@ -74,7 +78,7 @@ end
 function Companion:CancelAction()
     self.drop,self.target,self.charge=nil,nil,nil
     self.shots={}
-    self.scan,self.blockedTime=0,0
+    self.scan,self.following=0,false
     self.ports.clearFX()
 end
 
@@ -97,6 +101,12 @@ function Companion:FlushNotice()
         self.ports.say('龙娘拾取 '..table.concat(lines,'、'))
         self.notices={}
     end
+end
+
+function Companion:Appear(p,yaw)
+    self.ports.show(true)
+    self.pending,self.position,self.heading=false,p,yaw
+    self.ports.pose(p,yaw,0,false,0)
 end
 
 function Companion:Withdraw()
@@ -140,11 +150,12 @@ function Companion:Protect(who,info)
     return true
 end
 
-function Companion:Move(goal,dt)
+function Companion:Move(goal,dt,stopDistance)
     local delta=flat(goal,self.position)
     local distance=delta:Length()
-    if distance<.06 then return 0 end
-    local step=math.min(distance,7.8*dt)
+    local remaining=distance-(stopDistance or 0)
+    if remaining<(stopDistance and .001 or .06) then return 0 end
+    local step=math.min(remaining,MOVE_SPEED*dt)
     local dir=delta/distance
     for _,angle in ipairs({0,.65,-.65}) do
         local c,s=math.cos(angle),math.sin(angle)
@@ -227,8 +238,7 @@ function Companion:Update(dt,grounded,paused,engaged)
     if self.pending and grounded and not paused then
         local p=self:FollowPoint()
         if p then
-            self.ports.show(true)
-            self.pending,self.position,self.heading=false,p,self.ports.yaw()
+            self:Appear(p,self.ports.yaw())
         end
     end
     if not self.position or paused or dt<=0 then return end
@@ -286,18 +296,16 @@ function Companion:Update(dt,grounded,paused,engaged)
     else self.drop=nil end
 
     if not casting then self.charge,self.target=nil,nil end
-    if not goal and not enemy then
-        -- Only snap on a real separation or sustained obstruction, at a checked landing.
-        if (self.position-player):Length()>15 or self.blockedTime>1.2 then
-            if grounded then self.Recall() end
-        end
-        local yaw=math.rad(self.ports.yaw())
-        goal=player+Vector3(-2*math.sin(yaw)+.5*math.cos(yaw),0,-2*math.cos(yaw)-.5*math.sin(yaw))
+    local stopDistance
+    if goal or enemy then
+        self.following=false
+    else
+        -- Hysteresis lets the companion catch up in one stretch and then wait.
+        local distance=flat(player,self.position):Length()
+        self.following=distance>(self.following and FOLLOW_STOP+.001 or FOLLOW_START)
+        if self.following then goal,stopDistance=player,FOLLOW_STOP end
     end
-    local speed=goal and self:Move(goal,dt) or 0
-    if goal and speed==0 and flat(goal,self.position):Length()>.5 then
-        self.blockedTime=self.blockedTime+dt
-    else self.blockedTime=0 end
+    local speed=goal and self:Move(goal,dt,stopDistance) or 0
     if enemy then
         local face=flat(enemy.position,self.position)
         self.heading=math.deg(math.atan(face.x,face.z))

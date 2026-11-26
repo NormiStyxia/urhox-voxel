@@ -32,7 +32,7 @@ function spellWorld:ApplyDamageAtWorldPoint()
     return 0
 end
 function spellWorld:ApplyRadialImpulse()end
-local spellCtx={world=spellWorld,fx={Burst=function()end}}
+local spellCtx=Spells.NewCaster({world=spellWorld,fx={Burst=function()end}}).ctx
 local spellAim={hit=true,volume=spellTarget,pos=Vector3.ZERO}
 assert(Spells.SPELLS[1].cast(spellCtx,spellAim,0)==true,'real damage with zero native return is a successful shatter')
 spellWorld.hard=true

@@ -39,7 +39,7 @@ local spawn=Vector3(0,6.10,-64)
 local ctl={cc={onGround=true},safePos=spawn,TeleportToSafeGround=function(self,p)assert(terrain.IsSafeGround(p.x,p.y,p.z));self.safePos=p;return true end}
 local builds,clears,pin,enemy,gateChecks=0,0,{},false,0
 local homePort=setmetatable({BeginBuild=function()builds=builds+1;return {Step=function()return true end} end},{__index=home})
-local treePort=setmetatable({Build=function()end},{__index=tree})
+local treePort=setmetatable({Build=function() return {field={},water={}} end},{__index=tree})
 local M={region='ruins',SPAWN=spawn,ride={mode='free',wander={}},dragonAwake=true,ctrl={loco={},input={},Teleport=function(_,pos)pin=pos end}}
 local env=setmetatable({M=M,HomeIsland=homePort,TreeIsland=treePort,Terrain=terrain,WorldMap=map,PixelDraw=draw,
    CombatSettings=require('ruins.GameSettings'),
@@ -224,6 +224,7 @@ assert(f0==f1 and f1>18);print('PASS keyboard travel, Escape, reopen, pointer re
 -- Verify Tree Island travel integration
 local okTree, whyTree = env.TravelToRegion_test('tree')
 assert(okTree and M.region=='tree' and pin.x==tree.x, 'travel to tree island must succeed')
+assert(terrain.tree.field==M.treeIsland.field)
 local okReturn, whyReturn = env.TravelToRegion_test('ruins')
 assert(okReturn and M.region=='ruins', 'travel back from tree to ruins must succeed')
 print('PASS tree island fast travel and dragon nest coordination')

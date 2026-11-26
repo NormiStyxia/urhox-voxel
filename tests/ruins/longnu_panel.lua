@@ -21,7 +21,13 @@ local companion=require('dragon.DragonCompanion').New({clearFX=noop,pose=noop,ya
 local at={x=0,y=0,z=0}
 companion.position={x=2,y=0,z=0}
 companion.FollowPoint=function()return at end
-local M={companion=companion}
+local M={companion=companion,ride={locked=false},rig={root={worldPosition=at}}}
+local form='human'
+companion.GetForm=function()return form end
+companion.RequestForm=function(target)
+    form=target;companion.position=target=='human' and at or nil
+    return true
+end
 local inputKeys={}
 for _,k in ipairs({'F','F3','F10','SHIFT','ESCAPE','RETURN','SPACE','TAB','RIGHT','LEFT','UP','DOWN','M','B','J','E','Q','R','W','A','S','D'}) do _G['KEY_'..k]=k end
 MM_RELATIVE,MM_ABSOLUTE=1,0
@@ -83,7 +89,11 @@ env.Resources.nearest=off
 inputKeys.SHIFT=true;key(KEY_F);assert(not panel.open);inputKeys.SHIFT=false
 key(KEY_F);assert(panel.open and panel.page=='main' and pointer.blocked)
 key(KEY_F,true);assert(panel.open);now=now+.2
-assert(#panel.buttons==7)
+assert(#panel.buttons==8)
+click('morph');assert(form=='dragon' and not panel.open)
+key(KEY_F);assert(panel.open and pick('morph').title=='化为人形')
+click('morph');assert(form=='human' and not panel.open)
+key(KEY_F);assert(panel.open)
 for i,id in ipairs({'follow','pickup','assist','stay'}) do click('mode',id);assert(companion.GetMode()==i) end
 click('mode','pickup')
 shot('main')

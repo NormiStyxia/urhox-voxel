@@ -55,7 +55,7 @@ local function count(rig)
     return n
 end
 
-local expected={small=19016,medium=21833,large=52465,red_dragon=58748}
+local expected={small=19016,medium=21833,large=52465,red_dragon=65827}
 local medium=build('medium')
 local old={}
 for slot,c in pairs(world.palette) do old[slot]=c end
@@ -93,14 +93,42 @@ for slot,rgb in pairs({[P.JADE]=0xF7F2E8,[P.BLUE_X]=0x141216,[P.GOLD]=0xC89B3C,[
     local c=spec.PALETTE[slot]
     assert(math.floor(c[1]*255+.5)*65536+math.floor(c[2]*255+.5)*256+math.floor(c[3]*255+.5)==rgb)
 end
-local ice=medium.spec.PALETTE[medium.spec.PAL.EYE]
-for i=1,3 do assert(spec.PALETTE[P.EYE][i]==ice[i]) end
-local eyeSlots={eye=P.WHITE,iris=P.EYE,pupil=P.PUPIL}
+assert(P.EYE==P.PUPIL)
+local eyeSlots={eye=P.WHITE,pupil=P.PUPIL}
+-- Compare the undeformed eye definitions, including both mirrored copies.
+local function classicEyes(source)
+    local boxes={}
+    for _,p in ipairs(source.ExpandRaw()) do
+        if eyeSlots[p.tag] or p.tag=='eyelid' then
+            local key=p.tag..(p.c[1]>0 and '_R' or '_L')
+            assert(not boxes[key] and p.type=='box' and not p.mask and not p.paint)
+            boxes[key]=p
+        end
+    end
+    return boxes
+end
+local originals=classicEyes(medium.spec)
+local variant=classicEyes(require('dragon.RedDragonSpec'))
+for key,p in pairs(originals) do
+    local q=assert(variant[key])
+    assert(q.prio==p.prio and q.worldSpace==p.worldSpace and q.sym==p.sym)
+    for i=1,3 do assert(q.c[i]==p.c[i] and q.h[i]==p.h[i]) end
+end
 local eyes,segments,ends={},{},{}
-local keyedParts,unpainted={},{}
+local keyedParts={}
+local chestKnot,loops,streamers=nil,{},{}
 local toothCount,claws,brows=0,0,0
 for _,prim in ipairs(spec.Expand()) do
-    if not prim.paint then unpainted[#unpainted+1]=prim end
+    assert(prim.tag~='iris','the black-and-white eye must have no iris overlay')
+    if prim.tag=='chestKnot' then
+        assert(prim.bone=='chest' and not prim.paint)
+        chestKnot=prim.c
+    elseif prim.tag=='chestBowLoop' or prim.tag=='chestStreamer' then
+        assert(prim.bone=='chest' and not prim.paint)
+        local dst=prim.tag=='chestBowLoop' and loops or streamers
+        local side=prim.base[1]<0 and 'L' or 'R'
+        dst[side]=dst[side] and math.min(dst[side],prim.bmin[2]) or prim.bmin[2]
+    end
     if prim.tag=='mane' or prim.tag=='pauldron' or prim.tag=='tasset' or prim.tag=='greave' then
         assert(prim.type=='fin' and type(prim.color)=='function')
         keyedParts[prim.bone]=prim.tag
@@ -112,13 +140,13 @@ for _,prim in ipairs(spec.Expand()) do
         segments[start],ends[finish]=prim,true
     elseif eyeSlots[prim.tag] then
         local slot=eyeSlots[prim.tag]
-        assert(prim.color==slot and prim.paint and prim.mask)
+        assert(prim.type=="box" and prim.color==slot and not prim.paint and not prim.mask)
         eyes[#eyes+1]={slot=slot,center=Vector3(table.unpack(prim.c))}
     elseif prim.tag=='claw' then
         assert(prim.color==P.CLAW)
         claws=claws+1
-    elseif prim.tag=='brow' or prim.tag=='eyelid' then
-        assert(prim.type=='box' and prim.h[3]>3*prim.h[2])
+    elseif prim.tag=='eyelid' then
+        assert(prim.type=='box' and prim.color==P.BLUE_X and prim.prio==.2)
         brows=brows+1
     elseif prim.tag=='tooth' then
         assert(prim.color==P.WHITE)
@@ -151,9 +179,9 @@ for _,side in pairs(horns) do
     assert(hornRatio>=.55 and hornRatio<=.60)
     assert(side[2].tip[3]<side[1].tip[3] and side[2].tip[2]>side[1].tip[2])
 end
-assert(#eyes==6 and brows==4 and claws==16 and toothCount>0)
+assert(#eyes==4 and brows==2 and claws==16 and toothCount>0)
 
--- Only count the outermost voxel along each side-view ray, so a buried iris cannot pass.
+-- Only count the outermost voxel along each side-view ray, so buried eye paint cannot pass.
 local head=red.parts.head
 local surface={left={},right={}}
 for _,v in ipairs(head.volume:GetGrid().cells) do
@@ -164,18 +192,15 @@ for _,v in ipairs(head.volume:GetGrid().cells) do
         side[key]={slot=v[4],center=center}
     end
 end
-local Sculpt=require("dragon.DragonSculpt")
 for _,eye in ipairs(eyes) do
     local seen=0
     local side=eye.center.x<0 and surface.left or surface.right
     for _,v in pairs(side) do
         if v.slot==eye.slot and (v.center-eye.center):Length()<.22 then
-            local d=Sculpt.EvalField(unpainted,v.center.x,v.center.y,v.center.z)
-            assert(d<=1e-7,'eye adds a voxel outside the unpainted skull')
             seen=seen+1
         end
     end
-    assert(seen>=3,'missing exposed white, blue or black in the final eye')
+    assert(seen>=3,'missing exposed white or black in the final eye')
 end
 
 -- Trace the finished binding on the voxel grid. Missing stitches, a separate
@@ -185,10 +210,9 @@ local function checkShoulderBinding(part)
     local front,back,lowest
     for _,v in ipairs(part.volume:GetGrid().cells) do
         if v[4]==P.GOLD then
-            local key=table.concat({v[1],v[2],v[3]},',')
-            points[key]=v
-            stack[1]=v
             local pos=part.node:LocalToWorld(Vector3((v[1]+.5)*part.size,(v[2]+.5)*part.size,(v[3]+.5)*part.size))
+            points[table.concat({v[1],v[2],v[3]},',')]=v
+            stack[1]=v
             if not front or pos.z>front.z then front=pos end
             if not back or pos.z<back.z then back=pos end
             if not lowest or pos.y<lowest.y then lowest=pos end
@@ -219,6 +243,27 @@ local rightRim=checkShoulderBinding(red.parts.armU_R)
 assert(checkShoulderBinding(red.parts.armU_L)==rightRim)
 print(('swept pauldrons: one connected lower rim of %d voxels per shoulder'):format(rightRim))
 
+assert(chestKnot[1]==0 and loops.L and loops.R)
+for _,side in ipairs({'L','R'}) do
+    assert(streamers[side]<chestKnot[2]-1.25)
+    local shoulder=red.parts['armU_'..side].volume:GetGrid().colors
+    local beam=red.parts['wfore_'..side].volume:GetGrid().colors
+    for _,slot in ipairs({P.RIBBON,P.VERMILION,P.ANTHER}) do
+        assert(shoulder[slot] and beam[slot],'missing silk or stamen on '..side)
+    end
+    assert(shoulder[P.ANTHER]<shoulder[P.RIBBON],'anthers should only be small accents')
+    for _,bone in ipairs({'armU_','legU_'}) do
+        local enamel=red.parts[bone..side].volume:GetGrid().colors
+        for _,slot in ipairs({P.FOLD,P.MOUTH,P.BLUE_D,P.BLUE_X}) do assert(enamel[slot],'missing armor gradient') end
+    end
+end
+local chestColors=red.parts.chest.volume:GetGrid().colors
+assert(chestColors[P.VERMILION] and chestColors[P.RIBBON] and chestColors[P.IVORY])
+for slot in pairs(head.volume:GetGrid().colors) do
+    local c=spec.PALETTE[slot]
+    assert(c[3]-c[1]<.2,'blue left on final head')
+end
+print('black-and-white eyes, two chest streamers, both lacquer gradients and bilateral embroidered pauldrons/spars verified')
 for i=1,4 do assert(keyedParts['neck'..i]=='mane') end
 for _,side in ipairs({'_R','_L'}) do
     assert(keyedParts['armU'..side]=='pauldron' and keyedParts['legU'..side]=='tasset')
@@ -233,7 +278,7 @@ for _,bone in ipairs({'chest','waist','pelvis'}) do
     local colors=red.parts[bone].volume:GetGrid().colors
     assert(not colors[P.BLUE_D] and not colors[P.GOLD],'joint armor spilled onto the belly')
 end
-print(('paired horns: short/long %.1f%%; both eyes flush; four cervical fans and bilateral joint armor'):format(hornRatio*100))
+print(('paired horns: short/long %.1f%%; classic inset eye boxes; four cervical fans and bilateral joint armor'):format(hornRatio*100))
 local hooks=spec.WingBonePrims(spec.WING)
 local firstHook,lastHook
 for _,p in ipairs(hooks) do

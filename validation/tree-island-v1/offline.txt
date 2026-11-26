@@ -1,16 +1,27 @@
-GrassTufts: 8895 tufts in 292 blocks
+GrassTufts: 10438 tufts in 289 blocks
+HomeTrees: seed=766 gold=false wood=1461 leaf=3400 surfaceQuads=4026, 2 drawables
+HomeTrees: seed=803 gold=false wood=1627 leaf=5015 surfaceQuads=5579, 2 drawables
+HomeTrees: seed=840 gold=true wood=1110 leaf=2030 surfaceQuads=3180, 2 drawables
+HomeTrees: seed=877 gold=false wood=1192 leaf=3204 surfaceQuads=4095, 2 drawables
+HomeTrees: seed=914 gold=false wood=1632 leaf=4585 surfaceQuads=5214, 2 drawables
+HomeTrees: seed=951 gold=false wood=1202 leaf=2857 surfaceQuads=3933, 2 drawables
+HomeTrees: seed=988 gold=true wood=1117 leaf=2511 surfaceQuads=3618, 2 drawables
+HomeTrees: seed=1025 gold=false wood=1313 leaf=4036 surfaceQuads=4783, 2 drawables
+HomeTrees: seed=1062 gold=false wood=968 leaf=1337 surfaceQuads=2405, 2 drawables
 occupied bounds XYZ [-59.00 -35.50 -56.50] .. [61.50 49.00 53.50]
-base: 39 volumes, 1719035 occupied / 9344254 allocated, 212379.72 m3
-trunk: 9 volumes, 334558 occupied / 2446568 allocated, 8297.95 m3
-walkways: 6 volumes, 61534 occupied / 1859808 allocated, 961.47 m3
-perch: 3 volumes, 21534 occupied / 230932 allocated, 824.94 m3
-canopy: 38 volumes, 187528 occupied / 1988453 allocated, 23259.88 m3
-TOTAL 95 volumes (40 physical, 55 visual), 2324189 occupied / 15870015 allocated, max axis 134
-PASS surface bindings, paper and amber emission, 292 wind-grass tiles / 53423 blades
+base: 24 volumes, 1685282 occupied / 7451134 allocated, 209816.97 m3
+trunk: 13 volumes, 204051 occupied / 2686184 allocated, 6258.34 m3
+walkways: 7 volumes, 45401 occupied / 2050208 allocated, 709.39 m3
+perch: 3 volumes, 12380 occupied / 230932 allocated, 681.91 m3
+canopy: 38 volumes, 185826 occupied / 1988453 allocated, 23085.62 m3
+TOTAL 85 volumes (45 physical, 40 visual), 2132940 occupied / 14406911 allocated, max axis 134
+PASS surface bindings, paper and amber emission, 289 wind-grass tiles / 62572 blades
+PASS camera occlusion, shared pool plane and entry ripple
 PASS intact terrain: 41484 occupied ground columns, 360 shoreline transects
-PASS all 3923 buttress columns meet bedrock; five full wedges fade into the surface
-PASS crown 104.0 x 90.5 m, 86.3% of island width, footprint 6930.2 m2; leaf tips Y=28.0, 2680 outer columns below Y=30, 61.0% hollow inside occupied column spans
-PASS trunk skirt 27.50 m; crown centre 49.00 m, outer foliage 43.00 m, top two metres 2.9% of plan
+PASS all 3858 buttress columns meet bedrock; five full wedges fade into the surface
+PASS crown 104.0 x 90.5 m, 86.3% of island width, footprint 6930.2 m2; leaf tips Y=28.0, 2648 outer columns below Y=30, 60.9% hollow inside occupied column spans
+PASS trunk skirt 24.50 m; crown centre 49.00 m, outer foliage 43.00 m, top two metres 2.9% of plan
 PASS 12 column feet embedded in their assigned live forks and 72 supported approach samples
-PASS five connected boughs, 714 wood/socket and 1350 wood/leaf overlapping cells; five anchored pendant lights
+PASS five connected boughs, 3373 wood/socket and 8136 wood/leaf face contacts; five anchored pendant lights
 PASS three lodge doors 2.0 x 2.5 m; interior stair, open terraces, ground gate, high bridge, and 16 m arena: 401529 clearance probes
+PASS world-space voxel ownership: zero overlapping cells and duplicate outward faces at 0.25 m

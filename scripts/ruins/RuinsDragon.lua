@@ -240,7 +240,9 @@ function D:BindCompanion(scene,ports)
     ports.show=function(visible)
         if visible and not root then
             root=scene:CreateChild('LongnuCompanion')
-            model=require('game.BlockCharacter').Create(root,require('game.LongnuYSMData'))
+            -- The Longnu atlas has no padding between face tiles. Keep nearest
+            -- samples away from neighboring tiles on the Web renderer.
+            model=require('game.BlockCharacter').Create(root,require('game.LongnuYSMData'),.25)
             palm=assert(model:HandSocket('right'))
             for _,mesh in ipairs(root:GetComponents('CustomGeometry',true)) do
                 if mesh.worldBoundingBox.size:Length()<.24 then mesh.castShadows=false end
@@ -261,29 +263,74 @@ function D:BindCompanion(scene,ports)
     ports.shatter=function(p,angle) fx:Shatter(p,angle) end
     local companion=require('dragon.DragonCompanion').New(ports)
     host.ride.groundCompanion=companion
-    host.ride.prepareMount=function()
-        if not companion.position then return true end
-        local player,yaw=ports.player(),ports.yaw()
+    local morph=require('dragon.DragonMorphFX').New(scene)
+    companion.morph=morph
+    local ride,ctrl=host.ride,host.ctrl
+
+    local function dragonFloor(p,yaw)
+        local floor=self.world:RaycastSingle(Ray(p+Vector3.UP,Vector3.DOWN),2.1,Collision.MASK)
+        if floor.hit and floor.normal.y>.65 and self.terrain.HasGround(p.x,p.z,2.5*host.rig.size)
+            and self.terrain.IsSafeGround(p.x,floor.position.y,p.z)
+            and Collision.Clear(self.world,self.hull,floor.position,yaw,{left=6000})==true then
+            return floor.position
+        end
+    end
+
+    local function placeDragon(yaw)
+        local floor=dragonFloor(companion.position,yaw)
+        if floor then return floor end
         for _,angle in ipairs({180,105,-105,0}) do
             local a=math.rad(yaw+angle)
-            local p=player+Vector3(math.sin(a),0,math.cos(a))*2.1
-            local floor=self.world:RaycastSingle(Ray(p+Vector3(0,1,0),Vector3.DOWN),2.1,Collision.MASK)
-            if floor.hit and floor.normal.y>.65 and self.terrain.HasGround(p.x,p.z,2.5*host.rig.size)
-                and self.terrain.IsSafeGround(p.x,floor.position.y,p.z)
-                and Collision.Clear(self.world,self.hull,floor.position,yaw,{left=6000})==true then
-                host.ctrl:Teleport(floor.position,yaw)
-                companion:Withdraw()
-                host.ctrl:Update(0)
-                return true
-            end
+            floor=dragonFloor(ports.player()+Vector3(math.sin(a),0,math.cos(a))*2.1,yaw)
+            if floor then return floor end
         end
-        host.ride.onNotice('附近空间不足，请到开阔岛面骑乘')
-        return false
     end
+
+    companion.GetForm=function() return companion.position and 'human' or 'dragon' end
+    companion.RequestForm=function(target,mount)
+        if target~='dragon' and target~='human' then return false end
+        if morph.active or ride.locked or ride.mode~='free' or ctrl.loco.airborne then return false end
+        local current=companion.GetForm()
+        if target==current and not mount then return false end
+        local yaw=ports.yaw()
+        local origin=host.rig.root.worldPosition
+        if target=='dragon' and current=='human' then origin=placeDragon(yaw)
+        elseif target=='human' then origin=self:CompanionGround(origin,origin) or companion:FollowPoint() end
+        if not origin then
+            ride.onNotice('附近空间不足，请移至开阔平地')
+            return false
+        end
+        local function present(size)
+            local scale=Vector3(size,size,size)
+            host.rig.root.scale=scale
+            if root then root.scale=scale end
+        end
+        return morph:Start(origin,target,function()
+            if ride.mode~='free' or ride.locked or ctrl.loco.airborne then return end
+            if mount and (not self.nomi.cc.onGround or (ports.player()-origin):Length()>4.2) then return end
+            if target=='human' then
+                local floor=self:CompanionGround(origin,origin)
+                if not floor then ride.onNotice('落脚点已变化，请重试');return end
+                companion:Appear(floor,yaw)
+            else
+                if current=='human' then
+                    local floor=dragonFloor(origin,yaw)
+                    if not floor then ride.onNotice('落脚点已变化，请重试');return end
+                    ctrl:Teleport(floor,yaw)
+                    companion:Withdraw()
+                    ctrl:Update(0)
+                end
+                if mount then ride:BeginMount() end
+                ctrl:Request('SPREAD_WINGS')
+            end
+        end,current~=target and present or nil)
+    end
+    ride.requestMount=function() return companion.RequestForm('dragon',true) end
     function companion:Destroy()
+        morph:Destroy()
         self:Withdraw()
         if root then root:Remove(); fx.node:Remove(); fx.wardNode:Remove() end
-        host.ride.prepareMount,host.ride.groundCompanion=nil,nil
+        ride.requestMount,ride.groundCompanion=nil,nil
     end
     return companion
 end
@@ -312,7 +359,8 @@ function D:DismountPoint()
     return nil,'旁边没有安全落脚点，移动到开阔地再下龙'
 end
 function D:PushPlayer()
-    if self.host.ride.mode~='free' or (self.host.companion and self.host.companion.position) then return end
+    local companion=self.host.companion
+    if self.host.ride.mode~='free' or (companion and (companion.position or companion.morph.active)) then return end
     local p=self.nomi:Position(); local start=p; local rig=self.host.rig
     -- Two passes resolve overlaps at adjoining body joints without a full rigid body rig.
     for _=1,2 do for _,def in ipairs(PLAYER_BODY) do

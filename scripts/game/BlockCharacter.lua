@@ -110,7 +110,7 @@ end
 local FACE_ORDER = { "north", "south", "east", "west", "up", "down" }
 
 ---@param geom CustomGeometry
-local function EmitCube(geom, cube, pivot, uvW, uvH)
+local function EmitCube(geom, cube, pivot, uvW, uvH, faceUVInset)
     local inf = cube.inflate or 0
     local f, s = cube.from, cube.size
     -- Blockbench 空间的最小/最大角（含 inflate），换算后 z 翻转，所以要重新取 min/max
@@ -150,9 +150,11 @@ local function EmitCube(geom, cube, pivot, uvW, uvH)
                 c = { c[3], c[4], c[1], c[2] }
             end
             normal = rotation * normal
-            local inset = perFaceUV and 0 or UV_INSET
-            local sx = r[3] > r[1] and inset or -inset
-            local sy = r[4] > r[2] and inset or -inset
+            local inset = perFaceUV and faceUVInset or UV_INSET
+            local xInset = math.min(inset, math.abs(r[3] - r[1]) * 0.25)
+            local yInset = math.min(inset, math.abs(r[4] - r[2]) * 0.25)
+            local sx = r[3] > r[1] and xInset or -xInset
+            local sy = r[4] > r[2] and yInset or -yInset
             local u1, v1 = (r[1] + sx) / uvW, (r[2] + sy) / uvH
             local u2, v2 = (r[3] - sx) / uvW, (r[4] - sy) / uvH
             local t = {
@@ -173,8 +175,11 @@ end
 --- 在 parent 下构建角色。返回带 Update 的角色对象。
 ---@param parent Node
 ---@param data table
+---@param faceUVInset number|nil Per-face atlas inset in texels for tightly packed textures
 ---@return BlockCharacter
-function M.Create(parent, data)
+function M.Create(parent, data, faceUVInset)
+    -- A trailing require() can return the module's loader path as a third value.
+    local atlasInset = type(faceUVInset) == "number" and faceUVInset or 0
     ---@type BlockCharacter
     local self = setmetatable({}, M)
     self.root = parent:CreateChild("BlockCharacter")
@@ -232,7 +237,7 @@ function M.Create(parent, data)
             local geom = self.bones[b.name]:CreateComponent("CustomGeometry")
             geom:BeginGeometry(0, TRIANGLE_LIST)
             for _, c in ipairs(list) do
-                faces = faces + EmitCube(geom, c, b.pivot, data.uvWidth, data.uvHeight)
+                faces = faces + EmitCube(geom, c, b.pivot, data.uvWidth, data.uvHeight, atlasInset)
                 cubes = cubes + 1
             end
             geom:Commit()

@@ -190,22 +190,49 @@ check(decorative.collidable==false and decorative.collisionMask==0,'visual-only 
 -- Remount from the human form checks the live ground and the full dragon hull.
 world.planes={};world.volumes={}
 local nominal=Vector3.ZERO
-adapter.nomi={Position=function()return nominal end,yaw=0}
+adapter.nomi={Position=function()return nominal end,yaw=0,cc={onGround=true}}
 terrain.IsSafeGround=function()return not world.void end
 local renders,notices=0,0
 host.ride.onNotice=function()notices=notices+1 end
 function ctrl:Teleport(pos,yaw) self.teleported=pos; self.loco.yaw=yaw end
 function ctrl:Update() renders=renders+1 end
+GetPlatform=function()return "Windows" end
 local companion=adapter:BindCompanion({}, {})
 companion.position=Vector3(0,0,-2)
 -- This check starts with the two models already loaded; capture the handover.
 local withdrawn=0
 companion.ports.show=function(visible) check(not visible,'handover hides companion');withdrawn=withdrawn+1 end
+-- Advance the visual handover separately from the request to exercise both
+-- live clearance probes. The FX suite drives the real render clock.
+local handover,mounts= nil,0
+function companion.morph:Start(_,_,commit)
+    if self.active then return false end
+    self.active=true;handover=commit
+    return true
+end
+local function finish()
+    handover();companion.morph.active=false
+end
+function host.ride:BeginMount() mounts=mounts+1 end
+function ctrl:Request(state) check(state=='SPREAD_WINGS','manifestation wing pose') end
+host.ride.mode='free';ctrl.loco.airborne=false
 world.void=true
-check(not host.ride.prepareMount() and notices==1 and withdrawn==0,'unavailable mount space preserves human form')
+check(not host.ride.requestMount() and notices==1 and withdrawn==0,'unavailable mount space preserves human form')
 world.void=false
-check(host.ride.prepareMount() and withdrawn==1 and ctrl.teleported and renders==1,'safe remount restores dragon locally')
+check(host.ride.requestMount() and not host.ride.requestMount() and mounts==0,'mount request waits for handover')
+world.void=true;finish()
+check(withdrawn==0 and mounts==0 and notices==2,'ground lost during transition preserves source')
+world.void=false
+check(host.ride.requestMount(),'mount retry')
+finish()
+check(withdrawn==1 and ctrl.teleported and renders==1 and mounts==1,'safe remount restores dragon locally')
 check(not companion.position,'human form removed on successful mount')
+companion.ports.show=function(visible) check(visible,'dragon hands over to human') end
+companion.ports.pose=function()end
+check(companion.RequestForm('human') and companion.GetForm()=='dragon','human pending until seal opens')
+finish()
+check(companion.GetForm()=='human' and mounts==1,'ground human materialized without mounting')
+companion.ports.show=function()end
 companion:Destroy()
-check(not host.ride.groundCompanion and not host.ride.prepareMount,'scene cleanup unbinds the old mount')
+check(not host.ride.groundCompanion and not host.ride.requestMount,'scene cleanup unbinds the old mount')
 print('dragon collision PASS: '..checks..' assertions (analytic query doubles, not Web runtime)')

@@ -16,6 +16,8 @@ all_colors = []
 all_sizes = []
 
 for vol in manifest['volumes']:
+    if vol.get('render_proxy'):
+        continue
     rel_path = vol['path']
     fpath = os.path.join(data_dir, rel_path)
     if not os.path.exists(fpath):
@@ -29,7 +31,12 @@ for vol in manifest['volumes']:
     co, si = math.cos(yaw_rad), math.sin(yaw_rad)
 
     # find non-zero voxels
-    occupied_idx = np.flatnonzero(data)
+    occupied = (data != 0).reshape(nz, ny, nx)
+    padded = np.pad(occupied, 1)
+    interior = (padded[1:-1, 1:-1, :-2] & padded[1:-1, 1:-1, 2:] &
+                padded[1:-1, :-2, 1:-1] & padded[1:-1, 2:, 1:-1] &
+                padded[:-2, 1:-1, 1:-1] & padded[2:, 1:-1, 1:-1])
+    occupied_idx = np.flatnonzero(occupied & ~interior)
     if len(occupied_idx) == 0:
         continue
     
@@ -59,6 +66,33 @@ for vol in manifest['volumes']:
         if np.any(mask):
             colors[mask] = rgb
     all_colors.append(colors)
+
+# Sample the authored triangle surfaces for this point-splat overview. The
+# archive retains the full triangles and shader inputs for mesh rasterizers.
+vertex_format = np.dtype([("p", "<f4", 3), ("n", "<f4", 3), ("uv", "<f4", 2), ("rgba", "u1", 4)])
+for mesh in manifest.get("meshes", []):
+    verts = np.fromfile(os.path.join(data_dir, mesh["path"]), dtype=vertex_format).reshape(-1, 3)
+    points = verts["p"]
+    edge = np.maximum(np.linalg.norm(points[:, 1] - points[:, 0], axis=1),
+                      np.linalg.norm(points[:, 2] - points[:, 0], axis=1))
+    levels = np.maximum(1, np.ceil(edge / .22).astype(int))
+    rgb = verts["rgba"][:, 0, :3].astype(np.float32) / 255.
+    if mesh["name"] == "TreeSpiralTreads":
+        rgb = np.array([palette[int(i)] for i in verts["rgba"][:, 0, 0]])
+    elif mesh["name"] == "TreeSpring":
+        rgb = np.where(rgb[:, :1] > .5, palette[27], palette[26])
+    elif mesh["name"] == "Tufts":
+        rgb *= np.array([.36, .55, .24])
+    for count in np.unique(levels):
+        take = levels == count
+        tri = points[take]
+        spacing = np.minimum(.25, edge[take] / count)
+        for j in range(count):
+            for k in range(count-j):
+                u, v = (j + 1/3) / count, (k + 1/3) / count
+                all_pts.append(tri[:, 0] * (1-u-v) + tri[:, 1] * u + tri[:, 2] * v)
+                all_colors.append(rgb[take])
+                all_sizes.append(spacing)
 
 all_pts = np.concatenate(all_pts, axis=0)
 all_colors = np.concatenate(all_colors, axis=0)

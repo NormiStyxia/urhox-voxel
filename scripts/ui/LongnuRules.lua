@@ -49,7 +49,10 @@ function Rules.Bind(companion)
     end
     return {
         config=read,
+        form=companion.GetForm,
+        morph=companion.RequestForm,
         status=function()
+            if companion.GetForm()=='dragon' then return '真身驻留' end
             if companion.mode==4 then return '原地待命' end
             if companion.target then return '协助中' end
             if companion.drop then return '拾取中' end

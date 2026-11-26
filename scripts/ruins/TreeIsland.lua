@@ -3,7 +3,6 @@
 -- Scene owns the volumes via its VoxelPhysicsWorld. The standalone prototype is centred at zero.
 local Brush = require("ruins.VoxelBrush")
 local Terrain = require("ruins.RuinsTerrain")
-local GrassTufts = require("ruins.GrassTufts")
 local Noise = require("ruins.Noise")
 local checkpoint = require("ruins.BuildScheduler").Checkpoint
 local M = {}
@@ -67,6 +66,7 @@ local function surfaceFor(ctx,name,size,yaw)
         else
             m:SetSurfaceTexture("palette_tex",ctx.world:GetPaletteTexture())
             if shader=="HomeTreeLeaves" then
+                ctx.leaves=m
                 m:SetShaderParameter("palette_leaves",Variant(1.0))
                 m:SetShaderParameter("leaf_cell",Variant(size))
             else
@@ -93,22 +93,67 @@ local function chunk(ctx, group, name, size, lo, hi, visual, paint, offset, yaw)
         yaw=yaw or 0,min=lo,max=hi,size=size})
     b.volume:SetPaletteBank(ctx.bank)
     paint(b)
-    local n = b.grid:GetSolidCount()
-    local v = b:Finish({visual=visual})
-    if v then
-        local mat,shader=surfaceFor(ctx,name,size,yaw)
-        v.material=mat
-        local node=v:GetNode()
-        node.name="TreeIsland/"..group.."/"..name
-        for _,kind in ipairs({"StaticModel","CustomGeometry"}) do
-            for _,drawable in ipairs(node:GetComponents(kind,true)) do
-                drawable.castShadows=shader~="HomeSpring"
+    -- Work on the island lattice, including the quarter-turned porches.
+    local q=(yaw or 0)%360
+    local co,si=({[0]=1,[90]=0,[180]=-1,[270]=0})[q],({[0]=0,[90]=1,[180]=0,[270]=-1})[q]
+    local x=(offset and offset.x or 0)+co*b.lmin[1]+si*b.lmin[3]
+    local z=(offset and offset.z or 0)-si*b.lmin[1]+co*b.lmin[3]
+    local x1,z1=x+(co*b.nx+si*b.nz)*size,z+(-si*b.nx+co*b.nz)*size
+    ctx.pending[#ctx.pending+1]={brush=b,group=group,name=name,size=size,visual=visual,yaw=yaw,
+        co=co,si=si,x=x,y=b.lmin[2],z=z,lo={min(x,x1),b.lmin[2],min(z,z1)},
+        hi={max(x,x1),b.lmin[2]+b.ny*size,max(z,z1)},order=#ctx.pending+1}
+    checkpoint()
+end
+
+-- Partition intersections before any physics or mesh is built. Both grids have
+-- power-of-two pitches and quarter turns. Coarse physical cells own their whole
+-- footprint; later fine cells abut them. Decorations never remove a walking cell.
+local function trimIntersection(c,owner)
+    local x0,x1=max(c.lo[1],owner.lo[1]),min(c.hi[1],owner.hi[1])
+    local y0,y1=max(c.lo[2],owner.lo[2]),min(c.hi[2],owner.hi[2])
+    local z0,z1=max(c.lo[3],owner.lo[3]),min(c.hi[3],owner.hi[3])
+    if x1<=x0 or y1<=y0 or z1<=z0 then return end
+    local pitch=min(c.size,owner.size)
+    local a,b=c.brush.grid,owner.brush.grid
+    for x=x0+pitch*.5,x1,pitch do
+        checkpoint()
+        for z=z0+pitch*.5,z1,pitch do
+            local i=floor(((x-c.x)*c.co-(z-c.z)*c.si)/c.size)
+            local k=floor(((x-c.x)*c.si+(z-c.z)*c.co)/c.size)
+            local u=floor(((x-owner.x)*owner.co-(z-owner.z)*owner.si)/owner.size)
+            local w=floor(((x-owner.x)*owner.si+(z-owner.z)*owner.co)/owner.size)
+            for y=y0+pitch*.5,y1,pitch do
+                local j=floor((y-c.y)/c.size)
+                if a:IsSolid(i,j,k) and b:IsSolid(u,floor((y-owner.y)/owner.size),w) then a:SetSolid(i,j,k,false) end
             end
         end
-        ctx.chunks[#ctx.chunks+1]={volume=v,group=group,name=name,size=size,visual=visual,shader=shader,
-            nx=b.nx, ny=b.ny, nz=b.nz, solids=n}
     end
-    checkpoint()
+end
+
+local function finishChunks(ctx)
+    local chunks=ctx.pending
+    table.sort(chunks,function(a,b)
+        if a.visual~=b.visual then return not a.visual end
+        if a.size~=b.size then return a.size>b.size end
+        return a.order<b.order
+    end)
+    for i,c in ipairs(chunks) do
+        for j=1,i-1 do trimIntersection(c,chunks[j]) end
+        local b=c.brush
+        local n=b.grid:GetSolidCount()
+        local mat,shader=surfaceFor(ctx,c.name,c.size,c.yaw)
+        local proxy=c.name:match("^stair_collision") or c.name:match("^cascade_")
+        -- The collision treads and stream survey grids have an authored surface.
+        -- HiddenVoxel is the shared terrain collision material.
+        local v=b:Finish({visual=c.visual,material=proxy and Terrain.HiddenMaterial() or mat})
+        if v then
+            local node=v:GetNode()
+            node.name="TreeIsland/"..c.group.."/"..c.name
+            ctx.chunks[#ctx.chunks+1]={volume=v,group=c.group,name=c.name,size=c.size,visual=c.visual,
+                shader=shader,proxy=proxy and true or false,nx=b.nx,ny=b.ny,nz=b.nz,solids=n}
+        end
+    end
+    ctx.pending=nil
 end
 
 -- Span of one column, clipped and snapped exactly as the shared brush snaps boxes.
@@ -177,32 +222,37 @@ end
 -- Bake the mask and grass sampling field from the same half-metre terrain
 -- columns as the collidable crag. Row zero faces +Z in RuinsGround.
 local function meadow(ctx,scene)
-    local half,step=66,.5
+    local half,step=64,.5
     local dim=half*2/step
     local o=ctx.origin
     local image=Image:new()
     image:SetSize(dim,dim,4)
     local heights,density={},{}
-    for row=0,dim-1 do
+    local height=Image:new()
+    height:SetSize(dim+1,dim+1,3)
+    for row=0,dim do
         checkpoint()
         local z=half-(row+.5)*step
-        for col=0,dim-1 do
+        for col=0,dim do
             local x=(col+.5)*step-half
             local y,_,wet=land(x,z)
-            if y then
+            local vertex=land(x-step*.5,z+step*.5) or -4
+            height:SetPixelInt(col,row,floor((vertex+4)*16))
+            if row<dim and col<dim and y then
                 local edge=shore(x,z)
                 local path=abs(x)<3.25 and z<0 and z>=-34 and 1 or 0
                 local dirt=clamp((Noise.Value2(x*.13,z*.13,201)-.51)*1.8)
                 local rock=wet and 1 or clamp(1-edge/2.5)
                 local grass=0
                 if not wet and path==0 and edge>1 and x*x+z*z>15^2 then
-                    grass=.74*Terrain.MeadowDensity(x,z,dirt)*(1-rock)
+                    grass=Terrain.MeadowDensity(x,z,dirt)*(1-rock)
                 end
                 local key=1+col+dim*row
+                if grass>0 and (vertex~=y or land(x+.25,z+.25)~=y or land(x-.25,z-.25)~=y or land(x+.25,z-.25)~=y) then grass=0 end
                 heights[key],density[key]=o.y+y,grass
                 image:SetPixelInt(col,row,(path*255) | (floor(dirt*255)<<8) |
                     (floor(rock*255)<<16) | (floor(grass*255)<<24))
-            end
+            elseif row<dim and col<dim then image:SetPixelInt(col,row,0) end
         end
     end
     local mask=Texture2D:new()
@@ -217,12 +267,77 @@ local function meadow(ctx,scene)
         local col,row=floor((wx-o.x+half)/step),floor((half-wz+o.z)/step)
         if col>=0 and row>=0 and col<dim and row<dim then return 1+col+dim*row end
     end
-    local field={x=o.x,z=o.z,grassExtent=half}
+    local field={x=o.x,z=o.z,grassExtent=66,splat=mask,meadowMaterial=ctx.ground}
     function field.Height(x,z) return heights[key(x,z)] or o.y-128 end
     function field.GrassAt(x,z) return density[key(x,z)] or 0 end
     function field.HasGround(x,z) return heights[key(x,z)]~=nil end
-    ctx.grass=GrassTufts.Build(scene,field,checkpoint)
-    for _,tile in ipairs(ctx.grass.tiles) do tile.drawable.drawDistance=48 end
+    local node=scene:CreateChild("TreeGrassHeight")
+    node.position=Vector3(o.x,o.y-4,o.z)
+    field.terrainNode=node
+    local t=node:CreateComponent("Terrain")
+    field.terrain=t
+    t.visible=false; t.castShadows=false; t.viewMask=0; t.occluder=false
+    Terrain.BuildGrass(scene,field,function()
+        t.patchSize=32; t.spacing=Vector3(step,1/16,step)
+        t.smoothing=false; t.heightMap=height
+    end,checkpoint)
+    if not field.grass then node:Remove(); field.terrain,field.terrainNode=nil,nil end
+    ctx.field=field
+    require("ruins.SceneQuality").ApplyGrass(field,require("ruins.GameSettings").GetProfile())
+end
+
+-- Ponds use the same open water sheet and camera capture as HomeIsland.
+-- The retained survey grids describe wet columns for export and shoreline clipping.
+local function streamSurface(ctx,scene)
+    local o=ctx.origin
+    local node=scene:CreateChild("TreeSpring")
+    node.position=o
+    local g=node:CreateComponent("CustomGeometry")
+    g:BeginGeometry(0,TRIANGLE_LIST)
+    local function quad(a,b,c,d,fall,foam)
+        local n=fall and Vector3(0,0,-1) or Vector3.UP
+        for _,v in ipairs({a,b,c,a,c,d}) do
+            local _,_,bank=waterCourse(v.x,min(v.z,8))
+            local edge=clamp((bank-.66)/.39)
+            g:DefineVertex(v); g:DefineNormal(n); g:DefineColor(Color(fall and 1 or 0,foam and .74 or .58*edge,0,1))
+            g:DefineTexCoord(Vector2(v.x,fall and v.y or v.z))
+        end
+    end
+    for _,c in ipairs(ctx.chunks) do
+        if c.shader=="HomeSpring" then
+            local v=c.volume
+            local pos=v:GetNode().position
+            local grid=v:GetGrid()
+            for k=0,c.nz-1 do for i=0,c.nx-1 do
+                local x,z=pos.x-o.x+i*.5,pos.z-o.z+k*.5
+                local _,_,level=land(x+.25,z+.25)
+                if level then
+                    local j=floor((level+o.y-pos.y)*2)-1
+                    if j>=0 and j<c.ny and grid:IsSolid(i,j,k) then
+                        local bed,_,lower=land(x+.25,z-.25)
+                        local lip=not bed or lower and lower<level
+                        local h=level-.055
+                        quad(Vector3(x,h,z),Vector3(x,h,z+.5),Vector3(x+.5,h,z+.5),Vector3(x+.5,h,z),false,lip)
+                        if lip then
+                            local low=bed and lower-.055 or -11-2*Noise.Value2(x,2,81)
+                            quad(Vector3(x,h,z),Vector3(x+.5,h,z),Vector3(x+.5,low,z-.35),Vector3(x,low,z-.35),true,true)
+                        end
+                    end
+                end
+            end end
+        end
+    end
+    g:Commit(); g.castShadows=false; g.viewMask=0x10000000
+    local mat=surfaceFor(ctx,"cascade_sheet",.5)
+    mat:SetShaderParameter("stream_frame",Variant(Vector4(o.x,o.y,o.z,2)))
+    g:SetMaterial(mat)
+    ctx.water={spring=mat,x=o.x,z=o.z,base=o.y,planarReflectionEnabled=true,
+        centreX=0,centreZ=-20,level=0,
+        poolBounds=BoundingBox(o+Vector3(-30,-4,-58),o+Vector3(30,2,9))}
+    function ctx.water.bed(x,z)
+        local bed,_,level=land(floor(x*2)*.5+.25,floor(z*2)*.5+.25)
+        if level then return bed,level-.055 end
+    end
 end
 
 local function bedrock(ctx)
@@ -362,21 +477,97 @@ local function trunk(ctx)
                     local outer=s.radius+.32*grain+.58*burr
                     local arch=z<0 and abs(x)<3 and y>=2 and y<5+1.65*sqrt(max(0,1-(x/3)^2))
                     local door=portal and y>=portal and y<portal+2.75
-                    local recess=r<5.95 and (y-f-rise)%6<3.5
+                    local recess=r<6.05 and (y-f-rise+.625)%6<4.125
                     local m
                     if (tier==0 or y>=f) and u*u+v*v<outer^2 and r>=3.875 and not (arch or door or recess) then
                         m=grain<-.56 and C.furrow or grain>.35 and C.ridge or C.bark
                     end
-                    if y<f and (tier==0 and r<5.95 or r<2.5) then m=C.heartwood end
-                    if tier<4 and r>=2.25 and r<5.95 and y>=f+rise-.5 and y<f+rise then m=(rise%1.5==0) and C.board or C.paver end
+                    if y<f and r<2.25 then m=C.heartwood end
                     if tier==4 and r<5.95 and y<f and (rise<=2.25 or rise==6) then m=C.board end
                     if portal and r>=5.75 and r<9.75 and y<portal and y>=portal-.5 then m=C.board end
-                    if y<2 and y>=1.5 and abs(x)<3 and z<0 and z>=-15 then m=C.paver end
+                    if y<2 and y>=1.5 and abs(x)<3 and r>=5.95 and z<0 and z>=-15 then m=C.paver end
                     if m then b:Set(i,j,k,m) end
                 end
             end)
         end)
     end
+end
+
+-- Collision follows the original quarter-metre walkable band. Each visible
+-- tread is one full-width slab with straight radial ends, in island metres.
+local function stairCollision(ctx)
+    for tier=0,3 do
+        local f=2+tier*6
+        chunk(ctx,"trunk","stair_collision_"..tier,.25,{-6,f-.5,-6},{6,f+6,6},false,function(b)
+            columns(b,function(x,z,i,k)
+                local r=x*x+z*z
+                if r>=2.25^2 and r<5.95^2 then
+                    local y=f+stair(x,z)
+                    span(b,i,k,y-.5,y,C.paver)
+                end
+            end)
+        end)
+    end
+end
+
+local function summitRadius(t)
+    t=clamp(t)
+    return 11.75+10.25*(1-t*t*(3-2*t))
+end
+
+local function stairFinish(ctx,scene)
+    local node=scene:CreateChild("TreeSpiralTreads")
+    node.position=ctx.origin
+    local g=node:CreateComponent("CustomGeometry")
+    g:BeginGeometry(0,TRIANGLE_LIST)
+    local function quad(a,b,c,d,slot)
+        local n=(b-a):CrossProduct(c-a):Normalized()
+        local color=Color(slot/255,0,0,1)
+        for _,v in ipairs({a,b,c,a,c,d}) do
+            g:DefineVertex(v); g:DefineNormal(n); g:DefineColor(color)
+        end
+    end
+    local function point(a,r,y) return Vector3(r*sin(a),y,-r*cos(a)) end
+    -- A thin finish over the collision surface keeps the edge of the tread
+    -- visible where the polygonal stair meets a voxel landing.
+    local function tread(a,b,ri,ro,riEnd,roEnd,height,top,front,back)
+        local y=height+.018
+        local ia,oa=point(a,ri,y),point(a,ro,y)
+        local ib,ob=point(b,riEnd,y),point(b,roEnd,y)
+        local down=Vector3(0,.5,0)
+        local ia0,oa0,ib0,ob0=ia-down,oa-down,ib-down,ob-down
+        quad(ia,ib,ob,oa,top)
+        quad(ia0,oa0,ob0,ib0,C.beam)
+        quad(ia,ia0,ib0,ib,C.beam)
+        quad(oa,ob,ob0,oa0,C.beam)
+        if front>0 then
+            local drop=Vector3(0,front,0)
+            quad(ia,oa,oa-drop,ia-drop,top)
+        end
+        if back>0 then
+            local rise=Vector3(0,back,0)
+            quad(ib0,ob0,ob0+rise,ib0+rise,C.beam)
+        end
+    end
+    for tier=0,3 do for bay=0,39 do
+        local a,b=(bay-2)*TAU/40,(bay-1)*TAU/40
+        local h=2+tier*6+(6*(bay//10)+max(0,bay%10-3))*.25
+        local front=bay%10>=4 and .25 or 0
+        local back=(bay+1)%10>=4 and .25 or 0
+        if tier==0 and bay==0 then front=.5 end
+        if tier==3 and bay==39 then back=.5 end
+        tread(a,b,2.25,5.95,2.25,5.95,h,bay%5==0 and C.paverLight or C.paver,front,back)
+    end end
+    for step=0,24 do
+        local a,b=.18+.60*step/25,.18+.60*(step+1)/25
+        local r,s=summitRadius(a),summitRadius(b)
+        tread(a*pi/2,b*pi/2,r-2.25,r+2.25,s-2.25,s+2.25,26+.25*step,
+            step%4==0 and C.boardLight or C.board,step>0 and .25 or 0,step<24 and .25 or 0)
+    end
+    g:Commit(); g.castShadows=true
+    -- Reuse the physical trunk material, already bound to this palette bank.
+    local mat=surfaceFor(ctx,"heartwood_0",.25)
+    g:SetMaterial(mat)
 end
 
 -- A short west-to-south gallery and a separate summit stair off the head
@@ -394,20 +585,33 @@ end
 local function terrace(ctx,upper)
     local f=upper and 26 or 18.5
     local start=upper and 0 or -pi/2
+    if upper then
+        chunk(ctx,"walkways","stair_collision_summit",.25,{-1,25,-24},{16,32,1},false,function(b)
+            columns(b,function(x,z,i,k)
+                local t=math.atan(x,-z)/(pi/2)
+                if t<.18 or t>=.78 then return end
+                if abs(sqrt(x*x+z*z)-summitRadius(t))<=2.25 then
+                    local h=f+.25*min(24,floor((t-.18)/.60*25))
+                    span(b,i,k,h-.5,h,C.board)
+                end
+            end)
+        end)
+    end
     chunk(ctx,"walkways",upper and "summit_stair" or "lodge_crescent",.25,
         {-16,f-1,-24},{16,f+8,4},false,function(b)
             columns(b,function(x,z,i,k)
                 local t=(math.atan(x,-z)-start)/(pi/2)
                 if t<-.09 or t>1.09 then return end
-                local u=clamp(t)
-                local radius=upper and 11.75+10.25*(1-u*u*(3-2*u)) or 10.75
+                local radius=upper and summitRadius(t) or 10.75
                 local r=sqrt(x*x+z*z)
                 if abs(r-radius)>2.25 then return end
                 local steps=upper and 24 or 6
                 local h=upper and f+.25*min(steps,floor(clamp((t-.18)/.60)*(steps+1))) or galleryHeight(x,z,t)
-                span(b,i,k,h-.5,h,floor(t*90)%4==0 and C.boardLight or C.board)
+                if not upper or t<.18 or t>=.78 then
+                    span(b,i,k,h-.5,h,floor(t*90)%4==0 and C.boardLight or C.board)
+                end
                 if r>radius+1.72 then
-                    span(b,i,k,h-.9,h-.5,C.beam)
+                    if not upper or t<.18 or t>=.78 then span(b,i,k,h-.9,h-.5,C.beam) end
                     local crossesWest=not upper and abs(z-approach(PORCHES[1],-x))<2.8
                     if t>.23 and t<.76 and not crossesWest then
                         span(b,i,k,h+1,h+1.25,C.rail)
@@ -826,41 +1030,18 @@ local function crown(ctx,clouds)
     end end
 end
 
--- Moss gardens and small windswept trees articulate the broad shoulders of the
--- island and give the large pavilion roofs a readable scale from the reverse view.
-local function gardens(ctx)
-    for ix=-2,1 do for iz=-2,1 do
-        local x0,z0=ix*32,iz*29
-        chunk(ctx,"base","grove_"..ix.."_"..iz,.5,{x0,-4,z0},{x0+32,13,z0+29},true,function(b)
-            local rng=Noise.Rng(307+ix*89+iz*313)
-            for n=1,43 do
-                local x=rng:Range(x0+2,x0+30)
-                local z=rng:Range(z0+2,z0+27)
-                local y,_,wet=land(x,z)
-                if y and not wet and x*x+z*z>25^2 and (z>0 or abs(x)>5) and shore(x,z)>1 then
-                    local h=rng:Range(1,2.5)
-                    if n%17==0 then
-                        b:Box(x-.4,y-.5,z-.4,x+.4,y+3+h,z+.4,C.bark)
-                        for layer=1,3 do
-                            local r=3.5-.68*layer
-                            b:Ellipsoid(x+.25*layer,y+2+layer*.85,z,r,1.25,r*.9,layer==3 and C.leafGreen or C.leafFern)
-                        end
-                    elseif Noise.Value2(x*.078,z*.078,72)>.40 then
-                        local shrub=n%3==0
-                        local height=shrub and .65 or .30
-                        b:Ellipsoid(x,y+.12,z,h,height,h*.73,shrub and C.fern or C.moss)
-                        if n%4==0 then
-                            for sprig=1,5 do
-                                local sx=x+h*.55*cos(sprig*2.39)
-                                local sz=z+h*.42*sin(sprig*2.39)
-                                b:Box(sx-.24,y+height-.15,sz-.24,sx+.24,y+height+.4,sz+.24,sprig%2==0 and C.blossom or C.petal)
-                            end
-                        end
-                    end
-                end
-            end
-        end)
-    end end
+-- Keep the meadow itself open. The small trees on the rim use the same
+-- bark, leaf relief, ambient occlusion and camera fade as the home orchard.
+local function gardens(ctx,scene)
+    local foliage=require("ruins.HomeTrees")
+    local field=ctx.field
+    for i,p in ipairs({{-36,-18,4.4},{-40,9,5.2},{-28,30,3.6},{-8,36,4.3},
+            {21,34,5},{38,15,4.2},{41,-11,3.8},{30,-30,4.7},{-32,-32,3.2}}) do
+        local x,z,h=ctx.origin.x+p[1],ctx.origin.z+p[2],p[3]
+        local y=field.Height(x,z)
+        foliage.Tree(scene,x,y-.13,z,{h=h,r=.51*h,trunk=.19+.025*h,
+            lean=.36,leanA=i*2.4,gold=i==3 or i==7,seed=729+i*37})
+    end
 end
 
 M.x = -720
@@ -911,22 +1092,49 @@ function M.Safe(x, y, z)
     return abs(y - h) < 0.6
 end
 
+function M.UpdateLight(ctx,dn)
+    local day=floor(dn.day*64+.5)/64
+    local night=floor(dn.nightK*64+.5)/64
+    local dusk=floor(dn.dusk*64+.5)/64
+    if ctx.day==day and ctx.night==night and ctx.dusk==dusk then return end
+    ctx.day,ctx.night,ctx.dusk=day,night,dusk
+    ctx.ground:SetShaderParameter("meadow_sun",Variant(day*(1-night)))
+    local glow=Variant(.035+.39*(1-day)+.10*dusk*(1-night)+.32*night)
+    for key,m in pairs(ctx.materials) do
+        if key:match("^RuinsVoxel/") then m:SetShaderParameter("window_light",glow) end
+    end
+end
+
+function M.ReflectionPool(ctx,eye)
+    local w=ctx.water
+    local z=max(-48,min(6,eye.z-w.z))
+    local side=eye.x<w.x and -1 or 1
+    local x=side*(14.5-.13*z+2*sin(.13*z+side))
+    w.centreX,w.centreZ=x,z
+    w.level=waterCourse(x,z)-.055
+    return w
+end
+
 ---@param world VoxelPhysicsWorld
 ---@param scene Scene
 ---@param origin? Vector3 island-local (0,0,0) in the caller's world
 function M.Build(world,scene,origin)
     assert(world and scene,"TreeIsland.Build requires the scene and its VoxelPhysicsWorld")
-    local ctx={world=world,origin=origin or Vector3(0,0,0),chunks={},materials={},bank=setupPalette(world)}
+    local ctx={world=world,origin=origin or Vector3(0,0,0),chunks={},pending={},materials={},bank=setupPalette(world)}
     meadow(ctx,scene)
     bedrock(ctx)
     roots(ctx)
-    gardens(ctx)
+    stairCollision(ctx)
     trunk(ctx)
     terrace(ctx,false)
     terrace(ctx,true)
     for _,p in ipairs(PORCHES) do pavilion(ctx,p) end
     landing(ctx)
     crown(ctx,boughs(ctx))
+    finishChunks(ctx)
+    stairFinish(ctx,scene)
+    streamSurface(ctx,scene)
+    gardens(ctx,scene)
     ctx.perch=ctx.origin+Vector3(0,26,PERCH_Z)
     ctx.entrance=ctx.origin+Vector3(0,2,-13.5)
     ctx.arena=ctx.origin+Vector3(0,32,0)

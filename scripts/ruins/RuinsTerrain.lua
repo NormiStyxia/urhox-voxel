@@ -807,6 +807,7 @@ function M.SetInteractor(slot,pos,radius)
     updateInteractor(M,slot,pos,radius)
     -- Move the old island's slot away on the same update as the new island's slot.
     if M.home and M.home.field then updateInteractor(M.home.field,slot,pos,radius) end
+    if M.tree and M.tree.field then updateInteractor(M.tree.field,slot,pos,radius) end
 end
 
 ---@param world VoxelPhysicsWorld

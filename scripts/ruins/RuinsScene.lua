@@ -344,12 +344,12 @@ end
 
 -- ---------------------------------------------------------------- 龙
 local function SetupDragon()
-    M.variant = "large"
+    M.variant = "red_dragon"
     local rig = Rig.Build(scene_, world_, nil, Variants.Get(M.variant))
     local ctrl = Controller.New(rig, world_)
     M.rig, M.ctrl = rig, ctrl
     ctrl:Teleport(M.DRAGON_POS, M.DRAGON_YAW)
-    M.breath = Breath.New(scene_, rig, ctrl, M.variant, nil)
+    M.breath = Breath.New(scene_, rig, ctrl, "large", nil) -- retain the playable astral breath skill
     -- DragonRide 需要 DragonTest 风格的宿主表：nomi、nomiNode、rig、ctrl、breath
     M.nomi = nomi_.nomi
     M.nomiNode = nomi_.node
@@ -362,11 +362,11 @@ local function SetupDragon()
     ride.yaw = nomi_.yaw
     ride.external = true
     ride.aiOff = true
-    ride.locked = true
+    ride.locked = not M.trainingMode
     ride.lockedHint = ""
     ride.wander = { center = M.DRAGON_POS, min = 3, max = 11 }
     ride.node = nomi_.node
-    ride.controlsEnabled = function() return GameplayInputAllowed()
+    ride.controlsEnabled = function() return not (M.companion and M.companion.morph.active) and GameplayInputAllowed()
         and not (combatMoves_ and combatMoves_.dead) and animPreview_.index==0 end
     ride.canMountInput=function()
         return not Resources.consumed and not Resources.nearest()
@@ -387,13 +387,15 @@ local function SetupDragon()
         nomi_.cc:Teleport(pos + Vector3(0, 0.2, 0))
         nomi_.node.rotation = Quaternion(nomi_.yaw, Vector3.UP)
         M.mounted = false
-        if M.companion then M.companion.pending=true end
+        if M.companion then M.companion.RequestForm('human') end
     end
     M.ride = ride
     M.dragonWorld=RuinsDragon.New(M,world_,nomi_,Puzzles,Terrain)
     -- 沉睡：趴伏 + 闭眼（动画控制器没有睡眠状态，用暂停在待机第一帧并降低身体）
-    M.dragonAwake = false
-    M.sleepK = 1.0
+    M.dragonAwake = M.trainingMode
+    M.roared,M.spread,M.settled=M.trainingMode,M.trainingMode,M.trainingMode
+    M.wakeT = M.trainingMode and 11 or 0
+    M.sleepK = M.trainingMode and 0 or 1.0
     print("RuinsScene: dragon ready (" .. M.variant .. ")")
 end
 
@@ -401,7 +403,7 @@ end
 local sleepBase = { valid = false, position = Vector3.ZERO, neck = {} }
 local function UpdateDragonPose(dt)
     local ctrl, rig = M.ctrl, M.rig
-    local sleeping = not M.dragonAwake and not M.debugOn and ctrl.state == "IDLE"
+    local sleeping = M.ride.locked and not M.dragonAwake and not M.debugOn and ctrl.state == "IDLE"
         and not ctrl.jointTest.enabled and not ctrl.loco.airborne
     if not sleeping then
         sleepBase.valid = false
@@ -409,8 +411,9 @@ local function UpdateDragonPose(dt)
         return
     end
     ctrl.input.move, ctrl.input.turn = 0, 0
-    if not sleepBase.valid then
+    if not sleepBase.valid or sleepBase.epoch~=ctrl.motionEpoch then
         ctrl:Update(0)
+        sleepBase.epoch=ctrl.motionEpoch
         sleepBase.position = rig.root.position
         for _, name in ipairs({ "neck1", "neck2", "head" }) do
             sleepBase.neck[name] = rig.bones[name].rotation
@@ -422,7 +425,7 @@ end
 
 local function ApplySleepPose(dt)
     local rig = M.rig
-    if M.sleepK <= 0.001 then return end
+    if M.sleepK <= 0.001 or (not M.ride.locked and not M.dragonAwake) then return end
     local k = Smooth(M.sleepK)
     local breathe = math.sin(time_ * 0.9) * 0.04
     local base = sleepBase.valid and sleepBase.position or rig.root.position
@@ -674,7 +677,8 @@ function Training.near()
 end
 
 function Follower.available()
-    return M.companion and M.companion.position and input.focus and not input.minimized
+    return M.companion and (M.companion.position or (M.ride and not M.ride.locked))
+        and not (M.companion.morph and M.companion.morph.active) and input.focus and not input.minimized
         and OnFoot() and nomi_.cc.onGround and not combatMoves_.dead and not CombatState.Engaged()
         and not voidInputBlocked and not VoidRewind.IsActive() and not M.debugOn and animPreview_.index==0
         and not WorldMap.IsOpen() and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen()
@@ -683,7 +687,7 @@ function Follower.available()
 end
 function Follower.near()
     if not Follower.available() then return false end
-    local p,q=nomi_:Position(),M.companion.position
+    local p,q=nomi_:Position(),M.companion.position or M.rig.root.worldPosition
     local dx,dz=p.x-q.x,p.z-q.z
     local d2=dx*dx+dz*dz
     if d2>2.7^2 or math.abs(p.y-q.y)>1.25 or Resources.nearest() then return false end
@@ -1045,7 +1049,8 @@ local function TravelToRegion(region)
         lastRuinsLanding=nomi_.safePos
     elseif region=='tree' then
         if not Terrain.tree then
-            TreeIsland.Build(world_,scene_,TreeIsland.origin)
+            M.treeIsland=TreeIsland.Build(world_,scene_,TreeIsland.origin)
+            TreeIsland.field=M.treeIsland.field
             Terrain.tree=TreeIsland
             RenderBudget.Apply(scene_)
         end
@@ -1057,20 +1062,22 @@ local function TravelToRegion(region)
         yaw=0
     end
     if not nomi_:TeleportToSafeGround(destination,yaw) then return false,'此落点暂不可用' end
-    if M.companion then M.companion:Withdraw() end
+    if M.companion then M.companion.morph:Cancel(); M.companion:Withdraw() end
     Training.leave()
     Follower.close()
+    if M.treeIsland then HomeIsland.ClearRipples(M.treeIsland.water) end
     HomeIsland.ClearRipples()
+    if region~=M.region then HomeIsland.ReleaseReflection() end
     if region~='home' then
         HomeIsland.SetWindowLightingActive(false)
-        HomeIsland.ReleaseReflection()
     end
     nomi_.fallbackPos=(region=='home' or region=='tree') and destination or M.SPAWN
     if M.ride then
         M.ride.pos=destination
         M.ride.vy,M.ride.speed=0,0
+        M.ride.locked=not M.dragonAwake and region~='home'
     end
-    if M.dragonAwake then
+    if M.ctrl then
         local nest=region=='home' and HomeIsland.DragonLandingPosition()
             or (region=='tree' and TreeIsland.DragonLandingPosition() or M.DRAGON_POS)
         M.ctrl.loco.arenaX=region=='home' and HomeIsland.x or (region=='tree' and TreeIsland.x or 0)
@@ -1134,7 +1141,7 @@ local function AttachTouchControls()
         touchState.combat,touchState.weapon=CombatState.InCombat(),CombatState.GetWeapon()
         touchState.combatCharge=combatMoves_ and combatMoves_.charge or 0
         touchState.sprinting=foot_ and foot_:IsSprinting()
-        touchState.canMount=ride~=nil and M.dragonAwake and not ride.locked and ride.mode=="free" and ride.onGround and ride:NearDragon()<3.6
+        touchState.canMount=ride~=nil and not M.companion.morph.active and not ride.locked and ride.mode=="free" and ride.onGround and ride:NearDragon()<3.6
         touchState.cool,touchState.cooldown,touchState.charging=caster_.cool,cooldown,caster_.charging
         touchState.charge=caster_.charging and caster_.charge or 0
         return touchState
@@ -1337,7 +1344,7 @@ local function StartSceneNow(onReady)
         say=function(message) CombatHUD.Say(message,1.7) end
     })
     M.companion.mode=4
-    M.companion.pending=true
+    M.companion.pending=M.trainingMode
     StartCombat()
     nomi_.onVoidReturn=function(pos)
         Training.leave()
@@ -2332,10 +2339,17 @@ function Ruins_HandleUpdate(eventType, eventData)
     if trainingDummy_ then Safe('Debug.Dummy',trainingDummy_.Update,trainingDummy_) end
     if M.companion then
         local p=nomi_:Position()
+        local morph=M.companion.morph
+        if morph.active then
+            if combatMoves_.dead or voidInputBlocked or VoidRewind.IsActive() then morph:Cancel()
+            elseif input.focus and not input.minimized and not WorldMap.IsOpen() and not SettingsMenu.IsBlocked() then
+                Safe('Dragon.Morph',morph.Update,morph,dt)
+            end
+        end
         local grounded=nomi_.cc.onGround
         if M.companion.pending then grounded=grounded and Terrain.IsSafeGround(p.x,p.y,p.z) end
         Safe('Dragon.Companion',M.companion.Update,M.companion,dt,grounded,
-            not OnFoot() or combatMoves_.dead or voidInputBlocked or VoidRewind.IsActive() or M.debugOn
+            morph.active or not OnFoot() or combatMoves_.dead or voidInputBlocked or VoidRewind.IsActive() or M.debugOn
                 or not input.focus or input.minimized or animPreview_.index>0 or WorldMap.IsOpen()
                 or Follower.open() or SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or Training.blocked() or WeaponWheel.IsBlocked(),
             CombatHasAggro())
@@ -2357,9 +2371,9 @@ function Ruins_HandleUpdate(eventType, eventData)
             else HUD.SetTarget("长按破坏键持续吐息（左键/1）") end
         else M.breath.aimTarget=nil end
         Safe('Dragon.Breath',M.breath.Update,M.breath)
-        if not M.dragonAwake then
+        if M.ride.locked then
             ctrl.input.move, ctrl.input.turn = 0, 0
-        else
+        elseif M.dragonAwake then
             M.wakeT = (M.wakeT or 0) + dt
             M.sleepK = math.max(0, 1 - M.wakeT / 2.5)
             if M.wakeT > 2.0 and not M.roared then
@@ -2427,7 +2441,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     dn.fast = not voidInputBlocked and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen() and Down(KEY_T)
     Safe('Sky.DayNight',dn.Update,dn,dt)
     if M.atmosphere.active then
-        local ground=M.region=='home' and HomeIsland.meadowMaterial or Terrain.groundMaterial
+        local ground=M.region=='tree' and M.treeIsland.ground or M.region=='home' and HomeIsland.meadowMaterial or Terrain.groundMaterial
         Safe('Sky.Atmosphere',M.atmosphere.Update,M.atmosphere,dt,M.mounted and M.rig.root.worldPosition or nomi_.node.worldPosition,ground)
     end
     local clockMinute,clockPhase=math.floor(dn.hour*60),dn:PhaseName()
@@ -2457,6 +2471,12 @@ function Ruins_HandleUpdate(eventType, eventData)
         local walking=M.region=='home' and OnFoot() and not voidInputBlocked
         HomeIsland.SetWindowLightingActive(M.region=='home',CombatSettings.GetProfile().quality)
         HomeIsland.Update(dt,walking and playerFeet or nil,dn)
+    end
+    if M.region=='tree' then
+        local island=M.treeIsland
+        HomeIsland.UpdateWater(dt,OnFoot() and not voidInputBlocked and playerFeet or nil,island.water)
+        HomeIsland.UpdateWaterLight(dt,dn,island.water)
+        TreeIsland.UpdateLight(island,dn)
     end
     Build.UpdateFloaters(time_, 1.0)
     -- 特效 / 手光
@@ -2676,9 +2696,11 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     nomi_:BeginQueryScope()
     if combatMoves_ then Safe('Camera.Combat',UpdateCombatCamera,dt,cn) end
     HomeTrees.UpdateView(cn.worldPosition,nomi_:Position()+Vector3(0,1.25,0),
-        not ForgeShowroom.Active() and not WorldMap.IsOpen())
-    if M.region=='home' and not ForgeShowroom.Active() and not WorldMap.IsOpen() then
-        HomeIsland.UpdateReflection(dt,scene_,nomi_:Camera(),CombatSettings.GetProfile().quality,M.dayNight.sky.skybox)
+        not ForgeShowroom.Active() and not WorldMap.IsOpen(),M.treeIsland and M.treeIsland.leaves)
+    if (M.region=='home' or M.region=='tree') and not ForgeShowroom.Active() and not WorldMap.IsOpen() then
+        local water
+        if M.region=='tree' then water=TreeIsland.ReflectionPool(M.treeIsland,cn.worldPosition) end
+        HomeIsland.UpdateReflection(dt,scene_,nomi_:Camera(),CombatSettings.GetProfile().quality,M.dayNight.sky.skybox,water)
     end
     -- 展示准星必须读取最终相机；不能把上一帧射线的结果画在当前帧视角。
     -- Update 的 aim 仍用于本帧技能输入，PostUpdate 再校准选中反馈与悬停材质。
@@ -2719,6 +2741,7 @@ function M.Stop()
     WorldMap.Close(); TouchControls.onMap=nil
     if homeJob then homeJob:Cancel();homeJob=nil end
     HomeTrees.Stop()
+    M.treeIsland,TreeIsland.field=nil,nil
     HomeIsland.Stop(); HomeIsland.GetHouseOccupants=nil; Terrain.home=nil; Terrain.tree=nil; lastRuinsLanding=nil
     if M.warm then M.warm:Release(false); M.warm=nil end
     SettingsMenu.Stop()
