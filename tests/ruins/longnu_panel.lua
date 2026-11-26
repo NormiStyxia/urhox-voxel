@@ -58,10 +58,6 @@ local function pick(kind,id)
 end
 local function center(b)
     local l,t,k=Draw.ScrollMetrics()
-    if w<h then
-        k=math.floor(math.min(w/190,h/370))
-        l,t=math.floor((w-190*k)/2+.5),math.floor((h-370*k)/2+.5)
-    end
     return l+(b.x+b.w/2)*k,t+(b.y+b.h/2)*k
 end
 local function click(kind,id)
