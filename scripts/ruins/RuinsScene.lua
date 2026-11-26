@@ -1051,6 +1051,11 @@ local function TravelToRegion(region)
         if not Terrain.tree then
             M.treeIsland=TreeIsland.Build(world_,scene_,TreeIsland.origin)
             TreeIsland.field=M.treeIsland.field
+            -- 神木夜灯 + 草坪萤火虫
+            local TreeWarm=require("ruins.TreeWarmLayout")
+            M.treeIsland.warm=TreeWarm.Build(scene_,world_,M.treeIsland)
+            local flies=CombatSettings.GetProfile().fireflies or 0
+            M.treeIsland.flies=TreeWarm.Fireflies(scene_,M.treeIsland,math.min(110,flies*2))
             Terrain.tree=TreeIsland
             RenderBudget.Apply(scene_)
         end
@@ -1105,6 +1110,7 @@ local function AdvanceHomeTravel()
         if ok then WorldMap.Close() else WorldMap.SetNotice(why) end
     end
 end
+M.TravelToRegion=TravelToRegion -- 验证脚本直达区域
 local function OpenWorldMap()
     if Follower.open() or Training.blocked() or (M.housePanel and M.housePanel.open) then return end
     if M.debugOn or voidInputBlocked or combatMoves_.dead or SettingsMenu.IsBlocked() or ForgePanel.IsOpen()
@@ -2477,6 +2483,15 @@ function Ruins_HandleUpdate(eventType, eventData)
         HomeIsland.UpdateWater(dt,OnFoot() and not voidInputBlocked and playerFeet or nil,island.water)
         HomeIsland.UpdateWaterLight(dt,dn,island.water)
         TreeIsland.UpdateLight(island,dn)
+        if island.warm then
+            -- 神木灯多：点光按离玩家远近动态分配，高 10 / 中 6 / 低 3
+            local tier=CombatSettings.GetProfile().quality
+            local budget=tier=='low' and 3 or (tier=='medium' and 6 or 10)
+            island.warm:SetFocus(playerFeet)
+            if budget~=island.warm.lightBudget then island.warm:SetLightBudget(budget) end
+            island.warm:Update(dt,dn)
+        end
+        require("ruins.TreeWarmLayout").UpdateFireflies(island.flies,dn.nightK or 0,time_,playerFeet)
     end
     Build.UpdateFloaters(time_, 1.0)
     -- 特效 / 手光
@@ -2749,6 +2764,10 @@ function M.Stop()
     WorldMap.Close(); TouchControls.onMap=nil
     if homeJob then homeJob:Cancel();homeJob=nil end
     HomeTrees.Stop()
+    if M.treeIsland then
+        if M.treeIsland.warm then M.treeIsland.warm:Release(false) end
+        require("ruins.TreeWarmLayout").DisposeFireflies(M.treeIsland.flies)
+    end
     M.treeIsland,TreeIsland.field=nil,nil
     HomeIsland.Stop(); HomeIsland.GetHouseOccupants=nil; Terrain.home=nil; Terrain.tree=nil; lastRuinsLanding=nil
     if M.warm then M.warm:Release(false); M.warm=nil end
