@@ -33,15 +33,20 @@ local function stageOrigin(panel)
     return 24,22
 end
 
-function Panel:ReleaseStage()
-    local s=self.stage
+local function disposeStage(s)
     if not s then return end
-    self.stage=nil
+    s.build=nil
     if s.image and s.image~=0 then nvgDeleteVideo(s.vg,s.image) end
     if s.surface then s.surface:SetNumViewports(0) end
     if s.rig then s.rig:Destroy() end
     if s.scene then s.scene:Clear() end
     if s.texture then s.texture:Dispose() end
+end
+
+function Panel:ReleaseStage()
+    disposeStage(self.stage)
+    disposeStage(self.nextStage)
+    self.stage,self.nextStage=nil,nil
 end
 
 local function buildStage(s,form,vg)
@@ -61,7 +66,10 @@ local function buildStage(s,form,vg)
         s.human:Update(.05,idle)
     else
         local world=s.scene:CreateComponent('VoxelPhysicsWorld')
-        s.rig=require('dragon.DragonRig').Build(s.scene,world,model,require('dragon.DragonVariants').Get('red_dragon'))
+        s.rig=require('dragon.DragonRig').Build(s.scene,world,model,require('dragon.DragonVariants').Get('red_dragon'),function(rig)
+            s.rig=rig
+            coroutine.yield()
+        end)
         local pose=require('dragon.DragonPose')
         local poses=require('dragon.DragonPoses')
         local rest=pose.New()
@@ -139,25 +147,40 @@ function Panel:DrawStage(vg,x,y)
     Draw.Rect(vg,x,y,stageW,stageH,STAGE)
     local now,form=clock(),self.port.form()
     local s=self.stage
-    if s and s.vg~=vg then self:ReleaseStage();s=nil end
+    if (s and s.vg~=vg) or (self.nextStage and self.nextStage.vg~=vg) then self:ReleaseStage();s=nil end
+    local pending=self.nextStage
+    if pending and pending.form~=form then disposeStage(pending);self.nextStage=nil;pending=nil end
     local opacity=1
-    if s and s.form~=form then
-        s.exitAt=s.exitAt or now
-        opacity=math.max(0,1-(now-s.exitAt)/.12)
-        if opacity==0 or s.failed then self:ReleaseStage();s=nil;opacity=1 end
-    elseif s then s.exitAt=nil end
-    if not s then
-        s={vg=vg,form=form,born=now}
-        self.stage=s
-        local ok,err=pcall(buildStage,s,form,vg)
-        if not ok then
-            self:ReleaseStage()
-            self.stage={form=form,vg=vg,failed=true}
-            print('Companion stage: '..tostring(err))
-            return
+    if not s or s.form~=form then
+        if not pending then
+            pending={vg=vg,form=form}
+            pending.build=coroutine.create(buildStage)
+            self.nextStage=pending
         end
-    end
-    if s.failed then return end
+        if pending.build then
+            local ok,err=coroutine.resume(pending.build,pending,form,vg)
+            if not ok then
+                disposeStage(pending)
+                self.nextStage={form=form,vg=vg,failed=true}
+                pending=self.nextStage
+                print('Companion stage: '..tostring(err))
+            elseif coroutine.status(pending.build)=='dead' then pending.build=nil end
+        end
+        if not pending.build and not pending.failed then
+            if s then
+                s.exitAt=s.exitAt or now
+                opacity=math.max(0,1-(now-s.exitAt)/.12)
+            end
+            if not s or opacity==0 then
+                disposeStage(s)
+                s=pending
+                self.stage,self.nextStage=s,nil
+                s.born=now
+                opacity=1
+            end
+        end
+    elseif s then s.exitAt=nil end
+    if not s then return end
     if s.yaw~=self.stageYaw or not s.last or (s.human and now-s.last>=1/24) then
         if s.human then s.human:Update(math.min(.1,now-(s.last or now)),idle) end
         local a=math.rad(self.stageYaw)

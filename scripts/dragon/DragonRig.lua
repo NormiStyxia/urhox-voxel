@@ -413,8 +413,9 @@ end
 ---@param world VoxelPhysicsWorld
 ---@param parent Node|nil
 ---@param spec table|nil 型号规格，缺省为中号 DragonSpec
+---@param partReady fun(rig:DragonRig)|nil Optional checkpoint for incremental preview builds.
 ---@return DragonRig
-function Rig.Build(scene, world, parent, spec)
+function Rig.Build(scene, world, parent, spec, partReady)
     local t0 = os.clock()
     local self = setmetatable({}, Rig)
     spec = spec or Spec
@@ -478,13 +479,14 @@ function Rig.Build(scene, world, parent, spec)
             part.bone = b.name
             self.parts[b.name] = part
             nVox = nVox + part.voxels
+            if partReady then partReady(self) end
         end
     end
     local tBody = os.clock() - t0
 
     -- 翅膀
-    self:BuildWing("_R", 1.0, world, material)
-    self:BuildWing("_L", -1.0, world, material)
+    self:BuildWing("_R", 1.0, world, material, partReady)
+    self:BuildWing("_L", -1.0, world, material, partReady)
     for _, part in pairs(self.parts) do
         if part.wing then nVox = nVox + part.voxels end
     end
@@ -510,7 +512,7 @@ function Rig.Build(scene, world, parent, spec)
 end
 
 -- 一侧翅膀：sign = +1 右翼，-1 左翼（几何沿 X 镜像）
-function Rig:BuildWing(sfx, sign, world, material)
+function Rig:BuildWing(sfx, sign, world, material, partReady)
     local spec = self.spec
     local lay = WingLayout(spec.WING)
     local w, W, E, B, O = lay.w, lay.W, lay.E, lay.B, lay.O
@@ -583,6 +585,7 @@ function Rig:BuildWing(sfx, sign, world, material)
         if part ~= nil then
             part.bone, part.wing = name, true
             self.parts[name] = part
+            if partReady then partReady(self) end
         end
     end
 
