@@ -458,12 +458,12 @@ function Base:ReactToImpact()
     r.dx,r.dy,r.dz=fx.dir.x*self.fz-fx.dir.z*self.fx,fx.dir.y,fx.dir.x*self.fx+fx.dir.z*self.fz
     -- Directional body recoil is separate from the small local-part twitch.
     -- Keep the gameplay knockback and poise rules unchanged.
-    local bodyScale=heavy and 1 or .65
-    r.bodyPitch=(heavy and 10 or 6)*bodyScale
-    r.bodyYaw=-r.dx*(heavy and 10 or 6)*bodyScale
-    r.bodyShiftX=-r.dx*(heavy and .06 or .035)*bodyScale
-    r.bodyShiftY=heavy and .012 or .006
-    r.bodyShiftZ=-r.dz*(heavy and .06 or .035)*bodyScale
+    local bodyScale=heavy and 1.35 or .90
+    r.bodyPitch=(heavy and 13 or 8)*bodyScale
+    r.bodyYaw=-r.dx*(heavy and 12 or 7)*bodyScale
+    r.bodyShiftX=-r.dx*(heavy and .08 or .045)*bodyScale
+    r.bodyShiftY=heavy and .016 or .008
+    r.bodyShiftZ=-r.dz*(heavy and .08 or .045)*bodyScale
     if self.visual then self.visual:StartHit(r.part,heavy) end
 end
 

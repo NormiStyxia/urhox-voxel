@@ -26,10 +26,10 @@ local NEAR, FAR = 2, 35
 local LIMITS = { low = 8, mid = 12, high = 16 }
 local EVENTS = {
     sword_whoosh = { files = { 'audio/sfx/cmb_sword_whoosh_1.mp3', 'audio/sfx/cmb_sword_whoosh_2.mp3', 'audio/sfx/cmb_sword_whoosh_3.mp3' }, db = -8, gains = {-8, -7, -5}, interval = 0.05 },
-    hit_soft = { files = { 'audio/sfx/cmb_hit_soft_1.mp3', 'audio/sfx/cmb_hit_soft_2.mp3', 'audio/sfx/cmb_hit_soft_3.mp3' }, db = 0, impact = true },
-    hit_armor = { files = { 'audio/sfx/cmb_hit_armor_1.mp3', 'audio/sfx/cmb_hit_armor_2.mp3', 'audio/sfx/cmb_hit_armor_3.mp3' }, db = 0, impact = true },
-    hit_heavy = { files = { 'audio/sfx/cmb_hit_heavy_1.mp3', 'audio/sfx/cmb_hit_heavy_2.mp3' }, db = -3, impact = true },
-    hit_core = { files = { 'audio/sfx/cmb_hit_core_1.mp3' }, db = 0, impact = true },
+    hit_soft = { files = { 'audio/sfx/cmb_hit_soft_1.mp3', 'audio/sfx/cmb_hit_soft_2.mp3', 'audio/sfx/cmb_hit_soft_3.mp3' }, db = 2, impact = true },
+    hit_armor = { files = { 'audio/sfx/cmb_hit_armor_1.mp3', 'audio/sfx/cmb_hit_armor_2.mp3', 'audio/sfx/cmb_hit_armor_3.mp3' }, db = 2, impact = true },
+    hit_heavy = { files = { 'audio/sfx/cmb_hit_heavy_1.mp3', 'audio/sfx/cmb_hit_heavy_2.mp3' }, db = 1, impact = true },
+    hit_core = { files = { 'audio/sfx/cmb_hit_core_1.mp3' }, db = 3, impact = true },
     armor_break = { files = { 'audio/sfx/cmb_armor_break_1.mp3', 'audio/sfx/cmb_armor_break_2.mp3' }, db = -4, impact = true, priority = 2 },
     rock_burst = { files = { 'audio/sfx/cmb_rock_burst_1.mp3' }, db = 0, impact = true, priority = 2, interval = 0.08 },
     deflect_stone = { files = { 'audio/sfx/cmb_deflect_stone_1.mp3', 'audio/sfx/cmb_deflect_stone_2.mp3' }, db = -1, impact = true },
@@ -421,9 +421,11 @@ function Manager:Play(eventName, opts)
     local listener, listenerPos = getListener(self)
     if not configureSource(self, slot, opts.pos, listener) then return nil end
     local db = definition.gains and definition.gains[index] or definition.db
-    if event == 'hit_core' and (opts.tier == 'critical' or opts.tier == 'core' or opts.tier == 2) then db = db + 2 end
+    if event == 'hit_core' and (opts.tier == 'critical' or opts.tier == 'core' or opts.tier == 2) then db = db + 2.5 end
+    if (event == 'hit_heavy' or opts.tier == 'heavy' or opts.tier == 'third') then db = db + 1.5 end
     if event == 'enemy_windup' and (opts.tier == 'danger' or opts.tier == 2) then db = -2 end
-    local pitch = clamp(finite(opts.pitch, definition.pitch or 1), 0.25, 4) * (0.97 + math.random() * 0.06)
+    local pitchJitter = definition.impact and (0.92 + math.random() * 0.16) or (0.97 + math.random() * 0.06)
+    local pitch = clamp(finite(opts.pitch, definition.pitch or 1), 0.25, 4) * pitchJitter
     slot.baseGain = BUS_GAIN * 10 ^ (db / 20) * clamp(finite(opts.volume, 1), 0, 1)
     slot.pos, slot.fade = opts.pos, nil
     local attenuation = slot.spatial and 1 or distanceGain(slot.pos, listenerPos)

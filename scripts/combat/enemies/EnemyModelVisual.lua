@@ -163,9 +163,27 @@ function Visual:Update(enemy)
         (reaction.bodyYaw or 0) * recoil, enemy.poseRoll or 0)
     self.body.scale = Vector3(1, 1, 1)
 
+    local function setNodeAndChildrenEnabled(n, on)
+        n.enabled = on
+        if n.GetChildren then
+            local ok, list = pcall(n.GetChildren, n, true)
+            if ok and list then
+                local count = list.size or #list
+                for i = 0, count - 1 do
+                    local ch = list.At and list:At(i) or list[i + 1]
+                    if ch then ch.enabled = on end
+                end
+            end
+        end
+        if n.children then
+            for _, ch in ipairs(n.children) do setNodeAndChildrenEnabled(ch, on) end
+        end
+    end
+
     for kind, node in pairs(self.warnings) do
-        node.enabled = enemy.warning.visible and kind == enemy.warning.kind
-        if node.enabled then
+        local on = enemy.warning.visible and kind == enemy.warning.kind
+        setNodeAndChildrenEnabled(node, on)
+        if on then
             local radius = enemy.warning.radius * (.25 + .75 * enemy.warning.step / 6)
             node.scale = Vector3(radius, 1, radius)
         end

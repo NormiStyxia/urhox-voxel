@@ -40,6 +40,7 @@ end
 local function soilSurface(node,a,material,textured)
     local soil = node:CreateChild('soil')
     soil.position = Vector3(0,-.014,0)
+    soil.enabled = false
     local geom = soil:CreateComponent('CustomGeometry')
     geom.castShadows = false
     geom:BeginGeometry(0,TRIANGLE_LIST)
@@ -102,6 +103,7 @@ local function markWarning(visual, a, inks, soil, textured)
     soilSurface(node,a,soil,textured)
     for layer,quads in ipairs(FX.RimQuads(a)) do
         local edge=node:CreateChild('rim_'..layer)
+        edge.enabled = false
         local geom=edge:CreateComponent('CustomGeometry')
         geom.castShadows=false
         geom:BeginGeometry(0,TRIANGLE_LIST)

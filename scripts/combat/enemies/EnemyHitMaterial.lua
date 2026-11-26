@@ -74,7 +74,7 @@ function HitMaterial.Start(visual,part,heavy)
     local group=HitMaterial.Group(visual.config,part)
     for _,entry in pairs(visual.hitGroups) do
         if entry.name==group then
-            entry.age,entry.duration,entry.peak,entry.heavy=0,heavy and .08 or .06,heavy and 1 or .85,heavy
+            entry.age,entry.duration,entry.peak,entry.heavy=0,heavy and .13 or .10,heavy and 1 or .92,heavy
             entry.level=8
             if entry.material then entry.material:SetShaderParameter('hit_flash',(heavy and values.heavy or values.light)[8]) end
         end

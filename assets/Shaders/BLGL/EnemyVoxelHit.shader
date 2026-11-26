@@ -24,7 +24,7 @@ void fragment() {
     base_emission += rage_glow * (vec3(0.45, 0.28, 0.08) * copper + base_emission * 0.35);
     float f = clamp(hit_flash, 0.0, 1.0);
     ALBEDO = mix(base_albedo, vec3(1.0), f);
-    EMISSION = base_emission * (1.0 - f) + vec3(0.65 * f);
+    EMISSION = base_emission * (1.0 - f) + vec3(1.5 * f);
     ROUGHNESS = pbr_sample.r;
     METALLIC = pbr_sample.g;
     SPECULAR = pbr_sample.b;
