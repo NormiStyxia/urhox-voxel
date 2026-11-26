@@ -5,7 +5,7 @@
     "id": "1838934907"
   },
   "entry": "ruins_main.lua",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "taptap_publish": {
     "title": "urhox-voxel",
     "category": "casual",
@@ -44,18 +44,18 @@
     "baseGameplayDemoVideoId": 0
   },
   "metadata": {
-    "updated_at": "2026-11-25T18:49:01.061Z"
+    "updated_at": "2026-11-26T05:41:46.550Z"
   },
   "test_qrcode": {
-    "url": "https://img-tc.tapimg.com/market/images/FlTW6CSW-vRVSH7GpskmcsqEkZ-B.png",
-    "generated_at": "2026-11-25T18:49:01.061Z",
+    "url": "https://img-tc.tapimg.com/market/images/FoChT6TlLs2ax-afJlGTppCYBzOm.png",
+    "generated_at": "2026-11-26T05:41:46.550Z",
     "pending_upload": null,
-    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcx3epvjxagpvht&type=develop&version_id=591483",
+    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcx3epvjxagpvht&type=develop&version_id=595435",
     "mode": "develop",
-    "game_version": "1.0.4",
-    "map_version": "5",
-    "version_id": "591483",
+    "game_version": "1.0.5",
+    "map_version": "6",
+    "version_id": "595435",
     "miniapp_id": "tapmcx3epvjxagpvht",
-    "operation_id": "01a21409-ac48-7db4-857a-e51dd223bc76"
+    "operation_id": "01a2165f-0ce1-7afb-9723-7e490b7fe7a3"
   }
 }

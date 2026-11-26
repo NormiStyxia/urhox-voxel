@@ -25,6 +25,150 @@ local function button(panel,kind,key,x,y,w,h,title)
     return b
 end
 
+local stageW,stageH=128,152
+local idle={onGround=true,moveSpeed=0}
+
+local function stageOrigin(panel)
+    if panel.single then return 44,panel.listTop-panel.scroll end
+    return 24,22
+end
+
+function Panel:ReleaseStage()
+    local s=self.stage
+    if not s then return end
+    self.stage=nil
+    if s.image and s.image~=0 then nvgDeleteVideo(s.vg,s.image) end
+    if s.surface then s.surface:SetNumViewports(0) end
+    if s.rig then s.rig:Destroy() end
+    if s.scene then s.scene:Clear() end
+    if s.texture then s.texture:Dispose() end
+end
+
+local function buildStage(s,form,vg)
+    s.scene=Scene()
+    s.scene:CreateComponent('Octree')
+    local zone=s.scene:CreateComponent('Zone')
+    zone.boundingBox=BoundingBox(Vector3(-100,-100,-100),Vector3(100,100,100))
+    zone.ambientColor=Color(.7,.66,.63)
+    local sun=s.scene:CreateChild('KeyLight')
+    sun.direction=Vector3(.36,-.75,-.54)
+    sun:CreateComponent('Light').lightType=LIGHT_DIRECTIONAL
+
+    local model=s.scene:CreateChild('Companion')
+    if form=='human' then
+        s.human=require('game.BlockCharacter').Create(model,require('game.LongnuYSMData'),.25)
+        s.human:SetSceneLight(1)
+        s.human:Update(.05,idle)
+    else
+        local world=s.scene:CreateComponent('VoxelPhysicsWorld')
+        s.rig=require('dragon.DragonRig').Build(s.scene,world,model,require('dragon.DragonVariants').Get('red_dragon'))
+        local pose=require('dragon.DragonPose')
+        local poses=require('dragon.DragonPoses')
+        local rest=pose.New()
+        poses.Wings(rest,poses.LerpWing(poses.WING_DISPLAY,poses.WING_FOLD,.6))
+        pose.Apply(s.rig,rest)
+        s.rig:UpdateMembranes()
+    end
+    -- Frame the posed mesh, including horns, hair, tail and wing tips, at any yaw.
+    local bounds=BoundingBox()
+    local corners={}
+    if s.rig then
+        -- The membrane shader deforms its vertices on the GPU. Its culling
+        -- bounds include unused space below the feet; fit to the posed bones.
+        for _,part in pairs(s.rig.parts) do
+            local dims=part.volume:GetGrid():GetDimensions()
+            for ix=0,1 do for iy=0,1 do for iz=0,1 do
+                local corner=part.node:LocalToWorld(Vector3(ix*dims.x,iy*dims.y,iz*dims.z)*part.size)
+                bounds:Merge(corner)
+                corners[#corners+1]=corner
+            end end end
+        end
+    else
+        for _,mesh in ipairs(model:GetComponents('CustomGeometry',true)) do bounds:Merge(mesh.worldBoundingBox) end
+    end
+    local size=bounds.size
+    local diameter=math.sqrt(size.x*size.x+size.z*size.z)
+    s.center=bounds.center
+    if s.rig then
+        diameter=0
+        for _,v in ipairs(corners) do
+            local x,z=v.x-s.center.x,v.z-s.center.z
+            diameter=math.max(diameter,2*math.sqrt(x*x+z*z))
+        end
+    end
+    -- A low plinth makes the feet readable against the scroll paper.
+    local plinth=s.scene:CreateChild('Plinth')
+    local thickness=size.y*.025
+    plinth.position=Vector3(s.center.x,bounds.min.y-thickness*.5,s.center.z)
+    local width=math.max(size.x,size.z)*1.06
+    plinth.scale=Vector3(width,thickness,width)
+    local geom=plinth:CreateComponent('StaticModel')
+    geom:SetModel(cache:GetResource('Model','Models/Cylinder.mdl'))
+    local mat=Material:new()
+    mat:SetTechnique(0,cache:GetResource('Technique','Techniques/NoTextureUnlit.xml'))
+    mat:SetShaderParameter('MatDiffColor',Variant(Color(.73,.68,.57)))
+    geom:SetMaterial(mat)
+    s.eye=s.scene:CreateChild('StageCamera')
+    local camera=s.eye:CreateComponent('Camera')
+    camera.orthographic=true
+    camera.orthoSize=math.max(size.y+.18*diameter,diameter*stageH/stageW)*1.13
+    camera.nearClip=.1
+    camera.farClip=100
+
+    s.texture=Texture2D:new()
+    s.texture:SetNumLevels(1)
+    assert(s.texture:SetSize(stageW*2,stageH*2,Graphics:GetRGBAFormat(),TEXTURE_RENDERTARGET))
+    s.texture:SetFilterMode(FILTER_NEAREST)
+    s.viewport=Viewport:new(s.scene,camera)
+    s.viewport:SetRenderPath(assert(cache:GetResource('XMLFile','RenderPaths/Forward.xml')))
+    local path=s.viewport:GetRenderPath()
+    for i=0,path:GetNumCommands()-1 do
+        local cmd=path:GetCommand(i)
+        if cmd.type==CMD_CLEAR then cmd.useFogColor=false;cmd.clearColor=Color(0,0,0,0) end
+    end
+    s.surface=s.texture:GetRenderSurface()
+    s.surface:SetViewport(0,s.viewport)
+    s.surface:SetUpdateMode(SURFACE_MANUALUPDATE)
+    s.image=nvgCreateVideo(vg,s.texture)
+    assert(s.image and s.image~=0,'could not bind stage render target')
+end
+
+function Panel:DrawStage(vg,x,y)
+    Draw.Rect(vg,x,y,stageW,stageH,STAGE)
+    local now,form=clock(),self.port.form()
+    local s=self.stage
+    if s and s.vg~=vg then self:ReleaseStage();s=nil end
+    local opacity=1
+    if s and s.form~=form then
+        s.exitAt=s.exitAt or now
+        opacity=math.max(0,1-(now-s.exitAt)/.12)
+        if opacity==0 or s.failed then self:ReleaseStage();s=nil;opacity=1 end
+    elseif s then s.exitAt=nil end
+    if not s then
+        s={vg=vg,form=form,born=now}
+        self.stage=s
+        local ok,err=pcall(buildStage,s,form,vg)
+        if not ok then
+            self:ReleaseStage()
+            self.stage={form=form,vg=vg,failed=true}
+            print('Companion stage: '..tostring(err))
+            return
+        end
+    end
+    if s.failed then return end
+    if s.yaw~=self.stageYaw or not s.last or (s.human and now-s.last>=1/24) then
+        if s.human then s.human:Update(math.min(.1,now-(s.last or now)),idle) end
+        local a=math.rad(self.stageYaw)
+        s.eye.position=s.center+Vector3(math.sin(a)*24,4.2,math.cos(a)*24)
+        s.eye:LookAt(s.center)
+        s.surface:QueueUpdate()
+        s.yaw,s.last=self.stageYaw,now
+    end
+    nvgBeginPath(vg);nvgRect(vg,x,y,stageW,stageH)
+    nvgFillPaint(vg,nvgImagePattern(vg,x,y,stageW,stageH,0,s.image,opacity*math.min(1,(now-s.born)/.18)))
+    nvgFill(vg)
+end
+
 function Panel:Metrics()
     local x,y,k,w,h,sw,sh=Draw.ScrollMetrics()
     local px=Draw.PixelToHUD()
@@ -139,6 +283,7 @@ end
 
 function Panel:SetPage(page)
     local returning=self.page=='filters' and page=='main' and self.opened~=nil
+    if page~='main' then self:ReleaseStage() end
     self.page,self.sheet,self.contact=page,1,nil
     self.focus=returning and 4 or 1
     self.scroll=0
@@ -154,6 +299,7 @@ function Panel:Open()
     self.closing=nil
     self.closeFrom=nil
     self.recallFailedUntil=0
+    self.stageYaw=25
     self.page,self.keyboard=nil,false
     self:SetPage('main')
     self.port.changed(true)
@@ -161,6 +307,8 @@ function Panel:Open()
 end
 
 function Panel:Close()
+    self:ReleaseStage()
+    self.morphRequested=nil
     self.contact=nil
     self.open=false
     self.closing=nil
@@ -193,6 +341,7 @@ function Panel:Act(b)
     end
     if not self.port.available() then self:Close(true);return end
     local k,id=b.kind,b.key
+    if self.port.morphing and self.port.morphing() and k~='close' then return end
     if k=='close' then
         self:Close(true)
     elseif k=='back' then
@@ -214,7 +363,7 @@ function Panel:Act(b)
     elseif k=='next' then
         self.sheet=math.min(math.ceil(#Catalog.Items/4),self.sheet+1);self:Layout()
     elseif k=='morph' then
-        if self.port.morph(self.port.form()=='human' and 'dragon' or 'human') then self:Close() end
+        self.morphRequested=self.port.morph(self.port.form()=='human' and 'dragon' or 'human')
     elseif k=='recall' then
         if self.port.recall() then self:Close() else self.recallFailedUntil=clock()+1.6 end
     end
@@ -295,6 +444,16 @@ end
 
 function Panel:Down(id,x,y)
     if self.contact then return self.open end
+    if self.open and self.page=='main' and not self.closing and self:Progress()==1 then
+        local l,t,k=self:SyncLayout()
+        local sx,sy=stageOrigin(self)
+        local dx,dy=(x-l)/k,(y-t)/k
+        if not self.tiny and dx>=sx and dx<sx+stageW and dy>=sy and dy<sy+stageH
+            and (not self.single or dy>=self.listTop and dy<self.listBottom) then
+            self.contact={stage=true,id=id,x=x,k=k,left=l+sx*k,right=l+(sx+stageW)*k,yaw=self.stageYaw}
+            return true
+        end
+    end
     local b=self:Hit(x,y)
     local list=false
     if self.open and self.compact and not self.tiny then
@@ -312,6 +471,11 @@ end
 
 function Panel:Move(id,x,y)
     local c=self.contact
+    if c and c.id==id and c.stage then
+        local px=math.max(c.left,math.min(c.right,x))
+        self.stageYaw=(c.yaw+(px-c.x)*1.8/c.k)%360
+        return
+    end
     if c and c.id==id and (math.abs(x-c.x)>8 or math.abs(y-c.y)>8) then
         c.cancelled=true
         if c.scroll then
@@ -326,6 +490,7 @@ function Panel:Up(id,x,y)
     if not c or c.id~=id then return self.open end
     self:Move(id,x,y)
     self.contact=nil
+    if c.stage then return true end
     local b=self:Hit(x,y)
     if b and c.b and not c.cancelled and b.kind==c.b.kind and b.key==c.b.key then self:Act(b) end
     return true
@@ -350,8 +515,7 @@ local function glyph(vg,id,x,y,color)
     end
 end
 
--- The atlas stores four foot-anchored idle frames, a dragon silhouette,
--- and the complete 32-texel portrait. Every source texel covers 2 x 2 D.
+-- Rule-card portrait. Every source texel covers 2 x 2 D.
 local function sprite(vg,x,y,sx,sy,w,h)
     Draw.Save(vg)
     nvgTranslate(vg,snap(x),snap(y))
@@ -454,17 +618,13 @@ function Layer:Render(vg)
         end
     end
     if main and not p.tiny then
-        local phase=math.floor((clock()-p.entered)*8)%24
-        local pose=phase==20 and 3 or phase>=8 and phase<16 and 1 or 0
-        if p.port.form()=='dragon' then pose=4 end
         Draw.Save(vg)
-        local x,y=24,22
+        local x,y=stageOrigin(p)
         if p.single then
-            x,y=44,p.listTop-p.scroll
             nvgIntersectScissor(vg,12,p.listTop,192,p.listBottom-p.listTop)
         end
         nvgIntersectScissor(vg,x,y,128,152)
-        sprite(vg,x,y,64*pose,0,64,76)
+        if not p.single or y+stageH>p.listTop and y<p.listBottom then p:DrawStage(vg,x,y) end
         Draw.Restore(vg)
     end
     for i,b in ipairs(p.buttons) do

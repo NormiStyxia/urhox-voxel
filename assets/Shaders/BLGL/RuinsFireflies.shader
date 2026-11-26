@@ -3,6 +3,8 @@ render_mode shading_model_unlit, blend_mix, cull_disabled, depth_draw_never, wor
 uniform float flight_time = 0.0;
 uniform float night_strength = 0.0;
 uniform vec3 player_center = vec3(0.0);
+uniform float far_fade = 28.0;
+uniform float size_scale = 1.0;
 varying float glow;
 void vertex() {
     float phase=COLOR.r*6.283185;
@@ -13,13 +15,13 @@ void vertex() {
     vec3 side=cross(vec3(0.0,1.0,0.0),ray);
     side=length(side)>0.001 ? side/length(side) : vec3(1.0,0.0,0.0);
     vec3 up=cross(ray,side);
-    float size=0.045+COLOR.g*0.025;
+    float size=(0.045+COLOR.g*0.025)*size_scale;
     VERTEX=center+(side*(UV.x-0.5)+up*(UV.y-0.5))*size*2.0;
     float breath=0.5+0.5*sin(t*1.2+phase);
     float awake=smoothstep(-0.94,-0.60,sin(t*0.15+phase*3.0));
     float range=length(center.xz-player_center.xz);
     glow=(0.18+0.82*breath*breath)*awake*COLOR.a*night_strength;
-    glow*=smoothstep(0.65,2.0,range)*(1.0-smoothstep(23.0,28.0,range));
+    glow*=smoothstep(0.65,2.0,range)*(1.0-smoothstep(far_fade-5.0,far_fade,range));
 }
 void fragment() {
     vec2 q=(UV-vec2(0.5))*2.0;

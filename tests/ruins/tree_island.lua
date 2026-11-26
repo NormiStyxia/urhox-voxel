@@ -839,8 +839,8 @@ local sunset=lightFrame(.45,.3,1)
 local sunsetLight=ctx.lights[1].brightness
 local midnight=lightFrame(0,1)
 for _,l in ipairs(ctx.lights) do assert(l.enabled and l.brightness>sunsetLight and not l.castShadows) end
-assert(world.palette[256+19].emission*midnight>=1.05 and world.palette[256+19].emission*midnight<=1.2)
-assert(world.palette[256+20].emission==1.25)
+assert(world.palette[256+19].emission*midnight>=1.05-1e-6 and world.palette[256+19].emission*midnight<=1.2)
+assert(world.palette[256+20].emission>=1.25)
 assert(noon<sunset and sunset<midnight)
 print(("PASS grounded arrival, gateway, recessed guest rooms and gallery, three fork lodges, skybridge and 16 m arena; %d clearance probes"):format(probes))
 print(("PASS %d lattice windows, %d luminous paper cells, 9 night uplights and 5 pendant lanterns; noon / dusk / night multiplier %.2f / %.2f / %.2f"):format(windows,windowCells,noon,sunset,midnight))

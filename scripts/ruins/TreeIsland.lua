@@ -39,6 +39,16 @@ local C = {}
 for i, entry in pairs(swatches) do C[entry[1]] = i end
 C.beam,C.rail=C.cedarPost,C.cedarBeamZ
 M.palette = swatches
+-- 质感：roughness, metallic, specular。釉面瓦、漆栏杆、金嵌线在夜灯下要有高光；
+-- 树皮、纸窗、苔藓保持哑光。未列出的沿用 .85 / 0 / .45。
+local SURFACE = {
+    tile={.46,0,.62}, tileEdge={.52,0,.58}, rail={.50,0,.56}, boardLight={.66,0,.48},
+    board={.72,0,.44}, beam={.78,0,.40}, heartwood={.68,0,.44}, paper={.92,0,.22},
+    honey={.32,0,.60}, inlay={.34,.72,.65}, paver={.77,0,.42}, paverLight={.74,0,.44},
+    grout={.92,0,.30}, bark={.90,0,.32}, furrow={.94,0,.26}, ridge={.86,0,.36},
+    jade={.28,0,.60}, water={.10,0,.70}, foam={.55,0,.50}, moss={.95,0,.24},
+}
+M.C = C
 local banks = setmetatable({}, {__mode="k"})
 local function setupPalette(world)
     local bank = banks[world]
@@ -50,7 +60,8 @@ local function setupPalette(world)
         local r,g,b = (rgb >> 16)/255, ((rgb >> 8) & 255)/255, (rgb & 255)/255
         local id = bank*256+i
         world:SetPaletteEntry(id,Color(r,g,b),50)
-        world:SetPaletteEntryPBR(id,(entry[1]=="paver" or entry[1]=="paverLight") and .77 or .85,entry[1]=="inlay" and .55 or 0,.45,Color(r,g,b,entry[3] or 0))
+        local pbr=SURFACE[entry[1]] or {.85,0,.45}
+        world:SetPaletteEntryPBR(id,pbr[1],pbr[2],pbr[3],Color(r,g,b,entry[3] or 0))
     end
     banks[world] = bank
     return bank
@@ -195,6 +206,7 @@ local function stair(x,z)
     local bay = floor(sector(x,z)*40/TAU+2) % 40
     return (6*(bay//10) + max(0,bay%10-3))*.25, bay
 end
+M.StairRise = stair
 
 -- Centre lines in island metres. Square landings extend two metres past each
 -- corner, with a full flat bay before the first riser after a turn.
@@ -623,6 +635,7 @@ local PORCHES={
     {q=1,door=21.5,y=25,shift=-5.5,name="east_tea_house"},
     {q=2,door=23,y=25,shift=0,name="north_study"},
 }
+M.PORCHES=PORCHES
 -- The access stair bends south as it climbs the back of its fork. All three
 -- porches still meet a flat landing on the inner spiral at the original radius.
 local function approach(p,depth)
@@ -1385,6 +1398,12 @@ local function scaffold()
 end
 local function boughs(ctx)
     local branches,clouds=scaffold()
+    -- 主叶团（每 6 个里的第 1 个）底面中心：吊挂小灯笼的挂点
+    for i=1,#clouds,6 do
+        local p=clouds[i]
+        local bottom=max(29.5,p[2]-p[5])
+        if p[1]*p[1]+p[3]*p[3]>14^2 then ctx.canopyHooks[#ctx.canopyHooks+1]=Vector3(p[1],bottom+.35,p[3]) end
+    end
     for _,branch in ipairs(branches) do
         local lo,hi={100,100,100},{-100,-100,-100}
         for _,curve in ipairs(branch.wood) do
@@ -1410,6 +1429,8 @@ local function boughs(ctx)
         end)
         local hook=at(branch.spine,branch.lantern)
         local x,y,z=hook[1],hook[2],hook[3]
+        -- 琥珀灯笼体中心（六圈灯环 y-5.75..y-3.59），夜灯在这里补点光
+        ctx.amber[#ctx.amber+1]=Vector3(x,y-4.67,z)
         chunk(ctx,"canopy","amber_"..branch.name,.25,{x-1.5,y-6,z-1.5},{x+1.5,y,z+1.5},true,function(b)
             b:Cylinder(x,z,.50,y-2,y-.75,C.litTimber)
             b:Box(x-.14,y-3.5,z-.14,x+.14,y,z+.14,C.beam)
@@ -1885,6 +1906,53 @@ function M.UpdateLight(ctx,dn)
     for key,m in pairs(ctx.materials) do
         if key:match("^RuinsVoxel/") then m:SetShaderParameter("window_light",glow) end
     end
+    -- 琥珀灯：白天只是温润的琥珀色，入夜才真正点亮（与暖光点光同步）
+    local id=ctx.bank*256+C.honey
+    ctx.world:SetPaletteEntryPBR(id,.32,0,.60,Color(1,.675,.22,.42+1.5*max(night,.6*dusk*(1-day))))
+end
+
+-- 萤火虫锚点（世界坐标）：草地与溪岸，离开石径和断崖边缘。确定性取样。
+function M.MeadowSpots(ctx,count)
+    local o,field,list=ctx.origin,ctx.field,{}
+    local tries=0
+    while #list<count and tries<count*40 do
+        tries=tries+1
+        local a=Noise.Hash2(tries,7)*TAU
+        local r=16+34*sqrt(Noise.Hash2(tries,19))
+        local x,z=r*cos(a),r*sin(a)*.92
+        local y,_,wet=land(x,z)
+        local _,bank=waterCourse(x,z)
+        local nearWater=bank and bank<2.5
+        if y and shore(x,z)>3 and not wet and (nearWater or field.GrassAt(o.x+x,o.z+z)>.3) then
+            list[#list+1]=Vector3(o.x+x,o.y+y,o.z+z)
+        end
+    end
+    return list
+end
+
+-- 夜灯布局用的几何查询（岛局部米坐标）
+M.GalleryHeight=galleryHeight
+M.SummitRadius=summitRadius
+M.BridgeHeight=bridgeHeight
+M.Approach=approach
+M.Joinery=joinery
+M.Land=land
+M.WaterCourse=waterCourse
+M.PERCH_Z=PERCH_Z
+-- 从 (x,z) 沿 (dx,dz) 前进，返回高度 y 处第一次碰到主干树皮的位置（与 trunk() 同一解析式）
+function M.BarkHit(x,z,dx,dz,y)
+    local sx,sz=.9*sin(.16*y)-.42*cos(.29*y),.65*sin(.18*y-.6)
+    local radius=7.42+.22*sin(.29*y)+6.35*clamp(1-max(0,y)/8)^1.8
+    for _=1,400 do
+        local u,v=x-sx,z-sz
+        local a=math.atan(u,-v)
+        local grain=sin(12*a+.16*y+1.2*sin(3*a-.1*y))
+        local burr=clamp(1-abs(y-14)/4)*max(0,cos(2*a-.5))^8+clamp(1-abs(y-22)/4)*max(0,cos(3*a+1.4))^8
+        local outer=radius+.32*grain+.58*burr
+        if u*u+v*v<outer^2 then return x,z end
+        x,z=x+dx*.05,z+dz*.05
+    end
+    return x,z
 end
 
 function M.ReflectionPool(ctx,eye)
@@ -1902,7 +1970,8 @@ end
 ---@param origin? Vector3 island-local (0,0,0) in the caller's world
 function M.Build(world,scene,origin)
     assert(world and scene,"TreeIsland.Build requires the scene and its VoxelPhysicsWorld")
-    local ctx={world=world,origin=origin or Vector3(0,0,0),chunks={},pending={},materials={},bank=setupPalette(world)}
+    local ctx={world=world,origin=origin or Vector3(0,0,0),chunks={},pending={},materials={},bank=setupPalette(world),
+        amber={},canopyHooks={},gardenTrees={}}
     meadow(ctx,scene)
     bedrock(ctx)
     roots(ctx)
