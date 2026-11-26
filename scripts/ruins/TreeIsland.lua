@@ -542,7 +542,9 @@ local function streamSurface(ctx,scene)
                     local j=floor((level+o.y-pos.y)*2)-1
                     if j>=0 and j<c.ny and grid:IsSolid(i,j,k) then
                         local bed,_,lower=land(x+.25,z-.25)
-                        local lip=not bed or lower and lower<level
+                        -- 邻格没水（干河床）也要落：旧判定只认"邻格无地形"，
+                        -- 结果崖口隔一格才有一片水，远看是几根分开的白条。
+                        local lip=(not bed) or (not lower) or (lower<level)
                         local h=level-.055
                         quad(Vector3(x,h,z),Vector3(x,h,z+.5),Vector3(x+.5,h,z+.5),Vector3(x+.5,h,z),false,lip)
                         if lip then

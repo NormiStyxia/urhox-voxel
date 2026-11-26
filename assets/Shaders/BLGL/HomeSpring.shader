@@ -176,9 +176,9 @@ void fragment() {
     // its own shore geometry. Fogging this composite would haze both twice.
     // 落水拿不到 IBL / 反射时会被直射光判成全黑，看着像瀑布消失了：
     // 水渠落水（顶点色带落差）自带一层强自发光；家园水帘有天空光，只补一点底。
-    vec3 fallGlow=fallColor*((COLOR.b>0.01) ? 1.35 : .42)+vec3(.04,.06,.065);
+    vec3 fallGlow=fallColor*((COLOR.b>0.01) ? .95 : .42)+vec3(.04,.06,.065);
     EMISSION=texture(scene_color,bend).rgb*transmit*(1.0-fres)*(1.0-cascade)*(1.0-.65*foam)
-        +isFall*(fallGlow+foam*.22);
+        +isFall*(fallGlow+foam*.10);
     // PBR supplies the moving sun, moon and local fire highlights in their
     // actual light colours. Small differences in facet roughness break up the path.
     ROUGHNESS=mix(.12+.045*wind.x+.035*crest,.29,cascade); METALLIC=0.0; SPECULAR=mix(.25,.48,cascade);
