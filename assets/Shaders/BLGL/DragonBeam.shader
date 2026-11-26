@@ -14,6 +14,7 @@ uniform float scroll = 0.0;
 uniform float beam_len = 10.0;
 uniform float seed = 0.0;
 uniform float cells = 8.0;
+uniform float flame = 0.0;
 
 varying vec3 opos;
 
@@ -27,6 +28,23 @@ void fragment() {
     vec3 a = abs(opos);
     float face = (a.x > a.z) ? opos.z : opos.x;
     // 截面像素格：0 = 中心，1 = 边
+    if (flame > 0.5) {
+        // World-length cells ride the jet. The broken outer tongues travel
+        // independently of the narrow, nearly continuous white-hot spine.
+        float along = floor((opos.y + 0.5) * beam_len * 9.0);
+        float tick = floor(scroll * 28.0);
+        float lateral = (floor((face + 0.5) * 16.0) + 0.5) / 8.0 - 1.0;
+        float bend = 0.13 * sin(along * 0.23 - tick * 0.60);
+        float d = abs(lateral - bend);
+        float swirl = 0.5 + 0.5 * sin(along * 0.31 - tick * 0.67 + lateral * 4.6);
+        float fringe = (0.48 + 0.46 * swirl) * (0.58 + 0.42 * smoothstep(0.0, 0.22, opos.y + 0.5));
+        float spark = h11(floor(along / 3.0) - tick + floor(lateral * 4.0));
+        vec3 hot = mix(core_color.rgb, vec3(1.20, 0.44, 0.05), smoothstep(0.06, 0.30, d));
+        vec3 mantle = mix(vec3(0.51, 0.013, 0.005), vec3(1.04, 0.15, 0.012), swirl);
+        ALBEDO = mix(hot, mantle, smoothstep(0.18, 0.65, d)) * (0.85 + 0.23 * spark);
+        ALPHA = fade * (0.94 - 0.38 * d);
+        if (d > fringe || (d > 0.43 && spark < 0.16) || abs(opos.y) > 0.497) discard;
+    } else {
     float cl = floor((face + 0.5) * cells);
     float lat = abs((cl + 0.5) / cells - 0.5) * 2.0;
     float y = (opos.y + 0.5) * beam_len;
@@ -49,4 +67,5 @@ void fragment() {
     if (n > fade * 1.1 || alpha < 0.02) discard;
     ALBEDO = col;
     ALPHA = alpha;
+    }
 }

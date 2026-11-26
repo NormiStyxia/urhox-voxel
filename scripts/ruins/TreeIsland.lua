@@ -3,6 +3,7 @@
 -- Scene owns the volumes via its VoxelPhysicsWorld. The standalone prototype is centred at zero.
 local Brush = require("ruins.VoxelBrush")
 local Terrain = require("ruins.RuinsTerrain")
+local GroundContact = require("ruins.GroundContact")
 local Noise = require("ruins.Noise")
 local StairRamp = require("ruins.StairRamp")
 local StairAssist = require("ruins.StairAssist")
@@ -11,7 +12,9 @@ local M = {}
 local abs, floor, ceil, sin, cos, sqrt = math.abs, math.floor, math.ceil, math.sin, math.cos, math.sqrt
 local min, max, pi = math.min, math.max, math.pi
 local TAU = 2*pi
-local PERCH_Z = -25.5
+local PERCH_Z, PERCH_Y, PERCH_RADIUS = -42, 2, 5.75
+local ARRIVAL_Z = PERCH_Z+4.25
+local GUEST_Y, TEA_ENTRY, ARENA_Y = 14, 26, 38
 local function clamp(t) return min(1, max(0, t)) end
 
 -- sRGB swatches; emissive paper and honey lanterns are assigned actual palette PBR.
@@ -20,15 +23,21 @@ local swatches = {
     {"soil",0x806745}, {"moss",0x788336}, {"grass",0x92ab38}, {"fern",0x4e792f},
     {"bark",0x684127}, {"furrow",0x4c3429}, {"ridge",0x865733}, {"heartwood",0xa36d3e},
     {"beam",0x613b28}, {"board",0xa67244}, {"boardLight",0xba8a55}, {"rail",0xcd9a60},
-    {"tile",0x475753}, {"tileEdge",0x738174}, {"paper",0xffdb85,.62}, {"honey",0xffac38,1.25},
+    {"tile",0x475753}, {"tileEdge",0x738174}, {"paper",0xffd38a,1.05}, {"honey",0xffac38,1.25},
     {"paver",0xa3a093}, {"paverLight",0xc2b69a}, {"grout",0x736f62}, {"inlay",0xc2a257},
     {"jade",0x468dc0}, {"water",0x64c5da}, {"foam",0xbce9e7},
     {"leafDeep",0x47692d}, {"leafFern",0x668631}, {"leafGreen",0x8ba139},
     {"leafLime",0xb4b43e}, {"ochre",0xce9331}, {"gold",0xedb735}, {"lemon",0xf6d653},
-    {"blossom",0xcf81a3}, {"petal",0xf6c2cb},
+    {"blossom",0xcf81a3}, {"petal",0xf6c2cb}, {"litTimber",0xbe7032,.9},
 }
+-- The private bank uses the same semantic slots as the home joinery and stonework.
+swatches[157]={"cedarPost",0x75432c}
+swatches[158]={"cedarBeamZ",0xad7447}
+swatches[192]={"homeAshlar",0x969480}
+swatches[195]={"paving",0xb7ac94}
 local C = {}
-for i, entry in ipairs(swatches) do C[entry[1]] = i end
+for i, entry in pairs(swatches) do C[entry[1]] = i end
+C.beam,C.rail=C.cedarPost,C.cedarBeamZ
 M.palette = swatches
 local banks = setmetatable({}, {__mode="k"})
 local function setupPalette(world)
@@ -36,7 +45,7 @@ local function setupPalette(world)
     if bank then return bank end
     bank = world:GetPaletteBankCount()
     assert(bank < world:GetPaletteBankLimit(), "TreeIsland needs one free palette bank")
-    for i, entry in ipairs(swatches) do
+    for i, entry in pairs(swatches) do
         local rgb = entry[2]
         local r,g,b = (rgb >> 16)/255, ((rgb >> 8) & 255)/255, (rgb & 255)/255
         local id = bank*256+i
@@ -48,6 +57,7 @@ local function setupPalette(world)
 end
 
 -- All materials in this cache belong to one island and its palette bank.
+local railAlongX={}
 local function surfaceFor(ctx,name,size,yaw)
     if name:match("^crag_") then return ctx.ground,"RuinsGround" end
     local shader,mode="RuinsVoxel",4
@@ -58,7 +68,8 @@ local function surfaceFor(ctx,name,size,yaw)
     elseif name:match("_bough$") then mode=2
     elseif name:match("^heartwood_") then mode=1
     elseif name=="high_bridge" or yaw==0 or yaw==180 then mode=5 end
-    local key=shader.."/"..size.."/"..mode
+    local alongX=railAlongX[name] or false
+    local key=shader.."/"..size.."/"..mode..(alongX and "/x" or "")
     if not ctx.materials[key] then
         local m=Material:new()
         assert(m:SetSurfaceShader("Shaders/BLGL/"..shader..".shader"),"TreeIsland surface: "..shader)
@@ -72,6 +83,8 @@ local function surfaceFor(ctx,name,size,yaw)
                 m:SetShaderParameter("palette_leaves",Variant(1.0))
                 m:SetShaderParameter("leaf_cell",Variant(size))
             else
+                GroundContact.Register(m,"c")
+                m:SetShaderParameter("cedar_along_x",Variant(alongX and 1 or 0))
                 m:SetShaderParameter("tree_surface",Variant(mode+0.0))
                 m:SetShaderParameter("home_stone_origin",Variant(ctx.origin))
                 m:SetShaderParameter("window_light",Variant(.94))
@@ -183,6 +196,100 @@ local function stair(x,z)
     return (6*(bay//10) + max(0,bay%10-3))*.25, bay
 end
 
+-- Centre lines in island metres. Square landings extend two metres past each
+-- corner, with a full flat bay before the first riser after a turn.
+local liftX,liftZ=-21.5,-18.75
+local floors={2.5,15,26}
+local walks={}
+local function lane(name,x0,z0,x1,z1,y0,y1,rail)
+    local dx,dz=x1-x0,z1-z0
+    local run=abs(dx)+abs(dz)
+    railAlongX["mountain_"..name]=dx~=0
+    local steps=math.floor(abs(y1-y0)*4+.5)
+    local tread=steps>=12 and .45 or (steps>0 and min(.75,(run-2)/steps) or 1)
+    assert(tread>=.45,name.." tread too short")
+    walks[#walks+1]={name=name,x=x0,z=z0,dx=dx/run,dz=dz/run,run=run,
+        a=y0,b=y1,tread=tread,steps=steps,rail=rail,
+        x0=min(x0,x1)-2,x1=max(x0,x1)+2,z0=min(z0,z1)-2,z1=max(z0,z1)+2}
+end
+lane("gate_east",4,-17,15,-17,2,2.5,1)
+lane("waterside",15,-17,15,-26,2.5,2.5,1)
+lane("lower_flight",15,-26,-12,-26,2.5,14,1)
+lane("lower_turn",-12,-26,-12,-18.75,14,14,1)
+lane("guest_entry",-12,-13,-6,-13,14,14,1)
+lane("guest_turn",-12,-18.75,-12,-13,14,14,-1)
+lane("middle_dock",-17.75,-18.75,-12,-18.75,15,14,1)
+lane("upper_flight",-12,-18.75,15,-18.75,14,26,-1)
+lane("tea_turn",15,-18.75,15,-13,26,26,1)
+lane("tea_south",15,-13,18,-13,26,26,1)
+lane("tea_door",18,-13,18,-8,26,25,1)
+lane("creek_dock",-17.75,-18.75,-12,-18.75,2.5,2.5,1)
+lane("gate_west",-12,-18.75,-4,-18.75,2.5,2,1)
+lane("high_dock",-17.5,-18.75,-17.5,-10.75,26,27.5,-1)
+
+lane("watch_balcony",-20.75,-6.5,-25.5,-6.5,27.5,27.5,1)
+lane("watch_stair",-25.5,-6.5,-25.5,-24,27.5,32,-1)
+lane("sky_bridge",-25.5,-24,0,-24,32,32,-1)
+lane("sky_join",0,-24,0,-21.5,32,32,1)
+
+local function pathHeight(p,x,z)
+    if x<p.x0 or x>=p.x1 or z<p.z0 or z>=p.z1 then return end
+    local t=(x-p.x)*p.dx+(z-p.z)*p.dz
+    local across=(x-p.x)*p.dz-(z-p.z)*p.dx
+    local ramp=(p.run-p.steps*p.tread)*.5
+    local rise=min(p.steps,max(0,floor((t-ramp)/p.tread)+1))
+    return p.a+(p.b>=p.a and rise or -rise)*.25,across,t
+end
+local function exteriorClear(x,y,z)
+    if x< -28 or x>21 or z< -28.5 or z> -4 then return false end
+    for _,p in ipairs(walks) do
+        local h=pathHeight(p,x,z)
+        if h and y>=h-.5 and y<h+3.5 then return true end
+    end
+    return abs(x-liftX)<1.85 and abs(z-liftZ)<1.85 and y>=2 and y<30
+end
+local function inclined(p,t)
+    local edge=(p.run-p.steps*p.tread)*.5
+    return p.steps>=12 and t>=edge and t<edge+p.steps*p.tread
+end
+local function railHere(p,x,z,h,t)
+    if t<1.5 or t>p.run-1.5 then return false end
+    for _,other in ipairs(walks) do if other~=p then
+        local oh=pathHeight(other,x,z)
+        if oh and abs(oh-h)<1 then return false end
+    end end
+    return true
+end
+local function exterior(ctx)
+    for _,p in ipairs(walks) do
+        if p.steps>=12 then
+            chunk(ctx,"walkways","stair_collision_"..p.name,.25,{p.x0,min(p.a,p.b)-.75,p.z0},
+                {p.x1,max(p.a,p.b),p.z1},false,function(b)
+                columns(b,function(x,z,i,k)
+                    local h,_,t=pathHeight(p,x,z)
+                    if h and inclined(p,t) then span(b,i,k,h-.5,h,C.board) end
+                end)
+            end)
+        end
+        chunk(ctx,"walkways","mountain_"..p.name,.25,{p.x0,min(p.a,p.b)-2,p.z0},
+            {p.x1,max(p.a,p.b)+1.5,p.z1},false,function(b)
+            columns(b,function(x,z,i,k)
+                local h,side,t=pathHeight(p,x,z)
+                if not h then return end
+                if not inclined(p,t) then
+                    span(b,i,k,h-.5,h-.25,C.beam)
+                    span(b,i,k,h-.25,h,floor(t*2)%4==0 and C.boardLight or C.board)
+                end
+                if abs(side)>1.5 then span(b,i,k,h-.75,h-.5,C.heartwood) end
+                if side*p.rail<=1.65 or not railHere(p,x,z,h,t) then return end
+                if t%2.5<.5 then span(b,i,k,h,h+1,C.beam) end
+                span(b,i,k,h+.5,h+.75,C.rail)
+                if t%5<.5 then span(b,i,k,h+.25,h+.5,C.paper) end
+            end)
+        end)
+    end
+end
+
 -- The shoreline is a single positive polar radius for every angle. Both
 -- streams change only the elevation of the surface and spill over its edge.
 local function shore(x,z)
@@ -190,13 +297,20 @@ local function shore(x,z)
     local a=math.atan(v,u)
     return 55*(1+.019*sin(3*a+.4)+.014*cos(5*a)-.012*sin(9*a)-sqrt(u*u+v*v))
 end
+-- A shallow side channel joins the two streams below the arrival bridge.
+local function channelAxis(x) return -34+1.25*sin(x*.23) end
 local function waterCourse(x,z)
     if z>8 then return end
     local side=x<0 and -1 or 1
     local axis=side*(14.5-.13*z+2*sin(.13*z+side))
     local width=1.15+1.55*max(0,cos((z+side*2)*.39))^4
     local d=abs(x-axis)
+    if abs(x)<abs(axis) then
+        local cross=abs(z-channelAxis(x))
+        if cross/1.25<d/width then d,width=cross,1.25 end
+    end
     local level=1.5-.5*floor(max(0,-z+3+side)/8)
+    if abs(z-channelAxis(x))<3 and abs(x)<abs(axis)-2 then level=-.5 end
     return level,d-width,d/width
 end
 local function land(x,z)
@@ -205,14 +319,26 @@ local function land(x,z)
     local n=Noise.Value2(x*.23,z*.23,91)
     local t=Noise.Value2(x*.063,z*.063,17)
     local y=1+2*t+.75*n+1.2*sin(.074*z+.8)*sin(.066*x)
-    local nearBase=clamp((sqrt(x*x+z*z)-10)/12)
+    local nearBase=clamp((sqrt(x*x+z*z)-17)/10)
     y=y*nearBase
     local level,d=waterCourse(x,z)
     if d then
         if d<=0 then y=level-.5
         else y=y+(level+.5-y)*clamp(1-d/4)^2; level=nil end
     end
-    if abs(x)<3.3 and z<0 and z>=-36 then y=min(y,0) end
+    if not level then
+        if x*x+(z-PERCH_Z)^2<(PERCH_RADIUS+.75)^2 then y=min(y,1) end
+        if abs(x)<3.3 and z<0 and z>PERCH_Z then y=min(y,0) end
+    end
+    if z< -4 and z>=-29 then
+        for _,p in ipairs(walks) do
+            if p.a<=2.5 or p.b<=2.5 then
+                local h=pathHeight(p,x,z)
+                if h and not level then y=min(y,h-.5) end
+            end
+        end
+        if abs(x-liftX)<2 and abs(z-liftZ)<2 then y=min(y,1.75) end
+    end
     y=.5*floor(y*2)
     -- An irregular, deep keel with shelves of broken basalt beneath the lip.
     local r=1-clamp(edge/55)
@@ -223,6 +349,63 @@ local function land(x,z)
 end
 -- Bake the mask and grass sampling field from the same half-metre terrain
 -- columns as the collidable crag. Row zero faces +Z in RuinsGround.
+-- Half-metre samples are centred on the solid crag columns, including the
+-- channel bed. Contact seeds are taken from the actual near-ground joinery.
+local function bakeContact(ctx)
+    local w,h,step=280,260,.5
+    local o=ctx.origin
+    local firstX,firstZ=-70+.25,65-.25
+    local base,unit=o.y-8,.125
+    local height,distance={},{}
+    for z=0,h-1 do for x=0,w-1 do
+        local k=1+x+w*z
+        height[k]=ctx.field.Height(o.x+firstX+x*step,o.z+firstZ-z*step)
+        distance[k]=8
+    end end
+    for _,c in ipairs(ctx.pending) do
+        if not c.visual and not c.name:match("^crag_") and c.lo[2]<6 and c.hi[2]>-2 then
+            local b=c.brush
+            for z=max(0,ceil((firstZ-c.hi[3])/step)),min(h-1,floor((firstZ-c.lo[3])/step)) do
+                for x=max(0,ceil((c.lo[1]-firstX)/step)),min(w-1,floor((c.hi[1]-firstX)/step)) do
+                    local k=1+x+w*z
+                    local dx,dz=firstX+x*step-c.x,firstZ-z*step-c.z
+                    local i=floor((dx*c.co-dz*c.si)/c.size)
+                    local l=floor((dx*c.si+dz*c.co)/c.size)
+                    if i>=0 and i<b.nx and l>=0 and l<b.nz then
+                        local soil=height[k]-o.y-c.y
+                        for j=max(0,floor(soil/c.size)),min(b.ny-1,floor((soil+.45)/c.size)) do
+                            if b.grid:IsSolid(i,j,l) then distance[k]=0;break end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    -- Two chamfer sweeps extend contact onto the meadow beside each footprint.
+    for _,dir in ipairs({1,-1}) do
+        local start,stop=dir==1 and 1 or h-2,dir==1 and h-2 or 1
+        for z=start,stop,dir do
+            for x=dir==1 and 1 or w-2,dir==1 and w-2 or 1,dir do
+                local k=1+x+w*z
+                distance[k]=min(distance[k],distance[k-dir]+step,distance[k-w*dir]+step,
+                    distance[k-(w+1)*dir]+.7071,distance[k-(w-1)*dir]+.7071)
+            end
+        end
+    end
+    local image=Image:new()
+    image:SetSize(w,h,3)
+    for z=0,h-1 do
+        checkpoint()
+        for x=0,w-1 do
+            local k=1+x+w*z
+            local shade=clamp(1-distance[k]/1.8)
+            GroundContact.EncodeHeight(image,x,z,height[k],base,unit,floor(255*shade*shade+.5))
+        end
+    end
+    assert(GroundContact.SetRegion("c",image,o.x+firstX,o.z+firstZ,2,base,unit),"tree contact texture upload")
+    GroundContact.Register(ctx.ground,"c")
+end
+
 local function meadow(ctx,scene)
     local half,step=64,.5
     local dim=half*2/step
@@ -242,12 +425,16 @@ local function meadow(ctx,scene)
             height:SetPixelInt(col,row,floor((vertex+4)*16))
             if row<dim and col<dim and y then
                 local edge=shore(x,z)
-                local path=abs(x)<3.25 and z<0 and z>=-34 and 1 or 0
+                local path=((abs(x)<3.25 and z<0 and z>PERCH_Z) or x*x+(z-PERCH_Z)^2<PERCH_RADIUS^2) and 1 or 0
                 local dirt=clamp((Noise.Value2(x*.13,z*.13,201)-.51)*1.8)
                 local rock=wet and 1 or clamp(1-edge/2.5)
                 local grass=0
                 if not wet and path==0 and edge>1 and x*x+z*z>15^2 then
                     grass=Terrain.MeadowDensity(x,z,dirt)*(1-rock)
+                    local _,bank=waterCourse(x,z)
+                    if (bank and bank>0 and bank<2.5) or (abs(x)<6.25 and abs(x)>3.25 and z< -16 and z> -38) then
+                        grass=max(grass,.96)
+                    end
                 end
                 local key=1+col+dim*row
                 if grass>0 and (vertex~=y or land(x+.25,z+.25)~=y or land(x-.25,z-.25)~=y or land(x+.25,z-.25)~=y) then grass=0 end
@@ -271,6 +458,12 @@ local function meadow(ctx,scene)
     end
     local field={x=o.x,z=o.z,grassExtent=66,splat=mask,meadowMaterial=ctx.ground}
     function field.Height(x,z) return heights[key(x,z)] or o.y-128 end
+    function field.FireflyHeight(x,z)
+        local _,bank=waterCourse(x-o.x,z-o.z)
+        if not bank or bank<.5 or bank>3.6 or abs(x-o.x)<3.3 then return nil end
+        local h=heights[key(x,z)]
+        if h and shore(x-o.x,z-o.z)>2 then return h end
+    end
     function field.GrassAt(x,z) return density[key(x,z)] or 0 end
     function field.HasGround(x,z) return heights[key(x,z)]~=nil end
     local node=scene:CreateChild("TreeGrassHeight")
@@ -363,8 +556,8 @@ local function bedrock(ctx)
         end)
     end end
     for _,side in ipairs({-1,1}) do
-        local x=side==-1 and -29 or 9
-        chunk(ctx,"base","cascade_"..side,.5,{x,-15,-58},{x+20,2,9},true,function(b)
+        local x=side==-1 and -29 or 0
+        chunk(ctx,"base","cascade_"..side,.5,{x,-15,-58},{x+29,2,9},true,function(b)
             columns(b,function(cx,cz,i,k)
                 local bed,_,level=land(cx,cz)
                 if not level then return end
@@ -406,6 +599,13 @@ local function roots(ctx)
                     local deck=6.5+.25*min(12,floor(clamp((t-.045)/.91)*13))
                     top=min(top,deck-.75)
                 end
+                if z< -4 then
+                    for _,path in ipairs(walks) do
+                        local deck=pathHeight(path,x,z)
+                        if deck and deck<=2.5 then top=min(top,deck-.5) end
+                    end
+                end
+                if top<=terrain then return end
                 local grain=sin(side*3.8+t*9)
                 span(b,i,k,terrain-.5,top,grain>.65 and C.ridge or grain<-.6 and C.furrow or C.bark)
                 if rib<1.3 or side/half>.7 then
@@ -419,9 +619,9 @@ end
 -- Four directions in island coordinates; +depth is outwards from the sapwood.
 -- Only inhabited levels break the outer bark. The rest of the stair is inside.
 local PORCHES={
-    {q=3,door=18.5,y=21.5,shift=-6.5,name="west_lodge"},
-    {q=1,door=15.5,y=19,shift=-5.5,name="east_tea_house"},
-    {q=2,door=23,y=23,shift=0,name="north_study"},
+    {q=3,door=24.5,y=27.5,shift=-6.5,name="west_lodge"},
+    {q=1,door=21.5,y=25,shift=-5.5,name="east_tea_house"},
+    {q=2,door=23,y=25,shift=0,name="north_study"},
 }
 -- The access stair bends south as it climbs the back of its fork. All three
 -- porches still meet a flat landing on the inner spiral at the original radius.
@@ -434,7 +634,7 @@ local function approach(p,depth)
     return shift,p.door+.25*min(steps,floor(t*(steps+1))),halfWidth
 end
 local function bridgeHeight(z)
-    return 20+.25*min(24,max(0,floor((-z-7.5)/.5)))
+    return TEA_ENTRY+.25*min(24,max(0,floor((-z-7.5)/.5)))
 end
 local function axial(q,x,z)
     if q==0 then return x,-z end
@@ -443,25 +643,26 @@ local function axial(q,x,z)
     return -z,-x
 end
 local function threshold(x,z)
-    if z<0 and abs(x)<2.5 then return 20 end
+    if z<0 and abs(x)<2.5 then return TEA_ENTRY end
     for _,p in ipairs(PORCHES) do
         local side,depth=axial(p.q,x,z)
         if depth>0 and abs(side)<1.5 then return p.door end
     end
 end
+local joinery
 local function trunk(ctx)
-    for tier=0,4 do
+    for tier=0,5 do
         local f=2+6*tier
-        local extent=tier==0 and 15 or 10
+        local extent=tier==0 and 18 or 11.5
         chunk(ctx,"trunk","heartwood_"..tier,.25,{-extent,tier==0 and -1 or f-.5,-extent},
             {extent,f+6,extent},false,function(b)
             -- Precompute the leaning spine and root flare by height.
             local slices={}
             for j=0,b.ny-1 do
                 local y=b.lmin[2]+(j+.5)*b.s
-                local flare=6.35*clamp(1-max(0,y)/8)^1.8
+                local flare=7.4*clamp(1-max(0,y)/9)^1.8
                 slices[j]={y=y,x=.9*sin(.16*y)-.42*cos(.29*y),z=.65*sin(.18*y-.6),
-                    radius=7.42+.22*sin(.29*y)+flare}
+                    radius=9.28+.20*sin(.29*y)+flare-2*clamp((y-32)/6)}
             end
             columns(b,function(x,z,i,k)
                 local r=sqrt(x*x+z*z)
@@ -477,15 +678,18 @@ local function trunk(ctx)
                     local burr=clamp(1-abs(y-14)/4)*max(0,cos(2*a-.5))^8+
                         clamp(1-abs(y-22)/4)*max(0,cos(3*a+1.4))^8
                     local outer=s.radius+.32*grain+.58*burr
+                    local hall=z< -5.75 and abs(x)<5.5 and y>=2 and y<7.75
                     local arch=z<0 and abs(x)<3 and y>=2 and y<5+1.65*sqrt(max(0,1-(x/3)^2))
+                    local room=z< -5.5 and abs(x)<7.5 and y>=GUEST_Y and y<GUEST_Y+4.25
                     local door=portal and y>=portal and y<portal+2.75
                     local recess=r<6.05 and (y-f-rise+.625)%6<4.125
                     local m
-                    if (tier==0 or y>=f) and u*u+v*v<outer^2 and r>=3.875 and not (arch or door or recess) then
+                    if (tier==0 or y>=f) and u*u+v*v<outer^2 and r>=3.875 and not (arch or hall or door or recess or room) then
                         m=grain<-.56 and C.furrow or grain>.35 and C.ridge or C.bark
                     end
                     if y<f and r<2.25 then m=C.heartwood end
                     if tier==4 and r<5.95 and y<f and (rise<=2.25 or rise==6) then m=C.board end
+                    if m and r>=6 and y>=20 and joinery(x,y,z) then m=nil end
                     if portal and r>=5.75 and r<9.75 and y<portal and y>=portal-.5 then m=C.board end
                     if y<2 and y>=1.5 and abs(x)<3 and r>=5.95 and z<0 and z>=-15 then m=C.paver end
                     if m then b:Set(i,j,k,m) end
@@ -533,7 +737,10 @@ local function stairRamps(ctx)
         end
         local function ramp(a0,h0,a1,h1)
             local v=StairRamp.Create(ctx.world,at(a0,h0),at(a1,h1),halfW,.3,0)
-            if v then out[#out+1]=v end
+            if v then
+                v.material=Terrain.HiddenMaterial()
+                out[#out+1]=v
+            end
         end
         for decade=0,3 do
             local base=decade*10
@@ -568,9 +775,10 @@ local function stairFinish(ctx,scene)
     node.position=ctx.origin
     local g=node:CreateComponent("CustomGeometry")
     g:BeginGeometry(0,TRIANGLE_LIST)
+    local boardX=false
     local function quad(a,b,c,d,slot)
         local n=(b-a):CrossProduct(c-a):Normalized()
-        local color=Color(slot/255,0,0,1)
+        local color=Color(slot/255,0,boardX and 1 or 0,1)
         for _,v in ipairs({a,b,c,a,c,d}) do
             g:DefineVertex(v); g:DefineNormal(n); g:DefineColor(color)
         end
@@ -609,8 +817,51 @@ local function stairFinish(ctx,scene)
     for step=0,24 do
         local a,b=.18+.60*step/25,.18+.60*(step+1)/25
         local r,s=summitRadius(a),summitRadius(b)
-        tread(a*pi/2,b*pi/2,r-2.25,r+2.25,s-2.25,s+2.25,26+.25*step,
+        tread(a*pi/2,b*pi/2,r-2.25,r+2.25,s-2.25,s+2.25,ARENA_Y-6+.25*step,
             step%4==0 and C.boardLight or C.board,step>0 and .25 or 0,step<24 and .25 or 0)
+    end
+    local function box(x0,y0,z0,x1,y1,z1,slot)
+        local a,b,c,d=Vector3(x0,y1,z0),Vector3(x0,y1,z1),Vector3(x1,y1,z1),Vector3(x1,y1,z0)
+        local drop=Vector3(0,y1-y0,0)
+        local e,f,h,j=a-drop,b-drop,c-drop,d-drop
+        quad(a,b,c,d,slot); quad(j,h,f,e,slot)
+        quad(a,d,j,e,slot); quad(b,f,h,c,slot); quad(a,e,f,b,slot); quad(d,c,h,j,slot)
+    end
+    -- Trim over the quarter-metre structural frame gives the entrance its
+    -- exact 2.40 x 2.80 opening, including its physics reveal.
+    box(-1.25,2,-9.75,-1.20,4.80,-9.25,C.heartwood)
+    box(1.20,2,-9.75,1.25,4.80,-9.25,C.heartwood)
+    box(-1.25,4.80,-9.75,1.25,5,-9.25,C.heartwood)
+    for _,p in ipairs(walks) do
+        boardX=p.dx~=0
+        local function timber(t0,t1,s0,s1,y0,y1,slot)
+            local x=p.x+t0*p.dx+s0*p.dz
+            local z=p.z+t0*p.dz-s0*p.dx
+            local xx=p.x+t1*p.dx+s1*p.dz
+            local zz=p.z+t1*p.dz-s1*p.dx
+            box(min(x,xx),y0,min(z,zz),max(x,xx),y1,max(z,zz),slot)
+        end
+        if p.steps>=12 then
+            local begin=(p.run-p.steps*p.tread)*.5
+            for i=1,p.steps do
+                local t=begin+(i-1)*p.tread
+                local h=p.a+(p.b>=p.a and i or -i)*.25+.018
+                timber(t,t+p.tread,-2,2,h-.48,h,i%4==0 and C.boardLight or C.board)
+            end
+        end
+        -- One continuous timber per level run, including the dock approaches.
+        -- Open the endpoints where the walker crosses onto the next landing.
+        local start,level
+        for i=0,floor(p.run*4) do
+            local t=(i+.5)*.25
+            local x,z=p.x+p.dx*t+1.81*p.dz*p.rail,p.z+p.dz*t-1.81*p.dx*p.rail
+            local h=pathHeight(p,x,z)
+            if not railHere(p,x,z,h,t) then h=nil end
+            if h~=level then
+                if start then timber(start,t-.125,1.65*p.rail,1.98*p.rail,level+.99,level+1.10,C.rail) end
+                start,level=h and t-.125,h
+            end
+        end
     end
     g:Commit(); g.castShadows=true
     -- Reuse the physical trunk material, already bound to this palette bank.
@@ -626,15 +877,15 @@ local function galleryHeight(x,z,t)
     if t<=.38 then return select(2,approach(PORCHES[1],-x)) end
     if t>=.80 then return bridgeHeight(z) end
     local blend=(t-.38)/.42
-    local west=18.5+.25*clamp((-x-7.25)/6.5)*13
-    local south=20+clamp((-z-7.5)/12)*6
+    local west=PORCHES[1].door+.25*clamp((-x-7.25)/6.5)*13
+    local south=TEA_ENTRY+clamp((-z-7.5)/12)*6
     return .25*floor((west+(south-west)*blend)*4)
 end
 local function terrace(ctx,upper)
-    local f=upper and 26 or 18.5
+    local f=upper and ARENA_Y-6 or PORCHES[1].door
     local start=upper and 0 or -pi/2
     if upper then
-        chunk(ctx,"walkways","stair_collision_summit",.25,{-1,25,-24},{16,32,1},false,function(b)
+        chunk(ctx,"walkways","stair_collision_summit",.25,{-1,f-1,-24},{16,ARENA_Y,1},false,function(b)
             columns(b,function(x,z,i,k)
                 local t=math.atan(x,-z)/(pi/2)
                 if t<.18 or t>=.78 then return end
@@ -663,12 +914,130 @@ local function terrace(ctx,upper)
                     local crossesWest=not upper and abs(z-approach(PORCHES[1],-x))<2.8
                     if t>.23 and t<.76 and not crossesWest then
                         span(b,i,k,h+1,h+1.25,C.rail)
-                        span(b,i,k,h+.5,h+.75,C.heartwood)
+                        span(b,i,k,h+.5,h+.75,C.rail)
                         if (t*13)%1<.2 then span(b,i,k,h,h+1.5,C.beam) end
                     end
                 end
             end)
         end)
+end
+
+-- Hipped tile courses sweep upward at the four corners. The ridge is continuous
+-- along the long axis and each projecting course has a visible timber underside.
+local function tiledRoof(b,cx,cz,halfX,halfZ,eave,rise)
+    columns(b,function(x,z,i,k)
+        local u,v=abs(x-cx)/halfX,abs(z-cz)/halfZ
+        local slope=max(v,1-(1-u)*halfX/halfZ)
+        if slope>1 then return end
+        local h=eave+rise*(1-slope)^1.3+1.05*(u*v)^3
+        span(b,i,k,h-.25,h,C.heartwood)
+        span(b,i,k,h,h+.25,slope>.91 and C.tileEdge or C.tile)
+        if abs((x-cx)%1-.5)<.14 or slope<.10 then span(b,i,k,h+.25,h+.5,C.tileEdge) end
+    end)
+end
+
+-- South elevation. The arrival gate straddles the stone approach. The floor
+-- behind the guest screens continues into the excavated room and stair landing.
+local function southFront(ctx)
+    chunk(ctx,"walkways","welcome_gate",.25,{-7.75,-1,-18.75},{7.75,10.5,-9},false,function(b)
+        b:Box(-5.5,1.5,-17.5,5.5,2,-6,C.paver)
+        -- Inner gate in the bark reveal; an open two-storey hall behind it.
+        for _,x in ipairs({-1.75,1.25}) do b:Box(x,2,-9.75,x+.5,5.25,-9.25,C.beam) end
+        b:Box(-2,5,-10,2,5.5,-9,C.furrow)
+        for _,x in ipairs({-5.25,4.5}) do
+            b:Box(x,2,-9,x+.75,2.5,-6.75,C.board)
+            b:Box(x,3.75,-8.25,x+.75,4.5,-7.75,C.paper)
+        end
+        for _,x in ipairs({-5.5,-3.5,3.5,5.5}) do
+            for _,z in ipairs({-16.75,-11.5}) do
+                b:Box(x-.5,land(x,z)-.25,z-.5,x+.5,2.75,z+.5,C.homeAshlar)
+                b:Box(x-.25,2.75,z-.25,x+.25,7,z+.25,C.beam)
+                b:Box(x-.75,6.25,z-.5,x+.75,6.75,z+.5,C.heartwood)
+                b:Box(x-.50,6.25,z-.50,x+.5,6.5,z-.25,C.litTimber)
+            end
+        end
+        b:Box(-6.5,6.75,-17.25,6.5,7.25,-16.25,C.heartwood)
+        b:Box(-2,6.25,-17.5,2,7,-17.25,C.beam)
+        for _,x in ipairs({-4.5,4.5}) do
+            b:Box(x-.125,5.5,-17,x+.125,6.75,-16.75,C.beam)
+            b:Box(x-.5,4.5,-17.25,x+.5,5.5,-16.5,C.paper)
+            b:Box(x-.625,5.5,-17.5,x+.625,5.75,-16.25,C.tile)
+        end
+        tiledRoof(b,0,-14,7.75,4.5,7.25,2.25)
+    end)
+    chunk(ctx,"walkways","waterside_pavilion",.25,{11.75,-1,-25.25},{18.25,9,-18},false,function(b)
+        for _,x in ipairs({12.75,17.25}) do for _,z in ipairs({-24,-19}) do
+            b:Box(x-.25,land(x,z)-.25,z-.25,x+.25,6.25,z+.25,C.beam)
+            b:Box(x-.5,5.75,z-.5,x+.5,6.25,z+.5,C.heartwood)
+            b:Box(x-.25,5.25,z-.25,x+.25,5.75,z+.25,C.paper)
+        end end
+        tiledRoof(b,15,-21.5,3.25,3.75,6.25,1.75)
+    end)
+    chunk(ctx,"walkways","observatory",.25,{-29,25.5,-9.5},{-23,29.5,-3.5},false,function(b)
+        b:Box(-29,27,-9.5,-25.5,27.5,-3.5,C.board)
+        b:Box(-29,28.25,-9.5,-28.75,28.5,-3.5,C.rail)
+        for _,z in ipairs({-9.375,-3.625}) do
+            b:Box(-29,28.25,z-.125,-27.5,28.5,z+.125,C.rail)
+            for _,x in ipairs({-28.75,-27.75}) do
+                b:Box(x-.125,26.75,z-.125,x+.125,28.5,z+.125,C.beam)
+            end
+        end
+        b:Cylinder(-28,-6.5,.5,27.5,28,C.heartwood)
+        b:Cylinder(-28,-6.5,.75,28,28.25,C.inlay)
+    end)
+    local f=GUEST_Y
+    chunk(ctx,"walkways","balcony_planters",.25,{-6,f-.5,-16.25},{6,f+.5,-14.75},false,function(b)
+        for _,x in ipairs({-5.5,5.5}) do
+            b:Box(x-.5,f-.5,-16.25,x+.5,f,-14.75,C.heartwood)
+            b:Box(x-.5,f,-16.25,x+.5,f+.5,-15,C.homeAshlar)
+            b:Box(x-.25,f+.25,-16,x+.25,f+.5,-15.25,C.soil)
+        end
+    end)
+    chunk(ctx,"walkways","guest_rooms",.25,{-10,f-3,-15.75},{10,f+6.5,-5.5},false,function(b)
+        b:Box(-9,f-.5,-15,9,f,-6,C.board)
+        b:Box(-1.25,f-.5,-6.25,1.25,f,-5.75,C.board)
+        for x=-8,8,2 do
+            b:Box(x-.25,f-.75,-15.25,x+.25,f-.5,-6,C.heartwood)
+            for j=0,17 do
+                local z=-14.5+j*.25
+                local h=f-.75-j*.25
+                b:Box(x-.375,h-.5,z,x+.375,h,z+.25,C.heartwood)
+            end
+        end
+        for _,x in ipairs({-8.5,8.25}) do
+            b:Box(x,f,-11.25,x+.25,f+3.75,-6,C.board)
+            b:Box(x,f+.75,-10.75,x+.25,f+3.25,-7,C.paper)
+            if x>0 then b:Box(x,f+1,-14.75,x+.25,f+1.25,-11,C.rail) end
+        end
+        -- Low sleeping platforms in the recessed side bays leave the central
+        -- aisle open from the spiral landing to the balcony door.
+        for _,side in ipairs({-1,1}) do
+            local x=side*5.5
+            b:Box(x-1.25,f,-9.5,x+1.25,f+.5,-7.75,C.beam)
+            b:Box(x-1.25,f+.5,-9.5,x+1.25,f+.75,-7.75,C.boardLight)
+            b:Box(x+.5*side-.375,f+.75,-9.25,x+.5*side+.375,f+1,-8,C.tileEdge)
+        end
+        -- Seven window bays on each side of the two-metre door.
+        for _,side in ipairs({-1,1}) do
+            local x0,x1=side<0 and -8.5 or 1,side<0 and -1 or 8.5
+            b:Box(x0,f,-11.25,x1,f+.75,-10.75,C.heartwood)
+            b:Box(x0,f+.75,-11,x1,f+3.75,-10.75,C.paper)
+            for n=1,8 do
+                local x=side*(n+.125)
+                b:Box(x-.125,f,-11.25,x+.125,f+3.75,-10.5,C.beam)
+            end
+            for _,h in ipairs({1.5,2.75}) do b:Box(x0,f+h,-11.25,x1,f+h+.25,-10.5,C.beam) end
+        end
+        b:Box(-1.25,f+2.5,-11.25,1.25,f+3.75,-10.75,C.heartwood)
+        b:Box(-9,f+3.75,-11.5,9,f+4,-10.5,C.beam)
+        for x=-8,8,4 do
+            if x~= -8 then b:Box(x-.25,f,-15,x+.25,f+3.75,-14.5,C.beam) end
+            b:Box(x-.625,f+3.25,-15.25,x+.625,f+3.75,-14.25,C.heartwood)
+            b:Box(x-.5,f+3,-14.75,x+.5,f+3.25,-14.5,C.litTimber)
+        end
+        for _,h in ipairs({.5,1}) do b:Box(-7.75,f+h,-15,9,f+h+.25,-14.75,C.rail) end
+        tiledRoof(b,0,-11,10,4.75,f+4,2)
+    end)
 end
 
 -- The local +Z axis runs outwards from the trunk to the tip of the porch.
@@ -677,7 +1046,7 @@ local function pavilion(ctx,p)
     -- Local +X points toward world +Z on the west porch, -Z on the east.
     local handed=q==1 and -1 or 1
     local offset=Vector3(0,0,p.shift)
-    chunk(ctx,"walkways",p.name,.25,{-10,p.door-3,5.75},{10,f+7,22.5},false,function(b)
+    chunk(ctx,"walkways",p.name,.25,{-10,p.door-3,5.75},{10,f+15,23.75},false,function(b)
         columns(b,function(x,z,i,k)
             if z>15 then return end
             local center,h,halfWidth=approach(p,z)
@@ -712,61 +1081,92 @@ local function pavilion(ctx,p)
         end
         -- One enclosed sleeping lodge, one open tea pavilion and a rear study.
         -- Side screens face sideways into the landscape, outside the walking lane.
-        if q~=1 then
-            for _,x in ipairs({-3.5,3.25}) do
-                b:Box(x,f,15,x+.25,f+.75,20.25,C.beam)
-                b:Box(x,f+.75,15,x+.25,f+3.5,20.25,q==3 and C.paper or C.board)
-                for z=15,20 do b:Box(x-.125,f+.75,z,x+.375,f+3.5,z+.25,C.beam) end
-                b:Box(x-.125,f+2,15,x+.375,f+2.25,20.25,C.beam)
+        for _,x in ipairs({-3.5,3.25}) do
+            local sideDoor=(q==3 and x<0) or (q==1 and x>0)
+            b:Box(x,f,15,x+.25,f+3.75,20.25,C.beam)
+            if not sideDoor then
+                for _,z in ipairs({15.25,17.75}) do
+                    b:Box(x,f+.75,z,x+.25,f+3.25,z+2,C.paper)
+                    b:Box(x,f+2,z,x+.25,f+2.25,z+2,C.rail)
+                    b:Box(x,f+.75,z+.875,x+.25,f+3.25,z+1.125,C.heartwood)
+                end
+            end
+        end
+        if q==1 then
+            -- A low tea table against the open end of each side screen.
+            for _,x in ipairs({-2.75,2.75}) do
+                b:Box(x-.25,f,17,x+.25,f+.75,18,C.beam)
+                b:Box(x-.5,f+.75,16.75,x+.5,f+1,18.25,C.boardLight)
             end
         end
         -- Rear wall, luminous paper screens and a timber transom above the entry.
-        b:Box(-3.5,f,20.25,3.5,f+.75,20.75,C.heartwood)
-        b:Box(-3.5,f+.75,20.25,3.5,f+3.5,20.5,C.paper)
-        for x=-3,3 do b:Box(x-.125,f+.75,20,x+.125,f+3.5,20.75,C.beam) end
-        for _,h in ipairs({1.5,2.5,3.25}) do b:Box(-3.5,f+h,20,3.5,f+h+.25,20.75,C.beam) end
+        b:Box(-3.5,f,20.25,3.5,f+3.75,20.75,C.heartwood)
+        for _,x in ipairs({-3.25,2}) do
+            b:Box(x,f+.75,20.25,x+1.25,f+3.25,20.75,C.paper)
+            b:Box(x,f+2,20.25,x+1.25,f+2.25,20.75,C.rail)
+        end
         for _,x in ipairs({-1.25,1}) do b:Box(x,f,14.5,x+.25,f+2.75,15,C.heartwood) end
         b:Box(-1.5,f+2.5,14.5,1.5,f+2.75,15,C.rail)
-        columns(b,function(x,z,i,k)
-            local u,v=abs(x)/4.9,abs(z-17.5)/4.5
-            local d=max(u,v)
-            if d>1 then return end
-            local pitch=q==3 and (1-u)*(1-.45*v) or (1-d)^1.35
-            local h=f+3.8+2.65*pitch+1.25*(u*v)^3
-            span(b,i,k,h,h+.5,d>.88 and C.tileEdge or (floor(x*1.6)%3==0 and C.furrow or C.tile))
-        end)
-        b:Box(-.75,f+6.25,17.25,.75,f+6.75,17.75,C.tileEdge)
+        if q==3 or q==1 then
+            -- Glazed side doors lead to the lift/gallery and keep the hearth lane open.
+            local side=q==3 and -3.5 or 3.5
+            b:Carve(side-.5,f,16,side+.5,f+2.75,20)
+            if q==3 then
+                b:Carve(-2,f,19.75,2,f+2.75,21)
+                -- Exposed living crotch passes through a floor collar in one side bay.
+                b:Cylinder(2.75,18,.75,f-.6,f+.8,C.ridge)
+                b:Cylinder(2.75,18,.5,f+.8,f+1.25,C.bark)
+            end
+        end
+        if q==3 then
+            tiledRoof(b,0,17.5,5.75,5.25,f+4,1.75)
+            b:Box(-2.75,f+4.75,15,2.75,f+6.75,20,C.beam)
+            for _,x in ipairs({-2.75,2.5}) do
+                b:Box(x,f+5.5,15.25,x+.25,f+6.5,19.75,C.paper)
+                b:Box(x-.125,f+5.5,17.25,x+.375,f+6.5,17.75,C.beam)
+            end
+            tiledRoof(b,0,17.5,4.5,4,f+6.75,2)
+            b:Box(-2,f+7.5,15.75,2,f+10.5,19.25,C.heartwood)
+            for _,x in ipairs({-2,1.75}) do
+                b:Box(x,f+8.5,16,x+.25,f+10,19,C.paper)
+                b:Box(x-.125,f+8.5,17.25,x+.375,f+10,17.75,C.beam)
+            end
+            tiledRoof(b,0,17.5,3.5,3.25,f+10.5,2.25)
+        else
+            tiledRoof(b,0,17.5,5,4.5,f+4,2.5)
+        end
+        for _,x in ipairs({-3.75,3.5}) do
+            b:Box(x,f+3.5,15,x+.25,f+3.75,20,C.litTimber)
+        end
     end,offset,180-q*90)
 end
 
-local function pavers(x,z)
-    local row=floor(z)
-    local u=x+(row%2)*.75
-    if u%1.5<.24 or z%1<.24 then return C.grout end
-    return Noise.Hash2(floor(u/1.5),row)>.62 and C.paverLight or C.paver
-end
 local function medallion(x,z,radius)
     local r=sqrt(x*x+z*z)
     if r>radius then return end
     local a=sector(x,z)
     if abs(r-radius+.6)<.16 or abs(r-radius*.47)<.14 or r<.5 then return C.inlay end
     if r>radius*.54 and r<radius*.76 and abs(sin(a*4+(r/radius-.55)*5))<.16 then return C.inlay end
-    return pavers(x,z)
+    return C.paving
+end
+
+local function gateStep(z)
+    return min(2,max(0,floor(abs(z+26)/.75)*.25))
 end
 
 local function landing(ctx)
-    chunk(ctx,"perch","carved_dais",.25,{-5.75,23.75,PERCH_Z-5.75},{5.75,26,PERCH_Z+5.75},false,function(b)
+    chunk(ctx,"perch","carved_dais",.25,{-PERCH_RADIUS,-1,PERCH_Z-PERCH_RADIUS},{PERCH_RADIUS,PERCH_Y,PERCH_Z+PERCH_RADIUS},false,function(b)
         columns(b,function(x,z,i,k)
             local dz=z-PERCH_Z
             local r=sqrt(x*x+dz*dz)
-            local m=medallion(x,dz,5.75)
+            local m=medallion(x,dz,PERCH_RADIUS)
             if not m then return end
-            span(b,i,k,23.75+floor(r*.27)*.5,25.25,C.grout)
-            span(b,i,k,25.25,25.75,(r>5 and floor(sector(x,dz)*18/pi)%3==0) and C.inlay or C.paver)
-            span(b,i,k,25.75,26,m)
+            span(b,i,k,min(land(floor(x*2)*.5+.25,floor(z*2)*.5+.25),1),1.25,C.grout)
+            span(b,i,k,1.25,1.75,(r>5 and floor(sector(x,dz)*18/pi)%3==0) and C.inlay or C.paver)
+            span(b,i,k,1.75,PERCH_Y,m)
         end)
     end)
-    chunk(ctx,"perch","high_bridge",.25,{-2.5,19,-22},{2.5,28,-5.75},false,function(b)
+    chunk(ctx,"walkways","high_bridge",.25,{-2.5,TEA_ENTRY-1,-23},{2.5,ARENA_Y-4,-5.75},false,function(b)
         columns(b,function(x,z,i,k)
             local h=bridgeHeight(z)
             span(b,i,k,h-.75,h-.25,C.beam)
@@ -777,23 +1177,32 @@ local function landing(ctx)
             end
         end)
     end)
-    chunk(ctx,"walkways","crown_arena",.25,{-8,30,-8},{14,32,8},false,function(b)
+    chunk(ctx,"walkways","crown_arena",.25,{-8,ARENA_Y-2,-8},{14,ARENA_Y,8},false,function(b)
         columns(b,function(x,z,i,k)
             local m=medallion(x,z,8)
             if m then
                 local r=sqrt(x*x+z*z)
-                span(b,i,k,30+floor(r/3)*.25,31.5,C.heartwood)
-                span(b,i,k,31.5,31.75,C.paver)
-                span(b,i,k,31.75,32,m)
+                span(b,i,k,ARENA_Y-2+floor(r/3)*.25,ARENA_Y-.5,C.heartwood)
+                span(b,i,k,ARENA_Y-.5,ARENA_Y-.25,C.paver)
+                span(b,i,k,ARENA_Y-.25,ARENA_Y,m)
             elseif x>0 and abs(z)<1.75 then
-                span(b,i,k,31.5,32,C.boardLight)
+                span(b,i,k,ARENA_Y-.5,ARENA_Y,C.boardLight)
             end
         end)
     end)
-    chunk(ctx,"base","moss_gate_steps",.25,{-3.25,-.75,-34},{3.25,2,-5.75},false,function(b)
+    chunk(ctx,"perch","stream_bridge",.25,{-2.75,0,PERCH_Z+4},{2.75,3.5,-32},false,function(b)
+        b:Box(-2.5,1.5,PERCH_Z+4,2.5,1.75,-32,C.heartwood)
+        b:Box(-2.5,1.75,PERCH_Z+4,2.5,2,-32,C.paving)
+        for _,x in ipairs({-2.5,2.25}) do
+            b:Box(x,1.25,PERCH_Z+4,x+.25,1.5,-32,C.beam)
+            b:Box(x,3,PERCH_Z+5,x+.25,3.25,-32,C.rail)
+            for z=-37,-32,2 do b:Box(x,1.75,z,x+.25,3.5,z+.25,C.beam) end
+        end
+    end)
+    chunk(ctx,"base","moss_gate_steps",.25,{-3.25,-1,-32},{3.25,2,-5.75},false,function(b)
         columns(b,function(x,z,i,k)
-            local y=min(2,max(0,floor((z+26)/.75)*.25))
-            local stone=pavers(x,z)
+            local y=gateStep(z)
+            local stone=C.paving
             if abs(x)>2.25 and Noise.Value2(x*.4,z*.6,52)>.47 then stone=C.moss end
             span(b,i,k,-.75,y,stone)
         end)
@@ -816,9 +1225,10 @@ local function addShoot(branch,t,b,c,d,r0,r1)
     return curve
 end
 
-local function joinery(x,y,z)
+joinery=function(x,y,z)
+    if exteriorClear(x,y,z) then return true end
     if x*x+z*z<6.35^2 then return true end
-    if x*x+z*z<8.6^2 and y>=32 and y<37.5 then return true end
+    if x*x+z*z<8.6^2 and y>=ARENA_Y-.5 and y<ARENA_Y+5.5 then return true end
     local t=(math.atan(x,-z)+pi/2)/(pi/2)
     local radius=sqrt(x*x+z*z)
     if t>=-.115 and t<=1.115 and abs(radius-10.75)<2.65 then
@@ -830,15 +1240,15 @@ local function joinery(x,y,z)
         local u=clamp(angle)
         local centre=11.75+10.25*(1-u*u*(3-2*u))
         if abs(radius-centre)<2.7 then
-            local h=26+.25*min(24,floor(clamp((angle-.18)/.60)*25))
+            local h=ARENA_Y-6+.25*min(24,floor(clamp((angle-.18)/.60)*25))
             if y>=h-.55 and y<h+3.4 then return true end
         end
     end
-    if abs(x)<2.8 and z<0 and z>-22 then
+    if abs(x)<2.8 and z<0 and z>-24 then
         local h=bridgeHeight(z)
         if y>=h-.55 and y<h+3.5 then return true end
     end
-    if x*x+(z-PERCH_Z)^2<6^2 and y>=25.875 and y<30 then return true end
+
     for _,p in ipairs(PORCHES) do
         local side,depth=axial(p.q,x,z)
         local lateral=p.q==2 and side or z
@@ -900,27 +1310,28 @@ local function scaffold()
         addShoot(branch,t,b,c,tip,1.6,.85)
         -- The shoot enters through the lower skin of its own fan. Smaller
         -- lobes overlap the shoulder instead of repeating one level ellipsoid.
-        local cy=tip[2]+ry*.64
+        local summit=ry>12
+        local cy=summit and 47.5 or tip[2]+ry*.52
         local seed=#clouds+11
         clouds[#clouds+1]={tip[1],cy,tip[3],rx,ry,rz,warm}
-        for bud=1,5 do
-            local a=seed*1.17+bud*TAU/5
-            local scale=.40+.15*Noise.Hash2(seed,bud)
-            clouds[#clouds+1]={tip[1]+.63*rx*cos(a),cy+.17*ry*sin(a*2+.8),
-                tip[3]+.66*rz*sin(a),rx*scale,ry*(scale+.13),rz*scale,
-                bud==4 and not warm or (bud~=4 and warm)}
+        for bud=1,9 do
+            local a=seed+bud*TAU/9
+            local w=.28+.17*Noise.Hash2(seed,bud)
+            local lift=summit and (-.07+.22*sin(a*2+seed)) or .25+.42*sin(a*2+seed)
+            clouds[#clouds+1]={tip[1]+.78*rx*cos(a),cy+ry*lift,
+                tip[3]+.78*rz*sin(a),rx*w,ry*(w+.14),rz*w,warm and bud%6~=0}
         end
     end
-    local sw=main("southwest_bough","trunk",{-5.5,12.5,-2.75},{-8,13,-5.5},
-        {-14.5,17.5,-12.75},{-19.25,23.5,-13.75},2.4,1.85,.45)
-    local se=main("southeast_bough","trunk",{5.75,12.75,-2.5},{9,13,-3.5},
-        {17,17.25,-8},{20,21.25,-11.5},2.3,1.8,.68)
-    local nw=main("northwest_bough","trunk",{-5,15.5,3.75},{-8,16.25,7.75},
-        {-12.25,23,13.5},{-18,28.25,15},2.4,1.8,.76)
-    local ne=main("northeast_bough","trunk",{5,16.5,4.75},{8,16.75,9.5},
-        {13.5,24.5,11},{18,28.75,15.5},2.3,1.8,.67)
-    local south=main("south_perch_bough","perch",{-.5,16,-6.75},{-1.75,17.75,-12},
-        {-.5,23.25,-18.5},{0,24.5,-24.5},2.25,2.15,.72)
+    local sw=main("southwest_bough","trunk",{-5.5,22.5,-2.75},{-8,23,-5.5},
+        {-14.5,27.5,-12.75},{-19.25,33.5,-13.75},2.4,1.85,.45)
+    local se=main("southeast_bough","trunk",{5.75,22.75,-6},{10,23,-11},
+        {17,29,-11.5},{22.75,32.5,-13.75},2.3,1.8,.93)
+    local nw=main("northwest_bough","trunk",{-5,24.5,3.75},{-8,25.25,7.75},
+        {-12.25,32,13.5},{-18,37.25,15},2.4,1.8,.76)
+    local ne=main("northeast_bough","trunk",{5,25.5,4.75},{8,25.75,9.5},
+        {13.5,33.5,11},{18,37.75,15.5},2.3,1.8,.67)
+    local south=main("south_bough","trunk",{-3,25,-6.75},{-4.75,25.5,-12},
+        {-7.5,30,-18},{-6.75,36.25,-23.75},2.25,2.15,.72)
 
     -- Split each southern limb into two continuous timber saddles. Each
     -- saddle passes through the inner and outer column foot on its side.
@@ -952,27 +1363,24 @@ local function scaffold()
         parent.wood[#parent.wood+1]=ridge
     end
 
-    leafy(sw,.83,{-27,26,-12},{-35,30,-7},{-40.5,32,-8},11.25,5.4,10,true)
-    leafy(sw,1,{-23,26,-20},{-25,30,-25},{-29,32.5,-27},12,5.5,10,false)
-    leafy(sw,1,{-27,26,-15},{-28,33,-5},{-24,35.5,-1},13,6.1,12,false)
-    leafy(sw,.84,{-17,29,-14},{-15,34,-17},{-13,36,-18.5},13,5.4,12,true)
-    leafy(se,.95,{26,26,-13},{34,31,-9},{40,32,-7},11.85,5.2,10,false)
-    leafy(se,1,{24,25,-19},{30,30,-22},{29.5,32,-25},11,5.7,12,true)
-    leafy(se,1,{29,24,-15},{30,32,-3},{23,35,3},13,6.4,13,true)
-    leafy(se,.88,{18,26,-16},{17,32,-18},{13,35,-17},12.5,5.8,11,false)
-    leafy(nw,.80,{-24,28,14},{-34,31,13},{-37.5,32,13},12.2,5.5,12,false)
-    leafy(nw,1,{-22,30,22},{-26,32,26},{-25,33,29},12,5.8,10.5,true)
-    leafy(nw,.72,{-15,32,14},{-13,36,12},{-12,38.5,10},13,5.8,12,true)
-    leafy(nw,.89,{-16,32,23},{-10,33,33},{-6,33,34},13,5.6,10,false)
-    leafy(ne,.85,{25,29,14},{32,32,16},{38,32,14},12,5.5,12,true)
-    leafy(ne,1,{21,31,22},{24,32,29},{21,33,31},13,5.4,11,false)
-    leafy(ne,.72,{16,32,15},{16,35,14},{13,37.5,15},12,5.7,13,false)
-    leafy(ne,.72,{13,33,15},{7,38,13},{-.5,39.65,9},13,5.6,12,true)
-    leafy(ne,.9,{18,32,18},{10,34,25},{4,35.5,25},11,5.3,12,true)
-    leafy(south,.68,{-6,25,-23},{-12,30,-32},{-13,32.5,-34.5},11,5,9.5,true)
-    leafy(south,.81,{6,24,-25},{9,29,-33},{10,32,-34},11.5,5.4,10,false)
-    addShoot(south,.83,{-2,23,-23},{-2.5,23.8,-25.5},{-2.75,24.5,-28},1.6,1.35)
-    addShoot(south,.85,{1.75,23,-24},{3,24,-25},{3,24.5,-27.5},1.65,1.4)
+    -- A separate living tip enters every wing, including the low, green drip line.
+    leafy(sw,.86,{-27,34,-11},{-34,35,-7},{-39,35.5,-8},11.5,4.1,10,false)
+    leafy(sw,1,{-23,36,-18},{-26,40,-19},{-27,38.75,-20},12,7.1,10,true)
+    leafy(sw,.90,{-16,34,-10},{-16,35,-6},{-18,36,-4},7,4.7,6,true)
+    leafy(se,1,{26,32,-14},{33,36,-9},{39,37,-7},12,4.5,10,false)
+    leafy(se,.92,{22,34,-14},{26,39,-18},{25,38.25,-19},12,7.4,11,true)
+    leafy(nw,.82,{-22,35,17},{-31,38,15},{-37.5,36.5,14},11,4.2,11,false)
+    leafy(nw,1,{-20,38,21},{-23,39,22},{-22,39.5,21},13,6.9,11,true)
+    leafy(nw,.86,{-16,36,23},{-9,36,30},{-7,36,32.5},12,4.7,11,false)
+    leafy(ne,.84,{25,36,16},{33,39,18},{38,37.5,17},11,4.5,11,false)
+    leafy(ne,1,{20,39,20},{23,40,22},{24,39.25,20},12,7.0,12,true)
+    leafy(ne,.9,{17,38,22},{12,36,29},{10,35.5,32.5},10,4,10,false)
+    leafy(south,1,{-8,38,-26},{-12,36,-30},{-13,34.5,-32},12,4.3,10,false)
+    leafy(south,1,{-2,38,-26},{6,37,-29},{10,36.5,-32.5},10.5,4.1,10,false)
+    -- Rounded central summit and two shoulders, above the fighting floor.
+    leafy(ne,.71,{10,40,13},{3,44,8},{0,46,3},15.75,14,13.5,true)
+    leafy(nw,.79,{-10,40,14},{-7,43,10},{-9,44,8},10,6.6,9,true)
+    leafy(ne,.94,{15,46,13},{12,48,-2},{7,44,-4},9,6.9,9,true)
     return branches,clouds
 end
 local function boughs(ctx)
@@ -988,11 +1396,22 @@ local function boughs(ctx)
         end
         chunk(ctx,branch.group,branch.name,.5,lo,hi,false,function(b)
             for _,curve in ipairs(branch.wood) do grow(b,curve) end
+            -- Recess a warm timber into the underside of each living socket.
+            local socket=at(branch.spine,.36)
+            for dx=-1.5,1.5,.5 do for dz=-.5,.5,.5 do
+                local i=floor((socket[1]+dx-b.lmin[1])/b.s)
+                local k=floor((socket[3]+dz-b.lmin[3])/b.s)
+                if i>=0 and i<b.nx and k>=0 and k<b.nz then
+                    for j=0,b.ny-1 do
+                        if b.grid:IsSolid(i,j,k) then b:Set(i,j,k,C.litTimber);break end
+                    end
+                end
+            end end
         end)
         local hook=at(branch.spine,branch.lantern)
         local x,y,z=hook[1],hook[2],hook[3]
         chunk(ctx,"canopy","amber_"..branch.name,.25,{x-1.5,y-6,z-1.5},{x+1.5,y,z+1.5},true,function(b)
-            b:Cylinder(x,z,.50,y-2,y-.75,C.beam)
+            b:Cylinder(x,z,.50,y-2,y-.75,C.litTimber)
             b:Box(x-.14,y-3.5,z-.14,x+.14,y,z+.14,C.beam)
             b:Cylinder(x,z,1.1,y-3.75,y-3.5,C.tile)
             for ring=0,5 do
@@ -1016,21 +1435,36 @@ local function crown(ctx,clouds)
                p[3]+p[6]+2>z0 and p[3]-p[6]-2<z0+tile then near[#near+1]=p end
         end
         if #near>0 then
-            chunk(ctx,"canopy","leaf_cloud_"..ix.."_"..iz,.5,{x0,28,z0},{x0+tile,51,z0+tile},true,function(b)
+            chunk(ctx,"canopy","leaf_cloud_"..ix.."_"..iz,.5,{x0,29,z0},{x0+tile,63,z0+tile},true,function(b)
                 columns(b,function(x,z,i,k)
                     local detail=Noise.Value2(x*.70,z*.70,76)-.5
                     local patch=Noise.Value2(x*.21,z*.21,44)
-                    local lower,upper=60,0
+                    local lower,upper=math.huge,0
                     local hits={}
-                    local floorY=x*x+z*z<11^2 and 38 or 29.5
+                    -- The upper battle floor and the open side of the tea-house ridge get daylight.
+                    local inArena=x*x+z*z<8.6^2
+                    local ridgePocket=((x+17.5)/4.8)^2+((z+7.8)/3.6)^2
+                    local wave=1.25*sin(x*.64+sin(z*.35))+.8*cos(z*.83+x*.18)
+                    local floorY=inArena and 44+.3*wave or -math.huge
+                    -- Lift the lower leaf surface over the last curved flight and
+                    -- its landing. The half-metre leaves straddle finer stair cells.
+                    local turn=math.atan(x,-z)/(pi/2)
+                    if turn>=-.09 and turn<=1.09 and abs(sqrt(x*x+z*z)-summitRadius(turn))<=2.75 then
+                        local deck=ARENA_Y-6+6*clamp((turn-.18)/.60)
+                        floorY=max(floorY,deck+3.75)
+                    end
                     for _,p in ipairs(near) do
                         local u,v=(x-p[1])/p[4],(z-p[3])/p[6]
                         local q=u*u+v*v
                         local chord=1-q+.10*detail
                         if chord>0 then
-                            local center=p[2]+.75*(patch-.5)
+                            local center=p[2]+1.3*(patch-.5)+.55*wave
+                            if p[2]<40 then center=center+.6 end
                             local dy=p[5]*sqrt(chord)
                             local bottom,top=max(floorY,center-dy),center+dy
+                            if ridgePocket<1 and center<45 then
+                                top=min(top,34+4*ridgePocket)
+                            end
                             if top>bottom then
                                 local inner=1-(u*p[4]/(p[4]-1.35))^2-(v*p[6]/(p[6]-1.35))^2+.10*detail
                                 hits[#hits+1]={bottom,top,center,inner>0 and (p[5]-1.35)*sqrt(inner) or 0,p[7]}
@@ -1045,12 +1479,12 @@ local function crown(ctx,clouds)
                         local dominant,depth
                         for _,h in ipairs(hits) do
                             if y>=h[1] and y<=h[2] then
-                                if y>floorY+1 and abs(y-h[3])<h[4] then dominant=nil; break end
+                                if y>floorY+.5 and abs(y-h[3])<h[4] then dominant=nil; break end
                                 local d=min(y-h[1],h[2]-y)
                                 if not depth or d>depth then dominant,depth=h,d end
                             end
                         end
-                        if dominant then
+                        if dominant and not exteriorClear(x,y,z) then
                             local shade=patch+.45*detail+.19*(y-dominant[3])
                             local m
                             if dominant[5] then
@@ -1062,34 +1496,130 @@ local function crown(ctx,clouds)
                             b:Set(i,j,k,m)
                         end
                     end
-                    -- Fronds hang from pockets around the outer drip line.
-                    -- Quantised tendrils taper to a single cell below broader cuffs.
-                    local r=(x/43)^2+(z/39)^2
-                    if r>.74 and lower<36 and j0<=j1 then
-                        local fringe=Noise.Value2(x*.50,z*.50,119)
-                        if fringe>.65 and Noise.Hash2(floor(x*2),floor(z*2))>.32 then
-                            local drop=1+5*clamp((fringe-.65)/.27)+patch
-                            span(b,i,k,max(28,lower-drop),min(upper,lower+.55),fringe>.80 and C.leafDeep or C.leafFern)
-                        end
-                    end
                 end)
             end)
         end
     end end
 end
 
--- Keep the meadow itself open. The small trees on the rim use the same
--- bark, leaf relief, ambient occlusion and camera fade as the home orchard.
-local function gardens(ctx,scene)
-    local foliage=require("ruins.HomeTrees")
-    local field=ctx.field
-    for i,p in ipairs({{-36,-18,4.4},{-40,9,5.2},{-28,30,3.6},{-8,36,4.3},
-            {21,34,5},{38,15,4.2},{41,-11,3.8},{30,-30,4.7},{-32,-32,3.2}}) do
-        local x,z,h=ctx.origin.x+p[1],ctx.origin.z+p[2],p[3]
-        local y=field.Height(x,z)
-        foliage.Tree(scene,x,y-.13,z,{h=h,r=.51*h,trunk=.19+.025*h,
-            lean=.36,leanA=i*2.4,gold=i==3 or i==7,seed=729+i*37})
+-- Octagonal cross-sections shave the four timber arrises. One static draw
+-- contains all braces and their through-pegs; the running surfaces stay clear.
+local function corbels(ctx,scene)
+    local node=scene:CreateChild("TreeCorbels")
+    node.position=ctx.origin
+    local g=node:CreateComponent("CustomGeometry")
+    g:BeginGeometry(0,TRIANGLE_LIST)
+    local section={{-1,-.68},{-.68,-1},{.68,-1},{1,-.68},{1,.68},{.68,1},{-.68,1},{-1,.68}}
+    local function beam(a,b,width,height,slot)
+        local axis=(b-a):Normalized()
+        local side=abs(axis.y)>.98 and Vector3(1,0,0) or axis:CrossProduct(Vector3.UP):Normalized()
+        local up=axis:CrossProduct(side):Normalized()
+        local start,finish={},{}
+        local color=Color(slot/255,0,0,1)
+        for i,p in ipairs(section) do
+            local offset=side*(p[1]*width*.5)+up*(p[2]*height*.5)
+            start[i],finish[i]=a+offset,b+offset
+        end
+        local function triangle(p,q,r)
+            local n=(q-p):CrossProduct(r-p):Normalized()
+            for _,v in ipairs({p,q,r}) do
+                g:DefineVertex(v);g:DefineNormal(n);g:DefineColor(color)
+                -- Grain axis of this particular member; the material is shared.
+                g:DefineTexCoord(Vector2(math.atan(axis.z,axis.x),math.asin(axis.y)))
+            end
+        end
+        for i=1,8 do
+            local j=i%8+1
+            triangle(start[i],start[j],finish[j]);triangle(start[i],finish[j],finish[i])
+            triangle(a,start[j],start[i]);triangle(b,finish[i],finish[j])
+        end
     end
+    local count=0
+    local function bracket(x,y,z,dx,dz,reach)
+        local top=Vector3(x,y-.52,z)
+        local out=Vector3(dx,0,dz)
+        local pin=Vector3(-dz,0,dx)*.23
+        local heel=top-out*reach-Vector3.UP*reach
+        beam(heel,top,.34,.40,C.rail)
+        beam(heel-Vector3.UP*.14,top-out*reach+Vector3.UP*.25,.37,.39,C.beam)
+        beam(top-out*(reach+.22),top+out*.32,.42,.28,C.rail)
+        for _,point in ipairs({heel+Vector3.UP*.10,top-out*.20}) do beam(point-pin,point+pin,.14,.14,C.heartwood) end
+        count=count+1
+    end
+    for x=-7.5,7.5,2.5 do bracket(x,GUEST_Y,-15,0,-1,2) end
+    for _,p in ipairs(PORCHES) do
+        local x,z=p.q==3 and -1 or p.q==1 and 1 or 0,p.q==2 and 1 or 0
+        for i=-2.5,2.5,2.5 do bracket(21*x+i*z,p.y,p.shift+21*z+i*x,x,z,1.8) end
+    end
+    for _,p in ipairs(walks) do
+        if p.name=="sky_bridge" or p.name=="lower_flight" or p.name=="upper_flight" or p.name=="watch_stair" then
+            for t=1.25,p.run-1,2.5 do
+                local x,z=p.x+p.dx*t,p.z+p.dz*t
+                local dx,dz=p.dz*p.rail,-p.dx*p.rail
+                bracket(x+dx*1.72,pathHeight(p,x,z),z+dz*1.72,dx,dz,1.25)
+            end
+        end
+    end
+    for z=-21.25,-8.75,2.5 do bracket(2,bridgeHeight(z),z,1,0,1.4) end
+    for z=-8.875,-3.875,2.5 do bracket(-28.75,27.5,z,-1,0,1.45) end
+    for _,x in ipairs({12.75,17.25}) do for z=-24,-19,2.5 do
+        bracket(x,6.25,z,x<15 and -1 or 1,0,.85)
+    end end
+    g:Commit();g.castShadows=true
+    -- Clone an already-bound volume material so the custom mesh inherits
+    -- the engine-assigned palette atlas coordinates, including virtual banks.
+    local source=surfaceFor(ctx,"heartwood_0",.25)
+    local material=source:Clone()
+    material:SetShaderParameter("tree_surface",Variant(6.0))
+    GroundContact.Register(material,"c")
+    ctx.materials["RuinsVoxel/corbels"]=material
+    g:SetMaterial(material)
+    ctx.corbelCount=count
+end
+
+-- Pixel-cutout sprays around the solid orchard crowns and the guest balcony.
+-- All eleven plants share a single alpha-tested leaf-card batch.
+local function gardens(ctx,scene)
+    local trees=require("ruins.RuinsTrees")
+    local mat=Material:new()
+    assert(mat:SetSurfaceShader("Shaders/BLGL/RuinsLeafCard.shader"))
+    mat:SetSurfaceTexture("leaf_tex",assert(cache:GetResource("Texture2D","Textures/RuinsLeaves.png")))
+    mat:SetShaderParameter("wind_strength",Variant(.075))
+    local node=scene:CreateChild("TreeGardenCards")
+    node.position=ctx.origin
+    local g=node:CreateComponent("CustomGeometry")
+    g:BeginGeometry(0,TRIANGLE_LIST)
+    local plants={{-36,-18,4.4},{-40,9,5.2},{-28,30,3.6},{-8,36,4.3},
+        {21,34,5},{38,15,4.2},{41,-11,3.8},{-16,-30,1.25},{18,-33,1.1},{-5.5,-15.625,.85,14.50},{5.5,-15.625,.85,14.50}}
+    for i,p in ipairs(plants) do
+        local x,z,h=p[1],p[2],p[3]
+        local wx,wz=ctx.origin.x+x,ctx.origin.z+z
+        local base=p[4] or (ctx.field.Height(wx,wz)-ctx.origin.y)
+        local rng=Noise.Rng(729+i*37)
+        local tree=h>2
+        if tree then
+            trees.Tree(scene,nil,wx,ctx.origin.y+base-.13,wz,{h=h,r=.46*h,trunk=.19+.025*h,
+                lean=.32,leanA=i*2.4,gold=i==3 or i==7,seed=729+i*37})
+        else trees.Bush(scene,wx,ctx.origin.y+base,wz,h*.68,rng) end
+        local radius=tree and .48*h or .50*h
+        for k=1,(tree and 66 or 28) do
+            local a=k*2.39996+rng:Range(-.15,.15)
+            local t=rng:Range(-.72,1)
+            local radial=sqrt(1-t*t)
+            local n=Vector3(cos(a)*radial,t,sin(a)*radial)
+            local center=Vector3(x,base+h*(tree and .74 or .63),z)+n*radius
+            local side=Vector3(-sin(a),0,cos(a))*radius*rng:Range(.29,.46)
+            local up=n:CrossProduct(side):Normalized()*radius*.47
+            local col=Color(.76+.21*t,rng:Next(),0,1)
+            local v={center-side-up,center+side-up,center+side+up,center-side+up}
+            for _,j in ipairs({1,2,3,1,3,4}) do
+                g:DefineVertex(v[j]);g:DefineNormal(n);g:DefineColor(col)
+                g:DefineTexCoord(Vector2((j==2 or j==3) and 1 or 0,j>=3 and 0 or 1))
+            end
+        end
+    end
+    g:Commit();g:SetMaterial(mat);g.castShadows=true
+    ctx.gardenCount=#plants
 end
 
 M.x = -720
@@ -1098,15 +1628,15 @@ M.base = 6
 M.origin = Vector3(M.x, M.base, M.z)
 
 function M.DragonLandingPosition()
-    return Vector3(M.x, M.base + 26, M.z + PERCH_Z)
+    return Vector3(M.x, M.base + PERCH_Y, M.z + PERCH_Z)
 end
 
 function M.LandingPerchPosition()
-    return Vector3(M.x, M.base + 26, M.z + PERCH_Z)
+    return Vector3(M.x, M.base + PERCH_Y, M.z + PERCH_Z)
 end
 
 function M.EntrancePosition()
-    return Vector3(M.x, M.base + 2.0, M.z - 13.5)
+    return Vector3(M.x, M.base + 2.0, M.z + ARRIVAL_Z)
 end
 
 function M.Contains(x, z)
@@ -1119,25 +1649,224 @@ function M.Ground(x, z, margin)
 end
 
 function M.Height(x, z)
-    local y = land(x - M.x, z - M.z)
+    local lx,lz=x-M.x,z-M.z
+    if lx^2+(lz-PERCH_Z)^2<PERCH_RADIUS^2 or (abs(lx)<2.5 and lz>=PERCH_Z+4 and lz<=-32) then
+        return M.base+PERCH_Y
+    end
+    if abs(lx)<3.25 and lz>=-32 and lz< -5.75 then return M.base+gateStep((floor(lz*4)+.5)*.25) end
+    local y = land(lx,lz)
     return M.base + (y or 0)
 end
 
 function M.Safe(x, y, z)
     local lx, lz = x - M.x, z - M.z
-    -- Check perch
-    if (lx)^2 + (lz - PERCH_Z)^2 < 6.0^2 and abs(y - (M.base + 26)) < 1.2 then
-        return true
-    end
-    -- Check entrance
-    if (lx)^2 + (lz + 13.5)^2 < 6.0^2 and abs(y - (M.base + 2.0)) < 1.2 then
-        return true
+    if lx^2+(lz-PERCH_Z)^2<PERCH_RADIUS^2 then
+        return abs(y-(M.base+PERCH_Y))<.6
     end
     -- Check ground
     local edge = shore(lx, lz)
     if edge < 2.0 then return false end
     local h = M.Height(x, z)
     return abs(y - h) < 0.6
+end
+
+-- The moving car and wheel have independent, pivoted visual grids. The car
+-- keeps one analytic floor in the solver. No mesh is baked again on a trip.
+local wheelX,wheelY,wheelZ=-21.5,3.75,-14.5
+local function liftWorks(ctx)
+    chunk(ctx,"walkways","lift_trestle",.25,{liftX-3,-2,liftZ-2.5},{liftX+3,31,liftZ+6},false,function(b)
+        for _,dx in ipairs({-2,2}) do for _,dz in ipairs({-2,2}) do
+            local x,z=liftX+dx,liftZ+dz
+            b:Box(x-.25,land(x,z)-.5,z-.25,x+.25,29.5,z+.25,C.beam)
+            b:Box(x-.5,.5,z-.5,x+.5,1.5,z+.5,C.grout)
+        end end
+        for _,h in ipairs(floors) do
+            b:Box(liftX+1.5,h-.5,liftZ-1.75,liftX+3,h,liftZ+1.75,C.board)
+            for _,dz in ipairs({-2,2}) do
+                b:Box(liftX-2.25,h-.75,liftZ+dz-.125,liftX+2.25,h-.25,liftZ+dz+.125,C.heartwood)
+            end
+        end
+        for h=3,25,4 do
+            for j=0,15 do
+                local z=liftZ-2+j*.25
+                b:Box(liftX-2.25,h+j*.25,z,liftX-2,h+j*.25+.5,z+.25,C.ridge)
+            end
+        end
+        b:Box(liftX-2.5,29.5,liftZ-2.25,liftX+2.5,30,liftZ+2.25,C.beam)
+        b:Box(liftX-.875,30,liftZ-.5,liftX+.875,30.75,liftZ+.5,C.tileEdge)
+        b:Box(liftX-2.75,3.5,wheelZ-.25,liftX+2.75,4,wheelZ+.25,C.heartwood)
+        -- The return cable runs down the outside of the frame to the winch.
+        b:Box(liftX-2.5,4,liftZ+.5,liftX-2.25,30.5,liftZ+.75,C.furrow)
+        b:Box(liftX-2.5,3.5,liftZ+.5,liftX-2.25,4.25,wheelZ+.25,C.beam)
+    end)
+    chunk(ctx,"walkways","waterwheel",.25,{wheelX-.75,wheelY-3.5,wheelZ-3.5},{wheelX+.75,wheelY+3.5,wheelZ+3.5},true,function(b)
+        b:Shape(wheelX-.75,wheelY-3.5,wheelZ-3.5,wheelX+.75,wheelY+3.5,wheelZ+3.5,function(x,y,z)
+            local u,v=y-wheelY,z-wheelZ
+            local r=sqrt(u*u+v*v)
+            local a=math.atan(v,u)
+            if r<.63 then return C.heartwood end
+            if r<=3.45 and r>=2.65 and abs(sin(8*a))<.32 then return C.boardLight end
+            if abs(x-wheelX)>.4 and r>2.45 and r<=2.9 then return C.heartwood end
+            if abs(x-wheelX)<.4 and r<2.75 and r*abs(sin(a*4))<.42 then return C.beam end
+        end)
+    end)
+    chunk(ctx,"walkways","winch_gear",.25,{liftX-2.75,2.25,wheelZ-1.5},{liftX-2.25,5.25,wheelZ+1.5},true,function(b)
+        b:Shape(liftX-2.75,2.25,wheelZ-1.5,liftX-2.25,5.25,wheelZ+1.5,function(_,y,z)
+            local u,v=y-wheelY,z-wheelZ
+            if u*u+v*v<(1.17+.22*cos(10*math.atan(v,u)))^2 then return C.inlay end
+        end)
+    end)
+    local h=floors[1]
+    chunk(ctx,"walkways","lift_cage",.25,{liftX-1.5,h-.5,liftZ-1.5},{liftX+1.5,h+3,liftZ+1.5},true,function(b)
+        b:Box(liftX-1.5,h-.5,liftZ-1.5,liftX+1.5,h,liftZ+1.5,C.boardLight)
+        for _,dx in ipairs({-1.375,1.375}) do for _,dz in ipairs({-1.375,1.375}) do
+            local x,z=liftX+dx,liftZ+dz
+            b:Box(x-.125,h,z-.125,x+.125,h+2.75,z+.125,C.beam)
+            b:Box(x-.125,h+2.25,z-.125,x+.125,h+2.5,z+.125,C.paper)
+        end end
+        for _,dz in ipairs({-1.375,1.375}) do
+            for _,up in ipairs({.5,1,2.5}) do
+                b:Box(liftX-1.5,h+up,liftZ+dz-.125,liftX+1.5,h+up+.25,liftZ+dz+.125,C.rail)
+            end
+            for j=-4,4 do
+                b:Box(liftX+j*.25,h+.25+.25*(j%2),liftZ+dz-.125,liftX+j*.25+.25,h+.5+.25*(j%2),liftZ+dz+.125,C.heartwood)
+            end
+        end
+        b:Box(liftX-1.5,h+1,liftZ-1.5,liftX-1.25,h+1.25,liftZ+1.5,C.rail)
+        b:Box(liftX-.25,h+2.5,liftZ-1.5,liftX+.25,h+2.75,liftZ+1.5,C.heartwood)
+    end)
+    chunk(ctx,"walkways","lift_rope",.25,{liftX-.25,h+2.75,liftZ-.25},{liftX+.25,29.5,liftZ+.25},true,function(b)
+        b:Box(liftX-.125,h+2.75,liftZ-.125,liftX+.125,29.5,liftZ+.125,C.heartwood)
+    end)
+end
+
+local function prepareLift(ctx)
+    local o=ctx.origin
+    local lift={y=floors[1],stop=1,angle=0,stations=floors}
+    for _,c in ipairs(ctx.chunks) do
+        if c.name=="lift_cage" or c.name=="waterwheel" or c.name=="winch_gear" or c.name=="lift_rope" then
+            local n=c.volume:GetNode()
+            lift[c.name]={node=n,base=n.position}
+        end
+    end
+    local at=o+Vector3(liftX,floors[1]-.125,liftZ)
+    local proxy=ctx.world:CreateVolume(1,1,1,.25,at-Vector3(.125,.125,.125))
+    proxy:GetGrid():FillBox(0,0,0,0,0,0,true)
+    proxy.destructible=false; proxy.evictable=false; proxy.material=Terrain.HiddenMaterial()
+    ctx.world:FinalizeVolume(proxy)
+    lift.size=Vector3(3,.25,3)
+    proxy:SetCollisionBox(lift.size,Vector3.ZERO)
+    lift.floor=proxy
+    ctx.gateTrim={}
+    local function jamb(x,y,z,w,h,d)
+        local centre=o+Vector3(x,y,z)
+        local v=ctx.world:CreateVolume(1,1,1,.25,centre-Vector3(.125,.125,.125))
+        v:GetGrid():FillBox(0,0,0,0,0,0,true)
+        v.material=Terrain.HiddenMaterial(); v.destructible=false; v.evictable=false
+        ctx.world:FinalizeVolume(v)
+        v:SetCollisionBox(Vector3(w,h,d),Vector3.ZERO)
+        ctx.gateTrim[#ctx.gateTrim+1]=v
+    end
+    jamb(-1.225,3.4,-9.5,.05,2.8,.5)
+    jamb(1.225,3.4,-9.5,.05,2.8,.5)
+    jamb(0,4.9,-9.5,2.5,.2,.5)
+    ctx.lift=lift
+end
+
+local stationNames={"水榭","客房","茶楼"}
+function M.LiftAction(ctx,feet)
+    local l=ctx.lift
+    if l.dest then return end
+    local x,z=feet.x-ctx.origin.x-liftX,feet.z-ctx.origin.z-liftZ
+    local y=feet.y-ctx.origin.y
+    if abs(z)>1.55 or x< -1.48 or x>3.4 then return end
+    for i,h in ipairs(floors) do if abs(y-h)<.55 then
+        local dest,verb
+        if x>=1.50 then
+            if l.stop==i then return end
+            dest,verb=i,"呼叫吊篮"
+        elseif l.stop==i then
+            -- The two pull cords select the other landings. At the centre
+            -- use the express cord: ground to tea house and back in one press.
+            dest=z<-.35 and (i==1 and 2 or i==2 and 1 or 2) or (i==3 and 1 or 3)
+            verb="前往"..stationNames[dest]
+        end
+        if dest then return {id="tree-lift-"..dest,dest=dest,verb=verb,name="水车吊篮",
+            position=ctx.origin+Vector3(liftX,h+1.75,liftZ)} end
+    end end
+end
+
+function M.UseLift(ctx,feet,id)
+    local a=M.LiftAction(ctx,feet)
+    if not a or a.id~=id then return false end
+    local l=ctx.lift
+    l.from,l.dest,l.elapsed=l.y,a.dest,0
+    l.duration=max(1,abs(floors[a.dest]-l.y)/2.75)
+    return true
+end
+
+function M.UpdateLift(ctx,dt,player)
+    local l=ctx.lift
+    if dt<=0 then return end
+    l.angle=(l.angle+dt*9)%360
+    local function spin(part,cx,mult)
+        local centre=ctx.origin+Vector3(cx,wheelY,wheelZ)
+        local rot=Quaternion(l.angle*mult,Vector3(1,0,0))
+        part.node.rotation=rot
+        part.node.position=centre+rot*(part.base-centre)
+    end
+    spin(l.waterwheel,wheelX,1)
+    spin(l.winch_gear,liftX-2.5,-2)
+    if not l.dest then return end
+    local old=l.y
+    l.elapsed=min(l.duration,l.elapsed+dt)
+    local t=l.elapsed/l.duration
+    l.y=l.from+(floors[l.dest]-l.from)*t*t*(3-2*t)
+    local travel=l.y-floors[1]
+    l.lift_cage.node.position=l.lift_cage.base+Vector3(0,travel,0)
+    l.lift_rope.node.position=l.lift_rope.base+Vector3(0,travel,0)
+    l.lift_rope.node.scale=Vector3(1,(29.5-l.y-2.75)/(29.5-floors[1]-2.75),1)
+    l.floor:SetCollisionBox(l.size,Vector3(0,travel,0))
+    if player then
+        local p=player:Position()
+        if abs(p.x-ctx.origin.x-liftX)<1.48 and abs(p.z-ctx.origin.z-liftZ)<1.48 and abs(p.y-ctx.origin.y-old)<.4 then
+            player.cc:Teleport(Vector3(p.x,ctx.origin.y+l.y+.015,p.z))
+            local v=player.cc:GetLinearVelocity()
+            player.cc:SetLinearVelocity(Vector3(v.x,0,v.z))
+        end
+    end
+    if t==1 then l.stop,l.dest=l.dest,nil end
+end
+
+local function innLights(ctx,scene)
+    ctx.lights={}
+    local function spot(x,y,z,tx,ty,tz,reach,bounce)
+        local n=scene:CreateChild("SacredTreeUplight")
+        n.position=ctx.origin+Vector3(x,y,z)
+        n:SetWorldDirection(Vector3(tx-x,ty-y,tz-z):Normalized())
+        local l=n:CreateComponent("Light")
+        l.lightType=LIGHT_SPOT; l.fov=72; l.range=reach
+        l.color=Color(1,.62,.30); l.castShadows=false
+        l.drawDistance=150; l.fadeDistance=125; l.specularIntensity=.10
+        l.affectVolumetricFog=false; l.enabled=false
+        ctx.lights[#ctx.lights+1]=l
+        if bounce then
+            local frame=Variant(Vector4(x,y,z,reach))
+            for key,material in pairs(ctx.materials) do
+                if key:match("^RuinsVoxel/") then material:SetShaderParameter(bounce,frame) end
+            end
+        end
+    end
+    spot(-4,5.25,-16,0,8,-9,17)
+    spot(6,14,-14.5,2,22,-7,23)
+    for _,p in ipairs(PORCHES) do
+        local x,z=p.q==3 and -15 or p.q==1 and 15 or 0,p.q==2 and 16 or p.shift
+        spot(x,p.y-3,z,x*.55,p.y+6,z*.45,26)
+    end
+    spot(-20,20,-14,-12,30,-8,26,"inn_bounce_west")
+    spot(16,20,-13,10,32,-4,26,"inn_bounce_east")
+    spot(-3,7,-22,0,16,-9,22,"inn_bounce_gate")
+    spot(1,28,12,0,37,3,22)
 end
 
 function M.UpdateLight(ctx,dn)
@@ -1147,7 +1876,12 @@ function M.UpdateLight(ctx,dn)
     if ctx.day==day and ctx.night==night and ctx.dusk==dusk then return end
     ctx.day,ctx.night,ctx.dusk=day,night,dusk
     ctx.ground:SetShaderParameter("meadow_sun",Variant(day*(1-night)))
-    local glow=Variant(.035+.39*(1-day)+.10*dusk*(1-night)+.32*night)
+    local dark=clamp(.65*(1-day)+.35*night+.12*dusk)
+    for _,l in ipairs(ctx.lights) do
+        l.enabled=true
+        l.brightness=.32+4.9*dark
+    end
+    local glow=Variant(.23+.77*dark)
     for key,m in pairs(ctx.materials) do
         if key:match("^RuinsVoxel/") then m:SetShaderParameter("window_light",glow) end
     end
@@ -1183,18 +1917,25 @@ function M.Build(world,scene,origin)
         return nil
     end)
     trunk(ctx)
+    liftWorks(ctx)
+    exterior(ctx)
+    southFront(ctx)
     terrace(ctx,false)
     terrace(ctx,true)
     for _,p in ipairs(PORCHES) do pavilion(ctx,p) end
     landing(ctx)
     crown(ctx,boughs(ctx))
+    bakeContact(ctx)
     finishChunks(ctx)
+    prepareLift(ctx)
     stairFinish(ctx,scene)
+    corbels(ctx,scene)
     streamSurface(ctx,scene)
     gardens(ctx,scene)
-    ctx.perch=ctx.origin+Vector3(0,26,PERCH_Z)
-    ctx.entrance=ctx.origin+Vector3(0,2,-13.5)
-    ctx.arena=ctx.origin+Vector3(0,32,0)
+    innLights(ctx,scene)
+    ctx.perch=ctx.origin+Vector3(0,PERCH_Y,PERCH_Z)
+    ctx.entrance=ctx.origin+Vector3(0,PERCH_Y,ARRIVAL_Z)
+    ctx.arena=ctx.origin+Vector3(0,ARENA_Y,0)
     return ctx
 end
 return M

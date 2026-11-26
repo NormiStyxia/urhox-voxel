@@ -18,6 +18,7 @@ uniform float jitter = 0.015;     // 每格亮度抖动（很轻，避免格子�
 uniform float bevel = 0.0;        // 格边压暗（0 = 不画格缝）
 uniform vec3 daynight_tint = vec3(1.0);
 // Private TreeIsland bank: 1 trunk, 2 rising limbs, 3 roots, 4/5 X/Z decking.
+uniform float cedar_along_x = 0.0;
 uniform float tree_surface = 0.0;
 uniform float masonry_mode = 0.0;
 uniform float wall_radius = 51.0;
@@ -30,6 +31,9 @@ uniform float home_house_draw = 0.0;
 uniform vec3 meadow_origin = vec3(0.0);
 uniform float meadow_sun = 0.0;
 uniform float window_light = 0.0;
+uniform vec4 inn_bounce_gate = vec4(0.0);
+uniform vec4 inn_bounce_west = vec4(0.0);
+uniform vec4 inn_bounce_east = vec4(0.0);
 // XYZ: world-space cross-section centre; W=1 only on private near-joint materials.
 uniform vec4 wood_center = vec4(0.0);
 // 可破坏体积被准星选中时的外轮廓光（碎时 = 红）
@@ -86,6 +90,16 @@ float home_pillar_occlusion(vec3 p, vec3 n, vec2 center, float foot, float neckY
     return max(floorContact*0.14,support*(1.0-smoothstep(0.1,0.7,n.y))*0.22);
 }
 
+// Broad reflected light above the three facade lantern banks. Their actual
+// spotlight positions and reach also delimit these indirect-light receivers.
+float inn_reflected_light(vec3 p, vec3 normal, vec4 lamp) {
+    vec3 d = p - lamp.xyz;
+    float distance2 = dot(d,d);
+    float falloff = 1.0 - smoothstep(.025,1.0,distance2/max(1.0,lamp.w*lamp.w));
+    float facing = max(0.0,dot(normal,-d*inversesqrt(max(.01,distance2))));
+    return falloff * smoothstep(-1.0,3.0,d.y) * (.22+.78*facing);
+}
+
 void fragment() {
     float idx = voxel_palette_index(COLOR);
     vec3 albedo = srgb_to_linear(texture(palette_tex, voxel_palette_uv(idx, VOXEL_PALETTE_ALBEDO)).rgb);
@@ -105,6 +119,7 @@ void fragment() {
         if (livingWood || idx==13.0) { idx=157.0; } // vertical post or live fibre
         else if (idx==12.0 || idx==16.0) { idx=158.0; } // cedarBeamZ
         else if (idx==14.0 || idx==15.0) { idx=tree_surface>4.5 ? 158.0 : 150.0; } // oakPlank
+        else if (idx==37.0) { idx=99.0; } // concealed warm timber
         else if (idx==19.0) { idx=156.0; } // HOME_WINDOW
         else if (idx==21.0 || idx==22.0) { idx=192.0; } // HOME_ASHLAR
         else if (idx==23.0) { idx=103.0; }
@@ -350,6 +365,7 @@ void fragment() {
     float oldStone = step(99.5, idx) * (1.0 - step(104.5, idx));
     bool plaster = home_house_draw > 0.5 && (idx == 240.0 || idx == 241.0);
     float weatherable = max(max(mineral, dressed ? 1.0 : 0.0), plaster ? 0.7 : 0.0) * (1.0 - 0.5 * tile);
+    if (livingWood) { weatherable=0.90; }
     float groundDist = 1000.0;
     if ((ground_weather_strength > 0.0 && weatherable > 0.0) || ground_contact_strength > 0.0) {
         // 中央挡土墙脚在庭院 y=0；1m 高度图会把外侧 y=6 平台插值到内壁，不能用于这里。
@@ -362,6 +378,7 @@ void fragment() {
         float buried = smoothstep(-0.55, -0.12, groundDist);
         // 返潮线高度 0.25–1.15m，按石面低频噪声起伏，不是一条水平直线。
         float tide = 0.62 + (g - 0.5) * 0.95 + (veins - 0.5) * 0.40;
+        if (tree_surface>0.5) { tide=0.24+0.10*g; }
         dampK = (1.0 - smoothstep(tide - 0.30, tide + 0.04, groundDist)) * buried * vertical;
         // 返潮上沿析出的一道浅色盐霜，让湿区有边界而不是一层脏雾。
         float bloomLine = smoothstep(tide - 0.16, tide - 0.03, groundDist) * (1.0 - smoothstep(tide - 0.03, tide + 0.07, groundDist)) * vertical * buried;
@@ -413,7 +430,7 @@ void fragment() {
             float inner=(1.0-smoothstep(1.0,1.24,length(aperture)))*smoothstep(0.38,0.65,p.y);
             dressedOcclusion=max(dressedOcclusion,inner*smoothstep(7.10,8.55,p.z)*0.38);
         }
-        if (idx==195.0 && topFace) {
+        if (idx==195.0 && topFace && tree_surface<0.5) {
             vec2 court = p.xz-vec2(12.0,3.0);
             float r = length(court);
             float diamond = abs(court.x)+abs(court.y);
@@ -500,6 +517,14 @@ void fragment() {
         if (verticalWood) { timber = timberPosition.yzx; }
         if (idx >= 158.0) { timber = timberPosition.zxy; }
         vec3 treeU=vec3(1,0,0), treeV=vec3(0,0,1);
+        bool alongX=idx==158.0 && tree_surface>0.5 && (cedar_along_x>0.5 || COLOR.b>0.99);
+        if (alongX) { timber=timberPosition.xyz; }
+        if (tree_surface==6.0) {
+            vec3 axis=vec3(cos(UV.x)*cos(UV.y),sin(UV.y),sin(UV.x)*cos(UV.y));
+            treeU=abs(axis.y)>.98 ? vec3(1,0,0) : normalize(cross(axis,vec3(0,1,0)));
+            treeV=normalize(cross(axis,treeU));
+            timber=vec3(dot(wp,axis),dot(wp,treeU),dot(wp,treeV));
+        }
         if (livingWood) {
             vec3 p=wp-home_stone_origin;
             float reach=max(length(p.xz),0.01);
@@ -525,6 +550,12 @@ void fragment() {
         radial.y *= 0.87;
         float radius = max(length(radial), 0.0001);
         float phase = radius * 76.0 + sin(radius * 14.0);
+        if (livingWood) {
+            float fold=sin(timber.y*3.4+0.65*sin(timber.x*.38)+0.7*sin(timber.z*1.9));
+            float furrow=(1.0-smoothstep(.02,.28,abs(fold)))*detailFade;
+            shade*=1.0-.24*furrow+.055*fold*detailFade;
+            grad+=treeU*fold*.07*detailFade;
+        }
         float visible = 1.0 - smoothstep(0.014, 0.065, footprint);
         float fineTimber = smoothstep(0.03125, 0.125, voxel_size);
         float ring = sin(phase) * visible * mix(0.30, 1.0, fineTimber);
@@ -534,7 +565,8 @@ void fragment() {
         vec3 grainNormal = vec3(0.0,slope);
         if (verticalWood) { grainNormal = grainNormal.zxy; }
         if (idx >= 158.0) { grainNormal = grainNormal.yzx; }
-        if (livingWood) { grainNormal=treeU*slope.x+treeV*slope.y; }
+        if (alongX) { grainNormal=vec3(0.0,slope); }
+        if (livingWood || tree_surface==6.0) { grainNormal=treeU*slope.x+treeV*slope.y; }
         grad += grainNormal - n * dot(n,grainNormal);
     }
     NORMAL = normalize(n - clamp(grad, vec3(-0.22), vec3(0.22)) * surfaceFade);
@@ -551,6 +583,8 @@ void fragment() {
         base*=.72+.28*room;
         emi.rgb=mix(vec3(1.0,.55,.27),vec3(1.0,.84,.53),.22*room+.56*amber);
         emiK*=window_light*(.53+.47*room)*(.78+.22*facing);
+    } else if (tree_surface>0.5 && idx==20.0) {
+        emiK*=window_light;
     } else if (idx==99.0) {
         // Warm bounce is limited to the assigned inner strip: top of the sill
         // and jambs catch more light than the outward face and underside.
@@ -562,6 +596,16 @@ void fragment() {
     // Dry limestone has no polish: halve the dielectric highlight on dressed stone.
     SPECULAR = dressed ? pbr.b*0.55 : pbr.b;
     EMISSION = srgb_to_linear(emi.rgb) * emiK * 16.0;
+    if (tree_surface > 0.5) {
+        // Skylight bounced from the meadow into deep eaves and the lower boughs.
+        EMISSION += base * vec3(.19,.155,.112) * (.80+.20*n.y);
+        if (window_light>.25 && (livingWood || (idx>=150.0 && idx<=152.0) || idx==157.0 || idx==158.0 || idx==17.0 || idx==18.0)) {
+            vec3 p=wp-home_stone_origin;
+            float light=max(inn_reflected_light(p,n,inn_bounce_gate),
+                        max(inn_reflected_light(p,n,inn_bounce_west),inn_reflected_light(p,n,inn_bounce_east)));
+            EMISSION += base*shade*vec3(2.8,1.55,.68)*light*smoothstep(.25,.96,window_light);
+        }
+    }
     vec4 charred = ruins_scorch(VERTEX, NORMAL);
     if (charred.a > 0.0) {
         ALBEDO = mix(ALBEDO, vec3(0.026, 0.011, 0.014), charred.a * 0.91);

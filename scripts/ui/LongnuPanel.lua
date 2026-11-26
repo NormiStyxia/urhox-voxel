@@ -5,90 +5,130 @@ local Catalog=require('combat.MaterialCatalog')
 local Panel={}
 Panel.__index=Panel
 
-local ink={49,62,68}
-local muted={86,100,98}
-local edge={137,151,143}
-local paper={226,226,207}
-local light={250,244,222}
-local line={183,192,180}
-local green={46,82,75}
-local gold={215,177,102}
-local red={134,69,52}
-local portrait='ui/touch/longnu_portrait.png'
-
-local modes={
-    {'follow','贴身跟随','陪在你身边','glide_s'},
-    {'pickup','拾取优先','先收集掉落','ui/materials/amber_silk_20.png'},
-    {'assist','战斗协助','协助你作战','sword_s'},
-    {'stay','原地待命','在原地等候','land_s'},
-}
-local presets={{'all','全部拾取'},{'exclude_stone','排除石料'},{'monster_only','仅怪物素材'},{'paused','暂停代捡'}}
+local PAPER,STAGE,INK={234,231,216},{217,210,187},{27,23,20}
+local MUTED,GOLD={81,68,59},{121,89,40}
+local WHITE,CRIMSON,DARK={255,255,255},{150,45,64},{53,40,32}
+local DISABLED,DISABLED_INK={214,206,187},{87,75,64}
+local atlas='ui/touch/longnu_portrait.png'
+local snap=Draw.Snap
+local TITLE_SIZE,BODY_SIZE,DETAIL_SIZE=8,6,5
+local presets={{'all','全部拾取'},{'exclude_stone','排除普通石料'},{'monster_only','仅怪物素材'}}
 local categories={{'basic','基础木料'},{'rare','稀有矿石'},{'monster','怪物专属素材'}}
 local rules={inherit='随分类',allow='强制允许',deny='强制排除'}
 local nextRule={inherit='allow',allow='deny',deny='inherit'}
 
-local function label(rows,id,default)
-    for _,row in ipairs(rows) do if row[1]==id then return row[2] end end
-    return default
-end
 local function clock() return GetTime():GetElapsedTime() end
-local function round(n) return math.floor(n+.5) end
 local function contains(b,x,y) return x>=b.x and y>=b.y and x<b.x+b.w and y<b.y+b.h end
 local function button(panel,kind,key,x,y,w,h,title)
-    local b={kind=kind,key=key,x=x,y=y,w=w,h=h,title=title}
+    local b={kind=kind,key=key,x=snap(x),y=snap(y),w=snap(x+w)-snap(x),h=snap(y+h)-snap(y),title=title}
     panel.buttons[#panel.buttons+1]=b
     return b
 end
 
-local function metrics() return Draw.ScrollMetrics() end
-
-local function chartBorder(vg,W,H)
-    local l,r,t,b=17,W-17,31,H-24
-    for inset=0,2,2 do
-        local color=inset==0 and edge or line
-        local x,y=l+inset,t+inset
-        local w,h=r-l-inset*2,b-t-inset*2
-        Draw.Rect(vg,x,y,w+1,1,color);Draw.Rect(vg,x,y+h,w+1,1,color)
-        Draw.Rect(vg,x,y,1,h,color);Draw.Rect(vg,x+w,y,1,h,color)
+function Panel:Metrics()
+    local x,y,k,w,h,sw,sh=Draw.ScrollMetrics()
+    local px=Draw.PixelToHUD()
+    local _,_,safe=Draw.Metrics()
+    local aw,ah=sw-safe.left-safe.right,sh-safe.top-safe.bottom
+    if k<px then
+        w=216
+        k=math.max(px,math.floor(math.min(aw/w,ah/96)/px)*px)
+        h=math.min(380,2*math.floor(ah/k/2))
+        x=math.floor((safe.left+(aw-w*k)/2)/px+.5)*px
+        y=math.floor((safe.top+(ah-h*k)/2)/px+.5)*px
     end
-    -- Keep illustrated cloud corner motifs from map_scroll atlas.
-    Draw.ImagePixels(vg,'ui/touch/map_scroll.png',l+3,t+3,0,171,91,40)
-    Draw.ImagePixels(vg,'ui/touch/map_scroll.png',r-94,t+3,94,171,91,40)
+    local q=Touch.IsEnabled() and 2*math.ceil(24/(k*Draw.Zoom())) or 24
+    local tiny=w*k>aw+.001 or h<96 or q+48>h
+    return x,y,k,w,h,sw,sh,q,tiny
+end
+
+function Panel:SyncLayout()
+    local l,t,k,w,h,sw,sh,q,tiny=self:Metrics()
+    if self.width~=w or self.height~=h or self.target~=q or self.tiny~=tiny then
+        self.contact=nil
+        self:Layout()
+    end
+    return l,t,k,w,h,sw,sh
+end
+
+function Panel:SetScroll(value)
+    self.scroll=snap(math.max(0,math.min(value,self.limit or 0)))
+    for _,b in ipairs(self.buttons) do
+        if b.row then b.y=b.row-self.scroll end
+    end
+end
+
+function Panel:Reveal(b)
+    if b and b.row then
+        if b.y<self.listTop then self:SetScroll(b.row-self.listTop)
+        elseif b.y+b.h>self.listBottom then self:SetScroll(b.row+b.h-self.listBottom) end
+    end
 end
 
 function Panel:Layout()
     self.buttons={}
-    local _,_,_,W,H=metrics()
+    local _,_,_,w,h,_,_,q,tiny=self:Metrics()
+    self.width,self.height,self.target,self.tiny=w,h,q,tiny
+    self.single=w==216
+    self.compact=self.single or Touch.IsEnabled() and q>(self.page=='filters' and 22 or 30)
+    self.limit=0
+    if tiny then
+        button(self,'close',nil,snap(w/2)-32,snap(h/2)+8,64,24,'关闭')
+        self.focus=1
+        return
+    end
     if self.page=='main' then
-        button(self,'close',nil,W-48,13,32,16,'关闭 ×')
-        for i,row in ipairs(modes) do
-            local b=button(self,'mode',row[1],25+(i-1)*83,44,80,88,row[2])
-            b.detail=row[3]
-            b.icon=row[4]:find('/') and row[4] or 'ui/touch/'..row[4]..'.png'
-        end
-        button(self,'recall',nil,25,142,94,24,'回到身边')
-        button(self,'filters',nil,125,142,130,24,'材料过滤规则 →')
-        button(self,'morph',nil,261,142,94,24,self.port.form()=='human' and '显现龙身' or '化为人形')
+        button(self,'mode',nil,164,40,192,24,'随行伴战')
+        button(self,'toggle','pickup',164,70,94,26,'自动代捡')
+        button(self,'toggle','assist',262,70,94,26,'协同作战')
+        button(self,'filters',nil,164,100,192,74,'拾取过滤规则')
+        button(self,'recall',nil,164,178,94,24,'回到身边')
+        button(self,'morph',nil,262,178,94,24,'化身巨龙')
+        button(self,'close',nil,328,10,28,24,'关闭')
     else
-        button(self,'back',nil,25,13,44,16,'← 返回')
-        button(self,'close',nil,W-48,13,32,16,'关闭 ×')
+        button(self,'back',nil,24,12,50,22,'返回')
         for i,row in ipairs(presets) do
-            button(self,'preset',row[1],25+(i-1)*83,42,80,18,row[2])
+            button(self,'preset',row[1],24+(i-1)*112,46,108,22,row[2])
         end
         for i,row in ipairs(categories) do
-            button(self,'category',row[1],25+(i-1)*111,70,108,18,row[2])
+            button(self,'category',row[1],24+(i-1)*112,84,108,22,row[2])
         end
         local first=(self.sheet-1)*4+1
         for i=0,3 do
             local item=Catalog.Items[first+i]
             if item then
-                local b=button(self,'item',item.id,25+(i%2)*168,98+math.floor(i/2)*24,164,21,item.name)
-                b.icon=item.icon
+                button(self,'item',item.id,24+(i%2)*168,124+math.floor(i/2)*26,164,24,item.name)
             end
         end
-        if self.sheet>1 then button(self,'previous',nil,25,152,42,16,'上页') end
-        if self.sheet<math.ceil(#Catalog.Items/4) then button(self,'next',nil,73,152,42,16,'下页') end
+        if self.sheet>1 then button(self,'previous',nil,24,178,54,24,'上页') end
+        if self.sheet<math.ceil(#Catalog.Items/4) then button(self,'next',nil,82,178,54,24,'下页') end
+        button(self,'close',nil,328,10,28,24,'关闭')
     end
+    if self.compact then
+        local main=self.page=='main'
+        local x=self.single and 12 or main and 164 or 24
+        local width=(main or self.single) and 192 or 332
+        self.listX,self.listTop,self.listBottom=x,q+14,h-12
+        local cursor=self.listTop+(main and self.single and 156 or 0)
+        local half=2*math.floor((width-4)/4)
+        for _,b in ipairs(self.buttons) do
+            if b.kind=='close' or b.kind=='back' then
+                b.h,b.y=q,8
+                b.w=math.max(q,b.kind=='back' and 50 or 28)
+                b.x=b.kind=='close' and w-(self.single and 12 or 24)-b.w or x
+            else
+                local pair=main and not self.single and half>=q and (b.kind=='toggle' or b.kind=='recall' or b.kind=='morph')
+                b.w=pair and half or width
+                b.h=math.max(b.kind=='filters' and 74 or 24,q)
+                local second=pair and (b.key=='assist' or b.kind=='morph')
+                if second then cursor=cursor-b.h-4 end
+                b.row,b.x=cursor,second and x+width-half or x
+                cursor=cursor+b.h+4
+            end
+        end
+        self.limit=math.max(0,cursor-self.listBottom)
+    end
+    self:SetScroll(self.scroll or 0)
     self.focus=math.min(self.focus or 1,#self.buttons)
 end
 
@@ -98,10 +138,13 @@ function Panel:Progress()
 end
 
 function Panel:SetPage(page)
-    self.page,self.sheet,self.contact,self.keyboard=page,1,nil,false
-    self.focus=1
+    local returning=self.page=='filters' and page=='main' and self.opened~=nil
+    self.page,self.sheet,self.contact=page,1,nil
+    self.focus=returning and 4 or 1
+    self.scroll=0
     self.entered=clock()
     self:Layout()
+    if returning then self:Reveal(self.buttons[self.focus]) end
 end
 
 function Panel:Open()
@@ -111,6 +154,7 @@ function Panel:Open()
     self.closing=nil
     self.closeFrom=nil
     self.recallFailedUntil=0
+    self.page,self.keyboard=nil,false
     self:SetPage('main')
     self.port.changed(true)
     return true
@@ -149,7 +193,6 @@ function Panel:Act(b)
     end
     if not self.port.available() then self:Close(true);return end
     local k,id=b.kind,b.key
-    local cfg=self.port.config()
     if k=='close' then
         self:Close(true)
     elseif k=='back' then
@@ -157,13 +200,15 @@ function Panel:Act(b)
     elseif k=='filters' then
         self:SetPage('filters')
     elseif k=='mode' then
-        self.port.mode(id)
+        self.port.cycle()
+    elseif k=='toggle' then
+        self.port.toggle(id)
     elseif k=='preset' then
         self.port.preset(id)
     elseif k=='category' then
-        self.port.category(id,not cfg.categories[id])
+        self.port.category(id,not self.port.config().categories[id])
     elseif k=='item' then
-        self.port.item(id,nextRule[cfg.items[id] or 'inherit'])
+        self.port.item(id,nextRule[self.port.config().items[id] or 'inherit'])
     elseif k=='previous' then
         self.sheet=math.max(1,self.sheet-1);self:Layout()
     elseif k=='next' then
@@ -177,17 +222,38 @@ end
 
 function Panel:Key(key,repeated)
     if not self.open then return false end
+    self:SyncLayout()
     if key==KEY_ESCAPE then
         if self.page=='filters' then self:SetPage('main') else self:Close(true) end
         return true
     end
-    if repeated then return true end
+    if repeated or self.closing or self:Progress()<1 then return true end
     local count=#self.buttons
     if count==0 then return true end
-    if key==KEY_TAB or key==KEY_DOWN or key==KEY_RIGHT then
-        self.focus=(self.focus%count)+1;self.keyboard=true
-    elseif key==KEY_UP or key==KEY_LEFT then
-        self.focus=((self.focus-2+count)%count)+1;self.keyboard=true
+    if key==KEY_TAB or key==KEY_DOWN or key==KEY_RIGHT or key==KEY_UP or key==KEY_LEFT then
+        local stay=self.port.config().stay
+        if key==KEY_TAB then
+            local step=input:GetKeyDown(KEY_SHIFT) and -1 or 1
+            repeat
+                self.focus=(self.focus-1+step)%count+1
+            until not (stay and self.buttons[self.focus].kind=='toggle')
+        else
+            local from=self.buttons[self.focus]
+            local dx=key==KEY_RIGHT and 1 or key==KEY_LEFT and -1 or 0
+            local dy=key==KEY_DOWN and 1 or key==KEY_UP and -1 or 0
+            local best=math.huge
+            for i,to in ipairs(self.buttons) do
+                local x=to.x-from.x+(to.w-from.w)/2
+                local y=(to.row or to.y)-(from.row or from.y)+(to.h-from.h)/2
+                local ahead=x*dx+y*dy
+                local score=ahead+3*math.abs(x*dy-y*dx)
+                if ahead>0 and score<best and not (stay and to.kind=='toggle') then
+                    self.focus,best=i,score
+                end
+            end
+        end
+        self:Reveal(self.buttons[self.focus])
+        self.keyboard=true
     elseif key==KEY_RETURN or key==KEY_SPACE then
         self.keyboard=true
         if self.buttons[self.focus] then
@@ -209,21 +275,50 @@ function Panel:Hit(x,y)
         if self.port.near() then local b=entry();if contains(b,x,y) then return b end end
         return
     end
-    local l,t,k=metrics()
+    local l,t,k=self:SyncLayout()
     x,y=(x-l)/k,(y-t)/k
-    for _,b in ipairs(self.buttons) do if contains(b,x,y) then return b end end
+    if self.closing or self:Progress()<1 then return end
+    local stay=self.port.config().stay
+    for _,b in ipairs(self.buttons) do
+        local top,height=b.y,b.h
+        if not self.compact and not self.tiny and self.page=='main' then
+            if b.kind=='close' then top,height=8,30
+            elseif b.kind=='mode' then top,height=38,30
+            elseif b.kind=='toggle' then top,height=68,30
+            elseif b.kind=='morph' or b.kind=='recall' then top,height=174,30 end
+        end
+        local left=b.kind=='close' and b.x-2 or b.x
+        local visible=not b.row or (y>=self.listTop and y<self.listBottom)
+        if visible and x>=left and x<b.x+b.w and y>=top and y<top+height and not (stay and b.kind=='toggle') then return b end
+    end
 end
 
 function Panel:Down(id,x,y)
     if self.contact then return self.open end
     local b=self:Hit(x,y)
-    if b then self.contact={id=id,b=b,x=x,y=y};self.keyboard=false end
+    local list=false
+    if self.open and self.compact and not self.tiny then
+        local l,t,k=self:Metrics()
+        local dx,dy=(x-l)/k,(y-t)/k
+        list=dx>=self.listX and dx<self.width-12 and dy>=self.listTop and dy<self.listBottom
+    end
+    if b or list then
+        self.contact={id=id,b=b,x=x,y=y,scroll=list and self.scroll}
+        self.keyboard=false
+        for i,control in ipairs(self.buttons or {}) do if control==b then self.focus=i;break end end
+    end
     return self.open or b~=nil
 end
 
 function Panel:Move(id,x,y)
     local c=self.contact
-    if c and c.id==id and (math.abs(x-c.x)>8 or math.abs(y-c.y)>8) then c.cancelled=true end
+    if c and c.id==id and (math.abs(x-c.x)>8 or math.abs(y-c.y)>8) then
+        c.cancelled=true
+        if c.scroll then
+            local _,_,k=self:Metrics()
+            self:SetScroll(c.scroll+(c.y-y)/k)
+        end
+    end
 end
 
 function Panel:Up(id,x,y)
@@ -232,43 +327,77 @@ function Panel:Up(id,x,y)
     self:Move(id,x,y)
     self.contact=nil
     local b=self:Hit(x,y)
-    if b and not c.cancelled and b.kind==c.b.kind and b.key==c.b.key then self:Act(b) end
+    if b and c.b and not c.cancelled and b.kind==c.b.kind and b.key==c.b.key then self:Act(b) end
     return true
+end
+
+local function frame(vg,x,y,w,h,edge,fill)
+    Draw.Rect(vg,x,y,w,h,edge)
+    Draw.Rect(vg,x+2,y+2,w-4,h-4,fill)
+end
+
+local glyphs={
+    close={'1001','0110','0110','1001'},
+    cycle={'011101','100011','000111','100000','110001','101110'},
+    enter={'100','010','001','010','100'},
+    check={'00001','00010','10100','01000'},
+}
+local function glyph(vg,id,x,y,color)
+    for row,pattern in ipairs(glyphs[id]) do
+        for col=1,#pattern do
+            if pattern:sub(col,col)=='1' then Draw.Rect(vg,x+(col-1)*2,y+(row-1)*2,2,2,color) end
+        end
+    end
+end
+
+-- The atlas stores four foot-anchored idle frames, a dragon silhouette,
+-- and the complete 32-texel portrait. Every source texel covers 2 x 2 D.
+local function sprite(vg,x,y,sx,sy,w,h)
+    Draw.Save(vg)
+    nvgTranslate(vg,snap(x),snap(y))
+    nvgScale(vg,2,2)
+    Draw.ImagePixels(vg,atlas,0,0,sx,sy,w,h)
+    Draw.Restore(vg)
 end
 
 local function drawButton(vg,self,b,cfg,i)
     local k,id,x,y,w,h=b.kind,b.key,b.x,b.y,b.w,b.h
-    local active=(k=='mode' and cfg.mode==id) or (k=='preset' and cfg.preset==id)
-        or (k=='category' and cfg.categories[id]) or k=='filters'
-    local frame=(self.keyboard and self.focus==i or self.contact and self.contact.b==b) and gold or active and green or edge
-    Draw.Rect(vg,x,y,w,h,frame)
-    Draw.Rect(vg,x+1,y+1,w-2,h-2,active and green or paper)
-    local fg=active and light or ink
-    local center=NVG_ALIGN_CENTER
-    if k=='mode' then
-        Draw.ImagePixels(vg,b.icon,x+round(w*.5-8),y+11)
-        Draw.Text(vg,b.title,x+w*.5,y+42,5.5,fg,center)
-        Draw.Text(vg,b.detail,x+w*.5,y+64,4.5,active and light or muted,center)
-        if active then
-            Draw.Rect(vg,x+2,y+2,4,4,gold)
-            Draw.Rect(vg,x+w-6,y+2,4,4,gold)
-        end
-    elseif k=='filters' then
-        Draw.Text(vg,b.title,x+10,y+9,5.5,ink)
-        Draw.Text(vg,'当前 · '..label(presets,cfg.preset,'自定义'),x+10,y+17,4.5,green)
-    elseif k=='category' then
-        Draw.Rect(vg,x+6,y+5,8,8,active and green or muted)
-        Draw.Rect(vg,x+7,y+6,6,6,active and green or paper)
-        if active then Draw.Rect(vg,x+8,y+7,4,4,light) end
-        Draw.Text(vg,b.title,x+w*.5+5,y+h*.5,5,fg,center)
-    elseif k=='item' then
-        Draw.ImagePixels(vg,b.icon,x+3,y+2)
-        Draw.Text(vg,b.title,x+22,y+11,5,ink)
-        local state=cfg.items[id] or 'inherit'
-        Draw.Text(vg,rules[state],x+w-6,y+11,4.5,state=='deny' and red or state=='allow' and green or muted,NVG_ALIGN_RIGHT)
+    local cx,cy=snap(x+w/2),snap(y+h/2)
+    local focused=self.keyboard and self.focus==i or self.contact and self.contact.b==b
+    local active=k=='mode' or k=='preset' and cfg.preset==id or k=='category' and cfg.categories[id]
+    local disabled=k=='toggle' and cfg.stay
+    local fill=k=='morph' and CRIMSON or active and DARK or disabled and DISABLED or PAPER
+    local ink=(active or k=='morph') and WHITE or disabled and DISABLED_INK or INK
+    if focused and not disabled then Draw.Rect(vg,x-2,y-2,w+4,h+4,GOLD) end
+    if k=='filters' then
+        frame(vg,x,y,w,h,GOLD,WHITE)
+        frame(vg,x+4,y+4,w-8,h-8,GOLD,WHITE)
+        Draw.Rect(vg,x+6,y+6,64,62,STAGE)
+        sprite(vg,x+6,y+6,322,2,32,32)
+        Draw.Text(vg,b.title,x+80,cy-6,BODY_SIZE,INK)
+        Draw.Text(vg,'当前：'..cfg.summary,x+80,cy+6,DETAIL_SIZE,MUTED)
+        glyph(vg,'enter',x+w-18,y+30,GOLD)
     else
-        local text=k=='recall' and clock()<self.recallFailedUntil and '附近无安全落点' or b.title
-        Draw.Text(vg,text,x+w*.5,y+h*.5,5,fg,center)
+        frame(vg,x,y,w,h,disabled and DISABLED_INK or GOLD,fill)
+        if k=='toggle' then
+            local mark=disabled and DISABLED_INK or DARK
+            frame(vg,x+8,cy-6,12,12,mark,cfg[id] and mark or fill)
+            if cfg[id] then glyph(vg,'check',x+10,cy-4,WHITE) end
+            Draw.Text(vg,b.title,x+28,cy,BODY_SIZE,ink)
+        elseif k=='item' then
+            Draw.Text(vg,b.title,x+6,cy,BODY_SIZE,INK)
+            Draw.Text(vg,rules[cfg.items[id] or 'inherit'],x+w-6,cy,DETAIL_SIZE,MUTED,NVG_ALIGN_RIGHT)
+        elseif k=='close' then
+            glyph(vg,'close',cx-4,cy-4,INK)
+        else
+            local title=b.title
+            if k=='mode' then
+                title=cfg.stay and '原地驻留' or '随行伴战'
+                glyph(vg,'cycle',x+w-20,cy-6,WHITE)
+            elseif k=='recall' and clock()<self.recallFailedUntil then title='附近无安全落点'
+            elseif k=='morph' and self.port.form()=='dragon' then title='恢复人形' end
+            Draw.Text(vg,title,cx,cy,BODY_SIZE,ink,NVG_ALIGN_CENTER)
+        end
     end
 end
 
@@ -279,19 +408,20 @@ function Layer:Render(vg)
         if not p.port.near() then return end
         local b=entry()
         Draw.Begin(vg,true)
-        Draw.Rect(vg,b.x,b.y,b.w,b.h,gold)
-        Draw.Rect(vg,b.x+2,b.y+2,b.w-4,b.h-4,ink)
-        Draw.Text(vg,Touch.IsEnabled() and '随行交谈' or 'F 随行交谈 · Shift+F 骑乘',b.x+b.w/2,b.y+b.h/2,10,light,NVG_ALIGN_CENTER)
+        Draw.Rect(vg,b.x,b.y,b.w,b.h,GOLD)
+        Draw.Rect(vg,b.x+2,b.y+2,b.w-4,b.h-4,DARK)
+        Draw.Text(vg,Touch.IsEnabled() and '伙伴随行' or 'F 伙伴随行 · Shift+F 骑乘',b.x+b.w/2,b.y+b.h/2,BODY_SIZE,WHITE,NVG_ALIGN_CENTER)
         Draw.Finish(vg)
         return
     end
     p:StepClosing()
     if not p.open then return end
-    local l,t,k,W,H,sw,sh=metrics()
-    p:Layout()
+    local l,t,k,W,H,sw,sh=p:SyncLayout()
     local cfg=p.port.config()
+    if cfg.stay and p.buttons[p.focus] and p.buttons[p.focus].kind=='toggle' then p.focus=1 end
     local prog=p:Progress()
-    local left,right=Draw.ScrollBounds(W,prog)
+    local left=snap(Draw.ScrollBounds(W,prog))
+    local right=W-left
 
     Draw.Begin(vg,true)
     -- Dark backdrop mask fading with scroll progress
@@ -303,24 +433,48 @@ function Layer:Render(vg)
 
     -- Scissor clip to unrolled paper window
     Draw.Save(vg);nvgIntersectScissor(vg,left+12,0,math.max(0,right-left-24),H)
-    chartBorder(vg,W,H)
-
-    if p.page=='main' then
-        Draw.Rect(vg,25,12,20,20,edge);Draw.Rect(vg,26,13,18,18,paper)
-        Draw.ImagePixels(vg,portrait,25,12,0,0,20,20)
-        Draw.Text(vg,'龙娘随行',50,22,6,ink)
-        Draw.Text(vg,label(modes,cfg.mode,'贴身跟随')..' · '..p.port.status(),92,22,4.5,green)
-        Draw.Text(vg,'靠近按 F 开启交互 · 受到攻击或进战自动收起',25,180,4.5,muted)
+    local main=p.page=='main'
+    local headerY=p.compact and snap(8+p.target/2) or 22
+    if p.tiny then
+        Draw.Text(vg,'窗口空间不足',snap(W/2),snap(H/2)-8,BODY_SIZE,INK,NVG_ALIGN_CENTER)
+    elseif main then
+        local x=p.single and 12 or 164
+        Draw.Text(vg,'伙伴',x,headerY,TITLE_SIZE,INK)
+        local badge=p.single and 64 or p.compact and 230 or 254
+        Draw.Rect(vg,badge,headerY-8,60,16,STAGE)
+        Draw.Text(vg,p.port.status(),badge+30,headerY,DETAIL_SIZE,MUTED,NVG_ALIGN_CENTER)
     else
-        Draw.Text(vg,'材料过滤规则',76,21,6,ink)
-        Draw.Text(vg,'快捷预设',25,34,4.5,muted)
-        Draw.Text(vg,'大类开关',25,62,4.5,muted)
-        Draw.Text(vg,'单品微调（点击切换状态）',25,90,4.5,muted)
-        Draw.Text(vg,p.sheet..' / '..math.ceil(#Catalog.Items/4),354,90,4.5,muted,NVG_ALIGN_RIGHT)
-        Draw.Text(vg,'随分类：遵循大类 · 允许：必定拾取 · 排除：绝不拾取',124,160,4.5,muted)
+        local headerX=p.single and snap(W/2) or 86
+        Draw.Text(vg,'拾取过滤规则',headerX,headerY,TITLE_SIZE,INK,p.single and NVG_ALIGN_CENTER or nil)
+        if not p.compact then
+            Draw.Text(vg,'快捷预设',24,38,DETAIL_SIZE,MUTED)
+            Draw.Text(vg,'材料分类',24,76,DETAIL_SIZE,MUTED)
+            Draw.Text(vg,'单品例外',24,116,DETAIL_SIZE,MUTED)
+            Draw.Text(vg,p.sheet..' / '..math.ceil(#Catalog.Items/4),356,116,DETAIL_SIZE,MUTED,NVG_ALIGN_RIGHT)
+        end
     end
-
-    for i,b in ipairs(p.buttons) do drawButton(vg,p,b,cfg,i) end
+    if main and not p.tiny then
+        local phase=math.floor((clock()-p.entered)*8)%24
+        local pose=phase==20 and 3 or phase>=8 and phase<16 and 1 or 0
+        if p.port.form()=='dragon' then pose=4 end
+        Draw.Save(vg)
+        local x,y=24,22
+        if p.single then
+            x,y=44,p.listTop-p.scroll
+            nvgIntersectScissor(vg,12,p.listTop,192,p.listBottom-p.listTop)
+        end
+        nvgIntersectScissor(vg,x,y,128,152)
+        sprite(vg,x,y,64*pose,0,64,76)
+        Draw.Restore(vg)
+    end
+    for i,b in ipairs(p.buttons) do
+        if b.row then
+            Draw.Save(vg)
+            nvgIntersectScissor(vg,p.listX-2,p.listTop,W-p.listX,p.listBottom-p.listTop)
+            drawButton(vg,p,b,cfg,i)
+            Draw.Restore(vg)
+        else drawButton(vg,p,b,cfg,i) end
+    end
 
     Draw.Restore(vg)
     Draw.Restore(vg)

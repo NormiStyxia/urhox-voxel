@@ -77,12 +77,15 @@ for mesh in manifest.get("meshes", []):
                       np.linalg.norm(points[:, 2] - points[:, 0], axis=1))
     levels = np.maximum(1, np.ceil(edge / .22).astype(int))
     rgb = verts["rgba"][:, 0, :3].astype(np.float32) / 255.
-    if mesh["name"] == "TreeSpiralTreads":
+    if mesh["name"] in ("TreeSpiralTreads", "TreeCorbels"):
         rgb = np.array([palette[int(i)] for i in verts["rgba"][:, 0, 0]])
     elif mesh["name"] == "TreeSpring":
         rgb = np.where(rgb[:, :1] > .5, palette[27], palette[26])
     elif mesh["name"] == "Tufts":
         rgb *= np.array([.36, .55, .24])
+    cards = mesh["name"] == "TreeGardenCards"
+    if cards:
+        leaf_tex = np.asarray(Image.open(os.path.join(data_dir, "textures/RuinsLeaves.png")).convert("RGBA")) / 255.
     for count in np.unique(levels):
         take = levels == count
         tri = points[take]
@@ -90,9 +93,20 @@ for mesh in manifest.get("meshes", []):
         for j in range(count):
             for k in range(count-j):
                 u, v = (j + 1/3) / count, (k + 1/3) / count
-                all_pts.append(tri[:, 0] * (1-u-v) + tri[:, 1] * u + tri[:, 2] * v)
-                all_colors.append(rgb[take])
-                all_sizes.append(spacing)
+                xyz = tri[:, 0] * (1-u-v) + tri[:, 1] * u + tri[:, 2] * v
+                if cards:
+                    uv = verts["uv"][take]
+                    texel = np.clip(uv[:, 0]*(1-u-v)+uv[:, 1]*u+uv[:, 2]*v, 0, .99999)
+                    sample = leaf_tex[(texel[:, 1]*leaf_tex.shape[0]).astype(int), (texel[:, 0]*leaf_tex.shape[1]).astype(int)]
+                    keep = sample[:, 3] >= .5
+                    value = np.clip((sample[keep,:3] @ [.30,.55,.15] - .06)*1.9,0,1)[:,None]
+                    all_pts.append(xyz[keep])
+                    all_colors.append((np.array([.10,.22,.07])+value*[.46,.52,.19])*(.50+.62*rgb[take][keep,:1]))
+                    all_sizes.append(spacing[keep])
+                else:
+                    all_pts.append(xyz)
+                    all_colors.append(rgb[take])
+                    all_sizes.append(spacing)
 
 all_pts = np.concatenate(all_pts, axis=0)
 all_colors = np.concatenate(all_colors, axis=0)
@@ -192,15 +206,15 @@ def render_view(cam_pos, target_pos, fov_deg, img_w, img_h, filename):
 
 # Render 4 key perspectives:
 print("Rendering view 1: elevated isometric...")
-render_view(cam_pos=[-75, 45, -75], target_pos=[0, 18, 0], fov_deg=45, img_w=1280, img_h=720, filename='01_elevated_isometric.png')
+render_view(cam_pos=[-82, 49, -98], target_pos=[0, 14, 0], fov_deg=53, img_w=1280, img_h=720, filename='01_elevated_isometric.png')
 
 print("Rendering view 2: landing perch arrival (front view)...")
-render_view(cam_pos=[0, 4, -48], target_pos=[0, 15, -5], fov_deg=55, img_w=1280, img_h=720, filename='02_perch_arrival_front.png')
+render_view(cam_pos=[0, 3.7, -42], target_pos=[0, 21, -5], fov_deg=74, img_w=1280, img_h=720, filename='02_perch_arrival_front.png')
 
 print("Rendering view 3: top canopy boss arena...")
-render_view(cam_pos=[-25, 48, -25], target_pos=[0, 32, 0], fov_deg=48, img_w=1280, img_h=720, filename='03_canopy_arena.png')
+render_view(cam_pos=[-12, 46, -12], target_pos=[0, 38, 0], fov_deg=48, img_w=1280, img_h=720, filename='03_canopy_arena.png')
 
 print("Rendering view 4: side profile (east view)...")
-render_view(cam_pos=[85, 25, 0], target_pos=[0, 18, 0], fov_deg=45, img_w=1280, img_h=720, filename='04_side_profile.png')
+render_view(cam_pos=[120, 26, 0], target_pos=[0, 14, 0], fov_deg=56, img_w=1280, img_h=720, filename='04_side_profile.png')
 
 print("Done rendering all views!")

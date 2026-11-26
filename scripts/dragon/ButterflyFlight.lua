@@ -288,9 +288,7 @@ local function movePlates(barrier,center,ward,now)
 end
 
 local wakeLife,sampleStep=.35,1/30
-local pigment={
-    Color(.78,.09,.19,1),Color(1,.70,.27,1),Color(1,.95,.81,1)
-}
+local pigment
 
 local function newPixelWake(parent,name)
     local pool=VoxelFX.Motes(parent,name,128,'square',true)
@@ -318,6 +316,7 @@ local function newPixelWake(parent,name)
 end
 
 function FX:InitWards(scene)
+    pigment=pigment or {Color(.78,.09,.19,1),Color(1,.70,.27,1),Color(1,.95,.81,1)}
     self.wardNode=scene:CreateChild('LongnuCrystalWards')
     self.wardMesh=self.wardNode:CreateComponent('CustomGeometry')
     local mesh=self.wardMesh

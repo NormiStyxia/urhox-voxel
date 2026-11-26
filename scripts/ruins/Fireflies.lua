@@ -10,6 +10,10 @@ local function Hash(x) local v=math.sin(x*127.1+311.7)*43758.5453;return v-math.
 -- The complete +/-0.45m XZ flight footprint must lie on a permanent, nearly
 -- level island surface. Excludes stairs, cliff lips and the court's 6m step.
 function M.SafeHeight(x,z)
+    local field=Terrain.tree and Terrain.tree.field
+    if field and field.FireflyHeight and field.HasGround(x,z) then
+        return field.FireflyHeight(x,z)
+    end
     if not Terrain.HasGround(x,z,1.5) then return nil end
     local h=Terrain.GroundHeight(x,z)
     if not h or not Terrain.IsSafeGround(x,h,z) then return nil end

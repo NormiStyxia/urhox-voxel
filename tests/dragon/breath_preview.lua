@@ -8,6 +8,7 @@ local Stream=require('dragon.DragonStream')
 local scene,world,eye,floorInfo,rig,ctrl,breath,stream
 local view,tick,ready=1,0,false
 local target=Vector3(0,0,8)
+local probes={}
 local frames={48,66,48,11,16,16}
 
 local function dragon(id)
@@ -59,6 +60,21 @@ function Start()
     eye=scene:CreateChild('Camera')
     local cam=eye:CreateComponent('Camera');cam.fov=44
     renderer:SetViewport(0,Viewport:new(scene,cam))
+    -- Draw the production terrain variants briefly to exercise their scorch
+    -- passes in WebGL before the six review frames are captured.
+    for i,path in ipairs({'RuinsGround','RuinsVoxel'}) do
+        local node=scene:CreateChild('ScorchMaterialProbe')
+        node.position=Vector3(i,0,4)
+        local model=node:CreateComponent('StaticModel')
+        model:SetModel(cache:GetResource('Model','Models/Box.mdl'))
+        local mat=Material:new()
+        assert(mat:SetSurfaceShader('Shaders/BLGL/'..path..'.shader'))
+        if i==2 then mat:SetSurfaceTexture('palette_tex',world:GetPaletteTexture()) end
+        mat:SetShaderParameter('scorch_patch',Variant(Vector4(i,.5,4,1)))
+        mat:SetShaderParameter('scorch_heat',Variant(.82))
+        model:SetMaterial(mat)
+        probes[i]=node
+    end
     Breath.Register(Controller)
     dragon('medium')
     camera()
@@ -75,6 +91,10 @@ function ReviewBreathFrame()
         camera()
     end
     if view>6 then return end
+    if view==1 and tick==10 then
+        for _,node in ipairs(probes) do node:Remove() end
+        probes={}
+    end
     local dt=1/30
     ctrl:Update(dt)
     stream:Update(dt,view==1 or view==3,target,true)

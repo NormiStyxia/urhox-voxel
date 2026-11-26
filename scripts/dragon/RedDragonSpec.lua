@@ -1,7 +1,7 @@
 -- 龙娘真身与蓝龙共用骨骼层级，拥有独立的静止体型。20–39 为独立世界调色板槽位。
 local Base = require("dragon.DragonSpec")
 local Sculpt = require("dragon.DragonSculpt")
-local Red = setmetatable({ id = "red_dragon", name = "龙娘 · 真身" }, { __index = Base })
+local Red = setmetatable({ id = "red_dragon", name = "伙伴 · 巨龙" }, { __index = Base })
 
 -- Bone-local changes propagate through children, sockets and hit zones before voxelization.
 Red.shape = {

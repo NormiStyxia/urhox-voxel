@@ -3,11 +3,11 @@
 -- 把岛面可见高度烘成一张 16 位小贴图（R 高位、G 低位），体素材质按世界坐标查表：
 -- 竖直面在离地 0.9m 内、朝下的面在离地 1m 内衰减间接光；同一高度值还驱动墙脚的
 -- 返潮带、溅泥与根部苔（反照率，直射光下同样可见）。遗迹岛（a）用地形可见高度
--- 1m 网格；家园（b）用家园地面 0.5m 网格。建一次贴图，没有每帧开销。
+-- 1m 网格；家园（b）与神木（c）用 0.5m 网格。建一次贴图，没有每帧开销。
 -- 材质登记为弱引用；档位只写一个 float。
 local M = {}
 
----@type table<Material, boolean>
+---@type table<Material, boolean|string>
 local materials = setmetatable({}, { __mode = "k" })
 ---@type table<string, {texture: Texture2D, frame: Vector4, range: Vector4}>
 local regions = {}
@@ -16,21 +16,23 @@ local strength = 0.0
 local weather = 1.0
 
 ---@param material Material
-local function BindRegions(material)
+local function BindRegions(material, only)
     for slot, r in pairs(regions) do
-        material:SetSurfaceTexture("ground_height_" .. slot, r.texture)
-        material:SetShaderParameter("ground_frame_" .. slot, Variant(r.frame))
-        material:SetShaderParameter("ground_range_" .. slot, Variant(r.range))
+        if only==true or only==slot then
+            material:SetSurfaceTexture("ground_height_" .. slot, r.texture)
+            material:SetShaderParameter("ground_frame_" .. slot, Variant(r.frame))
+            material:SetShaderParameter("ground_range_" .. slot, Variant(r.range))
+        end
     end
     material:SetShaderParameter("ground_contact_strength", Variant(strength))
     material:SetShaderParameter("ground_weather_strength", Variant(weather))
 end
 
 ---@param material Material|nil
-function M.Register(material)
+function M.Register(material, slot)
     if material == nil or materials[material] then return end
-    materials[material] = true
-    BindRegions(material)
+    materials[material] = slot or true
+    BindRegions(material, materials[material])
 end
 
 -- 编码与 RuinsTerrain 的 Terrain 高度图相同：v = (h - base) / unit，R = floor(v)，G = 小数 × 256。
@@ -40,16 +42,16 @@ end
 ---@param h number
 ---@param base number
 ---@param unit number
-function M.EncodeHeight(image, i, j, h, base, unit)
+function M.EncodeHeight(image, i, j, h, base, unit, contact)
     local v = (h - base) / unit
     if v < 0 then v = 0 elseif v > 255.99 then v = 255.99 end
     local hi = math.floor(v)
     local lo = math.floor((v - hi) * 256)
-    image:SetPixelInt(i, j, hi | (lo << 8))
+    image:SetPixelInt(i, j, hi | (lo << 8) | ((contact or 0) << 16))
 end
 
 -- image 第 0 行是最北（maxZ）；像素 (i, j) 的中心在 (minX + i/texelsPerMetre, maxZ - j/texelsPerMetre)。
----@param slot string "a" | "b"
+---@param slot string "a" | "b" | "c"
 ---@param image Image
 ---@param minX number
 ---@param maxZ number
@@ -71,7 +73,7 @@ function M.SetRegion(slot, image, minX, maxZ, texelsPerMetre, base, unit)
         frame = Vector4(minX, maxZ, texelsPerMetre, image.width),
         range = Vector4(base, unit, image.height, 0),
     }
-    for material in pairs(materials) do BindRegions(material) end
+    for material, only in pairs(materials) do BindRegions(material, only) end
     return true
 end
 

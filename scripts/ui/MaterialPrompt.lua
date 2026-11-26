@@ -14,7 +14,7 @@ end
 function M.Set(candidate,material,verb,anchor,camera,cameraNode)
     if not active or active.id~=candidate.id then
         item=material
-        caption=('%s ×%d'):format(material.name,candidate.count)
+        caption=candidate.name and not candidate.count and candidate.name or ('%s ×%d'):format(material.name,candidate.count)
     end
     active,action=candidate,verb
     local delta=anchor-cameraNode.worldPosition

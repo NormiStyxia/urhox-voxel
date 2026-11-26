@@ -63,10 +63,12 @@ local function pick(kind,id)
     error(kind..' '..tostring(id))
 end
 local function center(b)
-    local l,t,k=Draw.ScrollMetrics()
+    local l,t,k=panel:Metrics()
+    panel:Reveal(b)
     return l+(b.x+b.w/2)*k,t+(b.y+b.h/2)*k
 end
 local function click(kind,id)
+    now=now+.30
     local x,y=center(pick(kind,id))
     mouse('Down',x,y);mouse('Up',x,y);now=now+.2
 end
@@ -89,13 +91,31 @@ env.Resources.nearest=off
 inputKeys.SHIFT=true;key(KEY_F);assert(not panel.open);inputKeys.SHIFT=false
 key(KEY_F);assert(panel.open and panel.page=='main' and pointer.blocked)
 key(KEY_F,true);assert(panel.open);now=now+.2
-assert(#panel.buttons==8)
+assert(#panel.buttons==7 and panel.buttons[panel.focus].kind=='mode')
 click('morph');assert(form=='dragon' and not panel.open)
-key(KEY_F);assert(panel.open and pick('morph').title=='化为人形')
+key(KEY_F);assert(panel.open and panel.port.form()=='dragon')
 click('morph');assert(form=='human' and not panel.open)
 key(KEY_F);assert(panel.open)
-for i,id in ipairs({'follow','pickup','assist','stay'}) do click('mode',id);assert(companion.GetMode()==i) end
-click('mode','pickup')
+local function expect(stay,pickup,assist)
+    local cfg=panel.port.config()
+    assert(cfg.stay==stay and cfg.pickup==pickup and cfg.assist==assist)
+end
+expect(true,true,true)
+click('toggle','pickup');expect(true,true,true)
+click('mode');expect(false,true,true)
+click('toggle','pickup');expect(false,false,true)
+click('toggle','assist');expect(false,false,false)
+click('toggle','pickup');expect(false,true,false)
+click('mode');expect(true,true,false)
+click('toggle','assist');expect(true,true,false)
+click('mode');expect(false,true,false)
+key(KEY_SPACE,true);expect(false,true,false)
+click('toggle','assist');expect(false,true,true)
+assert(panel.port.status()=='随行中')
+panel.port.preset('exclude_stone')
+assert(panel.port.config().summary=='已排除普通石料')
+local l,t,k=Draw.ScrollMetrics()
+assert(not panel:Hit(l+88*k,t+90*k),'display stage must not activate a control')
 shot('main')
 click('filters');assert(panel.page=='filters')
 click('preset','exclude_stone')
@@ -119,12 +139,14 @@ while true do
     if i>=#catalog.Items then break end
     click('next')
 end
-click('previous');click('preset','paused');click('item','armor_crystal')
-for _,it in ipairs(catalog.Items) do assert(companion.GetFilter()[it.id]) end
+click('previous')
+panel.port.preset('paused');expect(false,false,true)
+panel.port.preset('exclude_stone');panel.port.item('stone','allow')
+assert(panel.port.config().summary=='全部拾取')
 click('preset','exclude_stone')
 key(KEY_ESCAPE);assert(panel.page=='main' and panel.open);now=now+.2
-companion.SetMode(3);companion.SetFilter({timber=true});assert(panel.port.config().mode=='assist' and panel.port.config().items.timber=='deny')
-print('PASS distance, competing F actions, three modes, all presets, three categories, all catalog entries and live two-way rules')
+companion.SetMode(3);companion.SetFilter({timber=true});assert(panel.port.config().assist and not panel.port.config().pickup and panel.port.config().items.timber=='deny')
+print('PASS distance, competing F actions, single cycle, four independent switch combinations, suspended preferences, all presets, three categories, all catalog entries and live two-way rules')
 click('filters')
 local x,y=center(pick('category','basic'))
 mouse('Down',x,y);assert(damage({})==42 and not panel.open and pointer:IsEnabled())
@@ -136,7 +158,7 @@ env.Ruins_HandleInputFocus(nil,event{Focus=false});assert(not panel.open and not
 print('PASS damage and aggro close immediately, stale release ignored, focus relinquished')
 -- Scene launcher and modal dispatch through real native touch event routes.
 local ex,ey=w/2,Draw.Snap(h*.64)+22
-touch('Begin',7,ex,ey);touch('End',7,ex,ey);assert(panel.open and T.IsEnabled());now=now+.2
+touch('Begin',7,ex,ey);touch('End',7,ex,ey);assert(panel.open and T.IsEnabled());now=now+.30
 x,y=center(pick('filters'))
 touch('Begin',5,x,y);touch('Move',5,x+30,y);touch('End',5,x,y);assert(panel.page=='main')
 touch('Begin',6,x,y);touch('End',6,x,y);assert(panel.page=='filters');now=now+.2
@@ -150,6 +172,24 @@ for _,viewport in ipairs({{390,844,'portrait'},{844,390,'landscape'}}) do
     shot(viewport[3])
 end
 key(KEY_ESCAPE);now=now+.2
-key(KEY_TAB);key(KEY_RIGHT);key(KEY_RETURN);assert(companion.GetMode()==2)
+assert(panel.buttons[panel.focus].kind=='filters')
+inputKeys.SHIFT=true;key(KEY_TAB);inputKeys.SHIFT=false
+assert(panel.buttons[panel.focus].key=='assist')
+key(KEY_RETURN);expect(false,false,false)
+key(KEY_LEFT);key(KEY_UP);key(KEY_RETURN);expect(true,false,false)
+key(KEY_TAB);assert(panel.buttons[panel.focus].kind=='filters')
 local rx,ry=center(pick('recall'));touch('Begin',9,rx,ry);touch('End',9,rx,ry);assert(not panel.open and companion.position==at)
 print('PASS touch launcher, drag cancellation, subpage return, portrait/landscape hit alignment, keyboard navigation and recall')
+
+-- Compact touch controls stay reachable through the same transform used for drawing.
+w,h=330,480
+assert(panel:Open());now=now+.3
+local l,t,k=panel:SyncLayout()
+assert(panel.single and panel.limit>0 and panel.target*k>=48)
+local b=pick('mode')
+local sx,sy=l+(b.x+12)*k,t+(panel.listBottom-12)*k
+panel:Down(32,sx,sy);panel:Move(32,sx,sy-90*k);panel:Up(32,sx,sy-90*k)
+assert(panel.scroll>0 and panel.scroll%2==0 and panel.port.config().stay)
+x,y=center(pick('filters'));assert(panel:Hit(x,y).kind=='filters')
+key(KEY_ESCAPE);assert(not panel.open)
+print('PASS compact touch scroll, 48 dp target, snapped offset and visible hit region')

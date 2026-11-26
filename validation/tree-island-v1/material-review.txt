@@ -1,0 +1,40 @@
+神木岛第七轮验收记录
+
+Maker Web · 800 × 500 · 同机位、同视场角、同小时。正午 4 组，黄昏 1 组，入夜 3 组。图像仅做拼版、标注与 JPEG 编码。
+
+运行时实际输出
+TREE_BUILT 117 NativeGrass false
+TREE_LIFT stop=3 passengerY=26.000003814697 hit=true distance=0.99999809265137
+TREE_LIFT stop=2 passengerY=14.999994277954 hit=true distance=1.0000057220459
+TREE_LIFT stop=1 passengerY=2.4999933242798 hit=true distance=1.0000057220459
+TREE_LIFT stop=2 passengerY=15.000003814697 hit=true distance=0.99999618530273
+TREE_MESH 117 pending 0.0
+TREE_VIEW_5 insects=0 night=0.0 glow=0.7810928957613
+TREE_VIEW_6 insects=0 night=1.0 glow=1.0
+TREE_VIEW_7 insects=48 night=1.0 glow=1.0
+TREE_VIEW_8 insects=48 night=1.0 glow=1.0
+TREE_VIEW_1 insects=0 night=0.0
+TREE_VIEW_2 insects=0 night=0.0
+TREE_VIEW_3 insects=0 night=0.0
+TREE_VIEW_4 insects=0 night=0.0
+
+Lua 5.4 · tests/ruins/tree_island.lua 的逐项结果见 offline.txt。原生 GrassField 分支也通过。
+
+Lua 5.4 · tests/ruins/world_map.lua
+PASS blank tap and dragged release never initiate travel
+PASS island selection is separate from travel button	644.0	221.0
+PASS mouse orbit exposes back; island order reverses
+PASS right-button pan without travel
+PASS island selection is separate from travel button	468.0	269.0
+PASS rotated model click upon release, combat gate and asynchronous home arrival
+PASS one-finger orbit, two-finger pan, selection, and explicit travel button
+PASS keyboard travel, Escape, reopen, pointer restoration, build reuse and dragon pad
+PASS F to depart and touch to call a lift after tree island travel
+PASS tree island fast travel and dragon nest coordination
+PASS mobile map button tap opens once; drag and cancellation do not open
+
+离线导出
+2,943,501 bytes，ZIP 通过 CRC，各成员与 extracted/ 逐字节一致。
+SHA-256 ed72f57bcbfe7465d42cceecd5eb9f82a16a02a34c41058cd8a2959ccbb1d346
+
+额外运行的家园用例 tests/ruins/home_house_lighting.lua 在第 33 行因夹具未登记 terrace 分组失败；该用例、家园建造脚本及夜景夹具与此次修改前的 HEAD 一致。

@@ -225,6 +225,41 @@ assert(f0==f1 and f1>18);print('PASS keyboard travel, Escape, reopen, pointer re
 local okTree, whyTree = env.TravelToRegion_test('tree')
 assert(okTree and M.region=='tree' and pin.x==tree.x, 'travel to tree island must succeed')
 assert(terrain.tree.field==M.treeIsland.field)
+assert(pin.x==tree.x and pin.y==tree.base+2 and pin.z==tree.z-42)
+assert(ctl.safePos.x==pin.x and ctl.safePos.y==pin.y and ctl.safePos.z>pin.z+3 and ctl.safePos.z<pin.z+5.75)
+assert(terrain.GroundHeight(pin.x,pin.z)==pin.y and terrain.IsSafeGround(pin.x,pin.y,pin.z))
+assert(not terrain.IsSafeGround(pin.x,tree.base+26,tree.z-25.5))
+-- From the real region entry, exercise the same key and touch callbacks used
+-- to call a lift and board it. Travel and the moving floor are tested separately.
+do
+    local island=M.treeIsland
+    island.origin=setmetatable(Vector3(tree.x,tree.base,tree.z),{__add=function(a,b)
+        return Vector3(a.x+b.x,a.y+b.y,a.z+b.z)
+    end})
+    island.lift={stop=1,y=2.5}
+    local feet=island.origin+Vector3(-21.5,2.5,-18.75)
+    function ctl:Position() return feet end
+    local prompt,available
+    local resources={prompt={Clear=function() prompt=nil end,
+        Hit=function() return prompt end, Attach=function(_,f) available=f end}}
+    env.Resources=resources
+    env.Follower.attach=noop
+    env.input={focus=true}
+    assert(load(assert(source:match('(function Resources.available%(.-)\nfunction Training.near')),
+        'lift input adapters','t',env))()
+    resources.attach()
+    KEY_F=70
+    press(KEY_F)
+    assert(island.lift.dest==3 and resources.consumed)
+    island.lift.stop,island.lift.y,island.lift.dest=3,26,nil
+    feet=island.origin+Vector3(-19.25,15,-18.75)
+    prompt=assert(resources.nearest())
+    assert(prompt.dest==2 and prompt.verb=='呼叫吊篮' and available())
+    local tapped=assert(env.TouchControls.onGatherHit(0,0))
+    env.TouchControls.onGather(tapped)
+    assert(island.lift.dest==2 and not available() and not prompt)
+    print('PASS F to depart and touch to call a lift after tree island travel')
+end
 local okReturn, whyReturn = env.TravelToRegion_test('ruins')
 assert(okReturn and M.region=='ruins', 'travel back from tree to ruins must succeed')
 print('PASS tree island fast travel and dragon nest coordination')

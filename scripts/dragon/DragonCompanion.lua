@@ -54,17 +54,25 @@ local function filterCopy(filter)
 end
 
 function Companion.New(ports)
-    local self=setmetatable({ports=ports,mode=4,excluded={},shots={},notices={},cooldown=0,
+    local self=setmetatable({ports=ports,mode=4,pickup=true,assist=true,excluded={stone=true},shots={},notices={},cooldown=0,
         scan=0,noticeTime=0,following=false,wardCooldown=0,wards={},recoil=0,roam=true,seed=20261126},Companion)
     self.GetMode=function() return self.mode end
-    self.SetMode=function(mode)
-        if mode~=1 and mode~=2 and mode~=3 and mode~=4 then return false end
+    -- Keep the legacy mode projection for callers that target a combat companion.
+    self.SetBehavior=function(stay,pickup,assist)
+        local mode=stay and 4 or assist and 3 or pickup and 2 or 1
         if self.mode~=mode then
             self:ClearWards()
-            self.mode=mode
             self:CancelAction()
+        elseif self.pickup~=pickup then
+            self.drop,self.scan=nil,0
         end
+        self.mode,self.pickup,self.assist=mode,pickup,assist
         return true
+    end
+    self.SetMode=function(mode)
+        if mode==4 then return self.SetBehavior(true,self.pickup,self.assist) end
+        if mode~=1 and mode~=2 and mode~=3 then return false end
+        return self.SetBehavior(false,mode==2,mode==3)
     end
     self.GetFilter=function() return filterCopy(self.excluded) end
     self.SetFilter=function(filter)
@@ -110,7 +118,7 @@ function Companion:FlushNotice()
         for _,item in ipairs(Catalog.Items) do
             if self.notices[item.id] then lines[#lines+1]=item.name..' +'..self.notices[item.id] end
         end
-        self.ports.say('龙娘拾取 '..table.concat(lines,'、'))
+        self.ports.say('伙伴拾取 '..table.concat(lines,'、'))
         self.notices={}
     end
 end
@@ -317,6 +325,7 @@ function Companion:Update(dt,grounded,paused,engaged)
     end
     local enemy=self.mode==3 and engaged and self:Enemy() or nil
     local goal,casting,goalSpeed,strafing
+    if engaged then self.drop=nil end
     if enemy then
         local away=flat(self.position,enemy.position)
         local dist=away:Length()
@@ -333,7 +342,7 @@ function Companion:Update(dt,grounded,paused,engaged)
         elseif self.roam then
             goal,goalSpeed,strafing=self:StrafePoint(enemy,away,dist,dt),STRAFE_SPEED,true
         end
-    elseif self.mode==2 and not engaged and grounded then
+    elseif self.pickup and not engaged and grounded then
         if self.scan<=0 then
             self.drop=self.ports.drop(player,self.excluded)
             self.scan=.18

@@ -238,6 +238,16 @@ assert(c.SetMode(1)) -- 退出战斗清空走位状态
 assert(not c.strafe)
 print('PASS roam keeps near the player, stays idle in stay mode, pickup mode roams, combat strafe orbits inside the ring and faces the enemy')
 
+-- Both preferences remain live on the same follower. A confirmed fight wins
+-- over an available drop, which is reconsidered after combat ends.
+blocked=false;enemies={enemy};drops=1
+assert(c.SetBehavior(false,true,true) and c.Recall())
+local before=casts
+c.cooldown=0;tick(60,true)
+assert(casts>before and drops==1 and not c.drop)
+tick(60,false);assert(drops==0)
+print('PASS simultaneous assist and pickup, combat priority and resumption')
+
 enemies={};c:Withdraw();assert(not shown and not c.position and not c.Recall())
 tick(50);assert(not shown)
 local model=require('game.LongnuYSMData')

@@ -336,7 +336,7 @@ end
 function B:Available() return self.cfg ~= nil end
 function B:Busy() return self.ctrl.state == "BREATH" end
 
--- 命中广播：fn(info)，info = { pos, radius, power, element = "frost"/"astral", dir }
+-- 命中广播：fn(info)，info = { pos, radius, power, element = "frost"/"astral"/"fire", dir }
 -- 供以后的体素破坏接入（ApplyDamageCone / Capsule），同一帧可能多次回调
 function B:OnHit(fn) self.listeners[#self.listeners + 1] = fn end
 
@@ -627,36 +627,6 @@ local function FlameEmitter(root,name,core,S)
     })
 end
 
--- A surface-aligned mosaic for the ruins' multi-volume ground. Sparse
--- square gaps and incandescent seams keep the burn mark visibly pixelated.
-local function MakeScorch(root,material,seed)
-    local node=root:CreateChild("LavaScorch")
-    local g=node:CreateComponent("CustomGeometry")
-    g:BeginGeometry(0,TRIANGLE_LIST)
-    local pitch=.21
-    for x=-11,11 do for y=-11,11 do
-        local distance=math.sqrt(x*x+y*y)
-        local noise=VoxelFX.Hash(x*23.9+y*1.7+seed)
-        if distance<8.5+noise*2.7 and noise>.08 then
-            local seam=math.abs(x*.46+math.sin(y*.7+seed)*1.45-y*.38)<.85 or noise>.92
-            local color=seam and C(.98,.17,.035) or C(.13+.09*noise,.065,.065)
-            local function vertex(dx,dy)
-                g:DefineVertex(Vector3((x+dx)*pitch,(y+dy)*pitch,0))
-                g:DefineNormal(Vector3.FORWARD)
-                g:DefineColor(color)
-                g:DefineTexCoord(Vector2(.5,.5))
-            end
-            vertex(-.5,-.5); vertex(.5,-.5); vertex(.5,.5)
-            vertex(-.5,-.5); vertex(.5,.5); vertex(-.5,.5)
-        end
-    end end
-    g:Commit()
-    g:SetMaterial(material)
-    g.castShadows=false
-    node.enabled=false
-    return node
-end
-
 function B:BuildFlame(root)
     local S=self.S
     local mouth=MakeRune(root,"FlameMouthRune",1,flamePalette,52,7)
@@ -672,11 +642,10 @@ function B:BuildFlame(root)
     end
     self.em={core=FlameEmitter(root,"FlameCore",true,S),mist=FlameEmitter(root,"FlameMist",false,S)}
     self.beam=MakeBeamSegs(root,1,flamePalette[4],flamePalette[3])
-    SetC(self.beam[1].mat,"dark_color",flamePalette[2])
+    SetF(self.beam[1].mat,"flame",1)
     self.motes=VoxelFX.Motes(root,"FlameChargePixels",math.floor(250*FX_COUNT),"square",true)
     self.debris=VoxelFX.Debris(root,96,true)
     self.ringTimer=0
-    if not self.ground then self.scorch=MakeScorch(root,VoxelFX.Material("dot",false),7) end
 end
 
 function B:Play(which, src, gain, pitch)
@@ -815,23 +784,15 @@ function B:ShatterCrystals()
     if any then self:Play("shatter", "extra", 0.9, frost and 1.0 or 0.8); self:Kick(0.25) end
 end
 
--- Only floor impacts leave a burn. In the arena restore the original palette
--- through GroundPainter; on ruins geometry use a pooled tangent-plane stamp.
-function B:MarkScorch(surface)
-    local pos=surface.position
+-- The single-volume arena can recolour and restore its own voxels. The ruins
+-- apply a scorch to the actual struck surface material through the hit event.
+function B:MarkScorch(pos)
     self.scorchAge=0
-    if self.ground then
-        self.paintCenter=pos
-        self.ground:Paint(pos.x,pos.z,2.6*self.S,function(i,k,d)
-            return VoxelFX.Hash(i*4.7+k*2.9)>.64+.18*d and 79 or 78
-        end)
-        self.ground:Flush()
-    else
-        self.scorch.position=pos+surface.normal*.045
-        self.scorch.rotation=Quaternion(Vector3.FORWARD,surface.normal)
-        self.scorch.scale=Vector3(self.S,self.S,1)
-        self.scorch.enabled=true
-    end
+    self.paintCenter=pos
+    self.ground:Paint(pos.x,pos.z,2.6*self.S,function(i,k,d)
+        return VoxelFX.Hash(i*4.7+k*2.9)>.64+.18*d and 79 or 78
+    end)
+    self.ground:Flush()
 end
 
 function B:CoolScorch(dt)
@@ -839,13 +800,8 @@ function B:CoolScorch(dt)
     self.scorchAge=self.scorchAge+dt
     if self.scorchAge<1.65 then return end
     local step=math.max(0,1-math.floor((self.scorchAge-1.65)*8)/6)
-    if self.ground then
-        self.ground:Recede(self.paintCenter.x,self.paintCenter.z,2.6*self.S*step)
-        self.ground:Flush()
-    else
-        self.scorch.enabled=step>0
-        self.scorch.scale=Vector3(self.S*step,self.S*step,1)
-    end
+    self.ground:Recede(self.paintCenter.x,self.paintCenter.z,2.6*self.S*step)
+    self.ground:Flush()
     if step==0 then self.scorchAge=nil; self.paintCenter=nil end
 end
 
@@ -878,7 +834,7 @@ function B:FlameImpact(surface,first)
             size=Rand(.075,.19)*self.S, color=flamePalette[2+i%3],glow=.78,grav=14,
             spin=Rand(230,500),bounce=.37,groundFn=self.groundFn,life=Rand(.78,1.48)}
     end
-    if n.y>.5 then self:MarkScorch(surface) end
+    if n.y>.5 and self.ground and surface.volume==self.ground.volume then self:MarkScorch(pos) end
     if first then self:Kick(.20);self:Play("grow","impact",.78) end
 end
 

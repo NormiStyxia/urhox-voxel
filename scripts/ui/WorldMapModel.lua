@@ -6,7 +6,7 @@ local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max
 local width, height, scale = 372, 300, 8.5
 Model.width, Model.height = width, height
 local centers = {tree={0.0,-6.8}, ruins={-9.2,5.2}, home={9.2,5.2}}
-local anchors = {ruins={0,.38,-5.1}, tree={0,1.8,-2.7}, home={1.2,.18,-3.25}}
+local anchors = {ruins={0,.38,-5.1}, tree={0,.22,-3.75}, home={1.2,.18,-3.25}}
 local vertices, faces, colours = {}, {}, {}
 local island, offsetX, offsetZ
 local function vertex(x,y,z)
@@ -481,7 +481,7 @@ local function tree()
     -- Massive ancient tree trunk rising taller
     disc(0, .02, 0, 1.75, 1.55, 1.2, 14, 'wood', 'dark')
     disc(-.08, 1.1, .05, 1.55, 1.4, 1.1, 14, 'wood', 'wood')
-    disc(.05, 2.1, -.06, 1.35, 1.2, 1.0, 14, 'wood', 'wood')
+    disc(.05, 2.1, -.06, 1.10, 1.0, 1.8, 14, 'wood', 'wood')
 
     -- 5 Spreading massive boughs (lifted higher for clear visibility)
     box(-2.1, 2.3, -.9, 2.3, .6, .65, 'wood', -.38)
@@ -489,19 +489,32 @@ local function tree()
     box(-1.8, 2.7, 1.2, 2.2, .58, .62, 'wood', .48)
     box(1.8, 2.8, 1.3, 2.2, .55, .58, 'wood', -.42)
 
-    -- South bough extending out to cantilevered dragon perch
-    box(0, 1.95, -1.8, .85, .65, 1.8, 'wood')
-    disc(0, 2.1, -3.0, 1.3, 1.15, .16, 16, 'stone', 'teal')
-    box(0, 2.26, -3.0, .9, .03, .9, 'bronze', pi/4)
+    -- The southern fork carries a skywalk. The dragon lands at the foot of the inn.
+    box(0, 2.85, -1.65, .52, .40, 1.55, 'wood')
+    disc(0, .06, -4.15, .62, .54, .16, 16, 'stone', 'dark')
+    box(0, .22, -4.15, .40, .035, .4, 'bronze', pi/4)
+    box(0, .14, -3.39, .42, .08, 1.16, 'wood')
+
+    -- Gatehouse, recessed guest windows and the southern balcony.
+    roof(0,.65,-1.43,.78,.43,.28)
+    for _,x in ipairs({-.43,.43}) do box(x,.16,-1.55,.11,.50,.14,'wood') end
+    box(0,1.30,-1.18,1.72,.13,.90,'wood')
+    box(0,1.42,-.86,1.65,.41,.38,'wood')
+    for i=-3,3 do
+        if i~=0 then box(i*.21,1.52,-1.07,.14,.21,.06,'lamp') end
+    end
+    roof(0,1.85,-1.0,1.02,.50,.30)
 
     -- Treehouses with flared tile roofs and warm glowing windows nestled in forks
-    roof(-2.1, 2.65, -.95, .72, .6, .5)
-    box(-2.1, 2.25, -.95, 1.1, .45, .9, 'wood')
-    box(-2.1, 2.35, -.5, .55, .25, .10, 'lamp') -- warm glowing window
+    roof(-2.1, 3.05, -.95, .72, .6, .5)
+    box(-2.1, 2.65, -.95, 1.1, .45, .9, 'wood')
+    box(-2.1, 2.75, -.5, .55, .25, .10, 'lamp') -- warm glowing window
 
-    roof(2.1, 2.55, -.9, .68, .56, .46)
-    box(2.1, 2.2, -.9, 1.05, .42, .85, 'wood')
-    box(2.1, 2.28, -.44, .5, .22, .10, 'lamp') -- warm glowing window
+    roof(2.1, 2.95, -.9, .68, .56, .46)
+    box(2.1, 2.6, -.9, 1.05, .42, .85, 'wood')
+    box(2.1, 2.68, -.44, .5, .22, .10, 'lamp') -- warm glowing window
+
+    roof(-2.1,3.4,-.95,.49,.4,.32)
 
     -- Connecting wooden walkways
     box(-1.0, 1.9, -1.4, 1.5, .12, .45, 'wood', -.3)
@@ -513,8 +526,8 @@ local function tree()
     box(0, 1.45, -1.6, .26, .4, .26, 'honey')
 
     -- Top arena platform nestled in canopy
-    disc(0, 3.6, 0, 1.6, 1.6, .14, 16, 'stone', 'chalk')
-    box(0, 3.74, 0, .85, .03, .85, 'bronze', pi/4)
+    disc(0, 3.8, 0, .84, .84, .14, 16, 'stone', 'chalk')
+    box(0, 3.94, 0, .85, .03, .85, 'bronze', pi/4)
 
     -- Lower & Outer Foliage Tiers: Deep green, moss & pine (lush, sprawling canopy skirt)
     local function greenClump(cx, cy, cz, r, seed)
@@ -539,30 +552,30 @@ local function tree()
     end
 
     -- LOWER TIER: Sprawling green canopy wings (covering island width)
-    greenClump(-3.2, 2.7, -.9, 1.9, 11)
-    greenClump(3.2, 2.6, -.8, 1.85, 12)
-    greenClump(-2.8, 3.0, 1.4, 1.9, 13)
-    greenClump(2.8, 2.9, 1.5, 1.85, 14)
-    greenClump(-4.0, 2.2, .1, 1.6, 15)
-    greenClump(4.0, 2.1, .1, 1.55, 16)
-    greenClump(0, 2.5, 2.8, 1.7, 17)
-    greenClump(0, 2.4, -2.5, 1.6, 18)
+    greenClump(-3.2, 3.70, -.9, 1.9, 11)
+    greenClump(3.2, 3.60, -.8, 1.85, 12)
+    greenClump(-2.8, 4.00, 1.4, 1.9, 13)
+    greenClump(2.8, 3.90, 1.5, 1.85, 14)
+    greenClump(-4.0, 3.20, .1, 1.6, 15)
+    greenClump(4.0, 3.10, .1, 1.55, 16)
+    greenClump(0, 3.50, 2.8, 1.7, 17)
+    greenClump(0, 3.40, -2.5, 1.6, 18)
 
     -- MID TIER: Transition amber & golden leaf terraces
-    goldClump(-2.1, 3.5, -.7, 1.8, 21)
-    goldClump(2.1, 3.4, -.6, 1.75, 22)
-    goldClump(-1.7, 3.8, 1.1, 1.8, 23)
-    goldClump(1.7, 3.7, 1.2, 1.75, 24)
+    goldClump(-2.1, 4.50, -.7, 1.8, 21)
+    goldClump(2.1, 4.40, -.6, 1.75, 22)
+    goldClump(-1.7, 4.80, 1.1, 1.8, 23)
+    goldClump(1.7, 4.70, 1.2, 1.75, 24)
 
     -- TOP TIER: Grand towering golden-yellow sunlit crown domes
-    goldClump(0, 4.2, .1, 2.3, 31)
-    goldClump(0, 4.8, 0, 1.9, 32)
-    goldClump(-.8, 4.5, -.6, 1.6, 33)
-    goldClump(.8, 4.4, -.5, 1.55, 34)
+    goldClump(0, 5.20, .1, 2.3, 31)
+    goldClump(0, 5.80, 0, 1.9, 32)
+    goldClump(-.8, 5.50, -.6, 1.6, 33)
+    goldClump(.8, 5.40, -.5, 1.55, 34)
 
     -- Hanging moss/vine tendrils under the outer leaf fringes
     for _,v in ipairs({{-3.8, 1.5, -.6}, {-2.9, 1.7, -1.8}, {3.8, 1.4, -.5}, {2.9, 1.6, -1.7}, {0, 1.6, 3.4}}) do
-        box(v[1], v[2], v[3], .28, .9, .28, 'pine')
+        box(v[1], v[2]+1, v[3], .28, .9, .28, 'pine')
         box(v[1], v[2]-.48, v[3], .2, .7, .2, 'moss')
     end
 end

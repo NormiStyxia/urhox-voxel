@@ -2,7 +2,6 @@
 -- when two different combinations of category and item rules produce that same set.
 local Catalog=require('combat.MaterialCatalog')
 local Rules={}
-local modeIds={'follow','pickup','assist','stay'}
 local group={timber='basic',stone='basic',crystal_ore='rare'}
 for _,drop in pairs(Catalog.EnemyDrops) do group[drop.id]='monster' end
 
@@ -16,7 +15,7 @@ local function inherited(s,id)
 end
 local function excluded(s,id)
     local rule=s.items[id]
-    return s.base=='paused' or rule=='deny' or (rule~='allow' and not inherited(s,id))
+    return rule=='deny' or (rule~='allow' and not inherited(s,id))
 end
 local function effective(s)
     local result={}
@@ -44,7 +43,18 @@ function Rules.Bind(companion)
                 break
             end
         end
-        s.mode=modeIds[companion.GetMode()]
+        s.stay=companion.GetMode()==4
+        s.pickup,s.assist=companion.pickup,companion.assist
+        local count,onlyMonster=0,true
+        for _,item in ipairs(Catalog.Items) do
+            local blocked=current[item.id]==true
+            if blocked then count=count+1 end
+            if blocked~=(group[item.id]~='monster') then onlyMonster=false end
+        end
+        if count==0 then s.summary='全部拾取'
+        elseif count==1 and current.stone then s.summary='已排除普通石料'
+        elseif onlyMonster then s.summary='仅怪物素材'
+        else s.summary='已排除 '..count..' 项' end
         return s
     end
     return {
@@ -52,27 +62,36 @@ function Rules.Bind(companion)
         form=companion.GetForm,
         morph=companion.RequestForm,
         status=function()
-            if companion.GetForm()=='dragon' then return '真身驻留' end
-            if companion.mode==4 then return '原地待命' end
-            if companion.target then return '协助中' end
+            if companion.GetForm()=='dragon' or companion.GetMode()==4 then return '待命中' end
+            if companion.target then return '协战中' end
             if companion.drop then return '拾取中' end
-            return '待命'
+            if companion.pending then return '归队中' end
+            return '随行中'
         end,
-        mode=function(id)
-            for i,key in ipairs(modeIds) do if key==id then return companion.SetMode(i) end end
+        cycle=function()
+            return companion.SetBehavior(companion.GetMode()~=4,companion.pickup,companion.assist)
+        end,
+        toggle=function(key)
+            if companion.GetMode()==4 then return false end
+            if key=='pickup' then return companion.SetBehavior(false,not companion.pickup,companion.assist) end
+            if key=='assist' then return companion.SetBehavior(false,companion.pickup,not companion.assist) end
+            return false
         end,
         preset=function(key)
+            if key=='paused' then
+                return companion.SetBehavior(companion.GetMode()==4,false,companion.assist)
+            end
             s=baseline(key)
             companion.SetFilter(effective(s))
         end,
         category=function(id,on)
             s.categories[id]=on
-            if s.base~='paused' then s.preset='custom' end
+            s.preset='custom'
             companion.SetFilter(effective(s))
         end,
         item=function(id,rule)
             if rule=='inherit' then s.items[id]=nil else s.items[id]=rule end
-            if s.base~='paused' then s.preset='custom' end
+            s.preset='custom'
             companion.SetFilter(effective(s))
         end,
         recall=companion.Recall,

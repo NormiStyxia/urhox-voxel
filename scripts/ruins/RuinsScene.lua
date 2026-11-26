@@ -627,11 +627,28 @@ function Resources.available()
         and not SettingsMenu.IsBlocked() and not TouchControls.menuOpen and not (M.housePanel and M.housePanel.open)
 end
 
+function Resources.liftAction()
+    if M.region~='tree' or not M.treeIsland or not OnFoot() or not nomi_.cc.onGround
+        or not input.focus or input.minimized or voidInputBlocked or M.debugOn or combatMoves_.dead
+        or WorldMap.IsOpen() or ForgePanel.IsOpen() or SettingsMenu.IsBlocked() or WeaponWheel.IsBlocked()
+        or Follower.open() or Training.blocked() or TouchControls.menuOpen or animPreview_.index~=0 then return end
+    return TreeIsland.LiftAction(M.treeIsland,nomi_:Position())
+end
+
 function Resources.nearest()
+    if M.region=='tree' then return Resources.liftAction() end
     if Resources.available() then return Resources.live:Nearest(nomi_:Position()) end
 end
 
 function Resources.interact(target)
+    if target and target.dest then
+        local current=Resources.liftAction()
+        if current and current.id==target.id and TreeIsland.UseLift(M.treeIsland,nomi_:Position(),target.id) then
+            Resources.consumed=true
+            Resources.prompt.Clear()
+        end
+        return
+    end
     if not target or not Resources.available() then return end
     Resources.consumed=true
     local ok,message=Resources.live:Claim(target.id,nomi_:Position(),function(item)
@@ -651,7 +668,11 @@ function Resources.present(cameraNode,dt)
         Resources.live:Refresh()
     end
     local target=Resources.nearest()
-    if Resources.live then Resources.live:Update(dt,target) end
+    if Resources.live then Resources.live:Update(dt,target and not target.dest and target or nil) end
+    if target and target.dest then
+        Resources.prompt.Set(target,Resources.catalog.ById.timber,target.verb,target.position,nomi_:Camera(),cameraNode)
+        return
+    end
     if not target then Resources.prompt.Clear(); return end
     local offset=target.source=='drop' and .45 or 1.15
     Resources.prompt.Set(target,Resources.catalog.ById[target.itemId],target.verb,
@@ -660,10 +681,10 @@ end
 
 function Resources.attach()
     TouchControls.onGatherHit=function(x,y)
-        if Resources.available() then return Resources.prompt.Hit(x,y) end
+        if Resources.available() or Resources.liftAction() then return Resources.prompt.Hit(x,y) end
     end
     TouchControls.onGather=Resources.interact
-    Resources.prompt.Attach(HUD.root,Resources.available)
+    Resources.prompt.Attach(HUD.root,function() return Resources.available() or Resources.liftAction() end)
     Follower.attach()
 end
 
@@ -2477,6 +2498,7 @@ function Ruins_HandleUpdate(eventType, eventData)
         HomeIsland.UpdateWater(dt,OnFoot() and not voidInputBlocked and playerFeet or nil,island.water)
         HomeIsland.UpdateWaterLight(dt,dn,island.water)
         TreeIsland.UpdateLight(island,dn)
+        TreeIsland.UpdateLift(island,dt,OnFoot() and not combatMoves_.dead and nomi_ or nil)
     end
     Build.UpdateFloaters(time_, 1.0)
     -- 特效 / 手光

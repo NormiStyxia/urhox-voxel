@@ -14,12 +14,20 @@ function mt:Normalized() local s=assert(math.sqrt(self.x^2+self.y^2+self.z^2)); 
 BoundingBox=function(lo,hi) return {min=lo,max=hi} end
 Technique={new=function() return {} end}
 Vector3.UP=Vector3(0,1,0)
-Quaternion=function(yaw)
-    local a=math.rad(yaw)
-    local c,s=math.cos(a),math.sin(a)
-    return setmetatable({c=c,s=s,yaw=yaw},{__mul=function(_,v)
+Vector3.ZERO=Vector3(0,0,0)
+local rotation={}
+function rotation.__mul(a,b)
+    if b.apply then
+        return setmetatable({apply=function(v) return a.apply(b.apply(v)) end},rotation)
+    end
+    return a.apply(b)
+end
+Quaternion=function(degrees,axis)
+    local c,s=math.cos(math.rad(degrees)),math.sin(math.rad(degrees))
+    return setmetatable({c=c,s=s,yaw=degrees,apply=function(v)
+        if axis.x==1 then return Vector3(v.x,c*v.y-s*v.z,s*v.y+c*v.z) end
         return Vector3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z)
-    end})
+    end},rotation)
 end
 Color=function(r,g,b,a) return {r,g,b,a or 1,r=r,g=g,b=b,a=a or 1} end
 -- Capture the engine-facing surface and tuft bindings during the same Build.
@@ -30,6 +38,12 @@ Vector2=function(x,y) return {x=x,y=y} end
 Material={}
 function Material:new()
     return {params={},textures={},
+        Clone=function(self)
+            local m=Material:new();m.path=self.path
+            for k,v in pairs(self.params) do m.params[k]=v end
+            for k,v in pairs(self.textures) do m.textures[k]=v end
+            return m
+        end,
         SetTechnique=function(m,i,t) m.technique=t end,
         SetSurfaceShader=function(m,path)
             local f=assert(io.open("assets/"..path)); f:close(); m.path=path; return true
@@ -38,6 +52,7 @@ function Material:new()
         SetSurfaceTexture=function(m,k,v) m.textures[k]=v end}
 end
 cache={GetResource=function(_,kind,path)
+    if kind=="Texture2D" then assert(path=="Textures/RuinsLeaves.png"); return {path=path} end
     assert(kind=="Material")
     local m=Material:new()
     function m:Clone() return Material:new() end
@@ -47,9 +62,10 @@ local grassVertices=0
 local function noop() end
 local meshes={}
 local function sceneNode(parent,name)
-    local node={parent=parent,name=name,CreateChild=sceneNode,Remove=noop,RemoveComponent=noop}
+    local node={parent=parent,name=name,CreateChild=sceneNode,Remove=noop,RemoveComponent=noop,SetWorldDirection=function(self,d) self.direction=d end}
     function node:CreateComponent(kind)
         if kind=="Terrain" then return {} end
+        if kind=="Light" then return {node=node} end
         if kind=="GrassField" then
             if not TreeIslandNativeGrass then return nil end
             return {supported=true,material={Clone=function() return Material:new() end},
@@ -96,10 +112,10 @@ local function sceneNode(parent,name)
     end
     return node
 end
-Image={new=function() return {SetSize=function(im,w,h) im.w=w; im.h=h; im.texels={} end,
+Image={new=function() return {SetSize=function(im,w,h) im.w=w; im.h=h; im.width=w; im.height=h; im.texels={} end,
     SetPixelInt=function(im,x,y,rgba) im.texels[1+x+im.w*y]=rgba end} end}
 Texture2D={new=function() return {SetNumLevels=noop,SetAddressMode=noop,SetFilterMode=noop,
-    SetData=function(t,img) t.image=img end} end}
+    SetData=function(t,img) t.image=img;return true end} end}
 local world={palette={},allocations=0,removed=0}
 function world:GetPaletteTexture() return self.palette end
 function world:GetPaletteBankCount() return 1 end
@@ -140,6 +156,7 @@ function world:CreateVolume(nx,ny,nz,s,pos,rot)
     local v={grid=g,pos=pos,rot=rot,drawable=drawable,node={position=pos,GetComponents=function(_,kind)
         return kind=="StaticModel" and {drawable} or {}
     end}}
+    function v:SetCollisionBox(size,offset,rot) self.box=size; self.orientation=rot end
     function v:GetGrid() return g end
     function v:GetNode() return self.node end
     function v:SetPaletteBank(bank) self.bank=bank end
@@ -221,12 +238,18 @@ for _,c in ipairs(chunks) do
         bounds[4],bounds[5],bounds[6]=max(bounds[4],x+h),max(bounds[5],y+h),max(bounds[6],z+h)
     end
 end
-assert(world.allocations-world.removed==#chunks)
+assert(#ctx.stairRamps==64)
+for _,r in ipairs(ctx.stairRamps) do
+    local d=r.grid:GetDimensions()
+    assert(d.x==1 and d.y==1 and d.z==1 and r.finalized and r.box.x>=3 and r.box.y>0 and r.box.z>0)
+end
+assert(world.allocations-world.removed==#chunks+#ctx.stairRamps+1+#ctx.gateTrim)
+print(("PASS %d separate one-cell collision ramps"):format(#ctx.stairRamps))
 local function hit(x,y,z,includeVisual)
     for _,c in ipairs(space[bucket(x,z)] or {}) do
         local v=c.volume
         if includeVisual or not c.visual then
-            local dx,dz=x-v.pos.x,z-v.pos.z
+            local dx,dz=x+1e-6-v.pos.x,z+1e-6-v.pos.z
             local i=floor((dx*v.rot.c-dz*v.rot.s)/c.size+1e-8)
             local j=floor((y-v.pos.y)/c.size+1e-8)
             local k=floor((dx*v.rot.s+dz*v.rot.c)/c.size+1e-8)
@@ -254,7 +277,7 @@ print(("TOTAL %d volumes (%d physical, %d visual), %d occupied / %d allocated, m
     :format(#chunks,#chunks-visual,visual,total,allocated,maxAxis))
 assert(bounds[4]-bounds[1]>=117 and bounds[4]-bounds[1]<=125)
 assert(bounds[6]-bounds[3]>=106 and bounds[6]-bounds[3]<=115)
-assert(bounds[5]>=48 and bounds[5]<=50)
+assert(bounds[5]>=58 and bounds[5]<=62)
 
 assert(world.palette[256+19].emission>0 and world.palette[256+20].emission>1)
 local settings=require("ruins.GameSettings")
@@ -398,14 +421,16 @@ for deg=0,179 do
 end
 table.sort(diameters)
 local flare=diameters[90]
-assert(flare>=24 and flare<=30,"basal flare width "..flare)
+assert(flare>=32 and flare<=35,"basal flare width "..flare)
 for _,y in ipairs({8.125,14.125,20.125,30.125}) do
     local width=trunkWidth(y)
-    assert(width>=14 and width<=16,"trunk width "..width)
+    print(("trunk width at Y %.2f = %.2f m"):format(y,width))
+    assert(width>=18 and width<=20,"trunk width "..width)
 end
 local summitArea,totalArea,innerPeak,outerPeak=0,0,0,0
 local left,right,front,back,minLeaf=100,-100,100,-100,100
 local envelope,fringe=0,0
+local sidePeaks={{-27,-20,0},{25,-19,0},{-22,21,0},{24,20,0}}
 for key,h in pairs(leaves) do
     local ix=(key+256)%512-256
     local iz=(key-ix)//512
@@ -414,21 +439,27 @@ for key,h in pairs(leaves) do
     front,back=min(front,iz*.5),max(back,(iz+1)*.5)
     local low=leafBottom[key]
     minLeaf=min(minLeaf,low)
-    if low<=30 and r>=30 then fringe=fringe+1 end
+    if low<=41 and r>=30 then fringe=fringe+1 end
     envelope=envelope+math.floor((h-low)*2+.5)
-    if h>=48 then summitArea=summitArea+1 end
+    if h>=59 then summitArea=summitArea+1 end
     if r<=14 then innerPeak=max(innerPeak,h) end
     if r>=38 then outerPeak=max(outerPeak,h) end
+    for _,p in ipairs(sidePeaks) do
+        if (ix*.5+.25-p[1])^2+(iz*.5+.25-p[2])^2<=49 then p[3]=max(p[3],h) end
+    end
     totalArea=totalArea+1
 end
 local width,depth=right-left,back-front
 local proportion=width/(bounds[4]-bounds[1])
 local hollow=1-leafCells/envelope
 assert(width>=95 and width<=105 and proportion>=.85 and proportion<=.90)
-assert(depth>=85 and minLeaf>=28 and minLeaf<=30 and fringe>400 and hollow>.5)
-print(("PASS crown %.1f x %.1f m, %.1f%% of island width, footprint %.1f m2; leaf tips Y=%.1f, %d outer columns below Y=30, %.1f%% hollow inside occupied column spans")
+assert(depth>=85 and minLeaf>=32 and minLeaf<=36 and fringe>400 and hollow>.5)
+print(("PASS crown %.1f x %.1f m, %.1f%% of island width, footprint %.1f m2; leaf tips Y=%.1f, %d outer columns below Y=41, %.1f%% hollow inside occupied column spans")
     :format(width,depth,100*proportion,totalArea*.25,minLeaf,fringe,100*hollow))
-assert(innerPeak>=48 and innerPeak-outerPeak>=5 and summitArea/totalArea<.10,"flat crown")
+assert(innerPeak>=60 and innerPeak<=62 and innerPeak-outerPeak>=5 and summitArea/totalArea<.10,"flat crown")
+for _,p in ipairs(sidePeaks) do assert(p[3]>=48 and p[3]<=54 and innerPeak-p[3]>=6,"side peak") end
+print(("PASS foliage heights of four branch-end peaks: %.1f / %.1f / %.1f / %.1f m")
+    :format(sidePeaks[1][3],sidePeaks[2][3],sidePeaks[3][3],sidePeaks[4][3]))
 print(("PASS trunk skirt %.2f m; crown centre %.2f m, outer foliage %.2f m, top two metres %.1f%% of plan")
     :format(flare,innerPeak,outerPeak,100*summitArea/totalArea))
 
@@ -443,8 +474,8 @@ local function materialIn(c,x,y,z)
     end
 end
 local feet,backed=0,0
-for _,p in ipairs({{3,18.5,21.5,-6.5,"southwest_bough","west_lodge"},
-    {1,15.5,19,-5.5,"southeast_bough","east_tea_house"},{2,23,23,0,false,"north_study"}}) do
+for _,p in ipairs({{3,24.5,27.5,-6.5,"southwest_bough","west_lodge"},
+    {1,21.5,25,-5.5,"southeast_bough","east_tea_house"},{2,23,25,0,false,"north_study"}}) do
     local q,entry,f,shift,arm,house=table.unpack(p)
     local function point(side,y,r,offset)
         if q==2 then return side,y,r end
@@ -518,7 +549,7 @@ end
 for _,upper in ipairs({false,true}) do
     local start=upper and 0 or -math.pi/2
     local arc=math.pi/2
-    local f,steps=upper and 26 or 18.5,upper and 24 or 6
+    local f,steps=upper and 32 or 24.5,upper and 24 or 6
     for degree=0,180 do
         local t=(degree+.071)/180
         local a=start+arc*t
@@ -529,14 +560,14 @@ for _,upper in ipairs({false,true}) do
             local snapped=(math.atan(cx,-cz)-start)/arc
             local h=f+min(steps,max(0,floor((snapped-.18)/.60*(steps+1))))*.25
             if not upper then
-                local w=18.5+.25*min(12,max(0,floor((-cx-7.25)/6.5*13)))
-                local south=20+.25*min(24,max(0,floor((-cz-7.5)/.5)))
+                local w=24.5+.25*min(12,max(0,floor((-cx-7.25)/6.5*13)))
+                local south=26+.25*min(24,max(0,floor((-cz-7.5)/.5)))
                 if snapped<=.38 then h=w
                 elseif snapped>=.80 then h=south
                 else
                     local blend=(snapped-.38)/.42
-                    local wh=18.5+3.25*min(1,max(0,(-cx-7.25)/6.5))
-                    local sh=20+6*min(1,max(0,(-cz-7.5)/12))
+                    local wh=24.5+3.25*min(1,max(0,(-cx-7.25)/6.5))
+                    local sh=26+6*min(1,max(0,(-cz-7.5)/12))
                     h=.25*floor((wh+(sh-wh)*blend)*4)
                 end
             end
@@ -545,16 +576,17 @@ for _,upper in ipairs({false,true}) do
         end
     end
 end
-for z=-25.375,-5.75,.25 do
-    local y=20+.25*min(24,max(0,floor((-z-7.5)/.5)))
+for z=-22.875,-5.75,.25 do
+    local y=26+.25*min(24,max(0,floor((-z-7.5)/.5)))
     for x=-1.375,1.375,.25 do
         support(x,y,z)
         for h=.125,2.625,.25 do air(x,y+h,z,true) end
     end
 end
-for z=-33.875,-5.75,.25 do
-    local y=min(2,max(0,floor((z+26)/.75)*.25))
-    for x=-1.375,1.375,.25 do
+for z=-41.875,-5.75,.25 do
+    local y=max(min(2,max(0,floor((z+26)/.75)*.25)),min(2,max(0,floor((-z-26)/.75)*.25)))
+    local half=abs(z+9.5)<.5 and 1.125 or 1.375
+    for x=-half,half,.25 do
         support(x,y,z)
         for h=.125,2.625,.25 do air(x,y+h,z) end
     end
@@ -562,17 +594,17 @@ end
 for ix=-32,31 do for iz=-32,31 do
     local x,z=(ix+.5)/4,(iz+.5)/4
     if x*x+z*z<=64 then
-        support(x,32,z)
-        for up=.125,4.875,.25 do air(x,32+up,z,true) end
+        support(x,38,z)
+        for up=.125,4.875,.25 do air(x,38+up,z,true) end
     end
 end end
-for _,n in ipairs({"south_perch_bough","southwest_bough","southeast_bough","northwest_bough","northeast_bough","cascade_-1","cascade_1"}) do
+for _,n in ipairs({"south_bough","southwest_bough","southeast_bough","northwest_bough","northeast_bough","cascade_-1","cascade_1"}) do
     assert(byName[n] and byName[n].solids>0)
 end
 -- Follow connected wood from each socket. A grounded post on an isolated
 -- wood fragment would pass a point contact test but cannot carry the house.
 local socketCells,leafContacts=0,0
-for _,name in ipairs({"southwest_bough","southeast_bough","northwest_bough","northeast_bough","south_perch_bough"}) do
+for _,name in ipairs({"southwest_bough","southeast_bough","northwest_bough","northeast_bough","south_bough"}) do
     local c=byName[name]
     local cells=c.volume.grid.cells
     local first=next(cells)
@@ -621,19 +653,195 @@ for _,name in ipairs({"southwest_bough","southeast_bough","northwest_bough","nor
     socketCells=socketCells+root;leafContacts=leafContacts+leaves
 end
 print(("PASS five connected boughs, %d wood/socket and %d wood/leaf face contacts; five anchored pendant lights"):format(socketCells,leafContacts))
--- The high landing slab intersects its woody support underneath the disk.
-local perchSupport=0
-for i=-3,3,.5 do for k=-3,3,.5 do
-    local w=hit(i,24.375,-25.5+k)
-    if w=="south_perch_bough" then perchSupport=perchSupport+1 end
+-- Measure both sides of the guest room door and its clear balcony from real cells.
+for z=-14.375,-5.875,.25 do for x=-.875,.875,.25 do
+    support(x,14,z)
+    for y=14.125,16.375,.25 do air(x,y,z,true) end
 end end
--- Read the bough directly where the dais overlaps it (the union may return either one).
-local branch=byName.south_perch_bough
-for p in pairs(branch.volume.grid.cells) do
-    local i,j,k=(p-1)%branch.nx,((p-1)//branch.nx)%branch.ny,(p-1)//(branch.nx*branch.ny)
-    local x,y,z=branch.volume.pos.x+(i+.5)*.5,branch.volume.pos.y+(j+.5)*.5,branch.volume.pos.z+(k+.5)*.5
-    if x*x+(z+25.5)^2<16 and y>=24.5 and y<=25.25 then perchSupport=perchSupport+1 end
+assert(hit(-1.125,15,-11.125) and hit(1.125,15,-11.125) and hit(0,16.625,-11.125))
+for x=-7.625,7.625,.25 do for z=-14.375,-11.625,.25 do
+    support(x,14,z)
+    for y=14.125,16.875,.25 do air(x,y,z,true) end
+end end
+for x=-2.25,2.25,.25 do for z=-17,-10.25,.25 do
+    support(x,2,z)
+    for h=.125,3.875,.25 do air(x,2+h,z,true) end
+end end
+for x=-4.75,4.75,.5 do for dz=-4.75,4.75,.5 do
+    if x*x+dz*dz<25 then
+        for y=surface[columnKey(x,-42+dz)]+.125,1.875,.25 do assert(hit(x,y,-42+dz),"unseated dais") end
+        support(x,2,-42+dz)
+        for h=.125,5,.5 do air(x,2+h,-42+dz,true) end
+    end
+end end
+assert(hit(0,1.875,-34)=="stream_bridge")
+assert(ctx.water.bed(.25,-34) and not hit(.25,.875,-34))
+-- Door checks run through the jamb and over the threshold in the tree-root hall.
+for x=-1.125,1.125,.25 do for z=-9.875,-9.125,.25 do
+    support(x,2,z)
+    for h=.125,2.875,.25 do air(x,2+h,z,true) end
+end end
+assert(hit(-1.375,3,-9.5) and hit(1.375,3,-9.5) and hit(0,5.125,-9.5))
+local leftJamb,rightJamb,lintel=table.unpack(ctx.gateTrim)
+local leftEdge=leftJamb.pos.x+.125+leftJamb.box.x/2
+local rightEdge=rightJamb.pos.x+.125-rightJamb.box.x/2
+assert(abs(rightEdge-leftEdge-2.4)<1e-6 and abs(lintel.pos.y+.125-lintel.box.y/2-2-2.8)<1e-6)
+
+local paths={
+    {"lower stair",15,-26,-12,-26,2.5,14},{"upper stair",-12,-18.75,15,-18.75,14,26},
+    {"watch stair",-25.5,-6.5,-25.5,-24,27.5,32},{"sky bridge",-25.5,-24,0,-24,32,32},
+    {"guest turn",-12,-26,-12,-13,14,14},{"waterside",15,-17,15,-26,2.5,2.5},
+    {"guest door",-12,-13,-6,-13,14,14},{"tea turn",15,-18.75,15,-13,26,26},
+    {"high station",-17.5,-18.75,-17.5,-10.75,26,27.5},
+    {"rear balcony",-20.75,-6.5,-25.5,-6.5,27.5,27.5},
+}
+for _,p in ipairs(paths) do
+    local name,x0,z0,x1,z1,y0,y1=table.unpack(p)
+    local len=abs(x1-x0)+abs(z1-z0)
+    local dx,dz=(x1-x0)/len,(z1-z0)/len
+    local steps=abs(y1-y0)*4
+    local tread=steps>=12 and .45 or (steps>0 and min(.75,(len-2)/steps) or .5)
+    assert(tread>=.45)
+    for t=.125,len,.25 do
+        local h=y0+(y1>=y0 and 1 or -1)*.25*max(0,min(steps,floor((t-(len-steps*tread)*.5)/tread)+1))
+        for w=-1.625,1.625,.25 do
+            local x,z=x0+t*dx+w*dz,z0+t*dz-w*dx
+            support(x,h,z)
+            for v=.125,2.625,.25 do air(x,h+v,z,true) end
+        end
+    end
 end
-assert(perchSupport>30)
-print(("PASS three lodge doors 2.0 x 2.5 m; interior stair, open terraces, ground gate, high bridge, and 16 m arena: %d clearance probes"):format(probes))
+local l=ctx.lift
+assert(l.floor.finalized and l.floor.box.x==3 and l.floor.box.z==3)
+local rider={p=Vector3(-21.5,2.5,-18.75)}
+function rider:Position() return self.p end
+rider.cc={Teleport=function(_,v) rider.p=v end,GetLinearVelocity=function() return Vector3.ZERO end,SetLinearVelocity=function() end}
+local function ride(i,z)
+    rider.p=Vector3(-21.5,l.y,z)
+    local action=assert(Island.LiftAction(ctx,rider.p))
+    assert(action.dest==i and Island.UseLift(ctx,rider.p,action.id))
+    assert(not Island.UseLift(ctx,rider.p,action.id))
+    while l.dest do
+        local old=l.y
+        Island.UpdateLift(ctx,.05,rider)
+        assert(abs(l.y-old)<=.21 and abs(rider.p.y-l.y)<.03)
+    end
+    assert(l.stop==i)
+end
+ride(3,-18.75);ride(2,-19.25);ride(1,-19.25)
+local pier=Vector3(-19.25,15,-18.75)
+assert(Island.UseLift(ctx,pier,Island.LiftAction(ctx,pier).id))
+while l.dest do Island.UpdateLift(ctx,.1,nil) end
+assert(l.stop==2 and abs(l.y-15)<.001)
+local groundDock=Vector3(-19.25,2.5,-18.75)
+assert(Island.UseLift(ctx,groundDock,Island.LiftAction(ctx,groundDock).id))
+while l.dest do Island.UpdateLift(ctx,.1,nil) end
+print("PASS waterwheel lift express, intermediate stops, empty car calls and passenger travel")
+local windowCells=0
+for _,name in ipairs({"west_lodge","east_tea_house","north_study","guest_rooms","welcome_gate"}) do
+    local n=0
+    for _,m in pairs(byName[name].volume.grid.cells) do if m==19 then n=n+1 end end
+    assert(n>=8,name.." has no luminous panes")
+    windowCells=windowCells+n
+end
+-- Count distinct glazed bays on the finished, trimmed grids. Frames, lamp
+-- pixels and the small individual lights in the fretwork are excluded.
+local windows=0
+local function glazed(name,x,y,z)
+    assert(materialIn(byName[name],x,y,z)==19,("missing paper in %s at %.2f %.2f %.2f"):format(name,x,y,z))
+    windows=windows+1
+end
+for _,side in ipairs({-1,1}) do
+    for i=1,7 do glazed("guest_rooms",side*(i+.5),15.125,-10.875) end
+    glazed("guest_rooms",side*8.375,15.125,-9.125)
+end
+for _,house in ipairs({{"west_lodge",-90,-6.5,27.5},{"east_tea_house",90,-5.5,25},{"north_study",0,0,25}}) do
+    local name,angle,shift,h=table.unpack(house)
+    local co,si=math.cos(math.rad(angle)),math.sin(math.rad(angle))
+    local function pane(x,y,z) glazed(name,co*x+si*z,h+y,shift-si*x+co*z) end
+    for _,x in ipairs({-3.375,3.375}) do
+        if not ((angle==-90 and x<0) or (angle==90 and x>0)) then
+            for _,z in ipairs({15.625,18.125}) do pane(x,1.375,z) end
+        end
+    end
+    for _,x in ipairs({-2.625,2.625}) do pane(x,1.375,20.625) end
+    if angle==-90 then
+        for _,z in ipairs({16.625,18.375}) do
+            for _,side in ipairs({-1,1}) do
+                pane(2.625*side,6.125,z)
+                pane(1.875*side,9.125,z)
+            end
+        end
+    end
+end
+assert(windows>=30 and windows<=40)
+local contact=byName.buttress_1.volume.material
+local map=contact.textures.ground_height_c
+local frame=contact.params.ground_frame_c
+local range=contact.params.ground_range_c
+assert(map==ctx.ground.textures.ground_height_c and frame.w==280 and range.z==260 and frame.z==2)
+local soilPixels,footPixels,softPixels=0,0,0
+for key,h in pairs(surface) do
+    local ix=(key+256)%512-256
+    local iz=(key-ix)//512
+    local x,z=ix*.5+.25,iz*.5+.25
+    local i,j=floor((x-frame.x)*2+.5),floor((frame.y-z)*2+.5)
+    local pix=assert(map.image.texels[1+i+280*j])
+    local decoded=range.x+((pix&255)+((pix>>8)&255)/256)*range.y
+    assert(abs(decoded-h)<.001,"contact map differs from the crag")
+    soilPixels=soilPixels+1
+    local weight=(pix>>16)&255
+    if weight==255 then footPixels=footPixels+1 elseif weight>0 then softPixels=softPixels+1 end
+end
+assert(footPixels>3000 and softPixels>600)
+assert(ctx.gardenCount==11 and meshes.TreeGardenCards.material.textures.leaf_tex.path=="Textures/RuinsLeaves.png")
+assert(ctx.corbelCount>60 and meshes.TreeCorbels.vertices==ctx.corbelCount*5*8*4*3)
+local function hasSlot(name,slot)
+    for _,m in pairs(byName[name].volume.grid.cells) do if m==slot then return true end end
+end
+assert(hasSlot("mountain_lower_flight",157) and hasSlot("mountain_lower_flight",158))
+assert(hasSlot("welcome_gate",192) and hasSlot("moss_gate_steps",195) and hasSlot("carved_dais",195) and hasSlot("stream_bridge",195))
+local fireflies=require("ruins.Fireflies")
+Island.field=ctx.field
+terrain.tree=Island
+assert(fireflies.SafeHeight(Island.origin.x,Island.origin.z-90)==nil)
+local banks={0,0}
+for x=-30,30,.5 do for z=-45,2,1 do
+    local h=ctx.field.FireflyHeight(x,z)
+    if h then
+        assert(h==fireflies.SafeHeight(x,z) and not ctx.water.bed(x,z))
+        local i=x<0 and 1 or 2;banks[i]=banks[i]+1
+    end
+end end
+assert(banks[1]>100 and banks[2]>100)
+print(("PASS contact atlas 280x260: %d visible heights, %d contact and %d penumbra cells; %d pegged corbels, %d cutout plants, %d/%d firefly bank samples")
+    :format(soilPixels,footPixels,softPixels,ctx.corbelCount,ctx.gardenCount,banks[1],banks[2]))
+local function lightFrame(day,night,dusk)
+    Island.UpdateLight(ctx,{day=day,dusk=dusk or 0,nightK=night})
+    local glow=byName.guest_rooms.volume.material.params.window_light
+    assert(byName.amber_south_bough.volume.material.params.window_light==glow)
+    return glow
+end
+local noon=lightFrame(1,0)
+assert(#ctx.lights==9)
+for _,name in ipairs({"inn_bounce_gate","inn_bounce_west","inn_bounce_east"}) do
+    local lamp=byName.guest_rooms.volume.material.params[name]
+    assert(lamp and lamp.w>=20 and meshes.TreeCorbels.material.params[name]==lamp)
+    local found=false
+    for _,l in ipairs(ctx.lights) do
+        local p=l.node.position-ctx.origin
+        if p.x==lamp.x and p.y==lamp.y and p.z==lamp.z and l.range==lamp.w then found=true end
+    end
+    assert(found,"unbound facade lamp: "..name)
+end
+for _,l in ipairs(ctx.lights) do assert(l.enabled and l.brightness<1) end
+local sunset=lightFrame(.45,.3,1)
+local sunsetLight=ctx.lights[1].brightness
+local midnight=lightFrame(0,1)
+for _,l in ipairs(ctx.lights) do assert(l.enabled and l.brightness>sunsetLight and not l.castShadows) end
+assert(world.palette[256+19].emission*midnight>=1.05 and world.palette[256+19].emission*midnight<=1.2)
+assert(world.palette[256+20].emission==1.25)
+assert(noon<sunset and sunset<midnight)
+print(("PASS grounded arrival, gateway, recessed guest rooms and gallery, three fork lodges, skybridge and 16 m arena; %d clearance probes"):format(probes))
+print(("PASS %d lattice windows, %d luminous paper cells, 9 night uplights and 5 pendant lanterns; noon / dusk / night multiplier %.2f / %.2f / %.2f"):format(windows,windowCells,noon,sunset,midnight))
 return ctx

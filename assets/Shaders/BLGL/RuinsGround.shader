@@ -10,6 +10,12 @@ render_mode shading_model_pbr, cull_back;
 #include "res://Shaders/BLGL/RuinsFrost.shaderinc"
 #include "res://Shaders/BLGL/RuinsContactAO.shaderinc"
 
+// Blue stores the projected contact footprint. RG of this same linear texture
+// encodes the terrain height used by roots and masonry in RuinsVoxel.
+uniform sampler2D ground_height_c : filter_linear, repeat_disable, hint_default_black;
+uniform vec4 ground_frame_c = vec4(0.0);
+uniform vec4 ground_range_c = vec4(0.0);
+uniform float ground_contact_strength = 0.0;
 uniform sampler2D splat_map : filter_linear, repeat_disable;
 uniform vec3 daynight_tint = vec3(1.0);
 // Shared celestial wind / artistic ground projection; disabled until atlas ready.
@@ -356,6 +362,14 @@ void fragment() {
         ALBEDO*=mix(vec3(1.0),cloud_illumination(VERTEX),smoothstep(0.35,0.75,n.y));
     }
     AO=ruins_contact_ao(VERTEX,n,0.0,CAMERA_POSITION_WORLD);
+    if (ground_frame_c.w>0.0 && ground_contact_strength>0.0 && n.y>0.2) {
+        vec2 texel=(VERTEX.xz-ground_frame_c.xy)*vec2(1.0,-1.0)*ground_frame_c.z;
+        vec4 contact=textureLod(ground_height_c,(texel+0.5)/vec2(ground_frame_c.w,ground_range_c.z),0.0);
+        float soilY=ground_range_c.x+(contact.r*255.0+contact.g*(255.0/256.0))*ground_range_c.y;
+        float foot=contact.b*(1.0-smoothstep(0.22,0.8,abs(VERTEX.y-soilY)))*n.y;
+        AO*=1.0-ground_contact_strength*foot;
+        ALBEDO*=1.0-0.46*ground_contact_strength*foot;
+    }
     if (canopyCover > 0.0) {
         float sunPatch = smoothstep(0.37,0.67,vnoise(wp.xz*0.63+vec2(TIME*0.055,0.0)));
         ALBEDO *= mix(vec3(1.0),mix(vec3(0.83,0.91,0.97),vec3(1.14,1.10,0.99),sunPatch),canopyCover*meadow_sun);

@@ -1,27 +1,34 @@
-GrassTufts: 10438 tufts in 289 blocks
-HomeTrees: seed=766 gold=false wood=1461 leaf=3400 surfaceQuads=4026, 2 drawables
-HomeTrees: seed=803 gold=false wood=1627 leaf=5015 surfaceQuads=5579, 2 drawables
-HomeTrees: seed=840 gold=true wood=1110 leaf=2030 surfaceQuads=3180, 2 drawables
-HomeTrees: seed=877 gold=false wood=1192 leaf=3204 surfaceQuads=4095, 2 drawables
-HomeTrees: seed=914 gold=false wood=1632 leaf=4585 surfaceQuads=5214, 2 drawables
-HomeTrees: seed=951 gold=false wood=1202 leaf=2857 surfaceQuads=3933, 2 drawables
-HomeTrees: seed=988 gold=true wood=1117 leaf=2511 surfaceQuads=3618, 2 drawables
-HomeTrees: seed=1025 gold=false wood=1313 leaf=4036 surfaceQuads=4783, 2 drawables
-HomeTrees: seed=1062 gold=false wood=968 leaf=1337 surfaceQuads=2405, 2 drawables
-occupied bounds XYZ [-59.00 -35.50 -56.50] .. [61.50 49.00 53.50]
-base: 24 volumes, 1685282 occupied / 7451134 allocated, 209816.97 m3
-trunk: 13 volumes, 204051 occupied / 2686184 allocated, 6258.34 m3
-walkways: 7 volumes, 45401 occupied / 2050208 allocated, 709.39 m3
-perch: 3 volumes, 12380 occupied / 230932 allocated, 681.91 m3
-canopy: 38 volumes, 185826 occupied / 1988453 allocated, 23085.62 m3
-TOTAL 85 volumes (45 physical, 40 visual), 2132940 occupied / 14406911 allocated, max axis 134
-PASS surface bindings, paper and amber emission, 289 wind-grass tiles / 62572 blades
+GrassTufts: 9902 tufts in 287 blocks
+HomeTrees: seed=766 gold=false wood=1403 leaf=2493 surfaceQuads=3480, 2 drawables
+HomeTrees: seed=803 gold=false wood=1551 leaf=3754 surfaceQuads=4768, 2 drawables
+HomeTrees: seed=840 gold=true wood=1057 leaf=1590 surfaceQuads=2894, 2 drawables
+HomeTrees: seed=877 gold=false wood=1109 leaf=2402 surfaceQuads=3542, 2 drawables
+HomeTrees: seed=914 gold=false wood=1568 leaf=3469 surfaceQuads=4397, 2 drawables
+HomeTrees: seed=951 gold=false wood=1164 leaf=2191 surfaceQuads=3563, 2 drawables
+HomeTrees: seed=988 gold=true wood=1055 leaf=1977 surfaceQuads=3260, 2 drawables
+PASS 64 separate one-cell collision ramps
+occupied bounds XYZ [-59.00 -35.50 -56.50] .. [61.50 62.00 53.50]
+base: 24 volumes, 1670794 occupied / 7615592 allocated, 208057.38 m3
+trunk: 15 volumes, 387216 occupied / 3357608 allocated, 9027.00 m3
+walkways: 39 volumes, 122707 occupied / 3830080 allocated, 1917.30 m3
+perch: 2 volumes, 9880 occupied / 32784 allocated, 154.38 m3
+canopy: 37 volumes, 157716 occupied / 2841221 allocated, 19573.95 m3
+TOTAL 117 volumes (74 physical, 43 visual), 2348313 occupied / 17677285 allocated, max axis 144
+PASS surface bindings, paper and amber emission, 287 wind-grass tiles / 59504 blades
 PASS camera occlusion, shared pool plane and entry ripple
 PASS intact terrain: 41484 occupied ground columns, 360 shoreline transects
 PASS all 3858 buttress columns meet bedrock; five full wedges fade into the surface
-PASS crown 104.0 x 90.5 m, 86.3% of island width, footprint 6930.2 m2; leaf tips Y=28.0, 2648 outer columns below Y=30, 60.9% hollow inside occupied column spans
-PASS trunk skirt 24.50 m; crown centre 49.00 m, outer foliage 43.00 m, top two metres 2.9% of plan
+trunk width at Y 8.12 = 19.75 m
+trunk width at Y 14.12 = 18.75 m
+trunk width at Y 20.12 = 18.75 m
+trunk width at Y 30.12 = 19.25 m
+PASS crown 105.0 x 89.0 m, 87.1% of island width, footprint 5761.2 m2; leaf tips Y=32.0, 14147 outer columns below Y=41, 60.3% hollow inside occupied column spans
+PASS foliage heights of four branch-end peaks: 50.5 / 50.5 / 51.0 / 51.5 m
+PASS trunk skirt 32.75 m; crown centre 62.00 m, outer foliage 52.00 m, top two metres 4.3% of plan
 PASS 12 column feet embedded in their assigned live forks and 72 supported approach samples
-PASS five connected boughs, 3373 wood/socket and 8136 wood/leaf face contacts; five anchored pendant lights
-PASS three lodge doors 2.0 x 2.5 m; interior stair, open terraces, ground gate, high bridge, and 16 m arena: 401529 clearance probes
+PASS five connected boughs, 6807 wood/socket and 10768 wood/leaf face contacts; five anchored pendant lights
+PASS waterwheel lift express, intermediate stops, empty car calls and passenger travel
+PASS contact atlas 280x260: 41484 visible heights, 5782 contact and 2740 penumbra cells; 68 pegged corbels, 11 cutout plants, 714/717 firefly bank samples
+PASS grounded arrival, gateway, recessed guest rooms and gallery, three fork lodges, skybridge and 16 m arena; 516621 clearance probes
+PASS 38 lattice windows, 2040 luminous paper cells, 9 night uplights and 5 pendant lanterns; noon / dusk / night multiplier 0.23 / 0.68 / 1.00
 PASS world-space voxel ownership: zero overlapping cells and duplicate outward faces at 0.25 m
