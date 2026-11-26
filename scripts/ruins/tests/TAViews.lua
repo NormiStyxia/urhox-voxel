@@ -194,6 +194,17 @@ local function BuildHome()
     game.nomiCtl.cc:Teleport(Vector3(HX + 5, HB + 0.2, -12))
 end
 
+local treeBuilt = false
+local function BuildTree()
+    if treeBuilt then return end
+    treeBuilt = true
+    local Tree = require("ruins.TreeIsland")
+    -- 神木岛平时靠玩家位置流式加载，验证环境里直接同步建一次，省得等流式。
+    local ok, err = pcall(Tree.Build, game.world, game.scene, Tree.origin)
+    print("TAViews: tree built " .. tostring(ok) .. " " .. tostring(err))
+    game.nomiCtl.cc:Teleport(Vector3(-698, Tree.base + 2, -30))
+end
+
 function TAViews_PostUpdate(eventType, eventData)
     Ruins_HandlePostUpdate(eventType, eventData)
     frame = frame + 1
@@ -214,6 +225,7 @@ function TAViews_PostUpdate(eventType, eventData)
         v = views[index]
         if v == nil then return end
         if v.name:find("^home") or v.name:find("^house") then BuildHome() end
+        if v.name:find("^tree") then BuildTree() end
         wait = WAIT
         game.dayNight.lockHour = v.hour
         game.dayNight:SetHour(v.hour)
