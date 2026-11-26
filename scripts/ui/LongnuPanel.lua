@@ -76,12 +76,14 @@ local function buildStage(s,form,vg)
         -- The membrane shader deforms its vertices on the GPU. Its culling
         -- bounds include unused space below the feet; fit to the posed bones.
         for _,part in pairs(s.rig.parts) do
-            local dims=part.volume:GetGrid():GetDimensions()
-            for ix=0,1 do for iy=0,1 do for iz=0,1 do
-                local corner=part.node:LocalToWorld(Vector3(ix*dims.x,iy*dims.y,iz*dims.z)*part.size)
-                bounds:Merge(corner)
-                corners[#corners+1]=corner
-            end end end
+            if part.volume then
+                local dims=part.volume:GetGrid():GetDimensions()
+                for ix=0,1 do for iy=0,1 do for iz=0,1 do
+                    local corner=part.node:LocalToWorld(Vector3(ix*dims.x,iy*dims.y,iz*dims.z)*part.size)
+                    bounds:Merge(corner)
+                    corners[#corners+1]=corner
+                end end end
+            end
         end
     else
         for _,mesh in ipairs(model:GetComponents('CustomGeometry',true)) do bounds:Merge(mesh.worldBoundingBox) end
