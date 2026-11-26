@@ -16,6 +16,7 @@ local USE_YSM_TRIAL = true
 local TimeObject = require("ruins.TimeObject")
 local DebugLog = require("ruins.DebugLog")
 local Terrain = require("ruins.RuinsTerrain")
+local StairAssist = require("ruins.StairAssist")
 local Perf=require("combat.SwingPerf")
 
 local M = {}
@@ -556,10 +557,11 @@ function N:SmoothSteps(dt)
     if math.abs(offset)<.002 then offset=0 end
     self.stepOffset=offset
     -- 大阶梯的隐形斜坡架在前沿上方，脚下真实踏面低 0~0.25m；平滑下沉到踏面附近，
-    -- 剩下的小起伏读作逐级迈步。
+    -- 剩下的小起伏读作逐级迈步。家园外梯与神木旋梯报同一套数值，不再只有遗迹享受。
     local sink=0
-    if grounded and not (Terrain.home and Terrain.home.Contains(p.x,p.z)) and Terrain.InStair(p.x,p.z) then
-        sink=Clamp(Terrain.StairY(p.z)-p.y,-Terrain.STAIR_RISE,0)
+    if grounded then
+        local tread,limit=StairAssist.TreadAt(p.x,p.z,p.y)
+        if tread then sink=Clamp(tread-p.y,-limit,0) end
     end
     self.stairSink=(self.stairSink or 0)+(sink-(self.stairSink or 0))*(1-math.exp(-dt/.1))
     self.nomi.root.position=Vector3(0,offset+self.stairSink,0)

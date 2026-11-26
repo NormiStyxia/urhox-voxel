@@ -3,14 +3,14 @@
 local Model = {}
 local sin, cos, pi = math.sin, math.cos, math.pi
 local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max
-local width, height, scale = 372, 300, 8.8
+local width, height, scale = 372, 300, 8.5
 Model.width, Model.height = width, height
-local centers = {ruins=-14.2,tree=0.0,home=14.2}
-local anchors = {ruins={0,.38,-5.1},tree={0,1.8,-2.7},home={1.2,.18,-3.25}}
+local centers = {tree={0.0,-6.8}, ruins={-9.2,5.2}, home={9.2,5.2}}
+local anchors = {ruins={0,.38,-5.1}, tree={0,1.8,-2.7}, home={1.2,.18,-3.25}}
 local vertices, faces, colours = {}, {}, {}
-local island, offset
+local island, offsetX, offsetZ
 local function vertex(x,y,z)
-    vertices[#vertices+1] = {x+offset,y,z}
+    vertices[#vertices+1] = {x+(offsetX or 0),y,z+(offsetZ or 0)}
     return #vertices
 end
 local ramps = {
@@ -284,7 +284,21 @@ local function ruins()
         box(x,.37,-6.03,.33,.68,.56,'stone')
     end
     for _,p in ipairs({{-5,1.3,2.6},{-4.5,3,2},{-5.6,-1.1,1.5}}) do pine(table.unpack(p)) end
-    oldTree(4.60,2.72,4.55)
+    -- Celestial floating time monoliths and glowing rune stones (tree removed per user instruction)
+    for _,m in ipairs({
+        {2.4, 3.2, 2.6, .75, 1.4, .7, .28},
+        {4.2, 2.8, 1.4, .65, 1.2, .65, -.18},
+        {3.2, 4.2, -1.2, .8, .6, .75, .32},
+        {-3.2, 3.5, 2.2, .7, 1.3, .7, -.25},
+        {0, 4.4, 2.8, .85, .55, .8, .15},
+    }) do
+        local x,y,z,w,h,d,yaw=table.unpack(m)
+        box(x,y,z,w,h,d,'chalk',yaw)
+        box(x,y+h*.35,z,w*.68,h*.35,d*.68,'teal',yaw)
+    end
+    for _,pt in ipairs({{2.8, 4.8, 1.8}, {3.8, 3.6, -.6}, {-2.4, 4.4, 1.2}, {0, 5.1, 2.2}}) do
+        box(pt[1],pt[2],pt[3],.32,.32,.32,'teal',pt[1])
+    end
     for _,p in ipairs({{-5,-2,.68},{-4.3,-3.2,.47},{2.4,-4.55,.55},{5.5,.6,.70}}) do crown(p[1],.04,p[2],p[3],'lichen',p[1]) end
 end
 local function roof(x,y,z,w,d,h)
@@ -431,100 +445,133 @@ local function home()
 end
 
 local function tree()
-    rockIsland(6.2, 5.2, 3.2, true)
+    rockIsland(5.8, 5.0, 3.0, true)
 
     -- Ground variation: dark moss, rich soil, and rocky outcrops under the canopy
-    disc(0, .04, 0, 2.7, 2.3, .07, 16, 'moss', 'dark')
-    disc(0, .08, 0, 1.9, 1.6, .05, 16, 'ochre', 'moss')
-    box(-2.3, .04, 1.1, 1.6, .04, 1.3, 'dark')
-    box(2.2, .04, -1.4, 1.5, .04, 1.2, 'turf')
-    box(-1.3, .04, 2.1, 1.3, .04, 1.1, 'dark')
-    box(1.7, .04, 1.9, 1.4, .04, 1.2, 'moss')
+    disc(0, .04, 0, 2.8, 2.4, .08, 16, 'moss', 'dark')
+    disc(0, .08, 0, 2.1, 1.7, .06, 16, 'ochre', 'moss')
+    box(-2.3, .04, 1.0, 1.7, .04, 1.3, 'dark')
+    box(2.2, .04, -1.2, 1.6, .04, 1.2, 'turf')
+    box(-1.1, .04, 2.1, 1.4, .04, 1.1, 'dark')
+    box(1.7, .04, 1.9, 1.5, .04, 1.2, 'moss')
 
     -- Stepped stone path leading from south perch through the roots
-    for i=0,6 do
-        box(0, .055, -2.8 + i*.46, .68, .03, .38, i%2==0 and 'stone' or 'chalk')
+    for i=0,5 do
+        box(0, .055, -2.6 + i*.45, .72, .03, .38, i%2==0 and 'stone' or 'chalk')
     end
     for i=0,5 do
-        box(-.40, .05, -2.8 + i*.46, .12, .02, .38, 'moss')
-        box(.40, .05, -2.8 + i*.46, .12, .02, .38, 'moss')
+        box(-.42, .05, -2.6 + i*.45, .12, .02, .38, 'moss')
+        box(.42, .05, -2.6 + i*.45, .12, .02, .38, 'moss')
     end
 
     -- Cascading clear water streams with white foam edges
-    box(-1.6, .05, -2.8, .52, .03, 1.6, 'pool')
-    box(-1.6, -1.5, -3.6, .52, 1.6, .11, 'pool')
-    box(-1.6, -1.2, -3.66, .15, 1.3, .05, 'foam')
-    box(1.7, .05, -2.4, .45, .03, 1.3, 'pool')
-    box(1.7, -1.3, -3.1, .45, 1.4, .11, 'pool')
+    box(-1.6, .05, -2.6, .55, .03, 1.6, 'pool')
+    box(-1.6, -1.4, -3.35, .55, 1.5, .12, 'pool')
+    box(-1.6, -1.1, -3.4, .18, 1.2, .06, 'foam')
+    box(1.6, .05, -2.3, .5, .03, 1.3, 'pool')
+    box(1.6, -1.3, -2.9, .5, 1.4, .12, 'pool')
 
     -- Flaring root spurs gripping the mossy ground
     for _,angle in ipairs({.42, 1.32, 2.82, 3.82, 5.12}) do
         local rx, rz = cos(angle), sin(angle)
-        box(1.5*rx, .12, 1.4*rz, .55, .25, 1.0, 'wood', pi/2-angle)
-        box(2.2*rx, .06, 2.0*rz, .42, .14, .8, 'wood', pi/2-angle)
+        box(1.7*rx, .14, 1.6*rz, .7, .3, 1.2, 'wood', pi/2-angle)
+        box(2.4*rx, .07, 2.2*rz, .52, .16, .95, 'wood', pi/2-angle)
     end
 
-    -- Tapered organic ancient tree trunk
-    disc(0, .02, 0, 1.45, 1.35, .9, 12, 'wood', 'dark')
-    disc(-.06, .9, .04, 1.25, 1.15, .8, 12, 'wood', 'wood')
-    disc(.04, 1.7, -.05, 1.05, .95, .75, 12, 'wood', 'wood')
+    -- Massive ancient tree trunk rising taller
+    disc(0, .02, 0, 1.75, 1.55, 1.2, 14, 'wood', 'dark')
+    disc(-.08, 1.1, .05, 1.55, 1.4, 1.1, 14, 'wood', 'wood')
+    disc(.05, 2.1, -.06, 1.35, 1.2, 1.0, 14, 'wood', 'wood')
 
-    -- 4 Spreading boughs
-    box(-1.5, 1.85, -.75, 1.6, .45, .5, 'wood', -.38)
-    box(1.5, 1.8, -.7, 1.5, .42, .48, 'wood', .36)
-    box(-1.3, 2.1, .9, 1.5, .45, .48, 'wood', .48)
-    box(1.3, 2.2, 1.0, 1.5, .42, .45, 'wood', -.42)
+    -- 5 Spreading massive boughs (lifted higher for clear visibility)
+    box(-2.1, 2.3, -.9, 2.3, .6, .65, 'wood', -.38)
+    box(2.1, 2.2, -.85, 2.2, .56, .62, 'wood', .36)
+    box(-1.8, 2.7, 1.2, 2.2, .58, .62, 'wood', .48)
+    box(1.8, 2.8, 1.3, 2.2, .55, .58, 'wood', -.42)
 
     -- South bough extending out to cantilevered dragon perch
-    box(0, 1.7, -1.6, .65, .5, 1.4, 'wood')
-    disc(0, 1.8, -2.7, 1.05, .95, .14, 16, 'stone', 'teal')
-    box(0, 1.94, -2.7, .75, .03, .75, 'bronze', pi/4)
+    box(0, 1.95, -1.8, .85, .65, 1.8, 'wood')
+    disc(0, 2.1, -3.0, 1.3, 1.15, .16, 16, 'stone', 'teal')
+    box(0, 2.26, -3.0, .9, .03, .9, 'bronze', pi/4)
 
-    -- Treehouse and tea pavilion sitting on bough forks
-    roof(-1.7, 2.05, -.75, .5, .42, .35)
-    box(-1.7, 1.75, -.75, .8, .3, .65, 'wood')
-    box(-1.7, 1.82, -.42, .38, .16, .08, 'lamp')
+    -- Treehouses with flared tile roofs and warm glowing windows nestled in forks
+    roof(-2.1, 2.65, -.95, .72, .6, .5)
+    box(-2.1, 2.25, -.95, 1.1, .45, .9, 'wood')
+    box(-2.1, 2.35, -.5, .55, .25, .10, 'lamp') -- warm glowing window
 
-    roof(1.7, 1.95, -.7, .48, .4, .32)
-    box(1.7, 1.7, -.7, .75, .28, .6, 'wood')
-    box(1.7, 1.76, -.38, .35, .15, .08, 'lamp')
+    roof(2.1, 2.55, -.9, .68, .56, .46)
+    box(2.1, 2.2, -.9, 1.05, .42, .85, 'wood')
+    box(2.1, 2.28, -.44, .5, .22, .10, 'lamp') -- warm glowing window
 
-    -- Hanging amber lanterns
-    for _,pos in ipairs({{-1.3, 1.35, -.95}, {1.3, 1.3, -.9}, {0, 1.25, -1.4}}) do
-        box(pos[1], pos[2], pos[3], .16, .26, .16, 'honey')
-    end
+    -- Connecting wooden walkways
+    box(-1.0, 1.9, -1.4, 1.5, .12, .45, 'wood', -.3)
+    box(1.0, 1.85, -1.3, 1.5, .12, .45, 'wood', .3)
+
+    -- Hanging amber lanterns under boughs
+    box(-1.7, 1.6, -1.15, .24, .36, .24, 'honey')
+    box(1.7, 1.55, -1.1, .24, .36, .24, 'honey')
+    box(0, 1.45, -1.6, .26, .4, .26, 'honey')
 
     -- Top arena platform nestled in canopy
-    disc(0, 2.8, 0, 1.35, 1.35, .1, 16, 'stone', 'chalk')
-    box(0, 2.91, 0, .65, .03, .65, 'bronze', pi/4)
+    disc(0, 3.6, 0, 1.6, 1.6, .14, 16, 'stone', 'chalk')
+    box(0, 3.74, 0, .85, .03, .85, 'bronze', pi/4)
 
-    -- Layered foliage clumps: deep shadow under-skirt, warm golden body, lit top, stepped accent cubes
-    local function leafClump(cx, cy, cz, r, matBase, matMid, matTop, seed)
-        crown(cx, cy - r*.18, cz, r*.82, matBase, seed)
-        crown(cx, cy, cz, r, matMid, seed+2)
-        crown(cx - r*.22, cy + r*.38, cz - r*.15, r*.68, matTop, seed+5)
+    -- Lower & Outer Foliage Tiers: Deep green, moss & pine (lush, sprawling canopy skirt)
+    local function greenClump(cx, cy, cz, r, seed)
+        crown(cx, cy - r*.15, cz, r*.8, 'pine', seed)
+        crown(cx, cy, cz, r, 'leaf', seed+2)
+        crown(cx - r*.2, cy + r*.3, cz - r*.12, r*.65, 'moss', seed+5)
         for i=1,4 do
             local a = i*1.57 + seed*.3
-            box(cx + cos(a)*r*.6, cy + r*.32, cz + sin(a)*r*.55, .32, .24, .32, i%2==0 and matTop or matMid, a)
+            box(cx + cos(a)*r*.55, cy + r*.25, cz + sin(a)*r*.5, .34, .26, .34, i%2==0 and 'moss' or 'leaf', a)
         end
     end
 
-    leafClump(0, 3.4, .1, 1.75, 'leaf', 'honey', 'sunleaf', 1)
-    leafClump(0, 3.9, 0, 1.45, 'moss', 'honey', 'sunleaf', 2)
-    leafClump(-2.0, 2.65, -.85, 1.5, 'leaf', 'honey', 'sunleaf', 3)
-    leafClump(2.0, 2.55, -.75, 1.45, 'leaf', 'honey', 'sunleaf', 4)
-    leafClump(-1.7, 2.85, 1.05, 1.55, 'leaf', 'honey', 'sunleaf', 5)
-    leafClump(1.7, 2.75, 1.15, 1.5, 'leaf', 'honey', 'sunleaf', 6)
-    leafClump(-2.5, 2.05, .1, 1.25, 'moss', 'honey', 'sunleaf', 7)
-    leafClump(2.5, 1.95, .1, 1.2, 'moss', 'honey', 'sunleaf', 8)
-    leafClump(0, 2.35, 1.9, 1.35, 'leaf', 'honey', 'sunleaf', 9)
+    -- Upper & Dome Foliage Tiers: Brilliant golden sunleaf & warm honey (sunlit crown)
+    local function goldClump(cx, cy, cz, r, seed)
+        crown(cx, cy - r*.18, cz, r*.85, 'honey', seed)
+        crown(cx, cy + r*.1, cz, r, 'sunleaf', seed+2)
+        crown(cx - r*.22, cy + r*.45, cz - r*.15, r*.72, 'sunleaf', seed+5)
+        for i=1,5 do
+            local a = i*1.25 + seed*.3
+            box(cx + cos(a)*r*.58, cy + r*.38, cz + sin(a)*r*.55, .36, .28, .36, i%2==0 and 'sunleaf' or 'honey', a)
+        end
+    end
+
+    -- LOWER TIER: Sprawling green canopy wings (covering island width)
+    greenClump(-3.2, 2.7, -.9, 1.9, 11)
+    greenClump(3.2, 2.6, -.8, 1.85, 12)
+    greenClump(-2.8, 3.0, 1.4, 1.9, 13)
+    greenClump(2.8, 2.9, 1.5, 1.85, 14)
+    greenClump(-4.0, 2.2, .1, 1.6, 15)
+    greenClump(4.0, 2.1, .1, 1.55, 16)
+    greenClump(0, 2.5, 2.8, 1.7, 17)
+    greenClump(0, 2.4, -2.5, 1.6, 18)
+
+    -- MID TIER: Transition amber & golden leaf terraces
+    goldClump(-2.1, 3.5, -.7, 1.8, 21)
+    goldClump(2.1, 3.4, -.6, 1.75, 22)
+    goldClump(-1.7, 3.8, 1.1, 1.8, 23)
+    goldClump(1.7, 3.7, 1.2, 1.75, 24)
+
+    -- TOP TIER: Grand towering golden-yellow sunlit crown domes
+    goldClump(0, 4.2, .1, 2.3, 31)
+    goldClump(0, 4.8, 0, 1.9, 32)
+    goldClump(-.8, 4.5, -.6, 1.6, 33)
+    goldClump(.8, 4.4, -.5, 1.55, 34)
+
+    -- Hanging moss/vine tendrils under the outer leaf fringes
+    for _,v in ipairs({{-3.8, 1.5, -.6}, {-2.9, 1.7, -1.8}, {3.8, 1.4, -.5}, {2.9, 1.6, -1.7}, {0, 1.6, 3.4}}) do
+        box(v[1], v[2], v[3], .28, .9, .28, 'pine')
+        box(v[1], v[2]-.48, v[3], .2, .7, .2, 'moss')
+    end
 end
 
 function Model.New()
     if #faces==0 then
-        island,offset='ruins',centers.ruins;ruins()
-        island,offset='tree',centers.tree;tree()
-        island,offset='home',centers.home;home()
+        island,offsetX,offsetZ='tree',centers.tree[1],centers.tree[2];tree()
+        island,offsetX,offsetZ='ruins',centers.ruins[1],centers.ruins[2];ruins()
+        island,offsetX,offsetZ='home',centers.home[1],centers.home[2];home()
     end
     return {yaw=-.12,targetYaw=nil,pitch=.46,panX=0,panY=0,groups={},ids={},depth={},screen={}}
 end
@@ -534,8 +581,9 @@ local function project(v,x,y,z)
     return width*.5+side*v.scale,height*.5-(y*v.cp+forward*v.sp)*v.scale,y*v.sp-forward*v.cp
 end
 function Model.Anchor(v,id)
+    local c=centers[id]
     local a=anchors[id]
-    return project(v,centers[id]+a[1],a[2],a[3])
+    return project(v,c[1]+a[1],a[2],c[2]+a[3])
 end
 function Model.Update(v,limitW,limitH,cellSize)
     cellSize=cellSize or 1

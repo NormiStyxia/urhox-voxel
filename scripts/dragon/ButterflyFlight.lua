@@ -197,17 +197,62 @@ function FX:Update(dt,shots,palm,charge,yaw)
     end
     mesh:Commit()
 end
--- The translucent crystal plates have waist ridges and pointed ends. The small
--- gaps keep the silhouette open; highlights use the actual face normals.
-local function glass(r,g,b,a,roughness)
-    local m=Material:new()
-    m:SetTechnique(0,cache:GetResource('Technique','Techniques/PBR/PBRNoTextureAlpha.xml'))
-    m:SetCullMode(CULL_NONE)
-    m:SetShaderParameter('MatDiffColor',Variant(Color(r,g,b,a)))
-    m:SetShaderParameter('Roughness',Variant(roughness))
-    m:SetShaderParameter('Metallic',Variant(.16))
-    m:SetShaderParameter('MatEmissiveColor',Variant(Color(r*.32,g*.14,b*.22)))
-    return m
+local plateCount,orbitRadius,orbitSpeed=5,1.02,.78
+local hitArc=math.cos(math.rad(45))
+
+local function crystalBarrier(parent,name)
+    local node=parent:CreateChild(name)
+    local plates={}
+    for i=1,plateCount do
+        local phase=(i-1)*2*math.pi/plateCount
+        local plate=node:CreateChild('HexWard'..i)
+        local mesh=plate:CreateComponent('CustomGeometry')
+        mesh:BeginGeometry(0,TRIANGLE_LIST)
+        local function vertex(p,edge)
+            mesh:DefineVertex(p)
+            mesh:DefineNormal(Vector3.FORWARD)
+            mesh:DefineTexCoord(Vector2(edge,p.y/.41))
+        end
+        local function corner(k)
+            local angle=k*math.pi/3+math.pi*.5
+            return Vector3(.41*math.cos(angle),.41*math.sin(angle),0)
+        end
+        for k=0,5 do
+            vertex(Vector3.ZERO,0)
+            vertex(corner(k),1)
+            vertex(corner(k+1),1)
+        end
+        mesh:Commit()
+        local glass=Material:new()
+        assert(glass:SetSurfaceShader('Shaders/BLGL/CrystalWard.shader'),'Crystal ward shader missing')
+        mesh:SetMaterial(glass)
+        mesh.castShadows=false
+        plate.rotation=Quaternion(-7,math.deg(phase),0)
+        plates[i]={node=plate,material=glass,phase=phase,
+            offset=Vector3(math.sin(phase)*orbitRadius,0,math.cos(phase)*orbitRadius)}
+    end
+    return {node=node,plates=plates}
+end
+
+local function movePlates(barrier,center,ward,now)
+    local yaw=now*orbitSpeed
+    barrier.node.position=center
+    barrier.node.rotation=Quaternion(math.deg(yaw),Vector3.UP)
+    -- Evaluate the attack sector at contact time so a plate keeps the same
+    -- pulse throughout the 220 ms impact, even as it moves past the attacker.
+    local elapsed=.22-ward.flash
+    local hitAngle=(ward.angle or 0)-(yaw-orbitSpeed*elapsed)
+    for _,plate in ipairs(barrier.plates) do
+        local lift=.055*math.sin(2.25*now+plate.phase)
+        plate.node.position=plate.offset+Vector3.UP*lift
+        local facing=math.cos(plate.phase-hitAngle)
+        local hit=ward.flash>0 and facing>hitArc
+        if hit or plate.lit then
+            local strength=hit and math.min(1,(facing-hitArc)/.15) or 0
+            plate.material:SetShaderParameter('impact',Variant(Vector2(elapsed/.22,strength)))
+        end
+        plate.lit=hit
+    end
 end
 
 function FX:InitWards(scene)
@@ -219,15 +264,24 @@ function FX:InitWards(scene)
     mesh.castShadows=false
     for k=0,3 do mesh:BeginGeometry(k,TRIANGLE_LIST) end
     mesh:Commit()
-    mesh:SetMaterial(0,glass(.44,.032,.11,.23,.16))
-    mesh:SetMaterial(1,glass(.08,.02,.045,.39,.23))
-    mesh:SetMaterial(2,glass(.91,.17,.29,.56,.09))
-    mesh:SetMaterial(3,glass(1,.034,.072,.82,.11))
+    local silk=Material:new()
+    assert(silk:SetSurfaceShader('Shaders/BLGL/WardSpirit.shader'),'Missing ward spirit shader')
+    silk:SetSurfaceTexture('wing_tex',assert(cache:GetResource('Texture2D','Textures/fx/WardButterfly.png')))
+    mesh:SetMaterial(0,silk)
+    mesh:SetMaterial(1,material(Color(1,.95,.83,1)))
+    mesh:SetMaterial(2,silk)
+    mesh:SetMaterial(3,material(Color(1,.91,.72,1)))
+    self.barriers={player=crystalBarrier(self.wardNode,'NomiWard'),companion=crystalBarrier(self.wardNode,'LongnuWard')}
     self:ClearWards()
 end
 
 function FX:ClearWards()
     self.crystals={}
+    self.wardTime=0
+    for _,barrier in pairs(self.barriers) do
+        barrier.samples,barrier.last={},nil
+        barrier.node:SetDeepEnabled(false)
+    end
     self.wardNode.enabled=false
 end
 
@@ -242,34 +296,109 @@ local function facet(mesh,a,b,c)
     mesh:DefineVertex(c); mesh:DefineNormal(normal)
 end
 
-local function shell(mesh,feet,ward,spin,k)
-    if k==0 and ward.time>8.2 then
-        spiderLily(mesh,facet,feet+Vector3.UP*.045,Vector3.RIGHT,Vector3.FORWARD,
-            .45+.25*math.min(1,(9-ward.time)*3),spin,false)
+local inclinations={25,-30,38,-21}
+local wakeLife,sampleStep=.40,1/30
+local function sample(center,t)
+    local s={center=center,time=t,orbit={},flight={}}
+    for i,tilt in ipairs(inclinations) do
+        local speed=i%2==0 and -1.70 or 1.85
+        local a=t*speed+i*math.pi*.5
+        local yaw=i*.78
+        local tiltAngle=math.rad(tilt)
+        local x=Vector3(math.cos(yaw),0,math.sin(yaw))
+        local z=Vector3(-math.sin(yaw)*math.cos(tiltAngle),math.sin(tiltAngle),math.cos(yaw)*math.cos(tiltAngle))
+        local radial=x*math.cos(a)+z*math.sin(a)
+        local at=center+radial*(1.16+.02*i)
+        local forward=(z*math.cos(a)-x*math.sin(a))*(speed>0 and 1 or -1)
+        local right=Vector3(forward.z,0,-forward.x):Normalized()
+        local up=forward:CrossProduct(right)
+        local twist=.58+.64*math.sin(2*a+i)
+        s.orbit[i]=at
+        s.flight[i]={forward=forward,right=right,up=up,tail=at-forward*.072,
+            across=right*math.cos(twist)+up*math.sin(twist),
+            fold=up*math.cos(twist)-right*math.sin(twist)}
     end
-    for i=1,7 do
-        local theta=spin+i*2*math.pi/7
-        local radial=Vector3(math.sin(theta),0,math.cos(theta))
-        local tangent=Vector3(radial.z,0,-radial.x)
-        local waist=feet+radial*.63+Vector3.UP*.94
-        local top=waist-radial*.26+Vector3.UP*.97+tangent*.08
-        local bottom=waist-radial*.29-Vector3.UP*.80-tangent*.07
-        local left,right=waist-tangent*.21,waist+tangent*.21
-        local ridge=waist+radial*.12
-        if k==0 then
-            facet(mesh,top,left,ridge); facet(mesh,bottom,ridge,right)
-        elseif k==1 then
-            facet(mesh,top,ridge,right); facet(mesh,bottom,left,ridge)
-        elseif k==2 then
-            facet(mesh,top,ridge,ridge+tangent*.024)
-            facet(mesh,bottom,ridge-tangent*.015,ridge)
-        elseif ward.flash>0 and math.cos(theta-ward.angle)>.84 then
-            local spot=ridge+radial*.008
-            local size=ward.flash/.22
-            facet(mesh,spot+Vector3.UP*.45*size,spot-tangent*.13*size,spot+tangent*.13*size)
-            facet(mesh,spot-Vector3.UP*.25*size,spot+tangent*.13*size,spot-tangent*.13*size)
-            spiderLily(mesh,facet,spot+radial*.008,tangent,Vector3.UP,.16+.14*(1-size),theta,true)
+    return s
+end
+
+-- Keep the world-space path at 30 Hz plus a live endpoint at the butterfly.
+-- Sampling interpolated owner positions keeps old silk behind a moving wearer.
+local function advanceWake(barrier,center,now)
+    local samples=barrier.samples
+    while samples[1] and now-samples[1].time>=wakeLife do table.remove(samples,1) end
+    local last=barrier.last
+    if not center then
+        if last and now-last.time<wakeLife and (not samples[#samples] or last.time>samples[#samples].time) then
+            samples[#samples+1]=last
         end
+        barrier.last=nil
+        return
+    end
+    if not last or now-last.time>wakeLife or (center-last.center):Length()>1.5 then
+        samples={sample(center,now)}
+        barrier.samples=samples
+    elseif now>last.time then
+        local t=samples[#samples] and samples[#samples].time+sampleStep or now
+        while t<=now do
+            local u=(t-last.time)/(now-last.time)
+            samples[#samples+1]=sample(last.center+(center-last.center)*u,t)
+            t=t+sampleStep
+        end
+    end
+    barrier.last=sample(center,now)
+end
+
+-- Bridge two successive cross-sections with one textured quad.
+local function stripQuad(mesh,a,b,c,d,u0,u1,v0,v1)
+    local normal=(b-a):CrossProduct(d-a)
+    if normal:Length()<.000001 then normal=Vector3.UP else normal=normal:Normalized() end
+    local function vertex(p,u,v)
+        mesh:DefineVertex(p)
+        mesh:DefineNormal(normal)
+        mesh:DefineTexCoord(Vector2(u,v))
+    end
+    vertex(a,u0,v0);vertex(b,u1,v0);vertex(c,u1,v1)
+    vertex(a,u0,v0);vertex(c,u1,v1);vertex(d,u0,v1)
+end
+
+local function spirit(mesh,s,i)
+    local f=s.flight[i]
+    local phase=s.time*16+i*1.8
+    for side=-1,1,2 do
+        local root=s.orbit[i]
+        local front,back=root+f.forward*.146,root-f.forward*.177
+        -- The tip lags the wing root on each beat. Flex the hindwing upwards
+        -- independently; the painted veins remain continuous across the bend.
+        for k=1,4 do
+            local u=k/4
+            local bend=.44+.65*math.sin(phase-.78*u)-.42*u
+            local rib=f.right*(side*.05625*math.cos(bend))+f.up*(.05625*math.sin(bend))
+            local tip=front+rib
+            local hind=back+rib+f.up*(.011*u)+f.forward*(.009*u)
+            stripQuad(mesh,front,tip,hind,back,(k-1)/4,k/4,0,1)
+            front,back=tip,hind
+        end
+    end
+end
+
+local function wake(mesh,barrier,i,now)
+    local samples=barrier.samples
+    local left,crest,right,previousLife
+    local count=#samples
+    if barrier.last and (count==0 or barrier.last.time>samples[count].time) then count=count+1 end
+    for j=1,count do
+        local s=samples[j] or barrier.last
+        local life=math.max(0,1-(now-s.time)/wakeLife)
+        local width=.143*life^.80
+        local f=s.flight[i]
+        local l=f.tail-f.across*width
+        local m=f.tail+f.fold*(width*.30)
+        local r=f.tail+f.across*width
+        if left then
+            stripQuad(mesh,left,crest,m,l,2,2.5,previousLife,life)
+            stripQuad(mesh,crest,right,r,m,2.5,3,previousLife,life)
+        end
+        left,crest,right,previousLife=l,m,r,life
     end
 end
 
@@ -279,13 +408,35 @@ function FX:Wards(dt,wards,player,companion)
         shard.age=shard.age+dt
         if shard.age>=.38 then table.remove(self.crystals,i) end
     end
-    self.wardNode.enabled=next(wards)~=nil or #self.crystals>0
-    if not self.wardNode.enabled then return end
+    self.wardTime=self.wardTime+dt
+    local now=self.wardTime
+    local visible=next(wards)~=nil or #self.crystals>0
     local mesh=self.wardMesh
+    for wearer,barrier in pairs(self.barriers) do
+        local ward=wards[wearer]
+        local active=ward~=nil
+        if barrier.node.enabled~=active then barrier.node:SetDeepEnabled(active) end
+        if ward then
+            local feet=wearer=='player' and player or companion
+            local center=feet+Vector3.UP*.95
+            advanceWake(barrier,center,now)
+            movePlates(barrier,center,ward,now)
+        else
+            advanceWake(barrier,nil,now)
+            visible=visible or #barrier.samples>0
+        end
+    end
+    self.wardNode.enabled=visible
+    if not visible then return end
     for k=0,3 do
         mesh:BeginGeometry(k,TRIANGLE_LIST)
-        for wearer,ward in pairs(wards) do
-            shell(mesh,wearer=='player' and player or companion,ward,self.time*.65,k)
+        if k==0 or k==2 then
+            for _,barrier in pairs(self.barriers) do
+                for i=1,4 do
+                    if k==2 then wake(mesh,barrier,i,now)
+                    elseif barrier.last then spirit(mesh,barrier.last,i) end
+                end
+            end
         end
         if k==1 or k==3 then
             for _,burst in ipairs(self.crystals) do

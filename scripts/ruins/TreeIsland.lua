@@ -4,6 +4,8 @@
 local Brush = require("ruins.VoxelBrush")
 local Terrain = require("ruins.RuinsTerrain")
 local Noise = require("ruins.Noise")
+local StairRamp = require("ruins.StairRamp")
+local StairAssist = require("ruins.StairAssist")
 local checkpoint = require("ruins.BuildScheduler").Checkpoint
 local M = {}
 local abs, floor, ceil, sin, cos, sqrt = math.abs, math.floor, math.ceil, math.sin, math.cos, math.sqrt
@@ -508,6 +510,52 @@ local function stairCollision(ctx)
             end)
         end)
     end
+end
+
+-- 旋梯的隐形斜板：每级台阶仍是看得见的一格，但碰撞改由几段同坡度的薄斜板接住胶囊，
+-- 上楼变成连续螺旋而不是逐级猛提。一个十区（90°）拆四段：两段爬 6 级、两段平推 4 区，
+-- 段与段首尾严格等高（平面整体抬高一级），所以接缝处没有台阶也没有缝。
+-- 模型靠 StairAssist 沉回看得见的踏面。
+local STAIR_R_IN, STAIR_R_OUT = 2.25, 5.95
+local RAMP_LIFT = .25      -- 平面比踏面高一级
+local RAMP_OVERLAP = .035  -- 接缝微量重叠，避免胶囊卡在两条斜板的边上
+local function stairRamps(ctx)
+    local out={}
+    local midR=(STAIR_R_IN+STAIR_R_OUT)*.5
+    -- 斜板梯形角会伸出圆环外沿；收窄一点，保证不会在看不见的踏面之外接住人。
+    local halfW=(STAIR_R_OUT-STAIR_R_IN)*.5-.3
+    local bay=TAU/40
+    local function height(decade,k) return (6*decade+max(0,k-3))*.25 end
+    for tier=0,3 do
+        local f=2+tier*6
+        local function at(a,h)
+            return ctx.origin+Vector3(midR*sin(a),f+h+RAMP_LIFT,-midR*cos(a))
+        end
+        local function ramp(a0,h0,a1,h1)
+            local v=StairRamp.Create(ctx.world,at(a0,h0),at(a1,h1),halfW,.3,0)
+            if v then out[#out+1]=v end
+        end
+        for decade=0,3 do
+            local base=decade*10
+            -- 爬升 6 级（扇区 4..9）分两段，转角各 27°
+            ramp((base+4-2)*bay-RAMP_OVERLAP,height(decade,3),(base+7-2)*bay+RAMP_OVERLAP,height(decade,6))
+            ramp((base+7-2)*bay-RAMP_OVERLAP,height(decade,6),(base+10-2)*bay+RAMP_OVERLAP,height(decade,9))
+            -- 平推 4 区（扇区 10..13）分两段，等高
+            local flat=height(decade,9)
+            ramp((base+10-2)*bay-RAMP_OVERLAP,flat,(base+12-2)*bay+RAMP_OVERLAP,flat)
+            ramp((base+12-2)*bay-RAMP_OVERLAP,flat,(base+14-2)*bay+RAMP_OVERLAP,flat)
+        end
+    end
+    return out
+end
+
+-- 旋梯踏面查询：同一 (x,z) 上下叠了四层，靠脚底高度分辨自己在哪一层。
+local function stairTreadY(x,z,y)
+    local r2=x*x+z*z
+    if r2<STAIR_R_IN^2 or r2>=STAIR_R_OUT^2 then return nil end
+    local tier=floor((y-2)/6)
+    if tier<0 or tier>3 then return nil end
+    return 2+tier*6+stair(x,z)
 end
 
 local function summitRadius(t)
@@ -1125,6 +1173,15 @@ function M.Build(world,scene,origin)
     bedrock(ctx)
     roots(ctx)
     stairCollision(ctx)
+    ctx.stairRamps=stairRamps(ctx)
+    -- 注册踏面查询：图上四层旋梯靠脚底高度分辨，坐标按本次构建的原点换算。
+    StairAssist.Register("tree", function(x, z, y)
+        local localY = stairTreadY(x - ctx.origin.x, z - ctx.origin.z, y - ctx.origin.y)
+        if localY == nil then return nil end
+        local worldY = ctx.origin.y + localY
+        if abs(y - worldY) < 2.5 then return worldY end
+        return nil
+    end)
     trunk(ctx)
     terrace(ctx,false)
     terrace(ctx,true)

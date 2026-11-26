@@ -253,15 +253,12 @@ end
 local function selectIsland(id)
     if not id then return end
     selected,notice,pointed=id,nil,nil
-    if id=='ruins' then
-        view.targetYaw=-.26
-        view.targetPanX=36
-    elseif id=='home' then
-        view.targetYaw=.26
-        view.targetPanX=-36
-    elseif id=='tree' then
+    if id=='tree' then
         view.targetYaw=0
-        view.targetPanX=0
+    elseif id=='ruins' then
+        view.targetYaw=2.094
+    elseif id=='home' then
+        view.targetYaw=-2.094
     end
 end
 local function selectNext(delta)

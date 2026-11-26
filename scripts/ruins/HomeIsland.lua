@@ -7,6 +7,8 @@ local Upper = require('ruins.HomeHouseUpper')
 local WarmLights = require('ruins.WarmLights')
 local HomeWarmLayout = require('ruins.HomeWarmLayout')
 local Perch = require('ruins.DragonLandingPerch')
+local StairRamp = require('ruins.StairRamp')
+local StairAssist = require('ruins.StairAssist')
 local landingPerch
 local HomeRewindFX = require('ruins.HomeRewindFX')
 -- House footprint shared with the upper storeys; the hall now runs back to z=15.
@@ -1336,6 +1338,35 @@ local function forge(world,old)
 end
 function H.NearForge(p) return (p.x-H.x-FORGE.x)^2+(p.z-H.z-FORGE.z+1)^2<15 and abs(p.y-H.base)<2 end
 
+-- 外梯的隐形斜坡：渲染的 0.375 m 台阶照旧，物理上改由两段斜板 + 两块平台接住胶囊，
+-- 和龙庭大阶梯同一做法，上楼不再每级猛抬。斜面起点提前一级，末级与平台齐平。
+local stairRamps={}
+local function buildStairRamps(world)
+    if rawget(_G, 'STAIR_NO_RAMP') == true then stairRamps = {}; return stairRamps end
+    local S=Upper.Stair
+    local V=Vector3
+    local function world3(x,y,z) return V(H.x+x,H.base+y,H.z+z) end
+    local midA=(S.lane0+S.lane1)*.5
+    local midB=(S.back0+S.back1)*.5
+    local halfA=(S.lane1-S.lane0)*.5
+    local halfB=(S.back1-S.back0)*.5
+    local list={}
+    -- A 段：Z 从 startZ-tread 升到 Z1-tread（0 → landA）
+    list[#list+1]=StairRamp.Create(world,
+        world3(midA,0,S.startZ-S.tread), world3(midA,S.landA,S.turnLand), halfA)
+    -- 转角平台：末级台面本身就是 landA，平铺到 B 段起始前
+    list[#list+1]=StairRamp.Create(world,
+        world3(midA,S.landA,S.turnLand), world3(midA,S.landA,S.back0), halfA)
+    -- B 段：X 从 lane0+tread 降到 endX+tread（landA → landB）
+    list[#list+1]=StairRamp.Create(world,
+        world3(S.lane0+S.tread,S.landA,midB), world3(S.endLand,S.landB,midB), halfB)
+    -- 露台前平台
+    list[#list+1]=StairRamp.Create(world,
+        world3(S.landingX0,S.landB,midB), world3(S.endLand,S.landB,midB), halfB)
+    stairRamps=list
+    return list
+end
+
 local function house(world,scene)
     local old=brush(world,{-24,0,3.5},{5,12,18.5},.25)
     local columns={}
@@ -1667,6 +1698,12 @@ function H.Build(world,scene,dayNight)
     meadow(scene); terrain(world); courtyard(world,landingPerch)
     landingPerch:BuildRune(scene,H)
     house(world,scene); banks(world); trees(world,scene); shoreDetails(world); water(scene)
+    local ramps=buildStairRamps(world)
+    if activeJob then
+        for _,v in ipairs(ramps) do
+            if v then activeJob.ids[v:GetVolumeId()]=true end
+        end
+    end
     groundContact()
     local fire=scene:CreateChild('HomeForgeFire'); fire.position=Vector3(H.x+FORGE.x,H.base+1.2,H.z+FORGE.z-.4)
     local light=fire:CreateComponent('Light'); light.lightType=LIGHT_POINT
@@ -1723,4 +1760,18 @@ function H.BeginBuild(world,scene,dayNight)
     end
     return job
 end
+
+-- 外梯踏面查询：控制器靠它把模型沉到看得见的那一级台阶上，而碰撞走隐形斜坡。
+-- 注册一次即可，坐标按地图原点换算，不依赖是否已经建过世界。
+StairAssist.Register('home', function(x, z, y)
+    local localY = Upper.StairTreadY(x - H.x, z - H.z)
+    if localY then
+        local world = H.base + localY
+        -- 只认脚底附近的踏面，蹦到屋顶/地面时不拉模型。
+        if abs(y - world) < 2.5 then return world end
+    end
+    return nil
+end)
+
+function H.StairRamps() return stairRamps end
 return H

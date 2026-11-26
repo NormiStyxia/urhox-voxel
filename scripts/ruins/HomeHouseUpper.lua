@@ -29,6 +29,7 @@ local step = .125
 local detailStep, trimStep = .0625, .03125
 local woodX, woodY, woodZ, oakX, oakZ = 152,157,159,150,158
 local abs, floor, ceil, min, max, sqrt = math.abs, math.floor, math.ceil, math.min, math.max, math.sqrt
+local function clamp(v, a, b) return max(a, min(b, v)) end
 
 -- Upper wall fill is deliberately a small, shared surface vocabulary: mostly
 -- plaster, with sparse exposed blocks only on the outer wall skin. Interior
@@ -77,6 +78,49 @@ for _,z in ipairs({8.75,13.25}) do window('third',SPLIT,z,1,0,F3+.5,1.25,1.5) en
 local terraceDoor={x0=SPLIT-1.625,x1=SPLIT-.125,z=Z1,bottom=F3+.25,top=F3+3.0}
 -- The terrace is entered from the attic through its east knee wall, between the two side lights.
 local sideDoor={z0=CZ-.75,z1=CZ+.75,bottom=F3+.25,top=F3+2.75}
+
+-- 外梯尺寸岛屿局部米：渲染的台阶、隐形斜坡和控制器报的踏面必须是同一组数字。
+-- A 段沿东墙 +Z 往上，转角平台后 B 段沿北墙 -X 再上一段到露台门口。
+local S = {
+    lane0 = X1 + .5, lane1 = X1 + 1.875,
+    back0 = Z1 + .5, back1 = Z1 + 1.875,
+    startZ = Z0 + .5,
+    rise = RISE, tread = TREAD, nA = 15, nB = 11,
+}
+S.landA = S.nA * RISE
+S.landB = S.landA + S.nB * RISE
+S.endX = S.lane0 - S.nB * TREAD
+S.landingX0 = min(S.endX - 1.625, terraceDoor.x0 - .25)
+S.z1 = Z1
+S.turnLand = Z1 - TREAD   -- A 段斜板结束、平台开始的 z
+S.endLand = S.endX + TREAD -- B 段斜板结束、终平台开始的 x
+Upper.Stair = S
+
+-- 该点的可见踏面顶面（岛屿局部 Y）；不在外梯范围返回 nil。
+-- 控制器靠这个值把模型沉到真台阶上，所以这里是唯一权威。
+---@param x number
+---@param z number
+---@return number?
+function Upper.StairTreadY(x, z)
+    local eps = 1 / 64
+    local function within(v, a, b) return v >= a - eps and v <= b + eps end
+    -- B 段先判：它和转角平台在 z 上重叠。
+    if within(z, S.back0, S.back1) and within(x, S.endX, S.lane0) then
+        local i = clamp(math.ceil((S.lane0 - x) / S.tread), 1, S.nB)
+        return S.landA + i * S.rise
+    end
+    if within(z, Z1, S.back1) and within(x, S.landingX0, S.endX) then
+        return S.landB
+    end
+    if within(z, S.startZ, Z1) and within(x, S.lane0, S.lane1) then
+        local i = clamp(math.ceil((z - S.startZ) / S.tread), 1, S.nA)
+        return i * S.rise
+    end
+    if within(z, Z1, S.back1) and within(x, S.lane0, S.lane1) then
+        return S.landA
+    end
+    return nil
+end
 
 -- All window details are written in a local tangent/outward basis. The opening is
 -- recessed two cells behind the wall, with a clear reveal and glazing bars.

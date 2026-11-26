@@ -16,24 +16,64 @@ local function noop() end
 local scene={}
 local meshes={}
 function scene:CreateChild()
-    return {CreateComponent=function()
-        local g={SetDynamic=noop,SetNumGeometries=noop,SetMaterial=noop,DefineNormal=noop,groups={}}
+    local node={enabled=true,children={},CreateChild=self.CreateChild,SetDeepEnabled=function(n,on)
+        n.enabled=on
+        for _,child in ipairs(n.children) do child:SetDeepEnabled(on) end
+    end,CreateComponent=function()
+        local g={SetDynamic=noop,SetNumGeometries=noop,SetMaterial=noop,DefineNormal=noop,groups={},vertices={}}
         function g:BeginGeometry(k) self.current=k;self.groups[k]=0 end
         function g:DefineVertex(v)
             assert(v.x==v.x and v:Length()<100)
             self.groups[self.current]=self.groups[self.current]+1
+            if self.capture then self.vertices[#self.vertices+1]={p=v} end
         end
+        function g:DefineTexCoord(uv) if self.capture then self.vertices[#self.vertices].uv=uv end end
+        function g:DefineNormal(n) if self.capture then self.vertices[#self.vertices].normal=n end end
+        g.capture=#meshes>=2
         function g:Commit() for _,n in pairs(self.groups) do assert(n%3==0) end end
         meshes[#meshes+1]=g
         return g
     end}
+    self.children=self.children or {}
+    self.children[#self.children+1]=node
+    return node
 end
 Color=function(r,g,b,a) return {r=r,g=g,b=b,a=a} end
 Variant=function(v) return v end
+Vector2=function(x,y)return {x=x,y=y}end
+Vector4=function(x,y,z,w)return {x=x,y=y,z=z,w=w}end
+Quaternion=function(angle,axis)return {angle=angle,axis=axis}end
 cache={GetResource=function(_,_,id) return id end}
-Material={new=function() return {SetTechnique=noop,SetShaderParameter=noop,SetCullMode=noop} end}
+Material={new=function() return {SetTechnique=noop,SetShaderParameter=function(s,k,v)s[k]=v end,SetCullMode=noop,
+    SetSurfaceTexture=noop,SetSurfaceShader=function(_,path)return path=='Shaders/BLGL/CrystalWard.shader' or path=='Shaders/BLGL/WardSpirit.shader' end} end}
 local fx=require('dragon.ButterflyFlight').New(scene)
 fx:InitWards(scene)
+-- Read the actual triangle fans. All ten drawables are open, flat regular
+-- hexagons, with equal angular spacing and a physical gap between neighbours.
+assert(#meshes==12)
+for j=3,#meshes do
+    local v=meshes[j].vertices
+    assert(#v==18)
+    for i=1,18,3 do
+        local a,b,c=v[i],v[i+1],v[i+2]
+        assert(a.p:Length()==0 and b.p.z==0 and c.p.z==0)
+        assert(a.uv.x==0 and b.uv.x==1 and c.uv.x==1)
+        assert(math.abs(b.p:Length()-.41)<1e-6 and math.abs((b.p-c.p):Length()-.41)<1e-6)
+        assert((b.p:CrossProduct(c.p)).z>0 and a.normal.z==1)
+        assert((c.p-v[(i+2)%18+2].p):Length()<1e-6)
+    end
+end
+for _,barrier in pairs(fx.barriers) do
+    assert(#barrier.plates==5)
+    for i,plate in ipairs(barrier.plates) do
+        local neighbour=barrier.plates[i%5+1]
+        assert(not plate.node.enabled)
+        assert(math.abs(plate.offset:Length()-1.02)<1e-6)
+        assert(math.abs((plate.offset-neighbour.offset):Length()-2*1.02*math.sin(math.pi/5))<1e-6)
+        assert((plate.offset-neighbour.offset):Length()-.82>.37)
+    end
+end
+
 local p=Vector3.ZERO
 local y,solid,blocked,shown=0,true,false,false
 local drops,notices,hits,stuns,casts,bursts,shatters=2,{},0,0,0,0,0
@@ -106,7 +146,25 @@ blocked=false;tick(65,true);assert(casts==1)
 tick(28,true);assert(casts==2 and hits==3 and bursts==1 and stuns==3)
 local info={dmg=8,pos=Vector3(1,0,0),dir=Vector3.FORWARD}
 assert(c:Protect('player',info) and c.wards.player.charges==1 and c.wards.companion.charges==2)
-tick(1,true);assert(fx.wardNode.enabled and meshes[2].groups[3]>0)
+tick(1,true);assert(fx.wardNode.enabled)
+local playerBarrier=fx.barriers.player
+local hitCount=0
+for i,plate in ipairs(playerBarrier.plates) do
+    if plate.lit then
+        assert(plate.material.impact.x>0 and plate.material.impact.y>0)
+        local hitYaw=playerBarrier.node.rotation.angle*math.pi/180-.78*.05+plate.phase
+        assert(math.sin(hitYaw)>=math.cos(math.pi/4))
+        hitCount=hitCount+1
+    end
+    assert(plate.node.enabled and not fx.barriers.companion.plates[i].lit)
+    assert(math.abs(plate.node.position.y)<=.055)
+end
+assert(hitCount==1 or hitCount==2)
+assert(meshes[2].groups[0]==2*4*2*4*6)
+assert(playerBarrier.node.position.y==.95)
+local yaw,height=playerBarrier.node.rotation.angle,playerBarrier.plates[1].node.position.y
+tick(1,true)
+assert(playerBarrier.node.rotation.angle>yaw and playerBarrier.plates[1].node.position.y~=height)
 assert(c:Protect('player',info) and not c.wards.player and shatters==1)
 assert(not c:Protect('player',info) and c.wards.companion.charges==2)
 assert(c:Protect('companion',info));tick(182);assert(not c.wards.companion and shatters==2)
@@ -122,3 +180,56 @@ for _,b in ipairs(model.bones) do assert(not b.parent or owned[b.parent]);owned[
 assert(owned.arm_right and owned.RightHandLocator and model.animations.idle and model.animations.run)
 assert(#model.cubes>1000 and model.texture=='Textures/Characters/longnu.png')
 print('PASS follow, landing, exclusions, merged grants, aggro interrupt, recall, occlusion, three butterflies, cooldown, dual ward, meshes, asset')
+
+print('PASS five spaced regular hexes per wearer, horizontal orbit, independent bob and directional impact')
+
+fx:ClearWards()
+fx:Wards(.1,{player={flash=.22,angle=.1*.78+math.pi/5}},Vector3.ZERO,Vector3.ZERO)
+for i,plate in ipairs(playerBarrier.plates) do
+    assert(plate.lit==(i<=2))
+end
+fx:Wards(.23,{player={flash=0}},Vector3.ZERO,Vector3.ZERO)
+for i=1,2 do assert(playerBarrier.plates[i].material.impact.y==0) end
+
+-- Moving owners leave the previously emitted samples in world space.
+fx:ClearWards()
+local ward={time=6,flash=0};local wards={player=ward}
+local shell=fx.barriers.player
+fx:Wards(.01,wards,p,p)
+local first=shell.samples[1].orbit[1]
+for _,plate in ipairs(fx.barriers.companion.plates) do assert(not plate.node.enabled) end
+local nextPos=p+Vector3(.55,0,0)
+meshes[2].capture=true
+fx:Wards(.20,wards,nextPos,p)
+assert(shell.samples[1].orbit[1]==first and shell.last.center.x==nextPos.x)
+assert(meshes[2].groups[2]>48 and #shell.samples>=6)
+-- Inspect the submitted rails. Each live strip ends at the tail and has a
+-- raised central fold, with both halves sharing exactly the same seam.
+local rails={}
+for _,v in ipairs(meshes[2].vertices) do
+    if v.uv.x>=2 then rails[#rails+1]=v end
+end
+local stride=#rails/4
+for i=1,4 do
+    local h=i*stride
+    local left,crest,right=rails[h-6],rails[h-9],rails[h-3]
+    assert(left.uv.x==2 and crest.uv.x==2.5 and right.uv.x==3)
+    assert(left.uv.y==1 and right.uv.y==1 and rails[h].p==crest.p)
+    local width=(right.p-left.p):Length()
+    assert(width>.28 and width<.29)
+    local midpoint=(left.p+right.p)*.5
+    assert((midpoint-shell.last.flight[i].tail):Length()<1e-6)
+    assert((midpoint-crest.p):Length()>.04)
+    local oldest=(i-1)*stride
+    assert((rails[oldest+1].p-rails[oldest+8].p):Length()<width*.70)
+end
+meshes[2].capture=false
+fx:Wards(.1,{},nextPos,p)
+assert(fx.wardNode.enabled and meshes[2].groups[0]==0 and meshes[2].groups[2]>0)
+fx:Wards(.301,{},nextPos,p)
+assert(not fx.wardNode.enabled and #shell.samples==0)
+fx:Wards(.01,wards,p,p)
+fx:Wards(.05,wards,p+Vector3(8,0,0),p)
+assert(#shell.samples==1 and meshes[2].groups[2]==0)
+fx:ClearWards();assert(not shell.last and #shell.samples==0)
+print('PASS moving world-space wake, tapered folded ribbon attached to tail, natural 0.40 s expiry, teleport reset, flexing wings')
