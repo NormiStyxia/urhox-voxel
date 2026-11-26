@@ -536,9 +536,10 @@ local function streamSurface(ctx,scene)
                         quad(Vector3(x,h,z),Vector3(x,h,z+.5),Vector3(x+.5,h,z+.5),Vector3(x+.5,h,z),false,lip)
                         if lip then
                             -- 出岛的那一段用同一个底标高：旧实现底边跟着噪声上下走，
-                            -- 一格格错开，远看像一排齿。
+                            -- 一格格错开，远看像一排齿。水帘还要压到崖壁之外：
+                            -- 崖口按半米整格生成，贴边会被探出来的石块整片挡住。
                             local low=bed and lower-.055 or -10.6
-                            quad(Vector3(x,h,z),Vector3(x+.5,h,z),Vector3(x+.5,low,z-.35),Vector3(x,low,z-.35),true,true)
+                            quad(Vector3(x,h,z-.25),Vector3(x+.5,h,z-.25),Vector3(x+.5,low,z-1.35),Vector3(x,low,z-1.35),true,true)
                             if not bed then
                                 longX,longZ,longN=longX+x+.25,longZ+z,longN+1
                                 lowest=math.min(lowest,low)

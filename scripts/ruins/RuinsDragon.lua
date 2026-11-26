@@ -235,7 +235,7 @@ function D:BindCompanion(scene,ports)
     ports.pose=function(p,yaw,speed,casting,dt)
         root.worldPosition=p
         root.rotation=Quaternion(yaw,Vector3.UP)
-        model:Update(dt,{moveSpeed=speed,onGround=true,armed=casting})
+        model:Update(dt,{moveSpeed=speed,onGround=true,armed=casting,aiming=casting,aimPitch=casting and 25 or 0})
         model:SetSceneLight(1-(host.dayNight and host.dayNight.nightK or 0))
     end
     ports.show=function(visible)
@@ -256,7 +256,7 @@ function D:BindCompanion(scene,ports)
         if visible and host.stream then host.stream:Stop(true) end
     end
     ports.hand=function() return palm.worldPosition end
-    ports.fx=function(dt,shots,hand,charge,yaw) fx:Update(dt,shots,hand,charge,yaw) end
+    ports.fx=function(dt,shots,cast) fx:Update(dt,shots,cast) end
     ports.clearFX=function() if fx then fx:Clear() end end
     ports.impact=function(p,dir,hits) fx:Impact(p,dir,hits) end
     ports.wardFX=function(dt,wards,player,p) fx:Wards(dt,wards,player,p) end
