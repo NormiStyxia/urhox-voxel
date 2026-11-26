@@ -530,6 +530,9 @@ local function streamSurface(ctx,scene)
     end
     local longX,longZ,longN,lowest=0,0,0,math.huge
     local fallN,fallX0,fallX1,fallZ0,fallZ1,fallTop,fallBot=0,math.huge,-math.huge,math.huge,-math.huge,0,0
+    -- 先按 z 收拢崖口的落水格，落完再整排补满，避免水帘被地形的干格切成几根白条。
+    ---@type table<number, {x0: number, x1: number, h: number, low: number}>
+    local lipRows={}
     for _,c in ipairs(ctx.chunks) do
         if c.shader=="HomeSpring" then
             local v=c.volume
@@ -548,16 +551,15 @@ local function streamSurface(ctx,scene)
                         local h=level-.055
                         quad(Vector3(x,h,z),Vector3(x,h,z+.5),Vector3(x+.5,h,z+.5),Vector3(x+.5,h,z),false,lip)
                         if lip then
-                            -- 出岛的那一段用同一个底标高：旧实现底边跟着噪声上下走，
-                            -- 一格格错开，远看像一排齿。水帘还要压到崖壁之外：
-                            -- 崖口按半米整格生成，贴边会被探出来的石块整片挡住。
                             -- 邻格是干河床时 lower 为 nil，必须整体判空，否则 nil 参与算术后整段水都不生成。
                             local low=(bed and lower) and (lower-.055) or -10.6
-                            quad(Vector3(x,h,z-.25),Vector3(x+.5,h,z-.25),Vector3(x+.5,low,z-1.35),Vector3(x,low,z-1.35),true,true)
-                            fallN=fallN+1
-                            fallX0=math.min(fallX0,x); fallX1=math.max(fallX1,x+.5)
-                            fallZ0=math.min(fallZ0,z); fallZ1=math.max(fallZ1,z)
-                            fallTop=math.max(fallTop,h); fallBot=math.min(fallBot,low)
+                            local row=lipRows[z]
+                            if row then
+                                row.x0=math.min(row.x0,x); row.x1=math.max(row.x1,x+.5)
+                                row.h=math.max(row.h,h); row.low=math.min(row.low,low)
+                            else
+                                lipRows[z]={x0=x,x1=x+.5,h=h,low=low}
+                            end
                             if not bed then
                                 longX,longZ,longN=longX+x+.25,longZ+z,longN+1
                                 lowest=math.min(lowest,low)
@@ -568,9 +570,28 @@ local function streamSurface(ctx,scene)
             end end
         end
     end
+    -- 整排补满：每一排落水从 x0 连续铺到 x1（0.5 m 一段、共享边），
+    -- 不再按"有水格的格子"逐格出片，水帘才是一整片而不是几根白条。
+    local rowKeys={}
+    for rz in pairs(lipRows) do rowKeys[#rowKeys+1]=rz end
+    table.sort(rowKeys)
+    for _,rz in ipairs(rowKeys) do
+        local row=lipRows[rz]
+        local cur=row.x0
+        while cur<row.x1-1e-4 do
+            local nx=math.min(cur+.5,row.x1)
+            quad(Vector3(cur,row.h,rz-.25),Vector3(nx,row.h,rz-.25),
+                Vector3(nx,row.low,rz-1.35),Vector3(cur,row.low,rz-1.35),true,true)
+            fallN=fallN+1
+            fallX0=math.min(fallX0,cur); fallX1=math.max(fallX1,nx)
+            fallZ0=math.min(fallZ0,rz); fallZ1=math.max(fallZ1,rz)
+            fallTop=math.max(fallTop,row.h); fallBot=math.min(fallBot,row.low)
+            cur=nx
+        end
+    end
     g:Commit(); g.castShadows=false; g.viewMask=0x10000000
-    print(string.format("TreeWater: falls=%d x=[%.1f,%.1f] z=[%.1f,%.1f] y=[%.1f,%.1f] longN=%d",
-        fallN,fallX0,fallX1,fallZ0,fallZ1,fallBot,fallTop,longN))
+    print(string.format("TreeWater: falls=%d rows=%d x=[%.1f,%.1f] z=[%.1f,%.1f] y=[%.1f,%.1f] longN=%d",
+        fallN,#rowKeys,fallX0,fallX1,fallZ0,fallZ1,fallBot,fallTop,longN))
     -- 出岛落水的白雾与水滴：和家园用同一套粒子，挂在同一节点下随场景回收。
     if longN>0 then
         local cascade=rawget(_G,'CascadeParticle')

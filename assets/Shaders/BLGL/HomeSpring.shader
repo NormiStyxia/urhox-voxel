@@ -158,7 +158,8 @@ void fragment() {
     vec3 scatter=vec3(.025,.135,.119)*(1.0-transmit)*(1.0-fres)+vec3(.12,.24,.22)*crest;
     vec3 poolColor=mix(vec3(.11,.38,.40),vec3(.40,.67,.66),strands);
     // 水帘比潭面亮一档：只透一层薄水，靠竖向水股和上下口泡沫读出体积。
-    vec3 fallColor=mix(vec3(.17,.44,.47),vec3(.70,.89,.89),sheetNoise);
+    vec3 fallLight=stream ? vec3(.44,.70,.72) : vec3(.70,.89,.89);
+    vec3 fallColor=mix(vec3(.14,.38,.43),fallLight,sheetNoise*(stream ? .78 : 1.0));
     ALBEDO=mix(mix(scatter,poolColor,cascade),fallColor,isFall);
     // 唇口薄白边（按米算，不受落差影响）+ 落底含气发白 + 独立泡沫面片。
     float lipFoam=(1.0-smoothstep(0.0,.52,flow_uv.y))*isFall;
@@ -176,7 +177,9 @@ void fragment() {
     // its own shore geometry. Fogging this composite would haze both twice.
     // 落水拿不到 IBL / 反射时会被直射光判成全黑，看着像瀑布消失了：
     // 水渠落水（顶点色带落差）自带一层强自发光；家园水帘有天空光，只补一点底。
-    vec3 fallGlow=fallColor*((COLOR.b>0.01) ? .95 : .42)+vec3(.04,.06,.065);
+    // 自发光只补回 IBL 缺失的底子，别把水帘推成纯白：出岛落差高、UV 拉到十几米，
+    // 之前给流态 .95 的亮度，远景整片糊成白墙。
+    vec3 fallGlow=fallColor*((COLOR.b>0.01) ? (stream ? .46 : .60) : .38)+vec3(.03,.05,.055);
     EMISSION=texture(scene_color,bend).rgb*transmit*(1.0-fres)*(1.0-cascade)*(1.0-.65*foam)
         +isFall*(fallGlow+foam*.10);
     // PBR supplies the moving sun, moon and local fire highlights in their
