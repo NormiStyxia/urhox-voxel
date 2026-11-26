@@ -107,10 +107,10 @@ local VIEWS = {
         { name = "home_waterfall_night", stage = 0, hour = 21.5, pos = Vector3(HX - 22, HB - 3.5, -29), look = Vector3(HX - 11.7, HB - 3.8, -17.5) },
     },
     treewater = {
-        -- 神木水渠：出岛落水（瀑布）与渠面各一张，用来核对流量、落差和水花。
-        -- 神木岛靠玩家位置流式加载，先把隐藏的诺米传送到渠边再等它建完。
-        { name = "tree_water_fall", nomi = true, at = Vector3(-702, 8, -38), stage = 0, hour = 13, pos = Vector3(-688, 14, -72), look = Vector3(-700, 1, -45) },
-        { name = "tree_water_channel", nomi = true, at = Vector3(-702, 8, -38), stage = 0, hour = 13, pos = Vector3(-691, 11, -28), look = Vector3(-700, 2.5, -40) },
+        -- 神木水渠：锚在水渠节点上取相对位置，先俯视定位，再切出岛落水的近景。
+        { name = "tree_water_aerial", nomi = true, at = Vector3(-702, 8, -30), anchor = "TreeSpring", offset = Vector3(0, 78, -16), lookOffset = Vector3(0, -78, -16), stage = 0, hour = 13 },
+        { name = "tree_water_fall", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(26, 16, -64), lookOffset = Vector3(18, -1, -48), stage = 0, hour = 13 },
+        { name = "tree_water_channel", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(26, 9, -30), lookOffset = Vector3(18, 1, -42), stage = 0, hour = 13 },
     },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
@@ -157,6 +157,16 @@ local game
 
 local function Apply(v)
     local cn = game.nomiCtl:CameraNode()
+    -- 远端岛屿（神木）没有固定世界坐标可写死：锚到场景里的节点，再给相对偏移。
+    if v.anchor then
+        local n = game.scene:GetChild(v.anchor, true)
+        if n then
+            local p = n.worldPosition
+            cn.worldPosition = p + v.offset
+            cn:LookAt(p + v.lookOffset, Vector3.UP)
+            return
+        end
+    end
     cn.worldPosition = v.pos
     cn:LookAt(v.look, Vector3.UP)
 end
