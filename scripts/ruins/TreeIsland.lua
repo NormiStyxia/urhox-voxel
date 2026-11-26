@@ -519,6 +519,7 @@ local function streamSurface(ctx,scene)
         end
     end
     local longX,longZ,longN,lowest=0,0,0,math.huge
+    local fallN,fallX0,fallX1,fallZ0,fallZ1,fallTop,fallBot=0,math.huge,-math.huge,math.huge,-math.huge,0,0
     for _,c in ipairs(ctx.chunks) do
         if c.shader=="HomeSpring" then
             local v=c.volume
@@ -540,6 +541,10 @@ local function streamSurface(ctx,scene)
                             -- 崖口按半米整格生成，贴边会被探出来的石块整片挡住。
                             local low=bed and lower-.055 or -10.6
                             quad(Vector3(x,h,z-.25),Vector3(x+.5,h,z-.25),Vector3(x+.5,low,z-1.35),Vector3(x,low,z-1.35),true,true)
+                            fallN=fallN+1
+                            fallX0=math.min(fallX0,x); fallX1=math.max(fallX1,x+.5)
+                            fallZ0=math.min(fallZ0,z); fallZ1=math.max(fallZ1,z)
+                            fallTop=math.max(fallTop,h); fallBot=math.min(fallBot,low)
                             if not bed then
                                 longX,longZ,longN=longX+x+.25,longZ+z,longN+1
                                 lowest=math.min(lowest,low)
@@ -551,6 +556,8 @@ local function streamSurface(ctx,scene)
         end
     end
     g:Commit(); g.castShadows=false; g.viewMask=0x10000000
+    print(string.format("TreeWater: falls=%d x=[%.1f,%.1f] z=[%.1f,%.1f] y=[%.1f,%.1f] longN=%d",
+        fallN,fallX0,fallX1,fallZ0,fallZ1,fallBot,fallTop,longN))
     -- 出岛落水的白雾与水滴：和家园用同一套粒子，挂在同一节点下随场景回收。
     if longN>0 then
         local cascade=rawget(_G,'CascadeParticle')

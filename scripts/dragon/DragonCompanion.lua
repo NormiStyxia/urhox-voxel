@@ -27,6 +27,7 @@ local Hit = require('combat.Hit')
 ---@field volley { hits: integer }
 ---@field carry number|nil
 ---@field grain integer|nil
+---@field flared boolean|nil
 local Companion = {}
 Companion.__index = Companion
 -- 平时：站一会儿、看看周围、偶尔走两步，始终在诺米身边 IDLE_RADIUS 以内；
