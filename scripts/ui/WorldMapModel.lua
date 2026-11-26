@@ -3,10 +3,10 @@
 local Model = {}
 local sin, cos, pi = math.sin, math.cos, math.pi
 local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max
-local width, height, scale = 372, 300, 10.1
+local width, height, scale = 372, 300, 8.8
 Model.width, Model.height = width, height
-local centers = {ruins=-10.8,tree=0.0,home=10.8}
-local anchors = {ruins={0,.38,-5.1},tree={0,1.65,-3.2},home={1.2,.18,-3.25}}
+local centers = {ruins=-14.2,tree=0.0,home=14.2}
+local anchors = {ruins={0,.38,-5.1},tree={0,1.8,-2.7},home={1.2,.18,-3.25}}
 local vertices, faces, colours = {}, {}, {}
 local island, offset
 local function vertex(x,y,z)
@@ -431,73 +431,93 @@ local function home()
 end
 
 local function tree()
-    rockIsland(7.2, 5.8, 3.6, true)
-    -- Waterfalls cascading from root base over cliffs
-    box(-1.8, .04, -3.8, .6, .03, 1.5, 'pool')
-    box(-1.8, -1.5, -4.6, .6, 1.6, .1, 'pool')
-    box(-1.8, -1.1, -4.65, .15, 1.2, .05, 'foam')
-    box(1.9, .04, -3.4, .5, .03, 1.2, 'pool')
-    box(1.9, -1.4, -4.1, .5, 1.5, .1, 'pool')
+    rockIsland(6.2, 5.2, 3.2, true)
 
-    -- Flaring root base and ground path
-    disc(0, .04, 0, 2.2, 2.0, .18, 16, 'wood', 'moss')
-    box(0, .045, -2.4, .7, .04, 3.2, 'stone')
+    -- Ground variation: dark moss, rich soil, and rocky outcrops under the canopy
+    disc(0, .04, 0, 2.7, 2.3, .07, 16, 'moss', 'dark')
+    disc(0, .08, 0, 1.9, 1.6, .05, 16, 'ochre', 'moss')
+    box(-2.3, .04, 1.1, 1.6, .04, 1.3, 'dark')
+    box(2.2, .04, -1.4, 1.5, .04, 1.2, 'turf')
+    box(-1.3, .04, 2.1, 1.3, .04, 1.1, 'dark')
+    box(1.7, .04, 1.9, 1.4, .04, 1.2, 'moss')
 
-    -- Buttress roots spreading onto terrain
-    for _,angle in ipairs({.4, 1.3, 2.8, 3.8, 5.1}) do
-        local rx, rz = cos(angle), sin(angle)
-        box(rx*1.6, .08, rz*1.5, .45, .28, .85, 'wood', pi/2-angle)
-        box(rx*2.4, .05, rz*2.3, .35, .15, .8, 'wood', pi/2-angle)
+    -- Stepped stone path leading from south perch through the roots
+    for i=0,6 do
+        box(0, .055, -2.8 + i*.46, .68, .03, .38, i%2==0 and 'stone' or 'chalk')
+    end
+    for i=0,5 do
+        box(-.40, .05, -2.8 + i*.46, .12, .02, .38, 'moss')
+        box(.40, .05, -2.8 + i*.46, .12, .02, .38, 'moss')
     end
 
-    -- Massive ancient tree trunk
-    disc(0, .22, 0, 1.5, 1.4, 1.2, 16, 'wood', 'wood')
-    disc(0, 1.4, 0, 1.3, 1.2, 1.0, 16, 'wood', 'wood')
+    -- Cascading clear water streams with white foam edges
+    box(-1.6, .05, -2.8, .52, .03, 1.6, 'pool')
+    box(-1.6, -1.5, -3.6, .52, 1.6, .11, 'pool')
+    box(-1.6, -1.2, -3.66, .15, 1.3, .05, 'foam')
+    box(1.7, .05, -2.4, .45, .03, 1.3, 'pool')
+    box(1.7, -1.3, -3.1, .45, 1.4, .11, 'pool')
 
-    -- 5 Spreading main boughs
-    box(-1.6, 1.6, -.8, 1.8, .42, .5, 'wood', -.4)
-    box(1.6, 1.5, -.7, 1.7, .40, .48, 'wood', .38)
-    box(-1.5, 1.8, 1.0, 1.6, .45, .48, 'wood', .5)
-    box(1.4, 1.9, 1.1, 1.6, .42, .45, 'wood', -.45)
+    -- Flaring root spurs gripping the mossy ground
+    for _,angle in ipairs({.42, 1.32, 2.82, 3.82, 5.12}) do
+        local rx, rz = cos(angle), sin(angle)
+        box(1.5*rx, .12, 1.4*rz, .55, .25, 1.0, 'wood', pi/2-angle)
+        box(2.2*rx, .06, 2.0*rz, .42, .14, .8, 'wood', pi/2-angle)
+    end
+
+    -- Tapered organic ancient tree trunk
+    disc(0, .02, 0, 1.45, 1.35, .9, 12, 'wood', 'dark')
+    disc(-.06, .9, .04, 1.25, 1.15, .8, 12, 'wood', 'wood')
+    disc(.04, 1.7, -.05, 1.05, .95, .75, 12, 'wood', 'wood')
+
+    -- 4 Spreading boughs
+    box(-1.5, 1.85, -.75, 1.6, .45, .5, 'wood', -.38)
+    box(1.5, 1.8, -.7, 1.5, .42, .48, 'wood', .36)
+    box(-1.3, 2.1, .9, 1.5, .45, .48, 'wood', .48)
+    box(1.3, 2.2, 1.0, 1.5, .42, .45, 'wood', -.42)
 
     -- South bough extending out to cantilevered dragon perch
-    box(0, 1.6, -2.0, .6, .5, 1.8, 'wood')
-    disc(0, 1.65, -3.2, 1.1, 1.0, .14, 16, 'stone', 'teal')
-    box(0, 1.79, -3.2, .8, .03, .8, 'bronze', pi/4)
+    box(0, 1.7, -1.6, .65, .5, 1.4, 'wood')
+    disc(0, 1.8, -2.7, 1.05, .95, .14, 16, 'stone', 'teal')
+    box(0, 1.94, -2.7, .75, .03, .75, 'bronze', pi/4)
 
     -- Treehouse and tea pavilion sitting on bough forks
-    roof(-1.8, 1.75, -.8, .55, .45, .38)
-    box(-1.8, 1.45, -.8, .85, .32, .7, 'wood')
-    box(-1.8, 1.52, -.48, .4, .18, .08, 'lamp')
+    roof(-1.7, 2.05, -.75, .5, .42, .35)
+    box(-1.7, 1.75, -.75, .8, .3, .65, 'wood')
+    box(-1.7, 1.82, -.42, .38, .16, .08, 'lamp')
 
-    roof(1.8, 1.6, -.7, .5, .45, .35)
-    box(1.8, 1.35, -.7, .75, .30, .65, 'wood')
-    box(1.8, 1.42, -.42, .35, .16, .08, 'lamp')
-
-    -- Connecting wooden walkways
-    box(-.8, 1.3, -1.2, 1.2, .08, .35, 'wood', -.3)
-    box(.8, 1.25, -1.1, 1.2, .08, .35, 'wood', .3)
+    roof(1.7, 1.95, -.7, .48, .4, .32)
+    box(1.7, 1.7, -.7, .75, .28, .6, 'wood')
+    box(1.7, 1.76, -.38, .35, .15, .08, 'lamp')
 
     -- Hanging amber lanterns
-    for _,pos in ipairs({{-1.4, 1.1, -1.2}, {1.4, 1.0, -1.1}, {0, 1.2, -1.8}}) do
-        box(pos[1], pos[2], pos[3], .18, .28, .18, 'honey')
+    for _,pos in ipairs({{-1.3, 1.35, -.95}, {1.3, 1.3, -.9}, {0, 1.25, -1.4}}) do
+        box(pos[1], pos[2], pos[3], .16, .26, .16, 'honey')
     end
 
     -- Top arena platform nestled in canopy
-    disc(0, 2.7, 0, 1.5, 1.5, .10, 16, 'stone', 'chalk')
-    box(0, 2.82, 0, .7, .03, .7, 'bronze', pi/4)
+    disc(0, 2.8, 0, 1.35, 1.35, .1, 16, 'stone', 'chalk')
+    box(0, 2.91, 0, .65, .03, .65, 'bronze', pi/4)
 
-    -- Colossal billowing foliage canopy clusters
-    crown(0, 3.4, 0, 2.2, 'sunleaf', 1)
-    crown(0, 3.8, .3, 1.9, 'honey', 2)
-    crown(-2.1, 2.8, -.9, 2.0, 'sunleaf', 3)
-    crown(2.1, 2.7, -.8, 1.9, 'honey', 4)
-    crown(-1.8, 3.0, 1.2, 2.1, 'leaf', 5)
-    crown(1.8, 2.9, 1.3, 2.0, 'sunleaf', 6)
-    crown(-2.8, 2.2, 0, 1.7, 'moss', 7)
-    crown(2.8, 2.1, 0, 1.6, 'lichen', 8)
-    crown(0, 2.6, 2.4, 1.8, 'leaf', 9)
-    crown(0, 2.5, -2.2, 1.7, 'sunleaf', 10)
+    -- Layered foliage clumps: deep shadow under-skirt, warm golden body, lit top, stepped accent cubes
+    local function leafClump(cx, cy, cz, r, matBase, matMid, matTop, seed)
+        crown(cx, cy - r*.18, cz, r*.82, matBase, seed)
+        crown(cx, cy, cz, r, matMid, seed+2)
+        crown(cx - r*.22, cy + r*.38, cz - r*.15, r*.68, matTop, seed+5)
+        for i=1,4 do
+            local a = i*1.57 + seed*.3
+            box(cx + cos(a)*r*.6, cy + r*.32, cz + sin(a)*r*.55, .32, .24, .32, i%2==0 and matTop or matMid, a)
+        end
+    end
+
+    leafClump(0, 3.4, .1, 1.75, 'leaf', 'honey', 'sunleaf', 1)
+    leafClump(0, 3.9, 0, 1.45, 'moss', 'honey', 'sunleaf', 2)
+    leafClump(-2.0, 2.65, -.85, 1.5, 'leaf', 'honey', 'sunleaf', 3)
+    leafClump(2.0, 2.55, -.75, 1.45, 'leaf', 'honey', 'sunleaf', 4)
+    leafClump(-1.7, 2.85, 1.05, 1.55, 'leaf', 'honey', 'sunleaf', 5)
+    leafClump(1.7, 2.75, 1.15, 1.5, 'leaf', 'honey', 'sunleaf', 6)
+    leafClump(-2.5, 2.05, .1, 1.25, 'moss', 'honey', 'sunleaf', 7)
+    leafClump(2.5, 1.95, .1, 1.2, 'moss', 'honey', 'sunleaf', 8)
+    leafClump(0, 2.35, 1.9, 1.35, 'leaf', 'honey', 'sunleaf', 9)
 end
 
 function Model.New()

@@ -99,13 +99,24 @@ local function hasActiveDrag()
     return false
 end
 local function followTargetYaw()
-    if not view.targetYaw or hasActiveDrag() then return end
-    local diff=((view.targetYaw-view.yaw+math.pi)%(math.pi*2))-math.pi
-    if math.abs(diff)<.004 then
-        view.yaw=view.targetYaw
-        view.targetYaw=nil
-    else
-        view.yaw=view.yaw+diff*.18
+    if hasActiveDrag() then return end
+    if view.targetYaw then
+        local diff=((view.targetYaw-view.yaw+math.pi)%(math.pi*2))-math.pi
+        if math.abs(diff)<.004 then
+            view.yaw=view.targetYaw
+            view.targetYaw=nil
+        else
+            view.yaw=view.yaw+diff*.18
+        end
+    end
+    if view.targetPanX then
+        local diff=view.targetPanX-view.panX
+        if math.abs(diff)<.5 then
+            view.panX=view.targetPanX
+            view.targetPanX=nil
+        else
+            view.panX=view.panX+diff*.18
+        end
     end
 end
 function Map.TouchMoved(dx,dy)
@@ -242,9 +253,15 @@ end
 local function selectIsland(id)
     if not id then return end
     selected,notice,pointed=id,nil,nil
-    if id=='ruins' then view.targetYaw=-.32
-    elseif id=='home' then view.targetYaw=.32
-    elseif id=='tree' then view.targetYaw=0
+    if id=='ruins' then
+        view.targetYaw=-.26
+        view.targetPanX=36
+    elseif id=='home' then
+        view.targetYaw=.26
+        view.targetPanX=-36
+    elseif id=='tree' then
+        view.targetYaw=0
+        view.targetPanX=0
     end
 end
 local function selectNext(delta)
@@ -318,6 +335,7 @@ function Map.Move(id,x,y)
         elseif dx*dx+dy*dy<25 then return end
         p.drag=true
         view.targetYaw=nil
+        view.targetPanX=nil
     end
     pointed=nil
     if p.target~='chart' then return end
