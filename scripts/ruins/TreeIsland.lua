@@ -551,7 +551,8 @@ local function streamSurface(ctx,scene)
                             -- 出岛的那一段用同一个底标高：旧实现底边跟着噪声上下走，
                             -- 一格格错开，远看像一排齿。水帘还要压到崖壁之外：
                             -- 崖口按半米整格生成，贴边会被探出来的石块整片挡住。
-                            local low=bed and lower-.055 or -10.6
+                            -- 邻格是干河床时 lower 为 nil，必须整体判空，否则 nil 参与算术后整段水都不生成。
+                            local low=(bed and lower) and (lower-.055) or -10.6
                             quad(Vector3(x,h,z-.25),Vector3(x+.5,h,z-.25),Vector3(x+.5,low,z-1.35),Vector3(x,low,z-1.35),true,true)
                             fallN=fallN+1
                             fallX0=math.min(fallX0,x); fallX1=math.max(fallX1,x+.5)
