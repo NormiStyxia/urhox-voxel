@@ -120,3 +120,23 @@ local hit={hit=true,position=Vector3(0,1,3),normal=Vector3(0,0,-1),distance=3,vo
 world.RaycastSingle=function(_,ray,d)assert(d==30 and ray.origin.y==1);return hit end
 assert(breath:TraceSurface(Vector3(0,1,0),Vector3.FORWARD,30)==hit,'breath preserves first wall hit')
 print('interaction PASS: charge/release/cancel, dragon push/motion/dismount, breath hit/damage/ice lifecycle')
+
+-- Exercise the frame-polling ride path even when the key-down event has already
+-- offered F to the panel. A hidden rig can be right on top of the player.
+local Ride=require('dragon.DragonRide')
+local actor={WorldToLocal=function(_,p)return p end,worldPosition=Vector3.ZERO}
+ctrl.params={walkSpeed=2}
+local ride=Ride.New({rig=rig,ctrl=ctrl,nomiNode=actor,nomi={bones={leg_right={worldPosition=Vector3.ZERO}}}})
+ride.external,ride.aiOff=true,true
+ride.groundCompanion={position=Vector3.ZERO}
+KEY_F='F'
+local mounts=0
+ride.requestMount=function() mounts=mounts+1 end
+input={GetKeyPress=function(_,key)return key==KEY_F end}
+for _,state in ipairs({'human','pending','parked'}) do
+    ride.groundCompanion.position=state=='human' and Vector3.ZERO or nil
+    ride.groundCompanion.pending=state=='pending'
+    ride:Update(.016,0)
+    assert(mounts==(state=='parked' and 1 or 0),state..' F routing')
+end
+print('PASS polled F ignores the human and pending spawn, mounts a parked dragon')

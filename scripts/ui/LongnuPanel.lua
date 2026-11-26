@@ -162,7 +162,6 @@ function Panel:Open()
 end
 
 function Panel:Close()
-    self.morphRequested=nil
     self.contact=nil
     self.open=false
     self.closing=nil
@@ -217,7 +216,7 @@ function Panel:Act(b)
     elseif k=='next' then
         self.sheet=math.min(math.ceil(#Catalog.Items/4),self.sheet+1);self:Layout()
     elseif k=='morph' then
-        self.morphRequested=self.port.morph(self.port.form()=='human' and 'dragon' or 'human')
+        if self.port.mount() then self:Close() end
     elseif k=='recall' then
         if self.port.recall() then self:Close() else self.recallFailedUntil=clock()+1.6 end
     end
@@ -374,7 +373,7 @@ local function drawButton(vg,self,b,cfg,i)
     if focused and not disabled then Draw.Rect(vg,x-1,y-1,w+2,h+2,FOCUS) end
     if k=='filters' then
         frame(vg,x,y,w,h,edge,WHITE)
-        Draw.ImagePixels(vg,atlas,x+14,cy-16,portraits[cfg.expression],80,32,32)
+        Draw.ImagePixels(vg,atlas,x+14,cy-16,0,80,32,32)
         Draw.Text(vg,b.title,x+58,cy-6,BODY_SIZE,INK)
         Draw.Text(vg,'当前：'..cfg.summary,x+58,cy+6,DETAIL_SIZE,MUTED)
         glyph(vg,'enter',x+w-16,cy-2,GOLD)
@@ -384,7 +383,8 @@ local function drawButton(vg,self,b,cfg,i)
             local mark=disabled and DISABLED_INK or CRIMSON
             frame(vg,x+8,cy-6,12,12,GOLD,fill)
             if cfg[id] then glyph(vg,'check',x+11,cy-2,mark) end
-            Draw.Text(vg,b.title,x+28,cy,BODY_SIZE,ink)
+            Draw.ImagePixels(vg,atlas,x+22,cy-12,id=='pickup' and 64 or 96,112,24,24)
+            Draw.Text(vg,b.title,x+50,cy,BODY_SIZE,ink)
         elseif k=='item' then
             Draw.Text(vg,b.title,x+6,cy,BODY_SIZE,INK)
             Draw.Text(vg,rules[cfg.items[id] or 'inherit'],x+w-6,cy,DETAIL_SIZE,MUTED,NVG_ALIGN_RIGHT)
@@ -396,7 +396,7 @@ local function drawButton(vg,self,b,cfg,i)
                 title=cfg.stay and '原地待命' or '随行伴战'
                 glyph(vg,'cycle',x+w-16,cy-3,WHITE)
             elseif k=='recall' and clock()<self.recallFailedUntil then title='附近无安全落点'
-            elseif k=='morph' and self.port.form()=='dragon' then title='恢复人形' end
+            end
             Draw.Text(vg,title,cx,cy,BODY_SIZE,ink,NVG_ALIGN_CENTER)
         end
     end
@@ -459,7 +459,9 @@ function Layer:Render(vg)
         if p.single then
             nvgIntersectScissor(vg,12,p.listTop,192,p.listBottom-p.listTop)
         end
-        sprite(vg,x,y,portraits[cfg.expression],0,64,80)
+        -- One source pixel of breath, on the same integer grid as the portrait.
+        local lift=(clock()-p.opened)%3.2<1.4 and 0 or 2
+        sprite(vg,x,y-lift,portraits[cfg.expression],0,64,80)
         Draw.Restore(vg)
     end
     for i,b in ipairs(p.buttons) do

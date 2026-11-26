@@ -70,11 +70,14 @@ def export():
         "perch": xyz(ctx.perch),
         "entrance": xyz(ctx.entrance),
         "arena": xyz(ctx.arena),
+        "window_collision": [collider(v) for v in ctx.windowCollision.values()],
         "gate_trim_collision": [collider(v) for v in ctx.gateTrim.values()],
         "waterwheel_lift": {
             "station_heights": list(ctx.lift.stations.values()),
             "floor_at_lower_station": collider(ctx.lift.floor),
             "moving_parts": ["lift_cage", "lift_rope", "waterwheel", "winch_gear"],
+            "rotation_axis": [1, 0, 0],
+            "rotation_pivots": {name: xyz(ctx.lift[name].pivot) for name in ("waterwheel", "winch_gear")},
         },
         "palette": {i: {"name": p[1], "srgb_hex": "#%06x" % p[2], "emission": p[3] or 0}
                     for i, p in palette.items()},
@@ -104,22 +107,10 @@ def export():
     with NamedTemporaryFile(dir=out, suffix=".zip", delete=False) as tmp:
         path = Path(tmp.name)
     try:
-        # Independently rasterize the rotated volumes to the finest lattice.
-        # Disjoint occupied cells cannot emit duplicate outward faces.
+        # Store rotated occupancy at each chunk's own pitch. Test just shared
+        # AABBs on the finer of the two grids, one horizontal slice at a time.
         chunks = list(ctx.chunks.values())
-        boxes = []
-        for c in chunks:
-            yaw = round(c.volume.rot.yaw / 90) % 4
-            pitch = round(c.size * 4)
-            corners = np.array([[0, 0], [c.nx, c.nz]]) * pitch
-            for _ in range(yaw):
-                corners = np.stack((corners[:, 1], -corners[:, 0]), axis=1)
-            x, y, z = np.rint(np.array(xyz(c.volume.pos)) * 4).astype(int)
-            boxes.append(((z + min(corners[:, 1]), y, x + min(corners[:, 0])),
-                          (z + max(corners[:, 1]), y + c.ny * pitch, x + max(corners[:, 0]))))
-        low = np.min([box[0] for box in boxes], axis=0)
-        high = np.max([box[1] for box in boxes], axis=0)
-        occupied = np.zeros(high - low, dtype=bool)
+        placed = []
         with ZipFile(path, "w", compression=ZIP_DEFLATED) as archive:
             contact = ctx.ground.textures.ground_height_c.image
             pixels = np.fromiter((contact.texels[i+1] for i in range(contact.width*contact.height)), dtype=np.uint32)
@@ -128,7 +119,7 @@ def export():
             Image.fromarray(rgb.reshape(contact.height, contact.width, 3)).save(image, format="PNG")
             archive.writestr("textures/GroundContactC.png", image.getvalue())
             archive.write("assets/Textures/RuinsLeaves.png", "textures/RuinsLeaves.png")
-            for c, (lo, hi) in zip(chunks, boxes):
+            for c in chunks:
                 v = c.volume
                 data = bytearray(c.nx * c.ny * c.nz)
                 for p, material in v.grid.cells.items():
@@ -136,20 +127,34 @@ def export():
                 assert len(data) - data.count(0) == c.solids
                 grid = np.frombuffer(data, dtype=np.uint8).reshape(c.nz, c.ny, c.nx)
                 mask = np.rot90(grid != 0, round(v.rot.yaw / 90) % 4, axes=(0, 2))
-                if c.size == .5:
-                    for axis in range(3):
-                        mask = mask.repeat(2, axis)
-                z, y, x = (slice(a, b) for a, b in zip(lo - low, hi - low))
-                target = occupied[z, y, x]
-                assert not (target & mask).any(), f"overlapping occupied cells in {c.name}"
-                target |= mask
+                pitch = round(c.size * 32)
+                corner = np.rint(np.array([v.pos.z, v.pos.y, v.pos.x]) * 32).astype(int)
+                yaw = round(v.rot.yaw / 90) % 4
+                low = corner.copy()
+                if yaw in (1, 2):
+                    low[0] -= mask.shape[0] * pitch
+                if yaw in (2, 3):
+                    low[2] -= mask.shape[2] * pitch
+                high = low + np.array(mask.shape) * pitch
+                for other, origin, end, cell in placed:
+                    lo, hi = np.maximum(low, origin), np.minimum(high, end)
+                    if np.any(lo >= hi):
+                        continue
+                    step = min(pitch, cell)
+                    iz, iy, ix = (np.arange(l, h, step) for l, h in zip(lo, hi))
+                    z1, x1 = np.ix_((iz-low[0])//pitch, (ix-low[2])//pitch)
+                    z2, x2 = np.ix_((iz-origin[0])//cell, (ix-origin[2])//cell)
+                    for y in iy:
+                        if np.any(mask[z1,(y-low[1])//pitch,x1] & other[z2,(y-origin[1])//cell,x2]):
+                            raise ValueError(f"overlapping occupied cells in {c.name}")
+                placed.append((mask, low, high, pitch))
                 name = f"{c.group}/{c.name}.u8"
                 archive.writestr(name, data)
                 manifest["volumes"].append({
                     "path": name, "dimensions": [c.nx, c.ny, c.nz], "cell_size": c.size,
                     "grid_origin": xyz(v.pos), "yaw_degrees": v.rot.yaw,
                     "surface_shader": f"Shaders/BLGL/{c.shader}.shader",
-                    "render_proxy": c.proxy, "visual_only": c.visual, "solid_count": c.solids,
+                    "room": c.room, "render_proxy": c.proxy, "visual_only": c.visual, "solid_count": c.solids,
                 })
             # Lamps use the shared world palette and a finer grid than the island.
             # Keep them separate from the quarter-metre terrain ownership check.
@@ -183,7 +188,7 @@ def export():
                 member = f"surfaces/{name}.bin"
                 manifest["meshes"].append({"name": name, "path": member, "vertices": len(data) // 36})
                 archive.writestr(member, data)
-            emit("PASS world-space voxel ownership: zero overlapping cells and duplicate outward faces at 0.25 m")
+            emit("PASS world-space voxel ownership at native pitches down to 1/32 m: zero overlapping occupied cells")
             archive.writestr("manifest.json", json.dumps(manifest, indent=2))
         with ZipFile(path) as archive:
             assert archive.testzip() is None

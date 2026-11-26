@@ -219,4 +219,13 @@ render_view(cam_pos=[-12, 46, -12], target_pos=[0, 38, 0], fov_deg=48, img_w=128
 print("Rendering view 4: side profile (east view)...")
 render_view(cam_pos=[120, 26, 0], target_pos=[0, 14, 0], fov_deg=56, img_w=1280, img_h=720, filename='04_side_profile.png')
 
+print("Rendering view 5: guest room interior & window lattice closeup...")
+render_view(cam_pos=[-4.0, 16.5, -13.5], target_pos=[-5.5, 15.0, -8.5], fov_deg=65, img_w=1280, img_h=720, filename='05_guest_room_closeup.png')
+
+print("Rendering view 6: tea house interior & table closeup...")
+render_view(cam_pos=[12.0, 23.0, -9.0], target_pos=[15.0, 21.0, -5.5], fov_deg=60, img_w=1280, img_h=720, filename='06_tea_house_closeup.png')
+
+print("Rendering view 7: walkway railing & stair nosing closeup...")
+render_view(cam_pos=[2.0, 4.5, -14.0], target_pos=[0.0, 3.2, -10.5], fov_deg=55, img_w=1280, img_h=720, filename='07_stair_nosing_closeup.png')
+
 print("Done rendering all views!")

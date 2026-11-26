@@ -24,10 +24,14 @@ companion.FollowPoint=function()return at end
 local M={companion=companion,ride={locked=false},rig={root={worldPosition=at}}}
 local form='human'
 companion.GetForm=function()return form end
-companion.RequestForm=function(target)
-    form=target;companion.position=target=='human' and at or nil
+local mounts,allowMount=0,false
+companion.RequestForm=function(target,mount)
+    assert(target=='dragon' and mount==true)
+    if not allowMount then return false end
+    mounts=mounts+1;form='dragon';companion.position=nil
     return true
 end
+M.ride.Mount=function() return companion.RequestForm('dragon',true) end
 local inputKeys={}
 for _,k in ipairs({'F','F3','F10','SHIFT','ESCAPE','RETURN','SPACE','TAB','RIGHT','LEFT','UP','DOWN','M','B','J','E','Q','R','W','A','S','D'}) do _G['KEY_'..k]=k end
 MM_RELATIVE,MM_ABSOLUTE=1,0
@@ -86,18 +90,26 @@ companion.position.x=8;key(KEY_F);assert(not panel.open)
 companion.position.x=2;companion.position.y=2;key(KEY_F);assert(not panel.open)
 companion.position.y=0
 local gathered=false
-env.Resources.nearest=on;env.Resources.interact=function()gathered=true end;key(KEY_F);assert(gathered and not panel.open)
+env.Resources.nearest=on;env.Resources.interact=function()gathered=true end
+key(KEY_F);assert(not gathered and panel.open and mounts==0,'human owns the interaction')
+key(KEY_ESCAPE)
+companion.position.x=8;key(KEY_F);assert(gathered and not panel.open)
 env.Resources.nearest=off
-inputKeys.SHIFT=true;key(KEY_F);assert(not panel.open);inputKeys.SHIFT=false
+companion.position.x=2
+inputKeys.SHIFT=true;allowMount=true
+key(KEY_F,true);assert(not panel.open and mounts==0)
+key(KEY_F);assert(not panel.open and mounts==1)
+inputKeys.SHIFT=false
+key(KEY_F);assert(not panel.open,'parked dragon has no talk action')
+form='human';companion.position=at;allowMount=false
 key(KEY_F);assert(panel.open and panel.page=='main' and pointer.blocked)
-key(KEY_F,true);assert(panel.open);now=now+.2
+key(KEY_F,true);assert(panel.open and mounts==1);now=now+.2
 assert(#panel.buttons==7 and panel.buttons[panel.focus].kind=='mode')
-click('morph');assert(form=='dragon' and panel.open and panel.port.config().expression=='sleep')
-companion.morph={active=true}
-assert(env.Follower.available() and panel.port.status()=='变身中')
-click('morph');assert(form=='dragon')
-companion.morph.active=false
-click('morph');assert(form=='human' and panel.open)
+click('morph');assert(panel.open and form=='human','unsafe mount leaves panel available')
+allowMount=true
+click('morph');assert(not panel.open and form=='dragon' and mounts==2)
+form='human';companion.position=at
+key(KEY_F);assert(panel.open);now=now+.3
 local function expect(stay,pickup,assist)
     local cfg=panel.port.config()
     assert(cfg.stay==stay and cfg.pickup==pickup and cfg.assist==assist)
@@ -211,4 +223,4 @@ x,y=center(pick('filters'));assert(panel:Hit(x,y).kind=='filters')
 key(KEY_ESCAPE);assert(not panel.open)
 print('PASS compact touch scroll, 48 dp target, snapped offset and visible hit region')
 
-print('PASS four portrait expressions, task priority, portrait pointer isolation and in-panel morphing')
+print('PASS four portrait expressions, task priority, portrait pointer isolation and explicit keyboard/panel mounting')

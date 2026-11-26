@@ -346,6 +346,7 @@ end
 local function SetupDragon()
     M.variant = "red_dragon"
     local rig = Rig.Build(scene_, world_, nil, Variants.Get(M.variant))
+    if M.trainingMode then rig.root:SetDeepEnabled(false) end
     local ctrl = Controller.New(rig, world_)
     M.rig, M.ctrl = rig, ctrl
     ctrl:Teleport(M.DRAGON_POS, M.DRAGON_YAW)
@@ -370,7 +371,7 @@ local function SetupDragon()
         and not (combatMoves_ and combatMoves_.dead) and animPreview_.index==0 end
     ride.canMountInput=function()
         return not Resources.consumed and not Resources.nearest()
-            and (TouchInput.IsEnabled() or input:GetKeyDown(KEY_SHIFT) or not Follower.near())
+            and not Training.near()
     end
     ride.onNotice = function(text) caster_:Say(text) end
     ride.onMount = function()
@@ -698,9 +699,7 @@ function Training.near()
 end
 
 function Follower.available()
-    return M.companion and (M.companion.position or (M.ride and not M.ride.locked))
-        and (not (M.companion.morph and M.companion.morph.active) or
-            (Follower.open() and M.longnuPanel.morphRequested)) and input.focus and not input.minimized
+    return M.companion and M.companion.position and not (M.companion.morph and M.companion.morph.active) and input.focus and not input.minimized
         and OnFoot() and nomi_.cc.onGround and not combatMoves_.dead and not CombatState.Engaged()
         and not voidInputBlocked and not VoidRewind.IsActive() and not M.debugOn and animPreview_.index==0
         and not WorldMap.IsOpen() and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen()
@@ -709,15 +708,9 @@ function Follower.available()
 end
 function Follower.near()
     if not Follower.available() then return false end
-    local p,q=nomi_:Position(),M.companion.position or M.rig.root.worldPosition
+    local p,q=nomi_:Position(),M.companion.position
     local dx,dz=p.x-q.x,p.z-q.z
-    local d2=dx*dx+dz*dz
-    if d2>2.7^2 or math.abs(p.y-q.y)>1.25 or Resources.nearest() then return false end
-    if Training.near() then
-        local tdx,tdz=p.x-Training.position.x,p.z-Training.position.z
-        if tdx*tdx+tdz*tdz < d2 then return false end
-    end
-    return true
+    return dx*dx+dz*dz<=2.7^2 and math.abs(p.y-q.y)<=1.25
 end
 function Follower.changed(open)
     if open then Follower.restoreLock=mouseLocked end
@@ -768,7 +761,8 @@ end
 function Training.update()
     local station=M.trainingStation
     if not station then return false end
-    station:SetNear(Training.near() and (station:IsOpen() or not Resources.nearest()))
+    station:SetNear(Training.near() and not Follower.open() and not Follower.near()
+        and (station:IsOpen() or not Resources.nearest()))
     if station:IsOpen() then return true end
     if not Training.release then return false end
     -- Retire the UI gesture through its final release frame, including keyboard row shortcuts.
@@ -1091,7 +1085,11 @@ local function TravelToRegion(region)
         yaw=0
     end
     if not nomi_:TeleportToSafeGround(destination,yaw) then return false,'此落点暂不可用' end
-    if M.companion then M.companion.morph:Cancel(); M.companion:Withdraw() end
+    if M.companion then
+        M.companion.morph:Cancel()
+        if M.companion.pending then M.rig.root:ResetDeepEnabled() end
+        M.companion:Withdraw()
+    end
     Training.leave()
     Follower.close()
     if M.treeIsland then HomeIsland.ClearRipples(M.treeIsland.water) end
@@ -1380,7 +1378,11 @@ local function StartSceneNow(onReady)
         say=function(message) CombatHUD.Say(message,1.7) end
     })
     M.companion.mode=4
-    M.companion.pending=M.trainingMode
+    if M.trainingMode then
+        local floor=M.companion:FollowPoint()
+        if floor then M.companion:Appear(floor,nomi_.yaw)
+        else M.companion.pending=true end
+    end
     StartCombat()
     nomi_.onVoidReturn=function(pos)
         Training.leave()
@@ -1660,6 +1662,13 @@ function Ruins_HandleKeyDown(eventType, eventData)
     if station then
         if station:HandleKey(mapKey,repeated) or Training.blocked() then return end
     end
+    if mapKey==KEY_F and M.longnuPanel and Follower.near() then
+        if not repeated then
+            if input:GetKeyDown(KEY_SHIFT) then M.ride:Mount()
+            else M.longnuPanel:Open() end
+        end
+        return
+    end
     if mapKey==KEY_F and not TouchInput.IsEnabled() then
         local target=Resources.nearest()
         if target then
@@ -1667,9 +1676,6 @@ function Ruins_HandleKeyDown(eventType, eventData)
             return
         elseif station and Training.near() then
             if not repeated then station:SetNear(true);station:Interact() end
-            return
-        elseif M.longnuPanel and not input:GetKeyDown(KEY_SHIFT) and Follower.near() then
-            if not repeated then M.longnuPanel:Open() end
             return
         end
     end
@@ -2572,7 +2578,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     if mouseLocked and M.ride then
         local h = M.ride.hint
-        if Follower.near() then h = "按 F 随行交谈"
+        if Follower.near() then h = "F 伙伴随行 · Shift+F 骑乘"
         elseif M.ride.locked or OnFoot() and (h == nil or h:find("WASD")) then h = "" end
         HUD.SetHint(h)
     end

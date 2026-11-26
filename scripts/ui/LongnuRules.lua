@@ -65,8 +65,7 @@ function Rules.Bind(companion)
     end
     return {
         config=read,
-        form=companion.GetForm,
-        morph=companion.RequestForm,
+        mount=function() return companion.RequestForm('dragon',true) end,
         morphing=function() return companion.morph and companion.morph.active end,
         status=function()
             if companion.morph and companion.morph.active then return '变身中' end

@@ -252,7 +252,9 @@ function D:BindCompanion(scene,ports)
             fx:InitWards(scene)
         end
         root:SetDeepEnabled(visible)
-        if visible then host.rig.root:SetDeepEnabled(false) else host.rig.root:ResetDeepEnabled() end
+        if visible then
+            if host.rig.root.enabled then host.rig.root:SetDeepEnabled(false) end
+        else host.rig.root:ResetDeepEnabled() end
         if visible and host.stream then host.stream:Stop(true) end
     end
     ports.hand=function() return palm.worldPosition end
@@ -326,7 +328,12 @@ function D:BindCompanion(scene,ports)
             end
         end,current~=target and present or nil)
     end
-    ride.requestMount=function() return companion.RequestForm('dragon',true) end
+    ride.requestMount=function()
+        if companion.pending or morph.active or ride.mode~='free' or ride.locked or ctrl.loco.airborne then return false end
+        if companion.position then return companion.RequestForm('dragon',true) end
+        ride:BeginMount()
+        return true
+    end
     function companion:Destroy()
         morph:Destroy()
         self:Withdraw()
@@ -361,7 +368,7 @@ function D:DismountPoint()
 end
 function D:PushPlayer()
     local companion=self.host.companion
-    if self.host.ride.mode~='free' or (companion and (companion.position or companion.morph.active)) then return end
+    if self.host.ride.mode~='free' or (companion and (companion.pending or companion.position or companion.morph.active)) then return end
     local p=self.nomi:Position(); local start=p; local rig=self.host.rig
     -- Two passes resolve overlaps at adjoining body joints without a full rigid body rig.
     for _=1,2 do for _,def in ipairs(PLAYER_BODY) do

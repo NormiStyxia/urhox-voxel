@@ -123,8 +123,8 @@ end
 local function Flat(v) return Vector3(v.x, 0, v.z) end
 
 function R:NearDragon()
-    if self.groundCompanion and self.groundCompanion.position then
-        return (self.groundCompanion.position-self.pos):Length()
+    if self.groundCompanion and (self.groundCompanion.position or self.groundCompanion.pending) then
+        return math.huge
     end
     local c = self.rig.bones.chest.worldPosition
     if self.ctrl.loco.airborne or math.abs(self.pos.y-self.rig.root.worldPosition.y)>2.5 then return math.huge end

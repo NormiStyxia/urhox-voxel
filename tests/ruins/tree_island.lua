@@ -252,7 +252,7 @@ for _,r in ipairs(ctx.stairRamps) do
     local d=r.grid:GetDimensions()
     assert(d.x==1 and d.y==1 and d.z==1 and r.finalized and r.box.x>=3 and r.box.y>0 and r.box.z>0)
 end
-assert(world.allocations-world.removed==#chunks+#ctx.stairRamps+1+#ctx.gateTrim)
+assert(world.allocations-world.removed==#chunks+#ctx.stairRamps+1+#ctx.gateTrim+#ctx.windowCollision)
 print(("PASS %d separate one-cell collision ramps"):format(#ctx.stairRamps))
 local function hit(x,y,z,includeVisual)
     for _,c in ipairs(space[bucket(x,z)] or {}) do
@@ -481,6 +481,41 @@ local function materialIn(c,x,y,z)
     if i>=0 and i<c.nx and j>=0 and j<c.ny and k>=0 and k<c.nz then
         return v.grid.cells[1+i+c.nx*(j+c.ny*k)]
     end
+end
+-- A clipped wheel can look correct at rest while losing buckets as it turns.
+-- Sample both cheeks, the outer lip and the hollow in every bucket.
+do
+    local function detail(name)
+        local c=assert(byName[name],name)
+        assert(c.visual and c.size==1/16 and c.solids>0,name)
+        return c
+    end
+    local wheel,gear=detail("waterwheel"),detail("winch_gear")
+    for i=0,15 do
+        local a=i*math.pi/8
+        local function bucketCell(x,r,t)
+            return materialIn(wheel,-21.5+x,6.25+r*math.cos(a)-t*math.sin(a),
+                -14.5+r*math.sin(a)+t*math.cos(a))
+        end
+        assert(bucketCell(0,3.03,.21)==nil,"closed bucket mouth")
+        assert(bucketCell(0,3.37,.21)==158 and bucketCell(.75,3.03,.21)==158 and bucketCell(-.75,3.03,.21)==158,"missing bucket lip")
+    end
+    for i=0,11 do
+        local a=i*math.pi/6
+        assert(materialIn(gear,-24,6.25+1.32*math.cos(a),-14.5+1.32*math.sin(a))==157)
+        a=a+math.pi/12
+        assert(not materialIn(gear,-24,6.25+1.32*math.cos(a),-14.5+1.32*math.sin(a)))
+    end
+    detail("lift_cage");detail("gate_tablet")
+    for _,side in ipairs({-1,1}) do detail("stream_balustrade_"..side) end
+    for i=1,5 do detail("root_moss_"..i) end
+    for _,arm in ipairs({"southwest","southeast","northwest","northeast","south"}) do
+        detail("fork_vines_"..arm.."_bough_ivy")
+    end
+    for _,p in ipairs(Island.PORCHES) do
+        for _,x in ipairs({-1.25,1.25}) do detail(p.name.."_balcony_knee_"..x) end
+    end
+    print("PASS 16 hollow buckets with 32 cheeks and 16 lips, 12 interlocking tooth gaps, 6 balcony knees, 5 moss seats and 5 draped forks")
 end
 local feet,backed=0,0
 for _,p in ipairs({{3,24.5,27.5,-6.5,"southwest_bough","west_lodge"},
@@ -747,22 +782,54 @@ assert(Island.UseLift(ctx,groundDock,Island.LiftAction(ctx,groundDock).id))
 while l.dest do Island.UpdateLift(ctx,.1,nil) end
 print("PASS waterwheel lift express, intermediate stops, empty car calls and passenger travel")
 local windowCells=0
-for _,name in ipairs({"west_lodge","east_tea_house","north_study","guest_rooms","welcome_gate"}) do
-    local n=0
-    for _,m in pairs(byName[name].volume.grid.cells) do if m==19 then n=n+1 end end
-    assert(n>=8,name.." has no luminous panes")
-    windowCells=windowCells+n
+for _,c in ipairs(chunks) do
+    if (c.room and c.size<.25) or c.name:match("lodge$") or c.name=="north_study" or c.name=="welcome_gate" then
+        for _,m in pairs(c.volume.grid.cells) do if m==19 then windowCells=windowCells+1 end end
+    end
 end
--- Count distinct glazed bays on the finished, trimmed grids. Frames, lamp
--- pixels and the small individual lights in the fretwork are excluded.
 local windows=0
 local function glazed(name,x,y,z)
-    assert(materialIn(byName[name],x,y,z)==19,("missing paper in %s at %.2f %.2f %.2f"):format(name,x,y,z))
+    assert(materialIn(byName[name],x,y,z)==19,("missing paper in %s at %.3f %.3f %.3f"):format(name,x,y,z))
     windows=windows+1
 end
+-- Sample inside the paper thickness, halfway between two 1/32 m bars.
 for _,side in ipairs({-1,1}) do
-    for i=1,7 do glazed("guest_rooms",side*(i+.5),15.125,-10.875) end
-    glazed("guest_rooms",side*8.375,15.125,-9.125)
+    for i=1,7 do
+        local x=(side<0 and -8.5 or 1)+(i-.62)*7.5/7
+        glazed("guest_sash_"..side,x,15.36,-11.25+4.5/32)
+    end
+    glazed("guest_side_"..side,side*(8.5-4.5/32),15.36,-8.7)
+end
+assert(#ctx.windowCollision==12)
+local detailCount={sashes=0,shoes=0,capitals=0,furniture=0}
+for _,c in ipairs(chunks) do
+    if c.room then
+        assert(c.volume.material==ctx.roomMaterials[c.room])
+        if c.size==1/32 then
+            assert(c.visual and c.nx<=240 and c.solids>100)
+            detailCount.sashes=detailCount.sashes+1
+        elseif c.size==1/16 then
+            assert(not c.visual and c.solids>0)
+            detailCount.furniture=detailCount.furniture+1
+        end
+    elseif c.size==1/16 and (c.name:match("_shoe$") or c.name:match("_capital$")) then
+        assert(c.visual and c.solids>0)
+        local slots={}
+        for _,slot in pairs(c.volume.grid.cells) do slots[slot]=true end
+        if c.name:match("_shoe$") then
+            assert(slots[192],c.name)
+            detailCount.shoes=detailCount.shoes+1
+        else
+            assert(c.name:match("_capital$") and slots[157] and slots[158],c.name)
+            detailCount.capitals=detailCount.capitals+1
+        end
+    end
+    if c.name:match("^leaf_cloud") then assert(c.size==.5 and c.visual) end
+end
+assert(detailCount.sashes==12 and detailCount.shoes==24 and detailCount.capitals==24 and detailCount.furniture==4)
+for _,side in ipairs({-1,1}) do
+    local base=Vector3(side*5.5,14,-8.625)
+    assert(materialIn(byName["guest_daybed_"..side],base.x,14.62,base.z)==38)
 end
 for _,house in ipairs({{"west_lodge",-90,-6.5,27.5},{"east_tea_house",90,-5.5,25},{"north_study",0,0,25}}) do
     local name,angle,shift,h=table.unpack(house)
@@ -770,10 +837,20 @@ for _,house in ipairs({{"west_lodge",-90,-6.5,27.5},{"east_tea_house",90,-5.5,25
     local function pane(x,y,z) glazed(name,co*x+si*z,h+y,shift-si*x+co*z) end
     for _,x in ipairs({-3.375,3.375}) do
         if not ((angle==-90 and x<0) or (angle==90 and x>0)) then
-            for _,z in ipairs({15.625,18.125}) do pane(x,1.375,z) end
+            if name=="east_tea_house" then
+                for _,z in ipairs({15.25,17.75}) do
+                    glazed("tea_side_"..z,z+.81,h+1.36,shift+3.5-4.5/32)
+                end
+            else
+                for _,z in ipairs({15.625,18.125}) do pane(x,1.375,z) end
+            end
         end
     end
-    for _,x in ipairs({-2.625,2.625}) do pane(x,1.375,20.625) end
+    if name=="east_tea_house" then
+        for _,x in ipairs({-3.25,2}) do glazed("tea_back_"..x,20.75-4.5/32,h+1.36,shift-x-.45) end
+    else
+        for _,x in ipairs({-2.625,2.625}) do pane(x,1.375,20.625) end
+    end
     if angle==-90 then
         for _,z in ipairs({16.625,18.375}) do
             for _,side in ipairs({-1,1}) do
@@ -804,7 +881,7 @@ for key,h in pairs(surface) do
 end
 assert(footPixels>3000 and softPixels>600)
 assert(ctx.gardenCount==11 and meshes.TreeGardenCards.material.textures.leaf_tex.path=="Textures/RuinsLeaves.png")
-assert(ctx.corbelCount>60 and meshes.TreeCorbels.vertices==ctx.corbelCount*5*8*4*3)
+assert(ctx.corbelCount>60 and meshes.TreeCorbels.vertices==ctx.corbelCount*8*(3*4+2*12+2)*3)
 local function hasSlot(name,slot)
     for _,m in pairs(byName[name].volume.grid.cells) do if m==slot then return true end end
 end

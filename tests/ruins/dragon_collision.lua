@@ -19,6 +19,7 @@ function Q.__mul(q,v)local r=math.rad(q.a);return Vector3(v.x*math.cos(r)+v.z*ma
 Sphere=function(c,r)return {center=c,radius=r}end
 Ray=function(o,d)return {origin=o,direction=d}end
 package.loaded['dragon.DragonStream']={}
+Color=function(r,g,b,a)return {r=r,g=g,b=b,a=a}end
 local C=require('dragon.DragonCollision')
 local checks=0
 local function check(ok,msg)checks=checks+1;assert(ok,msg)end
