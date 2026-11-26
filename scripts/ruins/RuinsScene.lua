@@ -1361,6 +1361,12 @@ local function StartSceneNow(onReady)
     SetupDragon()
     M.companion=M.dragonWorld:BindCompanion(scene_,{
         enemies=CombatEnemies,wall=CombatCast,
+        -- 诺米最近命中的目标与距今秒数；伙伴只协助这个目标或逼近诺米的敌人。
+        focus=function()
+            local target=combatMoves_.target
+            if not target or not combatMoves_.targetAt then return nil end
+            return target,combatMoves_.age-combatMoves_.targetAt
+        end,
         sound=function(cue,p) combatAudioPort.Play(cue,{pos=p,volume=.40,pitch=1.16}) end,
         drop=function(p,filter)
             if Resources.available() then return Resources.live:NearestDrop(p,filter) end

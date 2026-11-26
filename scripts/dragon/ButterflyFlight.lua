@@ -1,58 +1,46 @@
--- Three shared unlit palettes keep the ink readable in daylight and the red
--- edges luminous after dark. No particle nodes or lights are created per cast.
+-- 龙娘的蝴蝶：攻击弹、护盾环绕蝶都用诺米特效同一套像素语言（VoxelSprite 硬边方块，
+-- 四档色阶跳变消散）。蝴蝶本体每帧由一组方块拼出，翅膀像素绕身体中轴翻折来扇动；
+-- 沙粒尾迹、命中爆散、护盾挡击都是 VoxelFX.Motes / Debris。
+-- DrawButterfly 保留旧的三角面画法，只给变身特效（DragonMorphFX）使用。
+local VoxelFX=require('dragon.VoxelFX')
+---@class ButterflyCanvas
+---@field node Node
+---@field bb BillboardSet
+---@field n integer
+---@field used integer
+---@field prev integer
+local _canvasDoc ---@diagnostic disable-line: unused-local
+---@class WardBird
+---@field pos Vector3
+---@field prev Vector3
+---@field from Vector3
+---@field goal Vector3
+---@field toward Vector3|nil
+---@field phase number
+---@field dir number
+---@field lane number
+---@field state string
+---@field t number
+---@field grain integer
+---@field carry number|nil
+local _birdDoc ---@diagnostic disable-line: unused-local
+---@class ButterflyFX
+---@field node Node
+---@field canvas ButterflyCanvas
+---@field sand VoxelFXMotes
+---@field stars VoxelFXMotes
+---@field debris VoxelFXDebris
+---@field time number
+---@field sandAcc number
+---@field wardNode Node
+---@field wardCanvas ButterflyCanvas
+---@field wardSand VoxelFXMotes
+---@field wardStars VoxelFXMotes
+---@field wardDebris VoxelFXDebris
+---@field wardTime number
+---@field barriers table<string,{birds:WardBird[]|nil,on:boolean|nil}>
 local FX={}
 FX.__index=FX
-
-local function material(color)
-    local m=Material:new()
-    m:SetTechnique(0,cache:GetResource('Technique','Techniques/NoTextureUnlit.xml'))
-    m:SetCullMode(CULL_NONE)
-    m:SetShaderParameter('MatDiffColor',Variant(color))
-    return m
-end
-
-function FX.New(parent)
-    local node=parent:CreateChild('LongnuButterflies')
-    local geometry=node:CreateComponent('CustomGeometry')
-    geometry:SetNumGeometries(4)
-    geometry:SetDynamic(true)
-    geometry.castShadows=false
-    for i=0,3 do
-        geometry:BeginGeometry(i,TRIANGLE_LIST)
-    end
-    geometry:Commit()
-    geometry:SetMaterial(0,material(Color(.06,.012,.035,1)))
-    geometry:SetMaterial(1,material(Color(1,.045,.14,1)))
-    geometry:SetMaterial(2,material(Color(.48,.012,.064,1)))
-    geometry:SetMaterial(3,material(Color(.72,.36,.14,1)))
-    node.enabled=false
-    return setmetatable({node=node,mesh=geometry,bursts={},time=0},FX)
-end
-
--- Recurved narrow tepals surround longer, upward-swept stamens. The same
--- outline unfurls in the seal, blooms on impact and flows across the glass.
-local function spiderLily(mesh,emit,origin,u,v,r,phase,stamens)
-    for j=1,6 do
-        local a=phase+j*math.pi/3
-        local axis=u*math.cos(a)+v*math.sin(a)
-        local cross=v*math.cos(a)-u*math.sin(a)
-        local lastLeft,lastRight
-        for k=0,6 do
-            local t=k/6
-            local reach=stamens and t*1.08 or math.sin(t*1.99)*.94
-            local bend=stamens and .32*t*t or .32*math.sin(t*3.8)-.45*t*t
-            local p=origin+(axis*reach+cross*bend)*r
-            local width=r*(stamens and .009 or (.012+.044*math.sin(t*math.pi)))
-            local l,h=p-cross*width,p+cross*width
-            if lastLeft then
-                emit(mesh,lastLeft,lastRight,l)
-                emit(mesh,lastRight,h,l)
-            end
-            if k==6 and stamens then emit(mesh,l,h,p+cross*(r*.045)+axis*(r*.047)) end
-            lastLeft,lastRight=l,h
-        end
-    end
-end
 
 local function tri(mesh,a,b,c)
     mesh:DefineVertex(a)
@@ -60,29 +48,16 @@ local function tri(mesh,a,b,c)
     mesh:DefineVertex(c)
 end
 
-local function ring(mesh,p,u,v,r,width,segments)
-    local a,b=p+u*r,p+u*(r-width)
-    for i=1,segments do
-        local t=i*2*math.pi/segments
-        local radial=u*math.cos(t)+v*math.sin(t)
-        local c,d=p+radial*r,p+radial*(r-width)
-        tri(mesh,a,b,c)
-        tri(mesh,b,d,c)
-        a,b=c,d
-    end
-end
-
 local function butterfly(mesh,shot,red,scale)
     local size=scale or 1
     local p=shot.position
-    local direction=(p-shot.previous):Normalized()
+    local direction=((p-shot.previous) --[[@as Vector3]]):Normalized()
     local right=Vector3(direction.z,0,-direction.x)
     if right:Length()<.001 then right=Vector3.RIGHT else right=right:Normalized() end
     local flap=.28+.60*math.sin(shot.age*33+shot.lane)
     for _,side in ipairs({-1,1}) do
         local span=right*side+Vector3.UP*flap
         local function wing(x,z)
-            -- Raise the inner crimson facets off the ink face along its normal.
             return p+(span*x+direction*z+(red and Vector3.UP*.012 or Vector3.ZERO))*size
         end
         if red then
@@ -94,393 +69,418 @@ local function butterfly(mesh,shot,red,scale)
             tri(mesh,wing(0,-.025),wing(.15,-.03),wing(.11,-.135))
         end
     end
-    if scale then return end -- morph butterflies have detached wings without projectile trails
+    if scale then return end
     local w=red and .013 or .031
     tri(mesh,p+right*w,p-right*w,shot.previous-direction*(red and .36 or .48))
 end
 
 FX.DrawButterfly=butterfly
 
-local function sigil(mesh,p,right,time,charge,batch)
-    local open=math.min(1,charge/.36)
-    local r=.09+.28*open
-    local up=Vector3.UP
-    if batch==3 then
-        spiderLily(mesh,tri,p,right,up,.60*r,time*.9+.18,true)
-        return
+local TAU=math.pi*2
+local function C(r,g,b,a) return Color(r,g,b,a or 1) end
+local INK={R=C(.80,.07,.18),G=C(1,.72,.27),W=C(1,.95,.81),D=C(.16,.02,.06)}
+local FLASH=C(1,.97,.88)
+-- 四档色阶：亮 → 主色 → 暗 → 抖动消散（与诺米刀光 / 箭尾同一节奏）
+local RAMP_RED={C(1,.86,.70),C(.92,.12,.22),C(.55,.04,.10,.8),C(.30,.02,.06,.45)}
+local RAMP_GOLD={C(1,.97,.84),C(1,.74,.30),C(.80,.36,.10,.75),C(.45,.12,.04,.4)}
+local RAMP_CREAM={C(1,1,.95),C(1,.93,.78),C(.95,.60,.45,.7),C(.70,.20,.20,.4)}
+
+-- 右翅像素图：列从身体往外，行从头到尾。左翅镜像。
+local WING={
+    "G......",
+    ".GGG...",
+    "GRRRGG.",
+    "GRWRRRG",
+    "RRRRRWG",
+    "RRRRGG.",
+    ".RRG...",
+    "RRRG...",
+    "RWRG...",
+    "RRG....",
+    ".G.....",
+}
+local ROW_CENTER=5.5
+local PIXELS={}
+for k,row in ipairs(WING) do
+    for c=1,#row do
+        local ch=row:sub(c,c)
+        if INK[ch] then PIXELS[#PIXELS+1]={c=c-.35,k=k-1,ink=ch} end
     end
-    if batch==2 then spiderLily(mesh,tri,p,right,up,.65*r,time*.9,false) end
-    local radius=({1,.91,.68})[batch+1]*r
-    ring(mesh,p,right,up,radius,r*(batch==0 and .09 or .028),24)
-    local spin=time*(batch==2 and -2.3 or 2.6)
-    for i=1,6 do
-        local a=spin+i*math.pi/3
-        local radial=right*math.cos(a)+up*math.sin(a)
-        local tangent=up*math.cos(a)-right*math.sin(a)
-        local at=p+radial*(r*.79)
-        if batch==0 then
-            tri(mesh,at-tangent*r*.10,at+tangent*r*.13,at+radial*r*.23)
-        elseif batch==1 then
-            -- Notched runes rotate with the outer ring. Leave ink between strokes.
-            tri(mesh,at,at+tangent*r*.07,at+radial*r*.13)
-            tri(mesh,at,at-radial*r*.07,at-tangent*r*.07)
-            local mote=p+radial*(r*(1.38-.31*open))
-            tri(mesh,mote,mote+tangent*.018,mote+radial*.045)
-        else
-            local ember=p+radial*(r*.14)
-            tri(mesh,p,ember+tangent*r*.07,ember-tangent*r*.07)
+end
+
+---@return ButterflyCanvas
+local function newCanvas(parent,name,n)
+    local node=parent:CreateChild(name)
+    local bb=node:CreateComponent('BillboardSet')
+    bb:SetMaterial(VoxelFX.Material('square',true))
+    bb:SetRelative(false)
+    bb:SetSorted(false)
+    bb.castShadows=false
+    bb:SetNumBillboards(n)
+    for i=0,n-1 do bb:GetBillboard(i).enabled=false end
+    bb:Commit()
+    node.enabled=false
+    return {node=node,bb=bb,n=n,used=0,prev=0}
+end
+
+local function put(canvas,pos,size,color)
+    if canvas.used>=canvas.n then return end
+    local b=canvas.bb:GetBillboard(canvas.used)
+    b.enabled=true
+    b.position=pos
+    b.size=Vector2(size,size)
+    b.color=color
+    b.rotation=0
+    canvas.used=canvas.used+1
+end
+
+local function flush(canvas)
+    for i=canvas.used,canvas.prev-1 do canvas.bb:GetBillboard(i).enabled=false end
+    canvas.prev,canvas.used=canvas.used,0
+    canvas.bb:Commit()
+    canvas.node.enabled=canvas.prev>0
+end
+
+-- fold：翅膀抬起的角度（弧度）；0 是完全展平。bright 时整只蝴蝶闪成米白。
+---@param canvas ButterflyCanvas
+---@param p Vector3
+---@param forward Vector3
+---@param up Vector3
+local function pixelButterfly(canvas,p,forward,up,fold,cell,bright)
+    local right=up:CrossProduct(forward)
+    local half=cell*.55
+    for side=-1,1,2 do
+        local span=right*(side*math.cos(fold))+up*math.sin(fold)
+        for _,px in ipairs(PIXELS) do
+            put(canvas,p+span*(px.c*cell)+forward*((ROW_CENTER-px.k)*cell),half,bright and FLASH or INK[px.ink])
+        end
+    end
+    for k=2,9 do put(canvas,p+forward*((ROW_CENTER-k)*cell),half*.9,bright and FLASH or INK.D) end
+end
+
+---@param forward Vector3
+---@return Vector3
+local function flightBasis(forward)
+    local right=Vector3(forward.z,0,-forward.x)
+    if right:Length()<.001 then right=Vector3.RIGHT else right=right:Normalized() end
+    return forward:CrossProduct(right)
+end
+
+---@param a Vector3
+---@param b Vector3
+---@return Vector3
+local function flat(a,b) return Vector3(a.x-b.x,0,a.z-b.z) end
+
+local function ease(u) u=math.min(1,math.max(0,u)); return 1-(1-u)^3 end
+
+function FX.New(parent)
+    local node=parent:CreateChild('LongnuButterflies')
+    ---@type ButterflyFX
+    local self=setmetatable({node=node,time=0.0,sandAcc=0.0},FX)
+    self.canvas=newCanvas(node,'ButterflyPixels',720)
+    self.sand=VoxelFX.Motes(node,'ButterflySand',320,'square',true)
+    self.stars=VoxelFX.Motes(node,'ButterflyStars',90,'star',true)
+    self.debris=VoxelFX.Debris(node,40,true)
+    return self
+end
+
+-- 彼岸花像素环：六瓣，每瓣几颗像素沿半径向外推开。
+---@param center Vector3
+---@param a Vector3
+---@param b Vector3
+local function lilyRing(pool,center,a,b,r0,r1,life,petalPixels,size)
+    for j=1,6 do
+        local ang=j*TAU/6+.3
+        local dir=a*math.cos(ang)+b*math.sin(ang)
+        local side=b*math.cos(ang)-a*math.sin(ang)
+        for k=1,petalPixels do
+            local t=k/petalPixels
+            local bend=side*(.18*t*t)
+            pool:Spawn{pos=center,life=life*(1-.15*t),size=size*(1.15-.35*t),
+                colors=k==petalPixels and RAMP_GOLD or RAMP_RED,
+                fn=function(m,_,u)
+                    local reach=r0+(r1-r0)*ease(u*1.4)
+                    m.pos=center+(dir*t+bend)*reach
+                end}
         end
     end
 end
 
-function FX:Impact(position)
-    self.bursts[#self.bursts+1]={p=position,age=0}
+---@param position Vector3
+---@param dir Vector3|nil
+function FX:Impact(position,dir,hits)
+    dir=dir or Vector3.FORWARD
+    local right=Vector3(dir.z,0,-dir.x)
+    if right:Length()<.001 then right=Vector3.RIGHT else right=right:Normalized() end
+    local n=hits==0 and 6 or 12
+    for i=1,n do
+        local a=i*2.39996
+        local d=(right*math.cos(a)+Vector3.UP*math.sin(a))*(1.1+.35*(i%3))-dir*(.4+.2*(i%2))
+        self.sand:Spawn{pos=position,vel=d,life=.30+.05*(i%3),size=.022+.008*(i%2),
+            colors=i%3==0 and RAMP_GOLD or RAMP_RED,drag=2.6}
+    end
+    if hits==0 then return end
+    for i=1,3 do
+        local a=i*2.1
+        self.stars:Spawn{pos=position+(right*math.cos(a)+Vector3.UP*math.sin(a))*.12,vel=Vector3.UP*.35,
+            life=.42,size=.05,colors=RAMP_CREAM,drag=2}
+    end
+    if hits==1 then lilyRing(self.sand,position,right,Vector3.UP,.08,.62,.42,4,.026) end
+    if hits==4 then
+        -- 最后几只叠上来：大一号的爆环和方块碎片
+        lilyRing(self.sand,position,right,Vector3.UP,.12,.95,.5,5,.032)
+        for k=1,8 do
+            local a=k*.785
+            local out=right*math.cos(a)+Vector3.UP*math.sin(a)
+            self.debris:Spawn{pos=position+out*.08,vel=out*(1.6+.3*(k%3))-dir*.8+Vector3.UP*1.2,
+                size=.04+.012*(k%3),grav=7,spin=260,life=.45+.05*(k%3),color=k%2==0 and INK.G or INK.R,glow=.6}
+        end
+    end
 end
 
 function FX:Clear()
-    self.bursts={}
+    self.sand:Clear()
+    self.stars:Clear()
+    self.debris:Clear()
+    flush(self.canvas)
     self.node.enabled=false
+end
+
+---@param palm Vector3
+local function chargeSigil(self,dt,palm,yaw,charge)
+    local a=math.rad(yaw)
+    local right,up=Vector3(math.cos(a),0,-math.sin(a)),Vector3.UP
+    local forward=Vector3(math.sin(a),0,math.cos(a))
+    local open=ease(charge/.4)
+    local center=palm+forward*.12
+    local r=.08+.20*open
+    local spin=self.time*2.6
+    for i=1,12 do
+        local t=spin+i*TAU/12
+        put(self.canvas,center+(right*math.cos(t)+up*math.sin(t))*r,.013,i%3==0 and INK.G or INK.R)
+    end
+    -- 内圈六瓣反向转，满蓄时变亮
+    for j=1,6 do
+        local t=-spin*1.3+j*TAU/6
+        local radial=right*math.cos(t)+up*math.sin(t)
+        for k=1,3 do
+            put(self.canvas,center+radial*(r*(.22+.2*k)),.011,charge>=.5 and INK.W or INK.R)
+        end
+    end
+    -- 沙粒从身边螺旋汇聚到掌心
+    self.sandAcc=self.sandAcc+40*dt
+    while self.sandAcc>=1 do
+        self.sandAcc=self.sandAcc-1
+        local a0=self.time*7+self.sandAcc*3.1+math.random()*TAU
+        local r0,h0=.55+math.random()*.35,(math.random()-.4)*.7
+        local swirl=math.random()<.5 and 1 or -1
+        self.sand:Spawn{pos=center,life=.32,size=.016+.008*math.random(),
+            colors=math.random()<.3 and RAMP_GOLD or RAMP_RED,
+            fn=function(m,_,u)
+                local k=1-ease(u)
+                local ang=a0+swirl*u*2.4
+                m.pos=center+(right*math.cos(ang)+forward*math.sin(ang))*(r0*k)+Vector3.UP*(h0*k)
+            end}
+    end
 end
 
 function FX:Update(dt,shots,palm,charge,yaw)
     self.time=self.time+dt
-    for i=#self.bursts,1,-1 do
-        local b=self.bursts[i]
-        b.age=b.age+dt
-        if b.age>.32 then table.remove(self.bursts,i) end
-    end
-    self.node.enabled=#shots>0 or #self.bursts>0 or (palm~=nil and charge~=nil)
-    if not self.node.enabled then return end
-    local mesh=self.mesh
-    for batch=0,3 do
-        local red=batch==1
-        mesh:BeginGeometry(batch,TRIANGLE_LIST)
-        for _,shot in ipairs(shots) do
-            if batch<2 then butterfly(mesh,shot,red)
-            elseif batch==2 then
-                local d=(shot.position-shot.previous):Normalized()
-                local side=Vector3(d.z,0,-d.x)
-                local tail=shot.position-d*.23
-                tri(mesh,tail,tail+side*.035+Vector3.UP*.025,tail-d*.32+side*.06*shot.lane)
-                for j,stem in ipairs(shot.wake) do
-                    local t=j/#shot.wake
-                    local drift=side*math.sin(shot.age*18+j)*.08+Vector3.UP*(.12*t)
-                    local at=stem+drift
-                    tri(mesh,at,at+Vector3.UP*(.009+.008*t),at-d*(.09+.13*t)+drift*.4)
-                end
-            end
-        end
-        if palm and charge then
-            local a=math.rad(yaw)
-            sigil(mesh,palm,Vector3(math.cos(a),0,-math.sin(a)),self.time,charge,batch)
-        end
-        for _,b in ipairs(self.bursts) do
-            local t=b.age/.32
-            local r=.10+.59*t
-            if batch==2 then
-                ring(mesh,b.p,Vector3.RIGHT,Vector3(0,.45,.89),r,.07*(1-t),20)
-                spiderLily(mesh,tri,b.p,Vector3.RIGHT,Vector3(0,.87,.49),r*1.18,.45*t,false)
-            elseif batch==3 then
-                spiderLily(mesh,tri,b.p,Vector3.RIGHT,Vector3(0,.87,.49),r*1.18,.45*t+.16,true)
-            else
-                for i=1,6 do
-                    local theta=i*2.4
-                    local dir=Vector3(math.sin(theta),.35+.28*math.sin(i*3),math.cos(theta))
-                    local tip=b.p+dir*(r+(red and .08 or .17))
-                    local base=tip-dir*(1-t)*.24
-                    local width=Vector3.UP*((1-t)*(red and .014 or .035))
-                    tri(mesh,tip,base+width,base-width)
-                    if red then tri(mesh,tip,base-width,base+Vector3(math.cos(theta),0,-math.sin(theta))*.11*(1-t)) end
-                end
+    local canvas=self.canvas
+    if palm and charge then chargeSigil(self,dt,palm,yaw,charge) else self.sandAcc=0 end
+    for _,shot in ipairs(shots) do ---@cast shot CompanionShot
+        if shot.delay<=0 then
+            local v=(shot.position-shot.previous) --[[@as Vector3]]
+            local forward=v:Length()>1e-4 and v:Normalized() or Vector3.FORWARD
+            local up=flightBasis(forward)
+            local fold=.15+.95*(.5+.5*math.sin(shot.age*30+shot.lane*1.7))
+            pixelButterfly(canvas,shot.position,forward,up,fold,.020,shot.age<.06)
+            -- 每飞过 ~9cm 撒一颗沙
+            shot.carry=(shot.carry or 0)+v:Length()
+            while shot.carry>=.09 do
+                shot.carry=shot.carry-.09
+                shot.grain=(shot.grain or 0)+1
+                local g=shot.grain
+                self.sand:Spawn{pos=shot.position-forward*(.06+shot.carry)+up*(.03*math.sin(g*2.4)),
+                    vel=up*.25-forward*.3,life=.26+.04*(g%3),size=g%4==0 and .026 or .017,
+                    colors=g%3==0 and RAMP_GOLD or RAMP_RED,drag=2.2}
             end
         end
     end
-    mesh:Commit()
-end
-local VoxelFX=require('dragon.VoxelFX')
-local SlashRibbon=require('combat.SlashRibbon')
-
--- Cell coordinates describe a point-up hex. Boundary cells interlock while
--- smaller interior pixels are separated by real holes even at grazing angles.
-local cell=.034
-local function hexDistance(x,y)
-    return math.max(math.abs(x)/10, (math.abs(x)*.5+math.abs(y)*.8660254)/10)
+    flush(canvas)
+    self.sand:Update(dt)
+    self.stars:Update(dt)
+    self.debris:Update(dt)
+    self.node.enabled=canvas.prev>0 or self.sand:Count()>0 or self.stars:Count()>0 or #(self.debris.live --[[@as table]])>0
 end
 
-local function lattice(mesh)
-    local function block(x,y,size,kind,r)
-        local p=Vector3(x*cell,y*cell,0)
-        local dx,dy,dz=Vector3.RIGHT*size,Vector3.UP*size,Vector3.FORWARD*(size*.55)
-        local uv=Vector2(kind,r)
-        local function face(center,u,v,normal)
-            local a,b,c,d=center-u-v,center+u-v,center+u+v,center-u+v
-            for _,q in ipairs({a,b,c,a,c,d}) do
-                mesh:DefineVertex(q);mesh:DefineNormal(normal);mesh:DefineTexCoord(uv)
-            end
-        end
-        face(p+dz,dx,dy,Vector3.FORWARD)
-        face(p-dz,dy,dx,Vector3.FORWARD*-1)
-        face(p+dx,dy,dz,Vector3.RIGHT)
-        face(p-dx,dz,dy,Vector3.RIGHT*-1)
-        face(p+dy,dz,dx,Vector3.UP)
-        face(p-dy,dx,dz,Vector3.UP*-1)
-    end
-    for x=-10,10 do
-        for y=-12,12 do
-            local ax,ay=math.abs(x),math.abs(y)
-            local r=hexDistance(ax,ay)
-            if r<=1 then
-                local edge=hexDistance(ax+1,ay)>1 or hexDistance(ax,ay+1)>1
-                if edge then
-                    local accent=(ax+ay)%7<3
-                    block(x,y,cell*.49,accent and 2 or 1,r)
-                elseif x%3==0 and (y+x//3)%3==0 then
-                    block(x,y,cell*.29,0,r)
-                end
-            end
-        end
-    end
-end
+-- ---------------------------------------------------------------- 护盾蝴蝶
+-- 每只环绕蝴蝶就是一次格挡：挡一下，离攻击方向最近的那只冲过去、在受击面
+-- 炸成彼岸花像素环；剩几只蝴蝶就还能挡几下。护盾到期时剩下的蝴蝶散成沙。
+local WARD_CELL=.03
+local ORBIT_R,ORBIT_SPEED,CHEST=.88,1.55,.98
 
-local plateCount,orbitRadius,orbitSpeed=5,1.02,.78
-local hitArc=math.cos(math.rad(45))
-
-local function crystalBarrier(parent,name)
-    local node=parent:CreateChild(name)
-    local plates={}
-    for i=1,plateCount do
-        local phase=(i-1)*2*math.pi/plateCount
-        local plate=node:CreateChild('HexWard'..i)
-        local mesh=plate:CreateComponent('CustomGeometry')
-        mesh:BeginGeometry(0,TRIANGLE_LIST)
-        lattice(mesh)
-        mesh:Commit()
-        local glass=Material:new()
-        assert(glass:SetSurfaceShader('Shaders/BLGL/CrystalWard.shader'),'Crystal ward shader missing')
-        mesh:SetMaterial(glass)
-        mesh.castShadows=false
-        plate.rotation=Quaternion(-7,math.deg(phase),0)
-        plates[i]={node=plate,material=glass,phase=phase,
-            offset=Vector3(math.sin(phase)*orbitRadius,0,math.cos(phase)*orbitRadius)}
-    end
-    return {node=node,plates=plates}
-end
-
-local function movePlates(barrier,center,ward,now)
-    local yaw=now*orbitSpeed
-    barrier.node.position=center
-    barrier.node.rotation=Quaternion(math.deg(yaw),Vector3.UP)
-    -- Evaluate the attack sector at contact time so a plate keeps the same
-    -- pulse throughout the 220 ms impact, even as it moves past the attacker.
-    local elapsed=.22-ward.flash
-    local hitAngle=(ward.angle or 0)-(yaw-orbitSpeed*elapsed)
-    for _,plate in ipairs(barrier.plates) do
-        local lift=.055*math.sin(2.25*now+plate.phase)
-        plate.node.position=plate.offset+Vector3.UP*lift
-        local facing=math.cos(plate.phase-hitAngle)
-        local hit=ward.flash>0 and facing>hitArc
-        if hit or plate.lit then
-            local strength=hit and math.min(1,(facing-hitArc)/.15) or 0
-            plate.material:SetShaderParameter('impact',Variant(Vector2(elapsed/.22,strength)))
-        end
-        plate.lit=hit
-    end
-end
-
-local wakeLife,sampleStep=.35,1/30
-local pigment
-
-local function newPixelWake(parent,name)
-    local pool=VoxelFX.Motes(parent,name,128,'square',true)
-    local colors={}
-    for i,c in ipairs(pigment) do
-        colors[i]={c,c,Color(c.r*.91,c.g*.84,c.b*.83,.80),Color(c.r*.82,c.g*.76,c.b*.76,.48)}
-    end
-    local streams={}
-    for i=1,4 do
-        local seq=i
-        streams[i]=SlashRibbon.NewSampler(function(stream,rx,ry,rz,tx,ty,tz)
-            seq=seq+1
-            local tail=Vector3(tx,ty,tz)
-            local radial=(tail-Vector3(rx,ry,rz)):Normalized()
-            local spark=seq%4
-            local tone=spark==0 and 3 or (spark==2 and 2 or 1)
-            local mote=pool:Spawn{pos=tail,size=.038,life=wakeLife,colors=colors[tone]}
-            if mote then mote.age=stream.age end
-            local stray=pool:Spawn{pos=tail+radial*.039+Vector3.UP*(.034*math.sin(seq*2.4)),
-                vel=Vector3.UP*.09,size=.018,life=.27,colors=colors[seq%3+1]}
-            if stray then stray.age=stream.age end
-        end)
-    end
-    return pool,streams
+---@param center Vector3
+---@param bird WardBird
+local function orbitPoint(center,bird,now)
+    local a=now*ORBIT_SPEED*bird.dir+bird.phase
+    local r=ORBIT_R+.12*math.sin(2*a+bird.phase)
+    local h=CHEST-.18+bird.lane*.22+.08*math.sin(a*1.5+bird.phase)
+    return Vector3(center.x+math.sin(a)*r,center.y+h,center.z+math.cos(a)*r)
 end
 
 function FX:InitWards(scene)
-    pigment=pigment or {Color(.78,.09,.19,1),Color(1,.70,.27,1),Color(1,.95,.81,1)}
-    self.wardNode=scene:CreateChild('LongnuCrystalWards')
-    self.wardMesh=self.wardNode:CreateComponent('CustomGeometry')
-    local mesh=self.wardMesh
-    mesh:SetDynamic(true)
-    mesh.castShadows=false
-    mesh:BeginGeometry(0,TRIANGLE_LIST)
-    mesh:Commit()
-    local wings=Material:new()
-    assert(wings:SetSurfaceShader('Shaders/BLGL/WardSpirit.shader'),'Missing ward spirit shader')
-    wings:SetSurfaceTexture('wing_tex',assert(cache:GetResource('Texture2D','Textures/fx/WardButterfly.png')))
-    mesh:SetMaterial(wings)
-    self.barriers={player=crystalBarrier(self.wardNode,'NomiWard'),companion=crystalBarrier(self.wardNode,'LongnuWard')}
-    for name,barrier in pairs(self.barriers) do
-        barrier.motes,barrier.streams=newPixelWake(self.wardNode,name..'WardPixels')
-    end
-    self.debris=VoxelFX.Debris(self.wardNode,72,true)
+    self.wardNode=scene:CreateChild('LongnuWardButterflies')
+    self.wardCanvas=newCanvas(self.wardNode,'WardButterflyPixels',720)
+    self.wardSand=VoxelFX.Motes(self.wardNode,'WardSand',260,'square',true)
+    self.wardStars=VoxelFX.Motes(self.wardNode,'WardStars',40,'star',true)
+    self.wardDebris=VoxelFX.Debris(self.wardNode,48,true)
+    self.barriers={player={birds={}},companion={birds={}}}
     self:ClearWards()
 end
 
 function FX:ClearWards()
     self.wardTime=0
-    self.debris:Clear()
-    for _,barrier in pairs(self.barriers) do
-        barrier.last,barrier.lastFlash=nil,0
-        barrier.motes:Clear()
-        barrier.node:SetDeepEnabled(false)
-    end
+    self.wardSand:Clear()
+    self.wardStars:Clear()
+    self.wardDebris:Clear()
+    for _,barrier in pairs(self.barriers) do barrier.birds,barrier.on=nil,false end
+    flush(self.wardCanvas)
     self.wardNode.enabled=false
 end
 
--- Fan physical cubes away from the point of contact; the shared debris pool
--- supplies gravity, tumbling, and the combat effect's last two shrinking steps.
-local function splinters(pool,origin,angle)
-    local outward=Vector3(math.sin(angle),0,math.cos(angle))
-    local side=Vector3(outward.z,0,-outward.x)
-    for k=1,18 do
-        local a=k*2.39996
-        local fan=side*math.cos(a)+Vector3.UP*math.sin(a)
-        pool:Spawn{pos=origin+fan*(.07+.037*(k%4)),vel=outward*(.55+.25*(k%5))+fan*(.88+.24*(k%6))+Vector3.UP*.46,
-            size=.026+.009*(k%4),grav=5.5,spin=200+19*k,life=.32+.024*(k%6),color=pigment[k%3+1],glow=.52}
+-- 护盾到期由 Wards 自己把剩下的蝴蝶散掉；保留接口给旧调用方。
+function FX:Shatter() end
+
+---@param at Vector3
+---@param toward Vector3
+local function block(self,at,toward)
+    local right=Vector3(toward.z,0,-toward.x)
+    if right:Length()<.001 then right=Vector3.RIGHT else right=right:Normalized() end
+    lilyRing(self.wardSand,at,right,Vector3.UP,.10,.70,.40,5,.030)
+    for k=1,10 do
+        local a=k*.628
+        local out=right*math.cos(a)+Vector3.UP*math.sin(a)
+        self.wardDebris:Spawn{pos=at+out*.1,vel=toward*(1.0+.3*(k%3))+out*(1.1+.25*(k%4))+Vector3.UP*.6,
+            size=.034+.01*(k%3),grav=6,spin=240,life=.4+.04*(k%4),color=k%3==0 and INK.G or INK.R,glow=.6}
+    end
+    for i=1,2 do
+        self.wardStars:Spawn{pos=at+right*(i==1 and .1 or -.1),vel=Vector3.UP*.3,life=.38,size=.06,colors=RAMP_CREAM}
     end
 end
 
-function FX:Shatter(p,angle)
-    angle=angle or 0
-    splinters(self.debris,p+Vector3(math.sin(angle)*orbitRadius,.95,math.cos(angle)*orbitRadius),angle)
+local function dissolve(self,bird)
+    for k=1,12 do
+        local a=k*2.4
+        self.wardSand:Spawn{pos=bird.pos+Vector3(math.cos(a)*.1,(k%4)*.03,math.sin(a)*.1),
+            vel=Vector3(math.cos(a)*.3,.45+.1*(k%3),math.sin(a)*.3),life=.45+.05*(k%3),size=.02,
+            colors=k%3==0 and RAMP_GOLD or RAMP_RED,drag=1.6}
+    end
 end
 
-local inclinations={25,-30,38,-21}
-local function sample(center,t)
-    local s={center=center,time=t,orbit={},flight={}}
-    for i,tilt in ipairs(inclinations) do
-        local speed=i%2==0 and -1.70 or 1.85
-        local a=t*speed+i*math.pi*.5
-        local yaw=i*.78
-        local tiltAngle=math.rad(tilt)
-        local x=Vector3(math.cos(yaw),0,math.sin(yaw))
-        local z=Vector3(-math.sin(yaw)*math.cos(tiltAngle),math.sin(tiltAngle),math.cos(yaw)*math.cos(tiltAngle))
-        local radial=x*math.cos(a)+z*math.sin(a)
-        local at=center+radial*(1.16+.02*i)
-        local forward=(z*math.cos(a)-x*math.sin(a))*(speed>0 and 1 or -1)
-        local right=Vector3(forward.z,0,-forward.x):Normalized()
-        local up=forward:CrossProduct(right)
-        s.orbit[i]=at
-        s.flight[i]={forward=forward,right=right,up=up,tail=at-forward*.072}
-    end
-    return s
-end
-
-local function advanceWake(barrier,center,now,dt)
-    local pool,last=barrier.motes,barrier.last
-    pool:Update(dt)
-    if not center then barrier.last=nil;return end
-    if not last or now-last.time>wakeLife or (center-last.center):Length()>1.5 then
-        if last then pool:Clear() end
-        barrier.nextSample=now
-        for _,stream in ipairs(barrier.streams) do stream.lastValid=false end
-    end
-    local current=sample(center,now)
-    while barrier.nextSample<=now do
-        local t=barrier.nextSample
-        local s=current
-        if last and t<now and now>last.time then
-            s=sample(last.center+(center-last.center)*((t-last.time)/(now-last.time)),t)
-        end
-        for i,stream in ipairs(barrier.streams) do
-            stream.age=now-t
-            stream:Sample(s.center,s.flight[i].tail)
-        end
-        barrier.nextSample=t+sampleStep
-    end
-    barrier.last=current
-    pool:Update(0)
-end
-
--- Bridge two successive cross-sections with one textured quad.
-local function stripQuad(mesh,a,b,c,d,u0,u1,v0,v1)
-    local normal=(b-a):CrossProduct(d-a)
-    if normal:Length()<.000001 then normal=Vector3.UP else normal=normal:Normalized() end
-    local function vertex(p,u,v)
-        mesh:DefineVertex(p)
-        mesh:DefineNormal(normal)
-        mesh:DefineTexCoord(Vector2(u,v))
-    end
-    vertex(a,u0,v0);vertex(b,u1,v0);vertex(c,u1,v1)
-    vertex(a,u0,v0);vertex(c,u1,v1);vertex(d,u0,v1)
-end
-
-local function spirit(mesh,s,i)
-    local f=s.flight[i]
-    local phase=s.time*16+i*1.8
-    for side=-1,1,2 do
-        local root=s.orbit[i]
-        local front,back=root+f.forward*.146,root-f.forward*.177
-        -- The tip lags the wing root on each beat. Flex the hindwing upwards
-        -- independently; the painted veins remain continuous across the bend.
-        for k=1,4 do
-            local u=k/4
-            local bend=.44+.65*math.sin(phase-.78*u)-.42*u
-            local rib=f.right*(side*.05625*math.cos(bend))+f.up*(.05625*math.sin(bend))
-            local tip=front+rib
-            local hind=back+rib+f.up*(.011*u)+f.forward*(.009*u)
-            stripQuad(mesh,front,tip,hind,back,(k-1)/4,k/4,0,1)
-            front,back=tip,hind
-        end
+---@param source Vector3
+---@param center Vector3
+local function startBarrier(barrier,source,count,center,now)
+    barrier.on,barrier.birds=true,{}
+    for i=1,count do
+        ---@type WardBird
+        local bird={phase=(i-1)*TAU/count,dir=1,lane=(i-1)%3-1,state='enter',t=-(i-1)*.09,from=source,
+            grain=i}
+        bird.pos=source
+        bird.prev=source
+        barrier.birds[i]=bird
+        bird.goal=orbitPoint(center,bird,now)
     end
 end
 
 function FX:Wards(dt,wards,player,companion)
     self.wardTime=self.wardTime+dt
     local now=self.wardTime
-    local active=next(wards)~=nil
+    local canvas=self.wardCanvas
+    local any=false
     for wearer,barrier in pairs(self.barriers) do
         local ward=wards[wearer]
-        if barrier.node.enabled~=(ward~=nil) then barrier.node:SetDeepEnabled(ward~=nil) end
         local feet=wearer=='player' and player or companion
-        local center=ward and feet+Vector3.UP*.95
-        advanceWake(barrier,center,now,dt)
-        if ward then
-            movePlates(barrier,center,ward,now)
-            if ward.flash>barrier.lastFlash then
-                local hitYaw=(now-(.22-ward.flash))*orbitSpeed
-                local nearest,best=nil,-2
-                for _,plate in ipairs(barrier.plates) do
-                    local facing=math.cos(hitYaw+plate.phase-(ward.angle or 0))
-                    if facing>best then best,nearest=facing,plate end
-                end
-                local a=hitYaw+nearest.phase
-                splinters(self.debris,center+Vector3(math.sin(a)*orbitRadius,nearest.node.position.y,math.cos(a)*orbitRadius),a)
+        if ward and not barrier.on and ward.charges>0 then
+            -- 开盾：给诺米的蝴蝶从龙娘胸口飞过去，龙娘自己的从身上散开
+            local source=(companion or feet)+Vector3.UP*CHEST
+            startBarrier(barrier,source,ward.charges+(ward.flash>0 and 1 or 0),feet,now)
+        end
+        local birds=barrier.birds
+        if birds then
+            local alive=0
+            for _,bird in ipairs(birds) do
+                if bird.state=='enter' or bird.state=='orbit' then alive=alive+1 end
             end
+            local charges=ward and ward.charges or 0
+            if alive>charges and ward and ward.angle and ward.flash>0 then
+                -- 挡下一击：最近的一只冲向来袭方向
+                local hit=Vector3(math.sin(ward.angle),0,math.cos(ward.angle))
+                local best,score
+                for _,bird in ipairs(birds) do
+                    if bird.state=='enter' or bird.state=='orbit' then
+                        local d=flat(bird.pos,feet)
+                        local s=d:Length()>.01 and d:Normalized():DotProduct(hit) or -1
+                        if not score or s>score then best,score=bird,s end
+                    end
+                end
+                if best then
+                    best.state,best.t,best.from=('dash'),0,best.pos
+                    best.goal=feet+hit*.8+Vector3.UP*(CHEST+.05)
+                    best.toward=hit
+                    alive=alive-1
+                end
+            end
+            if not ward or (ward.charges<=0 and alive>0 and not (ward.flash>0)) then
+                for _,bird in ipairs(birds) do
+                    if bird.state=='enter' or bird.state=='orbit' then dissolve(self,bird);bird.state='gone' end
+                end
+            end
+            local live=0
+            for _,bird in ipairs(birds) do
+                bird.prev=bird.pos
+                if bird.state=='enter' then
+                    bird.t=bird.t+dt
+                    local u=math.max(0,bird.t/.5)
+                    local goal=orbitPoint(feet,bird,now)
+                    local arc=Vector3.UP*(math.sin(math.min(1,u)*math.pi)*.6)
+                    bird.pos=bird.from:Lerp(goal,ease(u))+arc
+                    if u>=1 then bird.state='orbit' end
+                elseif bird.state=='orbit' then
+                    bird.pos=orbitPoint(feet,bird,now)
+                elseif bird.state=='dash' then
+                    bird.t=bird.t+dt
+                    local u=bird.t/.09
+                    bird.pos=bird.from:Lerp(bird.goal,ease(u))
+                    if u>=1 then block(self,bird.goal,bird.toward);bird.state='gone' end
+                end
+                if bird.state~='gone' then
+                    live=live+1
+                    local v=(bird.pos-bird.prev) --[[@as Vector3]]
+                    local forward=v:Length()>1e-5 and v:Normalized() or Vector3.FORWARD
+                    local up=flightBasis(forward)
+                    local fold=.2+.85*(.5+.5*math.sin(now*15+bird.phase*3))
+                    pixelButterfly(canvas,bird.pos,forward,up,fold,WARD_CELL,bird.state=='dash')
+                    bird.carry=(bird.carry or 0)+v:Length()
+                    while bird.carry>=.11 do
+                        bird.carry=bird.carry-.11
+                        bird.grain=bird.grain+1
+                        local g=bird.grain
+                        self.wardSand:Spawn{pos=bird.pos-forward*.1+up*(.04*math.sin(g*2.4)),vel=up*.15,
+                            life=.34+.05*(g%3),size=g%4==0 and .026 or .018,colors=g%3==0 and RAMP_GOLD or RAMP_RED,drag=2}
+                    end
+                end
+            end
+            if live==0 and not ward then barrier.birds,barrier.on=nil,false end
+            if live==0 and ward and ward.charges<=0 then barrier.on=true end
+            any=any or live>0
         end
-        barrier.lastFlash=ward and ward.flash or 0
     end
-    self.debris:Update(dt)
-    self.wardNode.enabled=active
-    if not active then return end
-    local mesh=self.wardMesh
-    mesh:BeginGeometry(0,TRIANGLE_LIST)
-    for _,barrier in pairs(self.barriers) do
-        if barrier.last then
-            for i=1,4 do spirit(mesh,barrier.last,i) end
-        end
-    end
-    mesh:Commit()
+    flush(canvas)
+    self.wardSand:Update(dt)
+    self.wardStars:Update(dt)
+    self.wardDebris:Update(dt)
+    self.wardNode.enabled=any or self.wardSand:Count()>0 or self.wardStars:Count()>0 or #(self.wardDebris.live --[[@as table]])>0
 end
 
 return FX

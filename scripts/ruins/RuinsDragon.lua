@@ -227,7 +227,8 @@ end
 
 function D:BindCompanion(scene,ports)
     local host=self.host
-    local root,model,fx,palm
+    local root,model,palm
+    local fx ---@type ButterflyFX
     ports.player=function() return self.nomi:Position() end
     ports.yaw=function() return self.nomi.yaw end
     ports.ground=function(p,from) return self:CompanionGround(p,from) end
@@ -257,7 +258,7 @@ function D:BindCompanion(scene,ports)
     ports.hand=function() return palm.worldPosition end
     ports.fx=function(dt,shots,hand,charge,yaw) fx:Update(dt,shots,hand,charge,yaw) end
     ports.clearFX=function() if fx then fx:Clear() end end
-    ports.impact=function(p) fx:Impact(p) end
+    ports.impact=function(p,dir,hits) fx:Impact(p,dir,hits) end
     ports.wardFX=function(dt,wards,player,p) fx:Wards(dt,wards,player,p) end
     ports.clearWards=function() if fx then fx:ClearWards() end end
     ports.shatter=function(p,angle) fx:Shatter(p,angle) end
