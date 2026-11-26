@@ -346,7 +346,7 @@ function M:Add(o)
     light.fadeDistance = light.drawDistance * .75
     light.enabled = false
     lamp.light = light
-    lamp.w = 0
+    lamp.w = 0.0
     lamp.brightness = o.brightness or kind.brightness
     self.lamps[#self.lamps + 1] = lamp
     return lamp
