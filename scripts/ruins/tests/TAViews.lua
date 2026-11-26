@@ -108,8 +108,9 @@ local VIEWS = {
     },
     treewater = {
         -- 神木水渠：出岛落水（瀑布）与渠面各一张，用来核对流量、落差和水花。
-        { name = "tree_water_fall", stage = 0, hour = 13, pos = Vector3(-688, 14, -72), look = Vector3(-700, 1, -45) },
-        { name = "tree_water_channel", stage = 0, hour = 13, pos = Vector3(-691, 11, -28), look = Vector3(-700, 2.5, -40) },
+        -- 神木岛靠玩家位置流式加载，先把隐藏的诺米传送到渠边再等它建完。
+        { name = "tree_water_fall", nomi = true, at = Vector3(-702, 8, -38), stage = 0, hour = 13, pos = Vector3(-688, 14, -72), look = Vector3(-700, 1, -45) },
+        { name = "tree_water_channel", nomi = true, at = Vector3(-702, 8, -38), stage = 0, hour = 13, pos = Vector3(-691, 11, -28), look = Vector3(-700, 2.5, -40) },
     },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
