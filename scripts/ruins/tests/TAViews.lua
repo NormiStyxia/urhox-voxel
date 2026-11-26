@@ -106,6 +106,11 @@ local VIEWS = {
         { name = "home_waterfall_top", stage = 0, hour = 12.5, pos = Vector3(HX - 11.7, HB + 7.5, -16.2), look = Vector3(HX - 11.7, HB - .5, -17.4) },
         { name = "home_waterfall_night", stage = 0, hour = 21.5, pos = Vector3(HX - 22, HB - 3.5, -29), look = Vector3(HX - 11.7, HB - 3.8, -17.5) },
     },
+    treewater = {
+        -- 神木水渠：出岛落水（瀑布）与渠面各一张，用来核对流量、落差和水花。
+        { name = "tree_water_fall", stage = 0, hour = 13, pos = Vector3(-688, 14, -72), look = Vector3(-700, 1, -45) },
+        { name = "tree_water_channel", stage = 0, hour = 13, pos = Vector3(-691, 11, -28), look = Vector3(-700, 2.5, -40) },
+    },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
         { name = "house_forge_n", stage = 3, hour = 21.5, pos = Vector3(HX - 15.5, HB + 2.2, -0.5), look = Vector3(HX - 19, HB + 1.2, 5.5) },

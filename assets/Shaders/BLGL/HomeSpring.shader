@@ -80,16 +80,28 @@ void fragment() {
     }
     vec3 pool_normal=normalize(vec3(-slope.x,1.0,-slope.y));
     float strands=.5+.5*sin(flow_uv.x*9.0+sin(flow_uv.y*1.3+TIME*4.5));
-    // 水帘：UV.x 横跨水道宽度，UV.y 是从唇口量起的垂直米数。
+    // 河道水渠的 UV 是米制，家园水帘是归一化 UV：先统一换算成"0.25 米一格"的列号。
+    bool stream = stream_frame.w>0.5;
+    float cellX = stream ? flow_uv.x*4.0 : flow_uv.x*13.0;
+    if (stream) {
+        // 顺流方向的行进条纹：沿 z 推进、横跨 x 起伏，水面才像在流，而不是一块花斑。
+        float adv=flow_uv.y*1.15+TIME*1.7;
+        strands=.5+.5*sin(flow_uv.x*2.6+sin(flow_uv.x*1.1+adv*.25)*.7+adv);
+    }
+    // 落差：家园水帘来自 uniform，水渠落水来自顶点色 B（单位 1/12 米）。
+    float dropH = stream ? max(COLOR.b*12.0,0.5) : max(fall_height,0.5);
+    // 水帘：UV.y 是从唇口量起的垂直米数。
     // 纹理按体素格子量化——横向 13 列（0.25 米一格），纵向 0.25 米一格往下滚，
     // 这样水幕是一格一格落下的水，而不是一整块透出崖壁的玻璃。
-    float fallT=clamp(flow_uv.y/max(fall_height,0.5),0.0,1.0);
+    float fallT=clamp(flow_uv.y/dropH,0.0,1.0);
     float isFall=step(0.5,cascade);
     float flow=flow_uv.y*.9+TIME*2.6;
-    float laneA=sin(flow_uv.x*27.0+sin(flow_uv.x*6.3+flow*.25)*1.2+flow*1.9);
-    float laneB=sin(flow_uv.x*61.0-flow*3.1);
-    float fallEdges=smoothstep(0.0,0.035,flow_uv.x)*(1.0-smoothstep(0.965,1.0,flow_uv.x));
-    float col=floor(clamp(flow_uv.x,0.0,.9999)*13.0);
+    float laneA=sin(cellX*2.1+sin(cellX*.48+flow*.25)*1.2+flow*1.9);
+    float laneB=sin(cellX*4.7-flow*3.1);
+    // 只有归一化 UV 的水帘才需要横向收边；米制 UV 求这个会把 alpha 直接乘成 0。
+    float fallEdges=1.0;
+    if (!stream) fallEdges=smoothstep(0.0,0.035,flow_uv.x)*(1.0-smoothstep(0.965,1.0,flow_uv.x));
+    float col=floor(cellX);
     float colRand=fract(sin(col*78.233+1.7)*43758.5453);
     float scroll=flow_uv.y*4.0-TIME*3.2;
     float row=floor(scroll);
