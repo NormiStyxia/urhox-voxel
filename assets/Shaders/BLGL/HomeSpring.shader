@@ -165,8 +165,10 @@ void fragment() {
     float foam=clamp(foam_bank*smoothstep(.28,.78,strands+.14*wind.x)+lipFoam+baseFoam+fall_foam,0.0,1.0);
     ALBEDO=mix(ALBEDO,vec3(.72,.86,.85),foam*.82);
     // 落底化雾：每列按自己的相位错开淡出高度，底边不会被切成一条水平直线。
+    // 只有落差够大才化雾——半米高的台坎整片淡掉就成了缺口。
     float dieNoise=.55*colRand+.45*cellRand;
-    float die=smoothstep(.78+.10*dieNoise,.93+.05*dieNoise,fallT)*isFall;
+    float fadeIn=dropH>2.5 ? 1.0-1.4/dropH : 2.0;
+    float die=smoothstep(fadeIn+.08*dieNoise,min(fadeIn+.22+.05*dieNoise,1.0),fallT)*isFall;
     ALBEDO=mix(ALBEDO,vec3(.80,.91,.91),die*.50);
     // Opaque scene colour already includes Zone fog; the Forward mirror fogs
     // its own shore geometry. Fogging this composite would haze both twice.
