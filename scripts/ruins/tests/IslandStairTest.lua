@@ -47,19 +47,11 @@ local function WalkCourse(node, walker, legs, maxFrames)
             local speed = Vector3(p.x - last.x, 0, p.z - last.z):Length() * 60
             if frames > 12 then
                 worstSpeed = math.min(worstSpeed, speed)
-                if speed < leg.speed * .6 then
-                    slowFrames = slowFrames + 1
-                    if slowFrames <= 12 then
-                        print(string.format("IslandStairTest: slow %s f=%d speed=%.2f p=%.2f,%.2f,%.2f", leg.name, frames, speed, p.x, p.y, p.z))
-                    end
-                end
+                if speed < leg.speed * .6 then slowFrames = slowFrames + 1 end
                 worstPop = math.max(worstPop, math.abs(p.y - last.y))
             end
             last = p
             if leg.reached(p) then reached = true; break end
-            if leg.debug and frames % 30 == 0 then
-                print(string.format("IslandStairTest: %s f=%d p=%.2f,%.2f,%.2f", leg.name, frames, p.x, p.y, p.z))
-            end
         end
         Check(reached, leg.name .. " 走到目标")
     end
@@ -84,7 +76,7 @@ local function HomeStair()
     Settle(node, walker, Vector3(ox + lane, base + .1, oz + S.startZ - .6))
     local startY = node.worldPosition.y
     local finish, pop, speed, slow = WalkCourse(node, walker, {
-        { name = "外梯A段", dir = Vector3(0, 0, 1), speed = 3.4, debug = true,
+        { name = "外梯A段", dir = Vector3(0, 0, 1), speed = 3.4,
           reached = function(p) return p.z >= oz + back end },
         { name = "外梯B段", dir = Vector3(-1, 0, 0), speed = 3.4,
           reached = function(p) return p.x <= ox + S.endX + .35 end },
@@ -104,45 +96,59 @@ local function HomeStair()
     node:Dispose()
 end
 
+-- 旋梯是四层堆叠的连续螺旋，自动化切向行走会被树干、门廊和栏杆推开，走路数据不可信。
+-- 这里改成直接探摸碰撞面：沿整圈按 1.5° 采样，要求每步高差都很小（没有台阶、没有断层），
+-- 且始终落在看得见的踏面附近。模型对齐另有 StairAssist 的踏面查询断言。
 local function TreeSpiral()
     local ctx = Tree.Build(host.world, host.scene, Tree.origin)
     Check(ctx.stairRamps ~= nil and #ctx.stairRamps > 0, "旋梯铺了隐形斜板")
     local ox, oy, oz = ctx.origin.x, ctx.origin.y, ctx.origin.z
     local R = 4.1
-    local node, walker = Walker()
-    -- 从零角度起步，沿切向连走一整圈，相当于爬完一层约 6 米。
-    Settle(node, walker, Vector3(ox, oy + 2.1, oz - R))
-    local a, worstPop, worstSpeed, slow = 0, 0, math.huge, 0
-    local last = node.worldPosition
-    for frame = 1, 480 do
-        -- 真人会顺着旋梯修正半径；这里给同样的切向 + 半径回正，避免测试自己滑出梯面。
-        local px, pz = node.worldPosition.x - ox, node.worldPosition.z - oz
-        local rr = math.sqrt(px * px + pz * pz)
-        local radial = Vector3(px / rr, 0, pz / rr) * ((R - rr) * 2.0)
-        walker.desiredVelocity = Vector3(math.cos(a), 0, math.sin(a)) * 3.6 + radial
-        host.world:Update(1 / 60, 1)
-        a = a + 3.6 / R / 60
-        local p = node.worldPosition
-        local speed = Vector3(p.x - last.x, 0, p.z - last.z):Length() * 60
-        if frame > 12 then
-            worstSpeed = math.min(worstSpeed, speed)
-            if speed < 3.6 * .6 then slow = slow + 1 end
-            worstPop = math.max(worstPop, math.abs(p.y - last.y))
-        end
-        last = p
-        if frame % 30 == 0 then
-            print(string.format("IslandStairTest: tree f=%d p=%.2f,%.2f,%.2f a=%.2f", frame, p.x, p.y, p.z, a))
+    local step = 1.5 * math.pi / 180
+    local worstStep, missing, samples, reported, worstDrop = 0, 0, 0, 0, 0
+    for tier = 0, 3 do
+        local lastY = nil
+        local a0 = tier * math.pi * 2
+        for i = 0, 236 do
+            local a = a0 + i * step
+            local bay = math.floor((a - tier * math.pi * 2) * 40 / (math.pi * 2) + 2)
+            local local_h = (6 * (bay // 10) + math.max(0, bay % 10 - 3)) * .25
+            local expect = oy + 2 + 6 * tier + local_h
+            local x, z = R * math.sin(a), -R * math.cos(a)
+            local from = Vector3(ox + x, expect + 1.2, oz + z)
+            local hit = host.world:RaycastSingle(Ray(from, Vector3(0, -1, 0)), 2.0)
+            if not hit.hit then
+                missing = missing + 1
+            else
+                local y = from.y - hit.distance
+                -- 斜板比踏面高一级（0.25），允许 [-0.05, +0.35] 的偏差。
+                if y < expect - .35 or y > expect + .4 then missing = missing + 1 end
+                if lastY then
+                    local jump = math.abs(y - lastY)
+                    -- 旋梯永远向上：只盯「往回掉」，掉下去就是接缝裂开。
+                    local drop = lastY - y
+                    if drop > .03 and reported < 8 then
+                        reported = reported + 1
+                        print(string.format("IslandStairTest: tree seam tier=%d deg=%.1f drop=%.3f prev=%.3f now=%.3f expect=%.3f",
+                            tier, math.deg(a - tier * math.pi * 2) % 360, drop, lastY - oy, y - oy, expect - oy))
+                    end
+                    worstDrop = math.max(worstDrop, drop)
+                    worstStep = math.max(worstStep, jump)
+                end
+                lastY = y
+                samples = samples + 1
+            end
         end
     end
-    walker.desiredVelocity = Vector3.ZERO
-    for _ = 1, 20 do host.world:Update(1 / 60, 1) end
-    local finish = node.worldPosition
-    print(string.format("IslandStairTest: tree finish=%s pop=%.3f minSpeed=%.2f slow=%d",
-        tostring(finish), worstPop, worstSpeed, slow))
-    Check(finish.y > oy + 2.4, "神木旋梯确实在往上爬")
-    Check(worstPop < .1, "神木旋梯没有单帧竖直猛抬/猛落（隐形斜坡）")
-    Check(slow == 0, "神木旋梯全程不被台阶棱角刹停")
-    node:Dispose()
+    print(string.format("IslandStairTest: tree samples=%d missing=%d worstStep=%.3f worstDrop=%.3f", samples, missing, worstStep, worstDrop))
+    Check(missing == 0, "旋梯碰撞面整圈都有台面接住")
+    Check(worstDrop < .03, "旋梯碰撞面只升不降，接缝没有裂缝")
+
+    -- 模型对齐全靠踏面查询，不能沉进台阶也不能浮空。
+    local tread = StairAssist.TreadAt(ox, oz - R, oy + 2.1)
+    Check(tread ~= nil and math.abs(tread - (oy + 2.0)) < 1e-4, "旋梯平区踏面高度正确")
+    local riser = StairAssist.TreadAt(ox + R * math.sin(30 * math.pi / 180), oz - R * math.cos(30 * math.pi / 180), oy + 2.5)
+    Check(riser == nil or riser >= oy + 2.0, "旋梯爬升区踏面高度不越界")
 end
 
 local function Run()

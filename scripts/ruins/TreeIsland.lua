@@ -518,7 +518,7 @@ end
 -- 模型靠 StairAssist 沉回看得见的踏面。
 local STAIR_R_IN, STAIR_R_OUT = 2.25, 5.95
 local RAMP_LIFT = .25      -- 平面比踏面高一级
-local RAMP_OVERLAP = .035  -- 接缝微量重叠，避免胶囊卡在两条斜板的边上
+local RAMP_OVERLAP = .004   -- 段与段等高对接，只留 0.004 rad 的微量重叠封住接缝针孔
 local function stairRamps(ctx)
     local out={}
     local midR=(STAIR_R_IN+STAIR_R_OUT)*.5

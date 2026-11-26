@@ -1342,7 +1342,6 @@ function H.NearForge(p) return (p.x-H.x-FORGE.x)^2+(p.z-H.z-FORGE.z+1)^2<15 and 
 -- 和龙庭大阶梯同一做法，上楼不再每级猛抬。斜面起点提前一级，末级与平台齐平。
 local stairRamps={}
 local function buildStairRamps(world)
-    if rawget(_G, 'STAIR_NO_RAMP') == true then stairRamps = {}; return stairRamps end
     local S=Upper.Stair
     local V=Vector3
     local function world3(x,y,z) return V(H.x+x,H.base+y,H.z+z) end
