@@ -173,10 +173,10 @@ void fragment() {
     // Opaque scene colour already includes Zone fog; the Forward mirror fogs
     // its own shore geometry. Fogging this composite would haze both twice.
     // 落水拿不到 IBL / 反射时会被直射光判成全黑，看着像瀑布消失了：
-    // 叠一层随水色走的自发光，任何时段都能读出水体。
-    vec3 fallGlow=fallColor*.42+vec3(.03,.05,.055);
+    // 水渠落水自带一层强自发光；家园成群的水帘有天空光，只补一点底。
+    vec3 fallGlow=fallColor*(stream ? 1.35 : .42)+vec3(.04,.06,.065);
     EMISSION=texture(scene_color,bend).rgb*transmit*(1.0-fres)*(1.0-cascade)*(1.0-.65*foam)
-        +isFall*(fallGlow*.95+foam*.22);
+        +isFall*(fallGlow+foam*.22);
     // PBR supplies the moving sun, moon and local fire highlights in their
     // actual light colours. Small differences in facet roughness break up the path.
     ROUGHNESS=mix(.12+.045*wind.x+.035*crest,.29,cascade); METALLIC=0.0; SPECULAR=mix(.25,.48,cascade);
