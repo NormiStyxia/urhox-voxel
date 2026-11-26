@@ -27,6 +27,7 @@ local Hit = require('combat.Hit')
 ---@field volley { hits: integer }
 ---@field carry number|nil
 ---@field grain integer|nil
+---@field flared boolean|nil
 local Companion = {}
 Companion.__index = Companion
 -- 平时：站一会儿、看看周围、偶尔走两步，始终在诺米身边 IDLE_RADIUS 以内；
@@ -46,7 +47,12 @@ local CAST_MIN, CAST_MAX = 4.5, 10
 local PANIC = 3.2           -- 敌人贴到这个距离就换位置
 local COMBAT_LEASH = 9      -- 施法点离诺米的最大距离
 local REPOSITION_SPEED = 6.2
-local VOLLEY = 5
+-- 施法：脚下展开像素法阵（起手），法阵边缘持续涌出蝴蝶扑向目标（引导），最后法阵爆开收尾。
+local CAST_WINDUP = .6
+local CAST_CHANNEL = 2.2
+local CAST_SPAWN = .12      -- 引导期每隔多久从法阵里飞出一只
+local CAST_RELEASE = .35
+local CIRCLE_R = 2.1        -- 与 ButterflyFlight 的法阵半径一致
 
 ---@param a Vector3
 ---@param b Vector3
@@ -124,7 +130,7 @@ function Companion.New(ports)
 end
 
 function Companion:CancelAction()
-    self.drop,self.target,self.charge=nil,nil,nil
+    self.drop,self.target,self.cast=nil,nil,nil
     self.shots={}
     self.scan,self.following=0,false
     self.idle,self.spot=nil,nil
@@ -188,7 +194,7 @@ function Companion:Protect(who,info)
     end
     local ward=self.wards[who]
     if not ward or ward.charges<=0 then
-        if who=='companion' then self.recoil=.25; self.charge,self.target=nil,nil end
+        if who=='companion' then self.recoil=.25; self:StopCast() end
         return false
     end
     local p=who=='player' and self.ports.player() or self.position
@@ -350,17 +356,17 @@ function Companion:FindSpot(enemy,player)
     return best
 end
 
-function Companion:Volley(enemy,palm)
-    self.ports.sound('bow_fire',palm)
-    local volley={hits=0} ---@type { hits: integer }
-    local yaw=math.rad(self.heading or 0)
-    local forward=Vector3(math.sin(yaw),0,math.cos(yaw))
-    local right=Vector3(forward.z,0,-forward.x)
-    for i=1,VOLLEY do
-        local lane=i-(VOLLEY+1)/2
-        self.shots[#self.shots+1]={position=palm,previous=palm,age=0,enemy=enemy,lane=lane,volley=volley,
-            delay=(i-1)*.07,vel=forward*5+right*(lane*2.6)+Vector3.UP*(1.6+math.abs(lane)*.7)}
-    end
+-- 从法阵边缘放出一只：先沿切线螺旋上升，再越来越用力地拐向目标。
+function Companion:SpawnFromCircle(cast,enemy)
+    local i=cast.spawned
+    cast.spawned=i+1
+    local a=i*2.39996+cast.spin
+    local radial=Vector3(math.sin(a),0,math.cos(a))
+    local tangent=Vector3(radial.z,0,-radial.x)*(i%2==0 and 1 or -1)
+    local p=cast.feet+radial*(CIRCLE_R*.96)+Vector3(0,.15,0)
+    self.shots[#self.shots+1]={position=p,previous=p-Vector3.UP*.05,age=0,enemy=enemy,lane=i%5-2,volley=cast.volley,
+        delay=0,vel=Vector3.UP*(4+i%3*.6)+tangent*2.6+radial*.8}
+    if i%4==0 then self.ports.sound('bow_fire',p) end
 end
 
 function Companion:Fly(dt)
@@ -392,11 +398,11 @@ function Companion:Fly(dt)
             local endPoint=contact and shot.position+(nextPos-shot.position)*contact or nextPos
             if not self.ports.wall(shot.position,endPoint) then
                 if contact then
-                    local result=Hit.Apply(shot.enemy,{kind='butterfly',dmg=2.5,poise=1,pos=endPoint,dir=direction})
+                    local result=Hit.Apply(shot.enemy,{kind='butterfly',dmg=1.2,poise=1,pos=endPoint,dir=direction})
                     if result and result.hit then
                         local volley=shot.volley
                         volley.hits=volley.hits+1
-                        if volley.hits==1 then
+                        if volley.hits%6==1 then
                             if not result.killed and not shot.enemy.boss and shot.enemy.Stumble then shot.enemy:Stumble(.16) end
                             self.ports.sound('hit_core',endPoint)
                         end
@@ -423,7 +429,7 @@ function Companion:Combat(dt,enemy,player)
     self.sightCheck=(self.sightCheck or 0)-dt
     local spot=self.spot
     local need=not spot or range<PANIC or flat(spot,player):Length()>COMBAT_LEASH+1
-        or (self.spotTimer<=0 and not self.charge)
+        or (self.spotTimer<=0 and not self.cast)
     if spot and not need then
         local spotRange=flat(enemy.position,spot):Length()
         need=spotRange<CAST_MIN-1.5 or spotRange>CAST_MAX+2.5
@@ -437,28 +443,42 @@ function Companion:Combat(dt,enemy,player)
         self.spotTimer=5+rand(self)*4
         local found=self:FindSpot(enemy,player)
         if not found and range>=CAST_MIN and range<=CAST_MAX+2 and flat(here,player):Length()<COMBAT_LEASH then found=here end
-        if found and (not spot or flat(found,spot):Length()>.8) then self.charge=nil end
+        if found and (not spot or flat(found,spot):Length()>.8) then self:StopCast() end
         self.spot=found
         spot=found
     end
     if not spot then
         -- 找不到好位置就先贴着诺米。
-        self.charge=nil
+        self:StopCast()
         local dist=flat(player,here):Length()
         if dist>CATCH_STOP+.5 then return self:Move(self:CatchPoint(player),dt,nil,RUN_SPEED),false end
         self:Turn(yawOf(flat(enemy.position,here)),dt)
         return 0,false
     end
     if flat(spot,here):Length()>.35 then
-        self.charge=nil
+        self:StopCast()
         local speed=self:Move(spot,dt,nil,range<PANIC and RUN_SPEED or REPOSITION_SPEED)
         if speed==0 then self.spot=nil end
         return speed,false
     end
+    if self.cast then
+        -- 引导中只慢慢转身跟住目标；敌人贴脸就中断，下一帧换位置。
+        if range<PANIC then self:StopCast(); return 0,false end
+        self:Turn(yawOf(flat(enemy.position,here)),dt,200)
+        return 0,true
+    end
     local off=self:Turn(yawOf(flat(enemy.position,here)),dt)
-    if self.cooldown>0 or self.recoil>0 or off>25 then self.charge=nil; return 0,false end
-    self.charge=(self.charge or 0)+dt
+    if self.cooldown>0 or self.recoil>0 or off>25 then return 0,false end
+    self.cast={t=0,spawned=0,feet=here,spin=rand(self)*math.pi*2,volley={hits=0},windup=CAST_WINDUP,channel=CAST_CHANNEL}
+    print(('Companion: cast start target=%s range=%.1f'):format(tostring(enemy.id),range))
     return 0,true
+end
+
+function Companion:StopCast()
+    if not self.cast then return end
+    -- 打断也要冷却一下，免得刚换完位置马上又开阵。
+    self.cooldown=math.max(self.cooldown,self.cast.t>=CAST_WINDUP and 2.6 or 1.2)
+    self.cast=nil
 end
 
 function Companion:Update(dt,grounded,paused,engaged)
@@ -485,22 +505,23 @@ function Companion:Update(dt,grounded,paused,engaged)
     self.scan=self.scan-dt
     local player=self.ports.player()
     if self.mode==4 then
-        self.drop,self.target,self.charge=nil,nil,nil
+        self.drop,self.target,self.cast=nil,nil,nil
         self.ports.pose(self.position,self.heading,0,false,dt)
         self.ports.wardFX(dt,self.wards,player,self.position)
         self:Fly(dt)
-        self.ports.fx(dt,self.shots,nil,nil,self.heading)
+        self.ports.fx(dt,self.shots,nil)
         return
     end
     local enemy=self.assist and engaged and self:PickTarget(player) or nil
-    if enemy~=self.target then self.charge,self.spot=nil,nil end
+    if enemy~=self.target then self:StopCast(); self.spot=nil end
     self.target=enemy
     local speed,casting=0,false
     if enemy then
         self.drop,self.idle=nil,nil
         speed,casting=self:Combat(dt,enemy,player)
     else
-        self.spot,self.charge=nil,nil
+        self.spot=nil
+        self:StopCast()
         local goal
         if self.pickup and not engaged and grounded then
             if self.scan<=0 then
@@ -529,12 +550,25 @@ function Companion:Update(dt,grounded,paused,engaged)
     self.ports.wardFX(dt,self.wards,player,self.position)
     local palm=self.ports.hand()
     self.palm=palm
-    if casting and enemy and self.charge>=.55 then
-        self:Volley(enemy,palm)
-        self.charge,self.cooldown=nil,2.8+rand(self)*.9
+    local cast=self.cast
+    if cast and casting and enemy then
+        cast.t=cast.t+dt
+        cast.palm,cast.yaw=palm,self.heading
+        if cast.t>=CAST_WINDUP and cast.t<CAST_WINDUP+CAST_CHANNEL then
+            local due=math.floor((cast.t-CAST_WINDUP)/CAST_SPAWN)+1
+            while cast.spawned<due do self:SpawnFromCircle(cast,enemy) end
+        end
+        if cast.t>=CAST_WINDUP+CAST_CHANNEL+CAST_RELEASE then
+            -- 交给特效做收尾爆开；逻辑上这一轮结束。
+            cast.done=true
+            self.cast,self.cooldown=nil,2.4+rand(self)*.8
+        end
+    elseif cast then
+        self:StopCast()
+        cast.broken=true
     end
     self:Fly(dt)
-    self.ports.fx(dt,self.shots,casting and palm or nil,self.charge,self.heading)
+    self.ports.fx(dt,self.shots,cast)
 end
 
 return Companion

@@ -27,6 +27,7 @@ local _birdDoc ---@diagnostic disable-line: unused-local
 ---@class ButterflyFX
 ---@field node Node
 ---@field canvas ButterflyCanvas
+---@field circle ButterflyCanvas
 ---@field sand VoxelFXMotes
 ---@field stars VoxelFXMotes
 ---@field debris VoxelFXDebris
@@ -177,10 +178,11 @@ function FX.New(parent)
     local node=parent:CreateChild('LongnuButterflies')
     ---@type ButterflyFX
     local self=setmetatable({node=node,time=0.0,sandAcc=0.0},FX)
-    self.canvas=newCanvas(node,'ButterflyPixels',720)
-    self.sand=VoxelFX.Motes(node,'ButterflySand',320,'square',true)
-    self.stars=VoxelFX.Motes(node,'ButterflyStars',90,'star',true)
-    self.debris=VoxelFX.Debris(node,40,true)
+    self.canvas=newCanvas(node,'ButterflyPixels',1800)
+    self.circle=newCanvas(node,'CirclePixels',700)
+    self.sand=VoxelFX.Motes(node,'ButterflySand',900,'square',true)
+    self.stars=VoxelFX.Motes(node,'ButterflyStars',120,'star',true)
+    self.debris=VoxelFX.Debris(node,48,true)
     return self
 end
 
@@ -225,8 +227,8 @@ function FX:Impact(position,dir,hits)
         self.stars:Spawn{pos=position+(right*math.cos(a)+Vector3.UP*math.sin(a))*.12,vel=Vector3.UP*.35,
             life=.42,size=.05,colors=RAMP_CREAM,drag=2}
     end
-    if hits==1 then lilyRing(self.sand,position,right,Vector3.UP,.08,.62,.42,4,.026) end
-    if hits==4 then
+    if hits%6==1 then lilyRing(self.sand,position,right,Vector3.UP,.08,.62,.42,4,.026) end
+    if hits%6==4 then
         -- 最后几只叠上来：大一号的爆环和方块碎片
         lilyRing(self.sand,position,right,Vector3.UP,.12,.95,.5,5,.032)
         for k=1,8 do
@@ -243,75 +245,214 @@ function FX:Clear()
     self.stars:Clear()
     self.debris:Clear()
     flush(self.canvas)
+    flush(self.circle)
     self.node.enabled=false
 end
 
----@param palm Vector3
-local function chargeSigil(self,dt,palm,yaw,charge)
-    local a=math.rad(yaw)
-    local right,up=Vector3(math.cos(a),0,-math.sin(a)),Vector3.UP
-    local forward=Vector3(math.sin(a),0,math.cos(a))
-    local open=ease(charge/.4)
-    local center=palm+forward*.12
-    local r=.08+.20*open
-    local spin=self.time*2.6
-    for i=1,12 do
-        local t=spin+i*TAU/12
-        put(self.canvas,center+(right*math.cos(t)+up*math.sin(t))*r,.013,i%3==0 and INK.G or INK.R)
+-- ---------------------------------------------------------------- 施法法阵
+-- 脚下铺一个直径约 4 米的像素法阵：外圈刻度环 + 反转虚线环 + 六芒星 + 中心彼岸花。
+-- 起手 0.6 秒顺时针"画"出来，四周沙粒被吸进阵里；引导期阵边持续冒光点和火星，
+-- 每只蝴蝶从阵边飞出时炸一下；收尾时整圈向外冲击、方块崩飞；被打断则散成沙。
+local CIRCLE_R=2.1
+local DOT=.032
+
+---@param feet Vector3
+local function ringPoint(feet,r,a,lift)
+    return Vector3(feet.x+math.sin(a)*r,feet.y+(lift or .06),feet.z+math.cos(a)*r)
+end
+
+-- 两点之间按间距铺像素线；reveal<1 时只画前一段。
+---@param a Vector3
+---@param b Vector3
+local function pixelLine(canvas,a,b,step,size,color,reveal)
+    local d=b-a
+    local n=math.max(1,math.floor(d:Length()/step))
+    local m=math.floor(n*(reveal or 1))
+    for i=0,m do put(canvas,a+d*(i/n),size,color) end
+end
+
+function FX:DrawCircle(cast,open,glow)
+    local canvas,feet=self.circle,cast.feet
+    local spin=cast.spin+self.time*.35
+    local hot=glow>.5
+    -- 外圈刻度环：按 open 顺序点亮
+    local n=96
+    for i=0,math.floor(n*open)-1 do
+        local a=spin+i*TAU/n
+        local tick=i%8==0
+        put(canvas,ringPoint(feet,CIRCLE_R,a),tick and DOT*1.6 or DOT,tick and (hot and FLASH or INK.G) or INK.R)
+        if tick then put(canvas,ringPoint(feet,CIRCLE_R+.16,a),DOT*1.1,INK.G) end
     end
-    -- 内圈六瓣反向转，满蓄时变亮
-    for j=1,6 do
-        local t=-spin*1.3+j*TAU/6
-        local radial=right*math.cos(t)+up*math.sin(t)
-        for k=1,3 do
-            put(self.canvas,center+radial*(r*(.22+.2*k)),.011,charge>=.5 and INK.W or INK.R)
+    -- 内圈虚线环反向转
+    local inner=CIRCLE_R*.8
+    for i=0,math.floor(64*open)-1 do
+        if i%4~=3 then
+            local a=-spin*1.6+i*TAU/64
+            put(canvas,ringPoint(feet,inner,a),DOT*.8,i%4==0 and INK.G or INK.R)
         end
     end
-    -- 沙粒从身边螺旋汇聚到掌心
-    self.sandAcc=self.sandAcc+40*dt
-    while self.sandAcc>=1 do
-        self.sandAcc=self.sandAcc-1
-        local a0=self.time*7+self.sandAcc*3.1+math.random()*TAU
-        local r0,h0=.55+math.random()*.35,(math.random()-.4)*.7
-        local swirl=math.random()<.5 and 1 or -1
-        self.sand:Spawn{pos=center,life=.32,size=.016+.008*math.random(),
-            colors=math.random()<.3 and RAMP_GOLD or RAMP_RED,
-            fn=function(m,_,u)
-                local k=1-ease(u)
-                local ang=a0+swirl*u*2.4
-                m.pos=center+(right*math.cos(ang)+forward*math.sin(ang))*(r0*k)+Vector3.UP*(h0*k)
-            end}
+    -- 六芒星：两个三角，线从顶点往下一个顶点生长
+    local star=math.min(1,math.max(0,(open-.35)/.65))
+    if star>0 then
+        for tri_=0,1 do
+            for k=0,2 do
+                local a0=spin*.5+tri_*math.pi/3+k*TAU/3
+                local a1=a0+TAU/3
+                pixelLine(canvas,ringPoint(feet,inner,a0),ringPoint(feet,inner,a1),.1,DOT*.75,
+                    tri_==0 and INK.R or INK.G,star)
+            end
+        end
+    end
+    -- 中心彼岸花：六瓣向外卷，随引导亮度变白
+    local bloom=math.min(1,math.max(0,(open-.55)/.45))
+    if bloom>0 then
+        for j=1,6 do
+            local a=-spin*2+j*TAU/6
+            local axis=Vector3(math.sin(a),0,math.cos(a))
+            local side=Vector3(axis.z,0,-axis.x)
+            for k=1,6 do
+                local t=k/6*bloom
+                local p=feet+(axis*(t*.85)+side*(.28*t*t))*(CIRCLE_R*.5)+Vector3.UP*.07
+                put(canvas,p,DOT*(1.1-.3*t),k==6 and INK.W or (hot and INK.G or INK.R))
+            end
+        end
+        put(canvas,feet+Vector3.UP*.08,DOT*2,hot and FLASH or INK.G)
     end
 end
 
-function FX:Update(dt,shots,palm,charge,yaw)
+function FX:CircleFx(dt,cast)
+    local feet=cast.feet
+    local windup,channel=cast.windup or .6,cast.channel or 2.2
+    local t=cast.t
+    if not cast.started then
+        cast.started=true
+        cast.rise,cast.spark=0,0
+    end
+    if t<windup then
+        -- 起手：四周沙粒被吸进阵边
+        cast.rise=cast.rise+90*dt
+        while cast.rise>=1 do
+            cast.rise=cast.rise-1
+            local a=math.random()*TAU
+            local from=ringPoint(feet,CIRCLE_R+1.2+math.random()*1.2,a,.1+math.random()*1.4)
+            local to=ringPoint(feet,CIRCLE_R*(.6+.4*math.random()),a+.6,.08)
+            self.sand:Spawn{pos=from,life=.35,size=.022+.01*math.random(),
+                colors=math.random()<.35 and RAMP_GOLD or RAMP_RED,
+                fn=function(m,_,u) m.pos=from:Lerp(to,ease(u)) end}
+        end
+        self:DrawCircle(cast,ease(t/windup),0)
+        return
+    end
+    local glow=t<windup+channel and 1 or 0
+    if not cast.opened then
+        cast.opened=true
+        -- 阵成：一圈光点竖着冲起来
+        for i=0,47 do
+            local a=cast.spin+i*TAU/48
+            self.sand:Spawn{pos=ringPoint(feet,CIRCLE_R,a),vel=Vector3.UP*(3.2+(i%3)*.8),life=.45,
+                size=.034,colors=i%4==0 and RAMP_CREAM or RAMP_RED,drag=2.4}
+        end
+        for i=1,6 do
+            self.stars:Spawn{pos=feet+Vector3.UP*(.3+i*.25),vel=Vector3.UP*.6,life=.5,size=.08,colors=RAMP_CREAM}
+        end
+    end
+    -- 引导：阵边一直往上冒光点，中心一根像素光柱
+    cast.rise=cast.rise+70*dt
+    while cast.rise>=1 do
+        cast.rise=cast.rise-1
+        local a=math.random()*TAU
+        local edge=math.random()<.75
+        local p=edge and ringPoint(feet,CIRCLE_R*(.95+.1*math.random()),a) or
+            feet+Vector3(math.sin(a)*.25,.1,math.cos(a)*.25)
+        self.sand:Spawn{pos=p,vel=Vector3.UP*(edge and 1.4+math.random()*1.6 or 2.6+math.random()*1.4),
+            life=.55+math.random()*.3,size=edge and .022 or .03,
+            colors=edge and (math.random()<.3 and RAMP_GOLD or RAMP_RED) or RAMP_CREAM,drag=.8}
+    end
+    cast.spark=cast.spark+6*dt
+    while cast.spark>=1 do
+        cast.spark=cast.spark-1
+        local a=math.random()*TAU
+        self.stars:Spawn{pos=ringPoint(feet,CIRCLE_R*math.random(),a,.2),vel=Vector3.UP*.9,life=.5,size=.06,
+            colors=math.random()<.5 and RAMP_GOLD or RAMP_CREAM}
+    end
+    self:DrawCircle(cast,1,glow)
+end
+
+-- 收尾：整圈像素向外冲出 + 方块崩飞；被打断：阵上的像素原地散成沙。
+function FX:CircleEnd(cast)
+    local feet=cast.feet
+    if cast.broken then
+        for i=0,59 do
+            local a=cast.spin+i*TAU/60
+            self.sand:Spawn{pos=ringPoint(feet,CIRCLE_R*(i%2==0 and 1 or .8),a),
+                vel=Vector3(math.sin(a)*.3,.5+(i%4)*.15,math.cos(a)*.3),life=.5,size=.024,
+                colors=i%3==0 and RAMP_GOLD or RAMP_RED,drag=1.5}
+        end
+        return
+    end
+    for i=0,71 do
+        local a=cast.spin+i*TAU/72
+        local from=ringPoint(feet,CIRCLE_R,a)
+        local to=ringPoint(feet,CIRCLE_R*2.1,a,.25)
+        self.sand:Spawn{pos=from,life=.42,size=i%6==0 and .05 or .032,colors=i%6==0 and RAMP_CREAM or RAMP_RED,
+            fn=function(m,_,u) m.pos=from:Lerp(to,ease(u)) end}
+    end
+    lilyRing(self.sand,feet+Vector3.UP*.1,Vector3.RIGHT,Vector3.FORWARD,.2,CIRCLE_R*1.2,.55,7,.045)
+    for k=1,16 do
+        local a=k*TAU/16
+        local out=Vector3(math.sin(a),0,math.cos(a))
+        self.debris:Spawn{pos=ringPoint(feet,CIRCLE_R*.9,a,.15),vel=out*(2+.4*(k%3))+Vector3.UP*(3.2+.5*(k%4)),
+            size=.06+.015*(k%3),grav=9,spin=300,life=.7+.06*(k%3),color=k%2==0 and INK.G or INK.R,glow=.7}
+    end
+    for i=1,5 do
+        self.stars:Spawn{pos=feet+Vector3.UP*(.4+i*.35),vel=Vector3.UP*1.2,life=.55,size=.1,colors=RAMP_CREAM}
+    end
+end
+
+---@param cast table|nil
+function FX:Update(dt,shots,cast)
     self.time=self.time+dt
     local canvas=self.canvas
-    if palm and charge then chargeSigil(self,dt,palm,yaw,charge) else self.sandAcc=0 end
+    if cast and not cast.done and not cast.broken then self:CircleFx(dt,cast) end
+    if cast and (cast.done or cast.broken) and not cast.ended then
+        cast.ended=true
+        self:CircleEnd(cast)
+    end
     for _,shot in ipairs(shots) do ---@cast shot CompanionShot
         if shot.delay<=0 then
             local v=(shot.position-shot.previous) --[[@as Vector3]]
             local forward=v:Length()>1e-4 and v:Normalized() or Vector3.FORWARD
             local up=flightBasis(forward)
+            if not shot.flared then
+                -- 刚从阵边钻出来：脚下炸一小撮
+                shot.flared=true
+                for i=1,6 do
+                    local a=i*TAU/6
+                    self.sand:Spawn{pos=shot.position,vel=Vector3(math.sin(a)*1.2,1.1,math.cos(a)*1.2),
+                        life=.28,size=.026,colors=i%2==0 and RAMP_GOLD or RAMP_CREAM,drag=3}
+                end
+            end
             local fold=.15+.95*(.5+.5*math.sin(shot.age*30+shot.lane*1.7))
-            pixelButterfly(canvas,shot.position,forward,up,fold,.020,shot.age<.06)
-            -- 每飞过 ~9cm 撒一颗沙
+            pixelButterfly(canvas,shot.position,forward,up,fold,.024,shot.age<.06)
+            -- 每飞过 ~8cm 撒一颗沙
             shot.carry=(shot.carry or 0)+v:Length()
-            while shot.carry>=.09 do
-                shot.carry=shot.carry-.09
+            while shot.carry>=.08 do
+                shot.carry=shot.carry-.08
                 shot.grain=(shot.grain or 0)+1
                 local g=shot.grain
                 self.sand:Spawn{pos=shot.position-forward*(.06+shot.carry)+up*(.03*math.sin(g*2.4)),
-                    vel=up*.25-forward*.3,life=.26+.04*(g%3),size=g%4==0 and .026 or .017,
+                    vel=up*.25-forward*.3,life=.30+.05*(g%3),size=g%4==0 and .03 or .019,
                     colors=g%3==0 and RAMP_GOLD or RAMP_RED,drag=2.2}
             end
         end
     end
     flush(canvas)
+    flush(self.circle)
     self.sand:Update(dt)
     self.stars:Update(dt)
     self.debris:Update(dt)
-    self.node.enabled=canvas.prev>0 or self.sand:Count()>0 or self.stars:Count()>0 or #(self.debris.live --[[@as table]])>0
+    self.node.enabled=canvas.prev>0 or self.circle.prev>0 or self.sand:Count()>0 or self.stars:Count()>0
+        or #(self.debris.live --[[@as table]])>0
 end
 
 -- ---------------------------------------------------------------- 护盾蝴蝶

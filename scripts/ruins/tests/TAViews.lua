@@ -106,6 +106,10 @@ local VIEWS = {
         { name = "home_waterfall_top", stage = 0, hour = 12.5, pos = Vector3(HX - 11.7, HB + 7.5, -16.2), look = Vector3(HX - 11.7, HB - .5, -17.4) },
         { name = "home_waterfall_night", stage = 0, hour = 21.5, pos = Vector3(HX - 22, HB - 3.5, -29), look = Vector3(HX - 11.7, HB - 3.8, -17.5) },
     },
+    treefall = {
+        -- 只看神木出岛落水：从悬崖外侧下方看整片水帘。
+        { name = "tree_fall_close", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(34, -3, -70), lookOffset = Vector3(22, -6, -52), stage = 0, hour = 13 },
+    },
     treewater = {
         -- 神木水渠：锚在水渠节点上取相对位置，先俯视定位，再切出岛落水的近景。
         { name = "tree_water_aerial", nomi = true, at = Vector3(-702, 8, -30), anchor = "TreeSpring", offset = Vector3(0, 78, -16), lookOffset = Vector3(0, -78, -16), stage = 0, hour = 13 },
