@@ -23,12 +23,10 @@ local window = 156
 local cedarPost, oakPlankZ, cedarBeamZ = 157,158,159
 local WATER_LEVEL = -.375
 local WATER_VIEW = 0x10000000
--- 瀑布：水道两壁之间的净宽、底端高度、下坠时向外倾出的距离，以及帘顶压到
--- 岸线之外的距离。崖口是按 0.5 米整格生成的，实际石块会探出解析岸线小半格。
+-- 瀑布：水道两壁之间的净宽、底端高度、下坠时向外倾出的距离，以及帘顶相对
+-- 解析岸线外移的距离（贴岸线就和崖口方块打架，外移一点让水帘整片在石块之前）。
 local FALL_LEFT, FALL_RIGHT = -13.375, -10.125
-local FALL_BOTTOM, FALL_LEAN, FALL_CREST = -9.4, .55, .45
--- 唇带从帘顶回到水道内侧这么远，和潭面最后一格水重叠，唇口不会露出干河床。
-local FALL_INNER = .60
+local FALL_BOTTOM, FALL_LEAN, FALL_CREST = -9.4, .55, .15
 local MIRROR_VIEW = 0x08000000
 -- The mirror keeps direct sun lighting but must not prepare the sun shadow map.
 -- The generated Lua metadata leaves this enum nil; UrhoXRuntime registers 2.
@@ -1526,39 +1524,26 @@ local function water(scene)
     local function waterfall()
         -- 横向一格 0.25 米（3.25 米 = 13 格），和体素网格对齐，水股才不会被切碎。
         local columns,rows=13,10
-        local xs,zs={},{}
+        local xs={}
+        -- 岸线取各列中最外的一点：帘顶是一条直边，挂在整排石块之外。
         local outer=math.huge
         for i=0,columns do
             local x=FALL_LEFT+(FALL_RIGHT-FALL_LEFT)*i/columns
-            xs[i],zs[i]=x,shorelineZ(x) or -17
-            outer=math.min(outer,zs[i])
+            xs[i]=x
+            outer=math.min(outer,shorelineZ(x) or -17)
         end
-        -- 相邻列取平均，抹掉岸线分段的锯齿；上沿仍然跟着真实岸形走。
-        for i=1,columns-1 do zs[i]=(zs[i-1]+zs[i]*2+zs[i+1])*.25 end
         local lipY=WATER_LEVEL+.01
         local height=lipY-FALL_BOTTOM
         local centre=(FALL_LEFT+FALL_RIGHT)*.5
-        -- 帘顶统一压到最外沿之外：贴解析岸线的话，探出来的石块会把上半截水帘挡成梳齿。
+        -- 帘顶略微压到最外沿之外：贴解析岸线的话，探出来的石块会在帘顶挡出一排梳齿。
         local crestZ=outer-FALL_CREST
         local function spread(x,t) return centre+(x-centre)*(1+.075*t) end
-        local function put(x,y,z,u,v,slope,flat,pool)
+        local function put(x,y,z,u,v,slope)
             g:DefineVertex(Vector3(x,y,z))
             -- 帘面外倾时法线跟着抬起，落底那段才吃得到顶光。
-            g:DefineNormal(flat and Vector3(0,1,0) or Vector3(0,slope,-1):Normalized())
+            g:DefineNormal(Vector3(0,slope,-1):Normalized())
             g:DefineTexCoord(Vector2(u,v))
-            -- R 通道区分潭面水和落水帘：唇带按潭面着色，才不会在崖口糊成一块白板。
-            g:DefineColor(Color(pool and 0 or 1,0,0,1))
-        end
-        -- 唇带：水面从水道里一路铺到帘顶外沿，水是整片翻出去的，不是从石头缝里漏。
-        for i=0,columns-1 do
-            local u0,u1=i/columns,(i+1)/columns
-            local w0,w1=zs[i]-FALL_INNER,zs[i+1]-FALL_INNER
-            put(xs[i],lipY,w0,u0,0,0,true,true)
-            put(xs[i+1],lipY,w1,u1,0,0,true,true)
-            put(xs[i+1],lipY,crestZ,u1,0,0,true,true)
-            put(xs[i],lipY,w0,u0,0,0,true,true)
-            put(xs[i+1],lipY,crestZ,u1,0,0,true,true)
-            put(xs[i],lipY,crestZ,u0,0,0,true,true)
+            g:DefineColor(Color(1,0,0,1))
         end
         -- 自由落体的抛物线：越往下越往外倾，整条帘子有弧度，不是一块斜板。
         for j=0,rows-1 do
