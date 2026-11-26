@@ -65,6 +65,13 @@ function Rig.CleanMaterial(world)
         end
     end
     mat:SetTechnique(0, t2)
+    if GetPlatform() == "Android" then
+        -- Keep the voxel palette shader stages on the same GLES compiler path.
+        -- The precompiled vertex stage and the runtime pixel stage can disagree on varyings.
+        local cacheDefine = " DRAGON_VOXEL_GLES_LINK_FIX"
+        mat:SetVertexShaderDefines(mat:GetVertexShaderDefines() .. cacheDefine)
+        mat:SetPixelShaderDefines(mat:GetPixelShaderDefines() .. cacheDefine)
+    end
     return mat
 end
 
