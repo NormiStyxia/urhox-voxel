@@ -172,8 +172,11 @@ void fragment() {
     ALBEDO=mix(ALBEDO,vec3(.80,.91,.91),die*.50);
     // Opaque scene colour already includes Zone fog; the Forward mirror fogs
     // its own shore geometry. Fogging this composite would haze both twice.
+    // 落水拿不到 IBL / 反射时会被直射光判成全黑，看着像瀑布消失了：
+    // 叠一层随水色走的自发光，任何时段都能读出水体。
+    vec3 fallGlow=fallColor*.42+vec3(.03,.05,.055);
     EMISSION=texture(scene_color,bend).rgb*transmit*(1.0-fres)*(1.0-cascade)*(1.0-.65*foam)
-        +vec3(.012,.024,.026)*isFall;
+        +isFall*(fallGlow*.95+foam*.22);
     // PBR supplies the moving sun, moon and local fire highlights in their
     // actual light colours. Small differences in facet roughness break up the path.
     ROUGHNESS=mix(.12+.045*wind.x+.035*crest,.29,cascade); METALLIC=0.0; SPECULAR=mix(.25,.48,cascade);
@@ -182,6 +185,4 @@ void fragment() {
     float fallAlpha=(.88+.12*sheetNoise)*fallEdges*(1.0-die);
     fallAlpha=max(fallAlpha,.96*fall_foam*fallEdges*(1.0-die));
     ALPHA=mix(mix(1.0,.55+.19*strands,cascade),fallAlpha,isFall);
-    // DEBUG：把水渠落水画成实心洋红，确认几何位置。
-    if (stream && isFall>0.5) { ALBEDO=vec3(1.0,0.05,0.9); ALPHA=1.0; EMISSION=vec3(0.3,0.0,0.25); }
 }

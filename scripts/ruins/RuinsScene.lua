@@ -746,7 +746,11 @@ function Follower.attach()
     TouchControls.longnuPanel=M.longnuPanel
 end
 function Follower.close()
-    if M.longnuPanel then M.longnuPanel:Close() end
+    local panel=M.longnuPanel
+    if not panel then return end
+    -- Aggro (每秒)/受击都会调用；面板未打开时不能重放 changed(false) 的整套输入重置，
+    -- 否则 TouchControls.Cancel→combatMoves_:Cancel 与 combatInputBlocked 会反复打断拉弓/蓄力。
+    if panel.open then panel:Close() else panel.contact,panel.morphRequested=nil,nil end
 end
 
 function Training.openChanged(open)
@@ -2055,6 +2059,9 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
             local keyPress=input:GetKeyPress(KEY_SHIFT)
             if M.fakePress and M.fakePress[KEY_SHIFT] then keyPress=true;M.fakePress[KEY_SHIFT]=nil end
             TouchInput.SampleRun(controls,keyHeld)
+            -- SampleRun 恒给 runIntent=true，起步即触发 foot_ start 端口清零法器蓄力：
+            -- 蓄力中只允许真正的冲刺(Shift/冲键)打断，普通走动不进入奔跑态。
+            if caster_.charging and not controls.sprintIntent then controls.runIntent=false end
             controls.cancelled=(keyHeld or keyPress) and input:GetKeyDown(KEY_F9) -- debug chord consumes gesture first
             controls.axis=axis
             controls.jump=allowed and not combatInputBlocked and Press(KEY_SPACE)
