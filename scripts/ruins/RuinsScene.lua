@@ -387,6 +387,9 @@ local function SetupDragon()
         nomi_.cc:Teleport(pos + Vector3(0, 0.2, 0))
         nomi_.node.rotation = Quaternion(nomi_.yaw, Vector3.UP)
         M.mounted = false
+        -- 龙息仍按住的左键/1 不能落地后直接变成碎时蓄力或攻击：等松开再接收。
+        combatInputBlocked=true
+        caster_.charging,caster_.charge=false,0
         if M.companion then M.companion.RequestForm('human') end
     end
     M.ride = ride
