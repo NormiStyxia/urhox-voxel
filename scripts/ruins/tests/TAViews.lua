@@ -161,7 +161,11 @@ local function Apply(v)
     if v.anchor then
         local n = game.scene:GetChild(v.anchor, true)
         if n then
-            local p = n.worldPosition
+            local p = n:GetWorldPosition()
+            if not v._logged then
+                v._logged = true
+                print(string.format("TAViews: anchor %s at (%.1f, %.1f, %.1f)", v.anchor, p.x, p.y, p.z))
+            end
             cn.worldPosition = p + v.offset
             cn:LookAt(p + v.lookOffset, Vector3.UP)
             return
