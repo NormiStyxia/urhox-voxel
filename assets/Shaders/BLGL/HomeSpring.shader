@@ -88,8 +88,9 @@ void fragment() {
         float adv=flow_uv.y*1.15+TIME*1.7;
         strands=.5+.5*sin(flow_uv.x*2.6+sin(flow_uv.x*1.1+adv*.25)*.7+adv);
     }
-    // 落差：家园水帘来自 uniform，水渠落水来自顶点色 B（单位 1/12 米）。
-    float dropH = stream ? max(COLOR.b*12.0,0.5) : max(fall_height,0.5);
+    // 落差：家园水帘来自 uniform，水渠落水来自顶点色 B（单位 1/12 米）。取两者较大值，
+    // 顶点色没写进来时也还能按默认落差算，不会把 alpha 乘成 0。
+    float dropH = max(COLOR.b*12.0, max(fall_height,0.5));
     // 水帘：UV.y 是从唇口量起的垂直米数。
     // 纹理按体素格子量化——横向 13 列（0.25 米一格），纵向 0.25 米一格往下滚，
     // 这样水幕是一格一格落下的水，而不是一整块透出崖壁的玻璃。
@@ -98,9 +99,10 @@ void fragment() {
     float flow=flow_uv.y*.9+TIME*2.6;
     float laneA=sin(cellX*2.1+sin(cellX*.48+flow*.25)*1.2+flow*1.9);
     float laneB=sin(cellX*4.7-flow*3.1);
-    // 只有归一化 UV 的水帘才需要横向收边；米制 UV 求这个会把 alpha 直接乘成 0。
+    // 只有归一化 UV（0~1）的水帘才需要横向收边；米制 UV 求这个会把 alpha 乘成 0。
     float fallEdges=1.0;
-    if (!stream) fallEdges=smoothstep(0.0,0.035,flow_uv.x)*(1.0-smoothstep(0.965,1.0,flow_uv.x));
+    if (flow_uv.x>=0.0 && flow_uv.x<=1.0)
+        fallEdges=smoothstep(0.0,0.035,flow_uv.x)*(1.0-smoothstep(0.965,1.0,flow_uv.x));
     float col=floor(cellX);
     float colRand=fract(sin(col*78.233+1.7)*43758.5453);
     float scroll=flow_uv.y*4.0-TIME*3.2;
@@ -173,8 +175,8 @@ void fragment() {
     // Opaque scene colour already includes Zone fog; the Forward mirror fogs
     // its own shore geometry. Fogging this composite would haze both twice.
     // 落水拿不到 IBL / 反射时会被直射光判成全黑，看着像瀑布消失了：
-    // 水渠落水自带一层强自发光；家园成群的水帘有天空光，只补一点底。
-    vec3 fallGlow=fallColor*(stream ? 1.35 : .42)+vec3(.04,.06,.065);
+    // 水渠落水（顶点色带落差）自带一层强自发光；家园水帘有天空光，只补一点底。
+    vec3 fallGlow=fallColor*((COLOR.b>0.01) ? 1.35 : .42)+vec3(.04,.06,.065);
     EMISSION=texture(scene_color,bend).rgb*transmit*(1.0-fres)*(1.0-cascade)*(1.0-.65*foam)
         +isFall*(fallGlow+foam*.22);
     // PBR supplies the moving sun, moon and local fire highlights in their
