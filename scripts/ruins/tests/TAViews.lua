@@ -98,10 +98,19 @@ local VIEWS = {
         { name = "home_stone_night", stage = 0, hour = 21.5, pos = Vector3(HX + 5.6, HB + 3.9, -10.5), look = Vector3(HX + 2, HB + 2.2, -8.1) },
     },
     waterfall = {
-        -- 水道南口的瀑布：侧下方看整条水帘，再回到唇口看落水衔接。
+        -- 水道南口的瀑布：正前方看上下对齐，侧下方看整条水帘，再回到唇口看落水衔接。
+        { name = "home_waterfall_front", stage = 0, hour = 12 + 40 / 60, pos = Vector3(HX - 11.7, HB - 3.0, -31), look = Vector3(HX - 11.7, HB - 3.9, -17.5) },
         { name = "home_waterfall_side", stage = 0, hour = 13, pos = Vector3(HX - 22, HB - 3.5, -29), look = Vector3(HX - 11.7, HB - 3.8, -17.5) },
-        { name = "home_waterfall_lip", stage = 0, hour = 12 + 19 / 60, pos = Vector3(HX - 7.4, HB + 2.0, -10.2), look = Vector3(HX - 11.7, HB - 4.2, -18.2) },
+        { name = "home_waterfall_lip", stage = 0, hour = 12 + 19 / 60, pos = Vector3(HX - 13.6, HB + 1.5, -21.5), look = Vector3(HX - 11.7, HB - .4, -17.6) },
+        { name = "home_waterfall_crest", stage = 0, hour = 12.5, pos = Vector3(HX - 11.7, HB - .05, -22.6), look = Vector3(HX - 11.7, HB - .55, -17.4) },
+        { name = "home_waterfall_top", stage = 0, hour = 12.5, pos = Vector3(HX - 11.7, HB + 7.5, -16.2), look = Vector3(HX - 11.7, HB - .5, -17.4) },
         { name = "home_waterfall_night", stage = 0, hour = 21.5, pos = Vector3(HX - 22, HB - 3.5, -29), look = Vector3(HX - 11.7, HB - 3.8, -17.5) },
+    },
+    treewater = {
+        -- 神木水渠：锚在水渠节点上取相对位置，先俯视定位，再切出岛落水的近景。
+        { name = "tree_water_aerial", nomi = true, at = Vector3(-702, 8, -30), anchor = "TreeSpring", offset = Vector3(0, 78, -16), lookOffset = Vector3(0, -78, -16), stage = 0, hour = 13 },
+        { name = "tree_water_fall", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(34, -3, -70), lookOffset = Vector3(22, -6, -52), stage = 0, hour = 13 },
+        { name = "tree_water_channel", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(26, 9, -30), lookOffset = Vector3(18, 1, -42), stage = 0, hour = 13 },
     },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
@@ -148,6 +157,20 @@ local game
 
 local function Apply(v)
     local cn = game.nomiCtl:CameraNode()
+    -- 远端岛屿（神木）没有固定世界坐标可写死：锚到场景里的节点，再给相对偏移。
+    if v.anchor then
+        local n = game.scene:GetChild(v.anchor, true)
+        if n then
+            local p = n:GetWorldPosition()
+            if not v._logged then
+                v._logged = true
+                print(string.format("TAViews: anchor %s at (%.1f, %.1f, %.1f)", v.anchor, p.x, p.y, p.z))
+            end
+            cn.worldPosition = p + v.offset
+            cn:LookAt(p + v.lookOffset, Vector3.UP)
+            return
+        end
+    end
     cn.worldPosition = v.pos
     cn:LookAt(v.look, Vector3.UP)
 end
@@ -171,6 +194,17 @@ local function BuildHome()
     game.nomiCtl.cc:Teleport(Vector3(HX + 5, HB + 0.2, -12))
 end
 
+local treeBuilt = false
+local function BuildTree()
+    if treeBuilt then return end
+    treeBuilt = true
+    local Tree = require("ruins.TreeIsland")
+    -- 神木岛平时靠玩家位置流式加载，验证环境里直接同步建一次，省得等流式。
+    local ok, err = pcall(Tree.Build, game.world, game.scene, Tree.origin)
+    print("TAViews: tree built " .. tostring(ok) .. " " .. tostring(err))
+    game.nomiCtl.cc:Teleport(Vector3(-698, Tree.base + 2, -30))
+end
+
 function TAViews_PostUpdate(eventType, eventData)
     Ruins_HandlePostUpdate(eventType, eventData)
     frame = frame + 1
@@ -191,6 +225,7 @@ function TAViews_PostUpdate(eventType, eventData)
         v = views[index]
         if v == nil then return end
         if v.name:find("^home") or v.name:find("^house") then BuildHome() end
+        if v.name:find("^tree") then BuildTree() end
         wait = WAIT
         game.dayNight.lockHour = v.hour
         game.dayNight:SetHour(v.hour)
@@ -207,8 +242,11 @@ function TAViews_PostUpdate(eventType, eventData)
     if wait == 0 then pendingName = v.name end
 end
 
-V.atFrame(4, function()
+local armed = false
+local function Arm()
+    if armed then return true end
     game = _G["RUINS"]
+    if not game or not game.nomiCtl then return false end
     local Settings = require("ruins.GameSettings")
     Settings.Set("quality", "high")
     Settings.Set("volumetric", false)
@@ -219,4 +257,19 @@ V.atFrame(4, function()
     if root and root.SetVisible then root:SetVisible(false) end
     SubscribeToEvent("PostUpdate", "TAViews_PostUpdate")
     print("TAViews: armed set=" .. set .. " views=" .. #views)
+    armed = true
+    return true
+end
+-- 场景加载时长会随机器波动：用一个本地脚本节点Poll，等 RUINS 就绪再武装。
+-- 不能用 V.atFrame 只赌某一帧，也不能用全局 Update 订阅（会顶掉游戏自己的处理函数）。
+local bootstrap = Node()
+local poller = bootstrap:CreateScriptObject('LuaScriptObject')
+local waits = 0
+poller:SubscribeToEvent('Update', function()
+    waits = waits + 1
+    if Arm() then
+        bootstrap:Remove()
+    elseif waits % 120 == 0 then
+        print("TAViews: waiting for RUINS, updates=" .. waits)
+    end
 end)

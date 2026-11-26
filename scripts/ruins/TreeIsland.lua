@@ -510,10 +510,15 @@ local function streamSurface(ctx,scene)
         for _,v in ipairs({a,b,c,a,c,d}) do
             local _,_,bank=waterCourse(v.x,min(v.z,8))
             local edge=clamp((bank-.66)/.39)
-            g:DefineVertex(v); g:DefineNormal(n); g:DefineColor(Color(fall and 1 or 0,foam and .74 or .58*edge,0,1))
-            g:DefineTexCoord(Vector2(v.x,fall and v.y or v.z))
+            -- 落水用"离唇口的垂直米数"做 UV，落差写进 B 通道（1/12 米），
+            -- 着色器才知道泡沫带和末端化雾该落在哪里。
+            local drop=fall and clamp((a.y-v.y)/12,0,1) or 0
+            g:DefineVertex(v); g:DefineNormal(n)
+            g:DefineColor(Color(fall and 1 or 0,foam and .74 or .58*edge,drop,1))
+            g:DefineTexCoord(Vector2(v.x,fall and (a.y-v.y) or v.z))
         end
     end
+    local longX,longZ,longN,lowest=0,0,0,math.huge
     for _,c in ipairs(ctx.chunks) do
         if c.shader=="HomeSpring" then
             local v=c.volume
@@ -530,8 +535,14 @@ local function streamSurface(ctx,scene)
                         local h=level-.055
                         quad(Vector3(x,h,z),Vector3(x,h,z+.5),Vector3(x+.5,h,z+.5),Vector3(x+.5,h,z),false,lip)
                         if lip then
-                            local low=bed and lower-.055 or -11-2*Noise.Value2(x,2,81)
+                            -- 出岛的那一段用同一个底标高：旧实现底边跟着噪声上下走，
+                            -- 一格格错开，远看像一排齿。
+                            local low=bed and lower-.055 or -10.6
                             quad(Vector3(x,h,z),Vector3(x+.5,h,z),Vector3(x+.5,low,z-.35),Vector3(x,low,z-.35),true,true)
+                            if not bed then
+                                longX,longZ,longN=longX+x+.25,longZ+z,longN+1
+                                lowest=math.min(lowest,low)
+                            end
                         end
                     end
                 end
@@ -539,6 +550,15 @@ local function streamSurface(ctx,scene)
         end
     end
     g:Commit(); g.castShadows=false; g.viewMask=0x10000000
+    -- 出岛落水的白雾与水滴：和家园用同一套粒子，挂在同一节点下随场景回收。
+    if longN>0 then
+        local cascade=rawget(_G,'CascadeParticle')
+        local splash=cache:GetResource('CascadeParticleSystem','Effects/Water/WaterfallSplash.effect')
+        if cascade and splash and cascade.SpawnEmitterAttached then
+            cascade.SpawnEmitterAttached(splash,node,
+                Vector3(longX/longN,lowest+.15,longZ/longN-.35),Quaternion(),Vector3.ONE,false)
+        end
+    end
     local mat=surfaceFor(ctx,"cascade_sheet",.5)
     mat:SetShaderParameter("stream_frame",Variant(Vector4(o.x,o.y,o.z,2)))
     g:SetMaterial(mat)

@@ -80,15 +80,37 @@ void fragment() {
     }
     vec3 pool_normal=normalize(vec3(-slope.x,1.0,-slope.y));
     float strands=.5+.5*sin(flow_uv.x*9.0+sin(flow_uv.y*1.3+TIME*4.5));
-    // 水帘：UV.x 横跨水道宽度，UV.y 是从唇口量起的垂直米数。两套不同速度的
-    // 竖向条纹让水幕知道自己"在往下走"，而不是整片一起闪。
-    float fallT=clamp(flow_uv.y/max(fall_height,0.5),0.0,1.0);
+    // 河道水渠的 UV 是米制，家园水帘是归一化 UV：先统一换算成"0.25 米一格"的列号。
+    bool stream = stream_frame.w>0.5;
+    float cellX = stream ? flow_uv.x*4.0 : flow_uv.x*13.0;
+    if (stream) {
+        // 顺流方向的行进条纹：沿 z 推进、横跨 x 起伏，水面才像在流，而不是一块花斑。
+        float adv=flow_uv.y*1.15+TIME*1.7;
+        strands=.5+.5*sin(flow_uv.x*2.6+sin(flow_uv.x*1.1+adv*.25)*.7+adv);
+    }
+    // 落差：家园水帘来自 uniform，水渠落水来自顶点色 B（单位 1/12 米）。
+    float dropH = stream ? max(COLOR.b*12.0,0.5) : max(fall_height,0.5);
+    // 水帘：UV.y 是从唇口量起的垂直米数。
+    // 纹理按体素格子量化——横向 13 列（0.25 米一格），纵向 0.25 米一格往下滚，
+    // 这样水幕是一格一格落下的水，而不是一整块透出崖壁的玻璃。
+    float fallT=clamp(flow_uv.y/dropH,0.0,1.0);
     float isFall=step(0.5,cascade);
     float flow=flow_uv.y*.9+TIME*2.6;
-    float laneA=sin(flow_uv.x*27.0+sin(flow_uv.x*6.3+flow*.25)*1.2+flow*1.9);
-    float laneB=sin(flow_uv.x*61.0-flow*3.1);
-    float fallEdges=smoothstep(0.0,0.055,flow_uv.x)*(1.0-smoothstep(0.945,1.0,flow_uv.x));
-    float sheetNoise=clamp(.5+.30*laneA+.16*laneB,0.0,1.0);
+    float laneA=sin(cellX*2.1+sin(cellX*.48+flow*.25)*1.2+flow*1.9);
+    float laneB=sin(cellX*4.7-flow*3.1);
+    // 只有归一化 UV 的水帘才需要横向收边；米制 UV 求这个会把 alpha 直接乘成 0。
+    float fallEdges=1.0;
+    if (!stream) fallEdges=smoothstep(0.0,0.035,flow_uv.x)*(1.0-smoothstep(0.965,1.0,flow_uv.x));
+    float col=floor(cellX);
+    float colRand=fract(sin(col*78.233+1.7)*43758.5453);
+    float scroll=flow_uv.y*4.0-TIME*3.2;
+    float row=floor(scroll);
+    float band=fract(scroll);
+    float cellRand=fract(sin(col*37.71+row*19.19)*43758.5453);
+    // 每列水量不同：粗水股 + 行内明暗，再叠两层慢条纹，形成连续下落的竖向水线。
+    float streak=.60+.28*colRand+.12*cellRand;
+    streak*=.80+.20*smoothstep(0.0,.25,band)*(1.0-.30*smoothstep(.62,1.0,band));
+    float sheetNoise=clamp(streak+.10*laneA+.05*laneB,0.0,1.0);
     vec3 sheet=vec3(.12*(strands-.5),.06,-1.0);
     if (stream_frame.w>0.5) { sheet=NORMAL+vec3(.10*wind.x,.06,.10*wind.y); }
     else if (cascade>0.5) { sheet=normalize(NORMAL+vec3(.16*laneB,.05,0.0)); }
@@ -133,14 +155,21 @@ void fragment() {
     float crest=min(ripple.z,1.0);
     vec3 scatter=vec3(.025,.135,.119)*(1.0-transmit)*(1.0-fres)+vec3(.12,.24,.22)*crest;
     vec3 poolColor=mix(vec3(.11,.38,.40),vec3(.40,.67,.66),strands);
-    // 水帘比潭面亮一档：只透一层薄水，靠竖向条纹和上下口泡沫读出体积。
-    vec3 fallColor=mix(vec3(.22,.45,.47),vec3(.62,.81,.80),sheetNoise);
+    // 水帘比潭面亮一档：只透一层薄水，靠竖向水股和上下口泡沫读出体积。
+    vec3 fallColor=mix(vec3(.17,.44,.47),vec3(.70,.89,.89),sheetNoise);
     ALBEDO=mix(mix(scatter,poolColor,cascade),fallColor,isFall);
-    // 唇口薄白边 + 落底飞沫 + 独立泡沫面片。
-    float lipFoam=(1.0-smoothstep(0.015,0.085,fallT))*isFall;
-    float baseFoam=smoothstep(.82,.97,fallT)*isFall;
+    // 唇口薄白边（按米算，不受落差影响）+ 落底含气发白 + 独立泡沫面片。
+    float lipFoam=(1.0-smoothstep(0.0,.52,flow_uv.y))*isFall;
+    float aerated=smoothstep(.42,.90,fallT)*isFall;
+    float baseFoam=smoothstep(.72,.99,fallT)*(.45+.55*colRand)*isFall;
     float foam=clamp(foam_bank*smoothstep(.28,.78,strands+.14*wind.x)+lipFoam+baseFoam+fall_foam,0.0,1.0);
     ALBEDO=mix(ALBEDO,vec3(.72,.86,.85),foam*.82);
+    // 落底化雾：每列按自己的相位错开淡出高度，底边不会被切成一条水平直线。
+    // 只有落差够大才化雾——半米高的台坎整片淡掉就成了缺口。
+    float dieNoise=.55*colRand+.45*cellRand;
+    float fadeIn=dropH>2.5 ? 1.0-1.4/dropH : 2.0;
+    float die=smoothstep(fadeIn+.08*dieNoise,min(fadeIn+.22+.05*dieNoise,1.0),fallT)*isFall;
+    ALBEDO=mix(ALBEDO,vec3(.80,.91,.91),die*.50);
     // Opaque scene colour already includes Zone fog; the Forward mirror fogs
     // its own shore geometry. Fogging this composite would haze both twice.
     EMISSION=texture(scene_color,bend).rgb*transmit*(1.0-fres)*(1.0-cascade)*(1.0-.65*foam)
@@ -149,8 +178,8 @@ void fragment() {
     // actual light colours. Small differences in facet roughness break up the path.
     ROUGHNESS=mix(.12+.045*wind.x+.035*crest,.29,cascade); METALLIC=0.0; SPECULAR=mix(.25,.48,cascade);
     // 水帘横向收边、末端化雾；潭面保持原来的透明度曲线。
-    float fallAlpha=clamp(.52+.26*(sheetNoise-.5),.30,.78)*fallEdges;
-    fallAlpha*=1.0-.80*smoothstep(.86,1.0,fallT);
-    fallAlpha=max(fallAlpha,.86*fall_foam*fallEdges);
+    // 帘体要接近不透明：和潭面同一水体，透出去就会把崖壁的暗槽读成一排石头。
+    float fallAlpha=(.88+.12*sheetNoise)*fallEdges*(1.0-die);
+    fallAlpha=max(fallAlpha,.96*fall_foam*fallEdges*(1.0-die));
     ALPHA=mix(mix(1.0,.55+.19*strands,cascade),fallAlpha,isFall);
 }

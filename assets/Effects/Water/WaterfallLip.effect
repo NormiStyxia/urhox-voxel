@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 家园瀑布唇口：水越过石沿时被扯起的一层薄薄水汽，只在近处可见。 -->
+<!-- 家园瀑布唇口：水越过石沿时被扯起的一层薄薄水汽，贴着水帘顶端往下飘。 -->
 <ParticleSystem version="2" warmupTime="1.0" warmupTickRate="20" secondsBeforeInactive="0.5">
     <Emitter emitterName="LipMist">
         <Required material="Effects/Water/Mist.material" screenAlignment="Square" emitterDuration="1" emitterLoops="0"/>
         <Spawn>
-            <Rate type="Constant" constant="6"/>
+            <Rate type="Constant" constant="10"/>
         </Spawn>
         <Modules>
             <Module type="Lifetime"><Lifetime type="Uniform" min="0.5" max="0.95"/></Module>
-            <Module type="Location"><StartLocation type="Uniform" min="-1.6 -0.02 -0.10" max="1.6 0.06 0.10"/></Module>
-            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.22 0.12 -0.30" max="0.22 0.48 -0.10"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-1.6 -0.01 -0.08" max="1.6 0.05 0.10"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.20 0.05 -0.42" max="0.20 0.40 -0.16"/></Module>
             <Module type="AccelerationDrag"><DragCoefficientRaw type="Constant" constant="2.2"/></Module>
-            <Module type="Size"><StartSize type="Uniform" min="0.18 0.18 0.18" max="0.40 0.40 0.40"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.24 0.24 0.24" max="0.50 0.50 0.50"/></Module>
             <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="0.7 0.7 0.7"/><Point inVal="1" outVal="1.7 1.7 1.7"/></LifeMultiplier></Module>
             <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
             <Module type="ColorOverLife">
-                <ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.84 0.95 0.96"/></ColorOverLife>
-                <AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.2" outVal="0.24"/><Point inVal="1" outVal="0"/></AlphaOverLife>
+                <ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.86 0.96 0.97"/></ColorOverLife>
+                <AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.2" outVal="0.20"/><Point inVal="1" outVal="0"/></AlphaOverLife>
             </Module>
         </Modules>
     </Emitter>

@@ -1,23 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 家园瀑布落底：贴崖壁的白雾 + 向外抛洒的水滴。节点放在落点中心，循环播放。 -->
-<ParticleSystem version="2" warmupTime="1.2" warmupTickRate="20" secondsBeforeInactive="0.5">
+<!-- 家园瀑布落底：水帘在崖壁前化开的一团白雾 + 向外抛洒的水滴。节点放在落点中心，循环播放。 -->
+<ParticleSystem version="2" warmupTime="1.6" warmupTickRate="20" secondsBeforeInactive="0.5">
     <Emitter emitterName="Mist">
         <Required material="Effects/Water/Mist.material" screenAlignment="Square" emitterDuration="1" emitterLoops="0"/>
         <Spawn>
-            <Rate type="Constant" constant="16"/>
+            <Rate type="Constant" constant="30"/>
         </Spawn>
         <Modules>
-            <Module type="Lifetime"><Lifetime type="Uniform" min="1.5" max="2.6"/></Module>
-            <Module type="Location"><StartLocation type="Uniform" min="-1.6 -0.18 -0.30" max="1.6 0.16 0.30"/></Module>
-            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.55 0.35 -0.45" max="0.55 1.05 0.45"/></Module>
-            <Module type="AccelerationDrag"><DragCoefficientRaw type="Constant" constant="1.5"/></Module>
-            <Module type="Size"><StartSize type="Uniform" min="0.65 0.65 0.65" max="1.25 1.25 1.25"/></Module>
-            <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="0.55 0.55 0.55"/><Point inVal="0.45" outVal="1.0 1.0 1.0"/><Point inVal="1" outVal="1.65 1.65 1.65"/></LifeMultiplier></Module>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="1.8" max="3.0"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-1.9 -0.20 -0.45" max="1.9 0.12 0.45"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.45 0.10 -0.40" max="0.45 0.58 0.40"/></Module>
+            <Module type="AccelerationDrag"><DragCoefficientRaw type="Constant" constant="1.7"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="1.4 1.4 1.4" max="2.4 2.4 2.4"/></Module>
+            <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="0.45 0.45 0.45"/><Point inVal="0.5" outVal="1.0 1.0 1.0"/><Point inVal="1" outVal="1.55 1.55 1.55"/></LifeMultiplier></Module>
             <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
-            <Module type="RotationRate"><StartRotationRate type="Uniform" min="-18" max="18"/></Module>
+            <Module type="RotationRate"><StartRotationRate type="Uniform" min="-12" max="12"/></Module>
             <Module type="ColorOverLife">
-                <ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.80 0.92 0.94"/><Point inVal="1" outVal="0.62 0.78 0.82"/></ColorOverLife>
-                <AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.18" outVal="0.30"/><Point inVal="0.7" outVal="0.20"/><Point inVal="1" outVal="0"/></AlphaOverLife>
+                <ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.84 0.94 0.95"/><Point inVal="1" outVal="0.70 0.82 0.86"/></ColorOverLife>
+                <AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.22" outVal="0.14"/><Point inVal="0.62" outVal="0.09"/><Point inVal="1" outVal="0"/></AlphaOverLife>
+            </Module>
+        </Modules>
+    </Emitter>
+    <Emitter emitterName="Spray">
+        <Required material="Effects/Water/Mist.material" screenAlignment="Square" emitterDuration="1" emitterLoops="0"/>
+        <Spawn>
+            <Rate type="Constant" constant="10"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="0.9" max="1.6"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-1.5 -0.05 -0.22" max="1.5 0.05 0.22"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.9 0.05 -0.7" max="0.9 0.45 0.7"/></Module>
+            <Module type="AccelerationDrag"><DragCoefficientRaw type="Constant" constant="0.9"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.30 0.30 0.30" max="0.60 0.60 0.60"/></Module>
+            <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="0.6 0.6 0.6"/><Point inVal="1" outVal="1.5 1.5 1.5"/></LifeMultiplier></Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.86 0.95 0.96"/></ColorOverLife>
+                <AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0.18"/><Point inVal="0.55" outVal="0.12"/><Point inVal="1" outVal="0"/></AlphaOverLife>
             </Module>
         </Modules>
     </Emitter>
@@ -27,14 +45,14 @@
             <Rate type="Constant" constant="30"/>
         </Spawn>
         <Modules>
-            <Module type="Lifetime"><Lifetime type="Uniform" min="0.45" max="0.85"/></Module>
-            <Module type="Location"><StartLocation type="Uniform" min="-1.6 -0.05 -0.20" max="1.6 0.08 0.20"/></Module>
-            <Module type="Velocity"><StartVelocity type="Uniform" min="-1.5 1.1 -1.1" max="1.5 2.7 1.1"/></Module>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="0.45" max="0.9"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-1.7 -0.04 -0.24" max="1.7 0.10 0.24"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-1.7 1.2 -1.3" max="1.7 3.2 1.3"/></Module>
             <Module type="AccelerationConstant" acceleration="0 -9.8 0" alwaysInWorldSpace="true"></Module>
-            <Module type="Size"><StartSize type="Uniform" min="0.045 0.045 0.045" max="0.095 0.095 0.095"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.045 0.045 0.045" max="0.092 0.092 0.092"/></Module>
             <Module type="SizeMultiplyLife"><LifeMultiplier type="ConstantCurve"><Point inVal="0" outVal="1 1 1"/><Point inVal="0.75" outVal="1 1 1"/><Point inVal="1" outVal="0.2 0.2 0.2"/></LifeMultiplier></Module>
             <Module type="ColorOverLife">
-                <ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.86 0.97 1.00"/><Point inVal="1" outVal="0.70 0.88 0.94"/></ColorOverLife>
+                <ColorOverLife type="ConstantCurve"><Point inVal="0" outVal="0.88 0.97 1.00"/><Point inVal="1" outVal="0.72 0.88 0.94"/></ColorOverLife>
                 <AlphaOverLife type="ConstantCurve"><Point inVal="0" outVal="0"/><Point inVal="0.1" outVal="0.85"/><Point inVal="1" outVal="0"/></AlphaOverLife>
             </Module>
         </Modules>
