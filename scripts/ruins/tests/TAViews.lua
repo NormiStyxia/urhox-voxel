@@ -116,6 +116,12 @@ local VIEWS = {
         { name = "tree_water_step_night", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(20, 4.5, -18), lookOffset = Vector3(15, .8, -10), stage = 0, hour = 22 },
         { name = "tree_water_fall", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(34, -3, -70), lookOffset = Vector3(22, -6, -52), stage = 0, hour = 13 },
     },
+    treenight = {
+        -- 神木树屋夜景验收（岛原点 -720,6,0）：回廊仰视客栈（对应手机截图1）、正面客房楼、远景全岛。
+        { name = "tree_n_gallery", region = "tree", hour = 22, pos = Vector3(-733, 17.5, -21), look = Vector3(-719, 29, -2) },
+        { name = "tree_n_front", region = "tree", hour = 22, pos = Vector3(-718, 21, -42), look = Vector3(-720, 27, -6) },
+        { name = "tree_n_wide", region = "tree", hour = 22, pos = Vector3(-680, 30, -78), look = Vector3(-720, 26, 0) },
+    },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
         { name = "house_forge_n", stage = 3, hour = 21.5, pos = Vector3(HX - 15.5, HB + 2.2, -0.5), look = Vector3(HX - 19, HB + 1.2, 5.5) },
@@ -229,7 +235,11 @@ function TAViews_PostUpdate(eventType, eventData)
         v = views[index]
         if v == nil then return end
         if v.name:find("^home") or v.name:find("^house") then BuildHome() end
-        if v.name:find("^tree") then BuildTree() end
+        if v.region == "tree" then
+            -- 走游戏真实的进岛流程：建岛、暖光、萤火虫与每帧光照更新都和玩家一致。
+            if _G["RUINS"].region ~= "tree" then print("TAViews: travel tree", _G["RUINS"].TravelToRegion("tree")) end
+            game.nomiCtl.node:SetDeepEnabled(false)
+        elseif v.name:find("^tree") then BuildTree() end
         wait = WAIT
         game.dayNight.lockHour = v.hour
         game.dayNight:SetHour(v.hour)
