@@ -245,7 +245,7 @@ local OBJECTIVES = {
 
 local function RefreshObjective()
     if M.region=="home" then
-        HUD.SetObjective("家园小岛", "J 家园房屋　 G 锻造　 M 地图")
+        HUD.SetObjective("家园小岛", "U 摆家具　 J 家园房屋　 G 锻造　 M 地图")
         return
     end
     if M.trainingMode and (stage_=='gate' or stage_=='awake') then
@@ -337,7 +337,7 @@ local function SetupLighting()
 end
 
 local function GameplayInputAllowed()
-    return not Follower.open() and not Training.blocked() and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked() and not voidInputBlocked and not M.debugOn
+    return not (M.placement and M.placement.active) and not Follower.open() and not Training.blocked() and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked() and not voidInputBlocked and not M.debugOn
         and not TouchControls.IsBlocked() and input.focus and not input.minimized
         and (TouchInput.IsEnabled() or pointer:IsEnabled() or M.fake~=nil)
 end
@@ -1138,6 +1138,32 @@ local function TravelToRegion(region)
     end
     combatArrows_:Clear()
     M.region=region
+    if region=='home' then
+        if not M.placement then
+            M.placement=require('ruins.HomePlacement').New(world_,scene_,HomeIsland,{
+                available=function()
+                    return M.region=='home' and OnFoot() and not combatMoves_.dead and not CombatState.Engaged()
+                        and not voidInputBlocked and input.focus and not input.minimized and not M.debugOn
+                        and not WorldMap.IsOpen() and not Follower.open() and not ForgePanel.IsOpen()
+                        and not SettingsMenu.IsBlocked() and not WeaponWheel.IsBlocked() and not (M.housePanel and M.housePanel.open)
+                end,
+                occupants=function()
+                    local player,others=HomeIsland.GetHouseOccupants()
+                    if M.companion and M.companion.position then
+                        others[#others+1]={base=M.companion.position,radius=.36,height=1.7}
+                    end
+                    return player,others
+                end,
+                player=function() return nomi_:Position() end,
+                aim=function()
+                    local camera=nomi_:CameraNode()
+                    return world_:RaycastSingle(Ray(camera.worldPosition,camera.worldDirection),28,1)
+                end,
+                say=function(s) CombatHUD.Say(s,1.6) end,
+            })
+        end
+        M.placement:Restore()
+    elseif M.placement then M.placement:Exit() end
     M.dayNight:SetInnAmbient(region=="tree")
     RefreshObjective()
     TouchControls.Cancel()
@@ -1689,6 +1715,7 @@ end
 function Ruins_HandleKeyDown(eventType, eventData)
     local mapKey=eventData:GetInt('Key')
     local repeated=eventData:GetBool('Repeat')
+    if M.placement and M.placement:Key(mapKey,repeated) then return end
     if Follower.open() then M.longnuPanel:Key(mapKey,repeated);return end
     if mapKey==KEY_F3 and input:GetKeyDown(KEY_SHIFT) then
         if not repeated then
@@ -2020,6 +2047,7 @@ local function UpdateAim(presentation)
 end
 
 local function HandleSpells(dt, aim)
+    if M.placement and M.placement.active then caster_.charging,caster_.charge=false,0;return end
     if foot_ and foot_:IsSprinting() then
         caster_.charging,caster_.charge,caster_.castAnim=false,0,0
         TouchInput.CancelAction('shatter')
@@ -2823,6 +2851,12 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     -- 展示准星必须读取最终相机；不能把上一帧射线的结果画在当前帧视角。
     -- Update 的 aim 仍用于本帧技能输入，PostUpdate 再校准选中反馈与悬停材质。
     local aim=not M.mounted and UpdateAim() or {hit=false,far=nomi_:HandPos()+nomi_.node.worldDirection*60}
+    if M.region=='home' and M.placement then
+        M.placement:Update(dt)
+        if M.placement.active then
+            HUD.SetTarget((M.placement.hint or '')..'　← → 选家具　R 旋转　U 退出')
+        end
+    end
     Safe('Puzzles.Presentation',Puzzles.UpdatePresentation,dt)
     Safe('FX.Sigils',M.sigils.Update,M.sigils,dt,aim,nomi_:HandPos(),nomi_:CameraNode(),caster_,Spells.ShatterRadius(caster_.charge),not M.mounted and not M.debugOn and not Follower.open() and CombatState.CanUseTime(),CombatState.GetSelection()=='time')
     if combatMoves_ then Safe('HUD.Update',UpdateCombatHUD,cn,dt) end
@@ -2835,6 +2869,7 @@ function Ruins_HandlePostUpdate(eventType, eventData)
 end
 
 function M.Stop()
+    if M.placement then M.placement:Destroy(); M.placement=nil end
     Follower.close()
     M.longnuPanel,TouchControls.longnuPanel,HUD.companionPanel,Follower.port=nil,nil,nil,nil
     if M.companion then M.companion:Destroy(); M.companion=nil end

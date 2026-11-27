@@ -41,10 +41,14 @@ local builds,clears,pin,enemy,gateChecks=0,0,{},false,0
 local homePort=setmetatable({BeginBuild=function()builds=builds+1;return {Step=function()return true end} end},{__index=home})
 local treePort=setmetatable({Build=function() return {field={},water={}} end},{__index=tree})
 local M={region='ruins',SPAWN=spawn,ride={mode='free',wander={}},dragonAwake=true,ctrl={loco={},input={},Teleport=function(_,pos)pin=pos end}}
+-- Scene physics and on-disk furniture are exercised in home_furniture.lua.
+-- The map route still has to restore the layout on every successful arrival.
+local restores=0
+M.placement={Restore=function() restores=restores+1 end,Exit=noop,Key=function()return false end}
 M.dayNight={SetInnAmbient=function(self,on) self.innAmbient=on end}
 local env=setmetatable({M=M,HomeIsland=homePort,TreeIsland=treePort,Terrain=terrain,WorldMap=map,PixelDraw=draw,
    CombatSettings=require('ruins.GameSettings'),
-   HUD={root=root},RenderBudget={Apply=noop},TouchControls={Cancel=noop},pointer={SetBlocked=noop,Resume=noop,Release=noop},drag={},
+   HUD={root=root},RenderBudget={Apply=noop},TouchControls={Cancel=noop,Sync=noop},pointer={SetBlocked=noop,Resume=noop,Release=noop},drag={},
    nomi_=ctl,CombatState={Engaged=function()gateChecks=gateChecks+1;return enemy end},
    RefreshObjective=noop, combatArrows_={Clear=function()clears=clears+1 end},animPreview_={index=0},combatMoves_={},
    ForgePanel={IsOpen=function()return false end},SettingsMenu={IsBlocked=function()return false end},WeaponWheel={IsBlocked=function()return false end},TouchInput={IsEnabled=function()return false end}},{__index=_G})
@@ -162,7 +166,7 @@ mouse('Down',4,420,180);mouse('Move',4,484,204);mouse('Up',4,484,204);assert(vie
 print('PASS right-button pan without travel');checkEdge()
 x,y=location('home');enemy=true;click(x,y);assert(map.IsOpen() and builds==0);shot('04-gate');enemy=false
 local tx,ty=travelPoint();mouse('Down',1,tx,ty);assert(builds==0);mouse('Up',1,tx,ty);assert(map.IsOpen() and builds==1);env.step()
-assert(M.region=='home' and not map.IsOpen() and not held and pin.x==home.x+12);print('PASS rotated model click upon release, combat gate and asynchronous home arrival')
+assert(M.region=='home' and restores==1 and not map.IsOpen() and not held and pin.x==home.x+12);print('PASS rotated model click upon release, combat gate and asynchronous home arrival')
 press(KEY_M);now=now+.3;assert(held);shot('05-home');assert(not home.NearForge(ctl.safePos))
 -- Exercise the actual finger capture and release methods used by the raw Touch handlers.
 GetPlatform=function()return 'Web' end
@@ -227,7 +231,8 @@ local okTree, whyTree = env.TravelToRegion_test('tree')
 assert(okTree and M.dayNight.innAmbient and M.region=='tree' and pin.x==tree.x, 'travel to tree island must succeed')
 assert(terrain.tree.field==M.treeIsland.field)
 assert(pin.x==tree.x and pin.y==tree.base+2 and pin.z==tree.z-42)
-assert(ctl.safePos.x==pin.x and ctl.safePos.y==pin.y and ctl.safePos.z>pin.z+3 and ctl.safePos.z<pin.z+5.75)
+local entry=tree.EntrancePosition()
+assert(ctl.safePos.x==entry.x and ctl.safePos.y==entry.y and ctl.safePos.z==entry.z)
 assert(terrain.GroundHeight(pin.x,pin.z)==pin.y and terrain.IsSafeGround(pin.x,pin.y,pin.z))
 assert(not terrain.IsSafeGround(pin.x,tree.base+26,tree.z-25.5))
 -- From the real region entry, exercise the same key and touch callbacks used
