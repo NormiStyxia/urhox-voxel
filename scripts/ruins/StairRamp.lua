@@ -5,7 +5,6 @@
 -- 约定：from/to 是斜面「顶面」上的两点（世界坐标），平面之上的东西都能踩；
 -- 板厚只往下长，不改台面高度。
 local M = {}
-local V = Vector3
 
 ---@param world VoxelPhysicsWorld
 ---@param from Vector3 顶面起点
@@ -16,6 +15,7 @@ local V = Vector3
 ---@return VoxelVolume?
 function M.Create(world, from, to, halfWidth, thickness, lift)
     if world == nil then return nil end
+    local V=Vector3
     local up = lift or 0.02
     from = from + V(0, up, 0)
     to = to + V(0, up, 0)
@@ -37,6 +37,7 @@ function M.Create(world, from, to, halfWidth, thickness, lift)
     volume:GetGrid():FillBox(0, 0, 0, 0, 0, 0, true)
     -- 替身只负责接住脚步，永远不参与破坏/回滚/裁剪。
     volume.destructible, volume.evictable = false, false
+    volume.material=require("ruins.RuinsTerrain").HiddenMaterial()
     world:FinalizeVolume(volume)
     volume:SetCollisionBox(V(halfWidth * 2, thick, length), V.ZERO, rot)
     return volume

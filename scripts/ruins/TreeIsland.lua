@@ -31,7 +31,7 @@ local swatches = {
     {"jade",0x468dc0}, {"water",0x64c5da}, {"foam",0xbce9e7},
     {"leafDeep",0x47692d}, {"leafFern",0x668631}, {"leafGreen",0x8ba139},
     {"leafLime",0xb4b43e}, {"ochre",0xce9331}, {"gold",0xedb735}, {"lemon",0xf6d653},
-    {"blossom",0xcf81a3}, {"petal",0xf6c2cb}, {"litTimber",0xbe7032,.9},
+    {"blossom",0xcf81a3}, {"petal",0xf6c2cb}, {"litTimber",0x875734},
 }
 -- The private bank uses the same semantic slots as the home joinery and stonework.
 swatches[38]={"mat",0xaab180}
@@ -109,7 +109,7 @@ local function surfaceFor(ctx,name,size,yaw)
                 m:SetShaderParameter("cedar_along_x",Variant(alongX and 1 or 0))
                 m:SetShaderParameter("tree_surface",Variant(mode+0.0))
                 m:SetShaderParameter("home_stone_origin",Variant(ctx.origin))
-                m:SetShaderParameter("window_light",Variant(.94))
+                m:SetShaderParameter("window_light",Variant(0.0))
                 m:SetShaderParameter("masonry_mode",Variant(1.0))
                 m:SetShaderParameter("voxel_size",Variant(size))
             end
@@ -782,7 +782,7 @@ end
 local function stairTreadY(x,z,y)
     local r2=x*x+z*z
     if r2<STAIR_R_IN^2 or r2>=STAIR_R_OUT^2 then return nil end
-    local tier=floor((y-2)/6)
+    local tier=floor((y-2-stair(x,z))/6+.5)
     if tier<0 or tier>3 then return nil end
     return 2+tier*6+stair(x,z)
 end
@@ -1518,6 +1518,114 @@ end
 
 local function gateStep(z)
     return min(2,max(0,floor(abs(z+26)/.75)*.25))
+end
+
+-- Each board spans the walking width. Keep its tread sampler with the collider:
+-- several different landings lie above exactly the same patch of meadow.
+local function exteriorRamps(ctx)
+    local strips={}
+    local function place(ax,az,ay,bx,bz,by,width,tread,lift)
+        local dx,dz=bx-ax,bz-az
+        local run=sqrt(dx*dx+dz*dz)
+        local v=StairRamp.Create(ctx.world,ctx.origin+Vector3(ax,ay,az),
+            ctx.origin+Vector3(bx,by,bz),width,.25,lift or .025)
+        trackVolume(ctx,v)
+        ctx.stairRamps[#ctx.stairRamps+1]=v
+        strips[#strips+1]={x=ax,z=az,dx=dx/run,dz=dz/run,run=run,w=width,
+            low=min(ay,by)-.55,high=max(ay,by)+.55,tread=tread}
+    end
+    for _,p in ipairs(walks) do
+        if p.steps>0 then
+            local start=(p.run-p.steps*p.tread)*.5
+            -- Ascending steps rise at the leading edge. On descending runs
+            -- the highest edge of a tread is at its far end.
+            if p.b>p.a then start=start-p.tread end
+            local stop=start+p.steps*p.tread
+            place(p.x+p.dx*start,p.z+p.dz*start,p.a,p.x+p.dx*stop,p.z+p.dz*stop,p.b,2,
+                function(x,z)
+                    if p.steps>=12 then return pathHeight(p,x,z)+.018 end
+                    return pathHeight(p,(floor(x*4)+.5)/4,(floor(z*4)+.5)/4)
+                end,.072)
+        end
+    end
+    local function gate(_,z) return gateStep((floor(z*4)+.5)/4) end
+    place(0,-26,0,0,-32,2,3.25,gate)
+    place(0,-26,0,0,-20,2,3.25,gate)
+    place(0,-7.5,TEA_ENTRY,0,-19.5,TEA_ENTRY+6,2.5,function(_,z) return bridgeHeight(z) end)
+    for _,p in ipairs(PORCHES) do
+        local function localXZ(depth,offset)
+            if p.q==3 then return -depth,offset end
+            if p.q==1 then return depth,offset end
+            return 0,depth
+        end
+        local function tread(x,z)
+            local _,depth=axial(p.q,x,z)
+            return select(2,approach(p,(floor(depth*4)+.5)/4))
+        end
+        local count=(p.y-p.door)*4
+        local run=6.5*count/(count+1)
+        for k=0,7 do
+            local a,b=k/8,(k+1)/8
+            local d0,d1=7.25+run*a,7.25+run*b
+            local side,_,width=approach(p,(d0+d1)*.5)
+            local x,z=localXZ(d0,side)
+            local xx,zz=localXZ(d1,side)
+            place(x,z,p.door+(p.y-p.door)*a,xx,zz,p.door+(p.y-p.door)*b,width,tread,.075)
+        end
+    end
+    -- Tangent segments keep the plane horizontal across each radial tread.
+    -- A small angular overlap closes the wedge on the outside of each bend.
+    local function arc(start,t0,t1,count,radius,height,tread)
+        for k=0,count-1 do
+            local a=t0+(t1-t0)*k/count
+            local b=t0+(t1-t0)*(k+1)/count
+            local mid=(a+b)*.5
+            local angle=start+mid*pi/2
+            local r=radius(mid)
+            local half=(r+2.25)*math.tan((b-a)*pi/4)
+            local x,z=r*sin(angle),-r*cos(angle)
+            local dx,dz=half*cos(angle),half*sin(angle)
+            local ext=(half/r)/ (pi/2)
+            place(x-dx,z-dz,height(mid-ext),x+dx,z+dz,height(mid+ext),2.25,tread,.07)
+        end
+    end
+    local function summitTread(x,z)
+        local t=math.atan(x,-z)/(pi/2)
+        return ARENA_Y-6+.25*min(24,floor(clamp((t-.18)/.60)*25))+.018
+    end
+    arc(0,.18,.18+.60*24/25,16,summitRadius,function(t)
+        return ARENA_Y-6+6*clamp((t-.18)/(.60*24/25))
+    end,summitTread)
+    local function galleryTread(x,z) return galleryHeight(x,z,1+math.atan(x,-z)/(pi/2)) end
+    -- Centre and edges of this crescent meet two transverse flights. Split
+    -- the width into lanes so each ramp follows that lane's landing height.
+    for band=-1,1 do
+        local radius=10.75+1.5*band
+        for k=0,19 do
+            local function point(t)
+                local angle=(t-1)*pi/2
+                local x,z=radius*sin(angle),-radius*cos(angle)
+                return x,z,galleryHeight(x,z,t)
+            end
+            local x,z,h=point(k/20)
+            local xx,zz,h1=point((k+1)/20)
+            place(x,z,h,xx,zz,h1,.78,galleryTread,.14)
+        end
+    end
+    return function(x,z,y)
+        local best,gap
+        for _,s in ipairs(strips) do
+            if y>=s.low and y<=s.high then
+                local dx,dz=x-s.x,z-s.z
+                local t=dx*s.dx+dz*s.dz
+                if t>=-.001 and t<=s.run+.001 and abs(dx*s.dz-dz*s.dx)<=s.w then
+                    local h=s.tread(x,z)
+                    if h and abs(y-h)<(gap or .55) then best,gap=h,abs(y-h) end
+                end
+            end
+        end
+        return best
+    end
 end
 
 local function landing(ctx)
@@ -2314,37 +2422,6 @@ function M.UpdateLift(ctx,dt,player)
     if t==1 then l.stop,l.dest=l.dest,nil end
 end
 
-local function innLights(ctx,scene)
-    ctx.lights={}
-    local function spot(x,y,z,tx,ty,tz,reach,bounce)
-        local n=scene:CreateChild("SacredTreeUplight")
-        n.position=ctx.origin+Vector3(x,y,z)
-        n:SetWorldDirection(Vector3(tx-x,ty-y,tz-z):Normalized())
-        local l=n:CreateComponent("Light")
-        l.lightType=LIGHT_SPOT; l.fov=72; l.range=reach
-        l.color=Color(1,.62,.30); l.castShadows=false
-        l.drawDistance=150; l.fadeDistance=125; l.specularIntensity=.10
-        l.affectVolumetricFog=false; l.enabled=false
-        ctx.lights[#ctx.lights+1]=l
-        if bounce then
-            local frame=Variant(Vector4(x,y,z,reach))
-            for key,material in pairs(ctx.materials) do
-                if key:match("^RuinsVoxel/") then material:SetShaderParameter(bounce,frame) end
-            end
-        end
-    end
-    spot(-4,5.25,-16,0,8,-9,17)
-    spot(6,14,-14.5,2,22,-7,23)
-    for _,p in ipairs(PORCHES) do
-        local x,z=p.q==3 and -15 or p.q==1 and 15 or 0,p.q==2 and 16 or p.shift
-        spot(x,p.y-3,z,x*.55,p.y+6,z*.45,26)
-    end
-    spot(-20,20,-14,-12,30,-8,26,"inn_bounce_west")
-    spot(16,20,-13,10,32,-4,26,"inn_bounce_east")
-    spot(-3,7,-22,0,16,-9,22,"inn_bounce_gate")
-    spot(1,28,12,0,37,3,22)
-end
-
 function M.UpdateLight(ctx,dn)
     local day=floor(dn.day*64+.5)/64
     local night=floor(dn.nightK*64+.5)/64
@@ -2353,12 +2430,7 @@ function M.UpdateLight(ctx,dn)
     ctx.day,ctx.night,ctx.dusk=day,night,dusk
     ctx.leaves:SetShaderParameter("crown_night",Variant(night))
     ctx.ground:SetShaderParameter("meadow_sun",Variant(day*(1-night)))
-    local dark=clamp(.65*(1-day)+.35*night+.12*dusk)
-    for _,l in ipairs(ctx.lights) do
-        l.enabled=true
-        l.brightness=.32+4.9*dark
-    end
-    local glow=Variant(.23+.77*dark)
+    local glow=Variant(require("ruins.WarmLights").NightLevel(dn))
     for key,m in pairs(ctx.materials) do
         if key:match("^RuinsVoxel/") then m:SetShaderParameter("window_light",glow) end
     end
@@ -2450,6 +2522,7 @@ function M.Build(world,scene,origin,buildIds)
     roots(ctx)
     stairCollision(ctx)
     ctx.stairRamps=stairRamps(ctx)
+    local exteriorTread=exteriorRamps(ctx)
     trunk(ctx)
     liftWorks(ctx)
     exterior(ctx)
@@ -2469,16 +2542,15 @@ function M.Build(world,scene,origin,buildIds)
     corbels(ctx,scene)
     streamSurface(ctx,scene)
     gardens(ctx,scene)
-    innLights(ctx,scene)
     ctx.perch=ctx.origin+Vector3(0,PERCH_Y,PERCH_Z)
     ctx.entrance=ctx.origin+Vector3(0,PERCH_Y,ARRIVAL_Z)
     ctx.arena=ctx.origin+Vector3(0,ARENA_Y,0)
     -- 注册踏面查询：图上四层旋梯靠脚底高度分辨，坐标按本次构建的原点换算。
     StairAssist.Register("tree", function(x, z, y)
-        local localY = stairTreadY(x - ctx.origin.x, z - ctx.origin.z, y - ctx.origin.y)
-        if localY == nil then return nil end
-        local worldY = ctx.origin.y + localY
-        if abs(y - worldY) < 2.5 then return worldY end
+        local lx,lz,ly=x-ctx.origin.x,z-ctx.origin.z,y-ctx.origin.y
+        if abs(lx)>33 or lz< -34 or lz>16 then return nil end
+        local h=exteriorTread(lx,lz,ly) or stairTreadY(lx,lz,ly)
+        if h and abs(ly-h)<.55 then return ctx.origin.y+h end
         return nil
     end)
     ctx.buildIds=nil

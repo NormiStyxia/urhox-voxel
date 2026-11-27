@@ -35,9 +35,6 @@ uniform vec4 room_wick_1 = vec4(0.0);
 uniform vec4 room_wick_2 = vec4(0.0);
 uniform vec4 room_wick_3 = vec4(0.0);
 uniform vec3 room_flux = vec3(0.0);
-uniform vec4 inn_bounce_gate = vec4(0.0);
-uniform vec4 inn_bounce_west = vec4(0.0);
-uniform vec4 inn_bounce_east = vec4(0.0);
 // XYZ: world-space cross-section centre; W=1 only on private near-joint materials.
 uniform vec4 wood_center = vec4(0.0);
 // 可破坏体积被准星选中时的外轮廓光（碎时 = 红）
@@ -92,16 +89,6 @@ float home_pillar_occlusion(vec3 p, vec3 n, vec2 center, float foot, float neckY
         *(1.0-smoothstep(0.012,0.10,abs(p.y-1.75)));
     float support=(1.0-smoothstep(0.50,0.71,r))*(1.0-smoothstep(0.015,0.14,abs(p.y-neckY)));
     return max(floorContact*0.14,support*(1.0-smoothstep(0.1,0.7,n.y))*0.22);
-}
-
-// Broad reflected light above the three facade lantern banks. Their actual
-// spotlight positions and reach also delimit these indirect-light receivers.
-float inn_reflected_light(vec3 p, vec3 normal, vec4 lamp) {
-    vec3 d = p - lamp.xyz;
-    float distance2 = dot(d,d);
-    float falloff = 1.0 - smoothstep(.025,1.0,distance2/max(1.0,lamp.w*lamp.w));
-    float facing = max(0.0,dot(normal,-d*inversesqrt(max(.01,distance2))));
-    return falloff * smoothstep(-1.0,3.0,d.y) * (.22+.78*facing);
 }
 
 // Paper diffuses the interior wick. The ray samples a shallow depth behind
@@ -599,7 +586,7 @@ void fragment() {
             vec3 samplePos=behind-home_stone_origin;
             float lux=dot(room_flux,vec3(paper_lux(samplePos,n,room_wick_1),
                 paper_lux(samplePos,n,room_wick_2),paper_lux(samplePos,n,room_wick_3)));
-            emiK*=.011+1.9*lux;
+            emiK*=.011*window_light+1.9*lux;
             emi.rgb=mix(vec3(.80,.44,.22),vec3(1.0,.79,.43),smoothstep(.02,.48,lux));
         } else {
             emiK*=window_light*(.53+.47*room)*(.78+.22*facing);
@@ -617,16 +604,6 @@ void fragment() {
     // Dry limestone has no polish: halve the dielectric highlight on dressed stone.
     SPECULAR = dressed ? pbr.b*0.55 : pbr.b;
     EMISSION = srgb_to_linear(emi.rgb) * emiK * 16.0;
-    if (tree_surface > 0.5) {
-        // Skylight bounced from the meadow into deep eaves and the lower boughs.
-        EMISSION += base * vec3(.19,.155,.112) * (.80+.20*n.y);
-        if (window_light>.25 && (livingWood || (idx>=150.0 && idx<=152.0) || idx==157.0 || idx==158.0 || idx==17.0 || idx==18.0)) {
-            vec3 p=wp-home_stone_origin;
-            float light=max(inn_reflected_light(p,n,inn_bounce_gate),
-                        max(inn_reflected_light(p,n,inn_bounce_west),inn_reflected_light(p,n,inn_bounce_east)));
-            EMISSION += base*shade*vec3(2.8,1.55,.68)*light*(room_wick_1.w>0.0 ? .09 : 1.0)*smoothstep(.25,.96,window_light);
-        }
-    }
     vec4 charred = ruins_scorch(VERTEX, NORMAL);
     if (charred.a > 0.0) {
         ALBEDO = mix(ALBEDO, vec3(0.026, 0.011, 0.014), charred.a * 0.91);

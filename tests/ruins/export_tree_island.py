@@ -84,17 +84,6 @@ def export():
         "fixture_volumes": [],
         "fixture_palette": {},
         "warm_lamps": [],
-        "night_spotlights": [
-            {"position": xyz(light.node.position), "direction": xyz(light.node.direction),
-             "color": [light.color.r, light.color.g, light.color.b], "range": light.range,
-             "fov": light.fov, "brightness": light.brightness}
-            for light in ctx.lights.values()
-        ],
-        "night_wood_bounce": {
-            key: [value.x, value.y, value.z, value.w]
-            for key, value in ctx.materials["RuinsVoxel/corbels"].params.items()
-            if key.startswith("inn_bounce_")
-        },
         "textures": [{"path": "textures/GroundContactC.png", "encoding": "Linear RGB8. World height = base + (R + G / 256) * unit. B is footprint occlusion.",
                       "size": [int(frame.w), int(height_range.z)], "first_sample_xz": [frame.x, frame.y],
                       "sample_step_xz": [1 / frame.z, -1 / frame.z], "base": height_range.x, "unit": height_range.y}],
