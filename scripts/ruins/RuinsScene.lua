@@ -1140,6 +1140,8 @@ local function TravelToRegion(region)
     M.region=region
     M.dayNight:SetInnAmbient(region=="tree")
     RefreshObjective()
+    TouchControls.Cancel()
+    TouchControls.Sync()
     return true
 end
 local function AdvanceIslandTravel()
@@ -1159,7 +1161,10 @@ local function AdvanceIslandTravel()
         end
         local ok,why=TravelToRegion(region)
         if M.startup and M.startup.loading and M.startup.loading.IsActive() then M.startup.loading.Stop() end
-        if ok then WorldMap.Close() else WorldMap.SetNotice(why) end
+        WorldMap.Close()
+        TouchControls.Cancel()
+        TouchControls.Sync()
+        if not ok and why then WorldMap.SetNotice(why) end
     else
         if M.startup and M.startup.loading and M.startup.loading.IsActive() then
             M.startup.loading.Set('building', 0.65, '正在生成' .. (region == 'tree' and '苍翠神木' or '家园浮岛') .. '…')

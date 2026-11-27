@@ -2352,7 +2352,9 @@ function M.LandingPerchPosition()
 end
 
 function M.EntrancePosition()
-    return Vector3(M.x, M.base + 2.0, M.z + ARRIVAL_Z)
+    local ez = -28.0
+    local ey = M.Height(M.x, M.z + ez) + 0.05
+    return Vector3(M.x, ey, M.z + ez)
 end
 
 function M.Contains(x, z)
@@ -2379,11 +2381,15 @@ function M.Safe(x, y, z)
     if lx^2+(lz-PERCH_Z)^2<PERCH_RADIUS^2 then
         return abs(y-(M.base+PERCH_Y))<.6
     end
+    -- 入口保护：山门石径落点
+    if lx*lx + (lz + 28.0)^2 < 16.0 then
+        return abs(y - M.Height(x, z)) < 1.5
+    end
     -- Check ground
     local edge = shore(lx, lz)
     if edge < 2.0 then return false end
     local h = M.Height(x, z)
-    return abs(y - h) < 0.6
+    return abs(y - h) < 0.8
 end
 
 -- The moving car and wheel have independent, pivoted visual grids. The car

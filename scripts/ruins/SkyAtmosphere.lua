@@ -243,7 +243,10 @@ function M:Update(dt,position,ground)
     self:ApplyFog()
     if self.clouds then self.clouds:Update(self.cloudStep,dn.day or 1,dn.dusk or 0,dn) end
     self.cloudStep=0
-    if self.shafts then self.shafts:Update(dn,true,self.realFog) end
+    if self.shafts then
+        local inRuins = position==nil or math.abs(position.x) < 200
+        self.shafts:Update(dn,inRuins,self.realFog)
+    end
     if self.motes then self.motes:Update(position,true,dn.day or 1) end
     if self.shadowActive then self:ApplyCloudShadow() end
 end

@@ -30,8 +30,8 @@ function M:Init(scene,count)
         local a = anchors[i]
         for plane=1,2 do
             local wx,wz = plane==1 and a[3] or 0,plane==2 and a[3] or 0
-            -- 岛面以上淡出；顶端朝南倾斜，根节点 yaw 跟随太阳方位。
-            local p = {Vector3(a[1]-wx,7,a[2]-wz),Vector3(a[1]+wx,7,a[2]+wz),
+            -- 岛面高空淡出；底端高于地面（18m），避免地面出现突兀的自发光光柱。
+            local p = {Vector3(a[1]-wx,18,a[2]-wz),Vector3(a[1]+wx,18,a[2]+wz),
                 Vector3(a[1]+wx*0.5,52,a[2]+wz*0.5-24),Vector3(a[1]-wx*0.5,52,a[2]-wz*0.5-24)}
             local uv = {Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,1)}
             for _,k in ipairs(order) do

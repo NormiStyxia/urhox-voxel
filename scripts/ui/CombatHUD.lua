@@ -1,5 +1,6 @@
 -- Rendered by RuinsHUD's pointer-transparent UI.Panel, in the same DPR space.
 local Draw=require('ui.PixelDraw')
+local TouchInput=require('ui.TouchInput')
 local H={}
 -- Forge owns the visibility signal; the global survives module-cache key differences.
 local forgeHiddenLogged=false
@@ -224,25 +225,72 @@ function H.Render(vg,w,h,s,objective)
             Draw.Rect(vg,Draw.Snap(point.x*w)-size/2,Draw.Snap(point.y*h)-size/2,size,size,C.gold,rangeActive and 1 or .55)
         end
     end
-    local x,y=objective.x,objective.y+objective.h+6
-    local columns=math.min(5,math.max(1,math.floor((w-s.right-x-24)/32)))
-    local rows=math.ceil(10/columns)
-    local shake=moves.invuln>.76 and (math.floor(moves.age*30)%2==0 and 2 or -2) or 0
-    x=Draw.Snap(x+shake)
-    local padX,padY=10,8
-    local barW=columns*32
-    Draw.Frame(vg,x,y,barW+padX*2,rows*32+padY*2+10,{118,140,156},.94)
-    for i=1,10 do
-        local hp=moves.hp-(i-1)*10
-        local icon=hp>=10 and 'heart_16' or (hp>0 and 'heart_half_16' or 'heart_empty_16')
-        Draw.Image(vg,icon,x+padX+((i-1)%columns)*32,y+padY+math.floor((i-1)/columns)*32,1)
+    local isTouch = TouchInput.IsEnabled()
+    if isTouch then
+        -- 移动端现代紧凑设计：左上角头像 + 细致生命值条，彻底消除红心阵列的巨大占位
+        local hx,hy = Draw.Snap(s.left+16), Draw.Snap(s.top+14)
+        local shake=moves.invuln>.76 and (math.floor(moves.age*30)%2==0 and 2 or -2) or 0
+        hx = hx + shake
+        local radius = 16
+        local cx,cy = hx + radius, hy + radius
+
+        -- 头像底色与外圈金环
+        Draw.Rect(vg,cx-radius,cy-radius,radius*2,radius*2,C.deep,0.85)
+        nvgBeginPath(vg)
+        nvgCircle(vg,cx,cy,radius)
+        nvgStrokeColor(vg,nvgRGBA(C.gold[1],C.gold[2],C.gold[3],240))
+        nvgStrokeWidth(vg,1.5)
+        nvgStroke(vg)
+
+        -- 头像图标 (使用 longnu_portrait)
+        Draw.Image(vg,'longnu_portrait',cx-14,cy-14,1)
+
+        -- 头像右侧血条
+        local bx = hx + 38
+        local by = hy + 16
+        local bw = 110
+        local bh = 8
+
+        -- 上方角色名与血量文字
+        Draw.Text(vg,'诺米',bx+2,hy+6,10,C.paper)
+        local hpText = string.format('%d/%d', math.ceil(moves.hp), math.ceil(moves.maxHP))
+        Draw.Text(vg,hpText,bx+bw,hy+6,10,C.gold,NVG_ALIGN_RIGHT)
+
+        -- 血条底槽与边框
+        Draw.Rect(vg,bx-1,by-1,bw+2,bh+2,{56,74,92},0.95)
+        Draw.Rect(vg,bx,by,bw,bh,C.deep,0.90)
+
+        -- 延迟历史血量
+        local trail=trails[moves]
+        local trailW = Draw.Snap(bw*(trail and trail.shown or moves.hp)/moves.maxHP)
+        Draw.Rect(vg,bx,by,trailW,bh,HISTORY)
+
+        -- 当前血量（血量健康时为翡翠绿，低血量时为鲜红）
+        local hpRatio = math.max(0, math.min(1, moves.hp / moves.maxHP))
+        local curW = Draw.Snap(bw * hpRatio)
+        local hpColor = hpRatio > 0.25 and {72, 185, 108} or RED
+        Draw.Rect(vg,bx,by,curW,bh,hpColor)
+    else
+        local x,y=objective.x,objective.y+objective.h+6
+        local columns=math.min(5,math.max(1,math.floor((w-s.right-x-24)/32)))
+        local rows=math.ceil(10/columns)
+        local shake=moves.invuln>.76 and (math.floor(moves.age*30)%2==0 and 2 or -2) or 0
+        x=Draw.Snap(x+shake)
+        local padX,padY=10,8
+        local barW=columns*32
+        Draw.Frame(vg,x,y,barW+padX*2,rows*32+padY*2+10,{118,140,156},.94)
+        for i=1,10 do
+            local hp=moves.hp-(i-1)*10
+            local icon=hp>=10 and 'heart_16' or (hp>0 and 'heart_half_16' or 'heart_empty_16')
+            Draw.Image(vg,icon,x+padX+((i-1)%columns)*32,y+padY+math.floor((i-1)/columns)*32,1)
+        end
+        local trail=trails[moves]
+        local barY=y+padY+rows*32+2
+        Draw.Rect(vg,x+padX-1,barY-1,barW+2,6,{56,74,92})
+        Draw.Rect(vg,x+padX,barY,barW,4,C.deep)
+        Draw.Rect(vg,x+padX,barY,Draw.Snap(barW*(trail and trail.shown or moves.hp)/moves.maxHP),4,HISTORY)
+        Draw.Rect(vg,x+padX,barY,Draw.Snap(barW*moves.hp/moves.maxHP),4,RED)
     end
-    local trail=trails[moves]
-    local barY=y+padY+rows*32+2
-    Draw.Rect(vg,x+padX-1,barY-1,barW+2,6,{56,74,92})
-    Draw.Rect(vg,x+padX,barY,barW,4,C.deep)
-    Draw.Rect(vg,x+padX,barY,Draw.Snap(barW*(trail and trail.shown or moves.hp)/moves.maxHP),4,HISTORY)
-    Draw.Rect(vg,x+padX,barY,Draw.Snap(barW*moves.hp/moves.maxHP),4,RED)
     if moves.bowFullAt and moves.age-moves.bowFullAt>=0 and moves.age-moves.bowFullAt<.18
         and (moves.clip=='bow_hold' or moves.clip=='bow_draw') then
         Draw.Text(vg,'满蓄',Draw.Snap(w/2),Draw.Snap(h/2-34),12,C.gold,NVG_ALIGN_CENTER)

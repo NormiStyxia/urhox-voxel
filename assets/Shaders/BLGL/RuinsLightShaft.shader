@@ -9,6 +9,8 @@ void fragment() {
     float breath = 0.76 + 0.24 * sin(TIME * 0.15 + VERTEX.x * 0.09 + VERTEX.z * 0.05);
     // Broad travelling bands, anchored to world metres; no screen/depth/noise reads.
     float band = 0.78 + 0.22 * sin(VERTEX.x * 0.38 + VERTEX.z * 0.23 - TIME * 0.08);
+    // 远离地面淡出，避免贴地形成突兀的自发光竖直光柱
+    float groundFade = smoothstep(18.0, 30.0, VERTEX.y);
     ALBEDO = mix(vec3(1.0, 0.94, 0.72), vec3(1.0, 0.65, 0.28), dusk);
-    ALPHA = edge * edge * ends * nearFade * breath * band * strength * 0.035;
+    ALPHA = edge * edge * ends * nearFade * groundFade * breath * band * strength * 0.035;
 }
