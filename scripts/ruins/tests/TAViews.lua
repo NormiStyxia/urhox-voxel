@@ -122,6 +122,8 @@ local VIEWS = {
         { name = "tree_n_wide", region = "tree", hour = 22, pos = Vector3(-680, 30, -78), look = Vector3(-720, 26, 0) },
         -- 叶冠底部仰视（用户反馈棋盘格斑块的位置）
         { name = "tree_n_under", region = "tree", hour = 22, pos = Vector3(-706, 31, -30), look = Vector3(-718, 40, -8) },
+        -- 同机位白天：确认叶冠白天保持高饱和、高明度
+        { name = "tree_d_wide", region = "tree", hour = 13, pos = Vector3(-680, 30, -78), look = Vector3(-720, 26, 0) },
     },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
