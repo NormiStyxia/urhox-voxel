@@ -615,11 +615,14 @@ void fragment() {
         float nearB = exp(-max(rb - 7.0, 0.0) / 8.0);
         // 客房楼（y≈14..20）最浓，往上到树屋楼阁逐渐转冷；分三级：灯笼 → 暖晕 → 冷夜。
         float band = smoothstep(6.0, 13.0, qb.y) * (1.0 - smoothstep(22.0, 36.0, qb.y));
+        // 上层楼阁与叶冠下的平台：琥珀灯与挂灯的余晖，比客房楼弱一半。
+        float upperBand = smoothstep(22.0, 28.0, qb.y) * (1.0 - smoothstep(38.0, 46.0, qb.y));
         float faceWarm = 0.45 + 0.55 * smoothstep(0.3, -0.9, n.y);
-        vec3 warmB = vec3(1.0, 0.48, 0.18) * 0.13 * nearB * band * faceWarm;
+        float warmK = nearB * band + 0.45 * exp(-max(rb - 9.0, 0.0) / 12.0) * upperBand;
+        vec3 warmB = vec3(1.0, 0.48, 0.18) * 0.13 * warmK * faceWarm;
         float sideCool = 1.0 - abs(n.y);
-        vec3 coolB = vec3(0.09, 0.14, 0.24) * (0.30 * max(n.y, 0.0) + 0.12 * sideCool + 0.05);
-        EMISSION += ALBEDO * (warmB + coolB * (1.0 - 0.6 * nearB * band)) * inn_bounce.w;
+        vec3 coolB = vec3(0.09, 0.14, 0.24) * (0.30 * max(n.y, 0.0) + 0.16 * sideCool + 0.07);
+        EMISSION += ALBEDO * (warmB + coolB * (1.0 - 0.6 * clamp(warmK, 0.0, 1.0))) * inn_bounce.w;
     }
     vec4 charred = ruins_scorch(VERTEX, NORMAL);
     if (charred.a > 0.0) {

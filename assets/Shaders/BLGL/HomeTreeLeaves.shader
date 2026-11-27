@@ -81,13 +81,13 @@ void fragment() {
         float luma = dot(leafColor, vec3(0.2126, 0.7152, 0.0722));
         vec3 moon_leaf = mix(vec3(luma), leafColor, 0.55) * vec3(0.80, 0.92, 1.10);
         vec3 tone = mix(moon_leaf / max(leafColor, vec3(0.02)), vec3(1.0), warm);
-        night_albedo = mix(vec3(1.0), tone * (0.58 + 0.42*depth), crown_night);
+        night_albedo = mix(vec3(1.0), tone * (0.50 + 0.55*depth), crown_night);
         occlusion *= mix(1.0, mix(0.78, 1.0, up), crown_night);
 
         vec3 leaf_lin = srgb_to_linear(leafColor);
         // 冷色天光补光：只托住暗部不死黑，顶面与外缘略多（叶缘透光的感觉）。
-        vec3 sky_fill = mix(vec3(0.020, 0.028, 0.040), vec3(0.030, 0.055, 0.085), up);
-        night_emission += srgb_to_linear(moon_leaf) * sky_fill * (0.6 + 0.4*outer) * (0.65 + 0.70*clump);
+        vec3 sky_fill = mix(vec3(0.020, 0.028, 0.040), vec3(0.036, 0.066, 0.100), up);
+        night_emission += srgb_to_linear(moon_leaf) * sky_fill * (0.5 + 0.5*outer) * (0.45 + 1.10*clump);
 
         // 暖光下染：灯火色，越靠下越浓。
         night_emission += leaf_lin * vec3(1.0, 0.52, 0.20) * 0.34 * warm;
