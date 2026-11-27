@@ -7,7 +7,7 @@ local bolt = {name='crystal_bolt', telegraph=.68, duration=.18, recover=1.0,
     range=12, warning='line', damage=9, poise=6}
 local beam = {name='locked_beam', telegraph=1.20, duration=.75, recover=2.30,
     range=13, warning='line', damage=3, poise=2, tickInterval=.15, ticks=5, cooldown=7}
-local LOCK_TIME, BOLT_SPEED = .55, 12
+local LOCK_TIME, BOLT_SPEED = beam.telegraph-.18, 12
 local function clamp(v) return math.max(0, math.min(1, v)) end
 
 local function aperture(e)
@@ -50,6 +50,9 @@ local function posePart(enemy, id, p)
     elseif enemy.state==Base.State.ATTACK then charge,kick=1,1-clamp(enemy.stateTime/enemy.attack.duration)
     elseif enemy.state==Base.State.RECOVER then charge=1-clamp(enemy.stateTime/.45) end
     local both = enemy.attack==beam
+    -- Wind the shoulders back, then drive the projector forward just before ignition.
+    local wind=both and enemy.state==Base.State.TELEGRAPH and math.sin(math.pi*.5*clamp(charge/.82))*(1-clamp((charge-.82)/.18)) or 0
+    local recoil=both and enemy.state==Base.State.ATTACK and (1-clamp(enemy.stateTime/.23))^2 or 0
     if plate then
         p.x=side*.52*aperture(enemy)
     elseif arm then
@@ -57,23 +60,27 @@ local function posePart(enemy, id, p)
         p.pitch = (moving and 13 or 4)*math.sin(cycle+side*.9)*(1-aim)-83*aim
         p.x = both and -side*.53*aim or 0
         p.y = p.y+.05*aim
-        p.z = .10*aim
-        if both or side==1 then p.z=p.z-.16*kick end
+        p.z = .10*aim-.38*wind
+        if not both and side==1 then p.z=p.z-.16*kick end
     elseif id=='core' then
         local recoil = 1-clamp(enemy.reaction.recoilAge/.16)
-        p.z = .15*aperture(enemy)-.17*recoil-.08*kick
+        p.z = .15*aperture(enemy)-.17*recoil-(both and 0 or .08*kick)
         p.yaw = 6*math.sin(2*t)*(1-charge)
     elseif id=='crown' then
         p.y,p.yaw = p.y+.06*charge,12*math.sin(t)+24*charge
     elseif id=='satellite_r' or id=='satellite_l' then
         p.y,p.roll = p.y+.065*math.sin(cycle+.8*side)+.09*charge,side*(5+14*charge)
     end
+    if id~='lower_body' then
+        p.z=(p.z or 0)-.10*wind-.15*recoil
+        if id=='torso' or id=='crown' then p.pitch=(p.pitch or 0)-10*wind-12*recoil end
+    end
 end
 
 Construct.Config = {kind='ruin_construct', name='遗迹构装体', enemy='sentry', model='RuinConstruct',
     hp=58,poise=100,radius=.62,height=2.4,speed=2.1,aggro=14,leash=30,attackDistance=11,
     ranged=true,voxelSize=.08,sculpt={},defaultPart='torso',posePart=posePart,
-    parts={{id='torso',material='stone',x=0,y=1.44,z=-.13,radius=.35},
+    parts={{id='torso',material='stone',x=0,y=1.44,z=-.13,radius=.35,pivot={0,1.44,0}},
         {id='plate_l',material='armor',x=-.16,y=1.44,z=.37,radius=.235},
         {id='plate_r',material='armor',x=.16,y=1.44,z=.37,radius=.235},
         {id='core',material='core',x=0,y=1.44,z=.16,radius=.21,weak=true,weakMultiplier=2.4},
@@ -164,7 +171,7 @@ function Construct.New(scene,world,terrain,combat,position,id)
         self.crystalMaterial=unlit(Color(.35,1,.94,1))
         self.crystalMaterial:SetCullMode(CULL_NONE)
         self.boltNode=crystal(scene,self.crystalMaterial)
-        self.optics=Optics.New(scene)
+        self.optics=Optics.New(scene,world,terrain)
         if self.visual then
             for _,part in ipairs(self.visual.parts) do
                 if part.id=='core' then self.optics.coreGroup=part.hitGroup end
@@ -286,7 +293,7 @@ function Construct:TickExtras(realDt,target,poseDt)
             self:Face(target)
             self.beamDir=Vector3(self.fx,0,self.fz)
             self.beamOrigin=self.position+Vector3(0,1.40,0)+self.beamDir*.58
-            if self.stateTime+poseDt>=LOCK_TIME then
+            if self.stateTime+poseDt+1e-8>=LOCK_TIME then
                 self.directionLocked=true
                 self:EmitAttackCue('danger')
             end
@@ -402,8 +409,16 @@ function Construct:SetState(state)
     local changed=Base.SetState(self,state)
     if changed and self.attack==beam and state==Base.State.TELEGRAPH then
         self.warning.visible=false
+        -- Base already drew its generic windup on this entry frame.
+        if self.visual and self.visual.warnings then self.visual.warnings.line.enabled=false end
         self.beamReadyAt=self.age+beam.cooldown
-        if self.optics then self.optics:ChargeSound(self.position+Vector3(0,1.4,0)) end
+        self.beamDir=Vector3(self.fx,0,self.fz)
+        self.beamOrigin=self.position+Vector3(0,1.40,0)+self.beamDir*.58
+        self:TraceBeam()
+        if self.optics then
+            self:DrawBeam(false,0)
+            self.optics:ChargeSound(self.beamOrigin)
+        end
     end
     return changed
 end

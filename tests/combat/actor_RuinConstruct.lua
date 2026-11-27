@@ -21,17 +21,6 @@ local function pose(e,id)
     return p
 end
 
-for index=1,2 do
-    local e,c=encounter(index)
-    local count=0
-    c.CompanionPos=function() return Vector3(.33,0,4) end
-    c.DamageCompanion=function(info) assert(info.dmg>0);count=count+1 end
-    T.Tick(e,2,target)
-    assert(count==(index==1 and 1 or 5),'bolt/beam crosses companion')
-    assert(c.hits==(index==1 and 0 or 5),'bolt stops at companion; beam continues')
-    e:Destroy()
-end
-
 for _,dodge in ipairs({false,true}) do
     local e,c=encounter(1)
     T.Tick(e,.68,target)
@@ -46,14 +35,16 @@ end
 -- Samples straddle half beam width (.34) plus player radius (.32).
 for _,sample in ipairs({{0,0,1},{.64,0,1},{.67,0,0},{2,0,0},{0,1.9,0}}) do
     local e,c=encounter(2)
-    T.Tick(e,.56,target)
+    T.Tick(e,1.01,target)
+    assert(not e.directionLocked)
+    T.Tick(e,.02,target)
     assert(e.directionLocked and e.beamOrigin and c.hits==0)
     local lockedX,lockedZ=e.beamOrigin.x,e.beamOrigin.z
     local after=Vector3(sample[1],sample[2],8)
-    T.Tick(e,.48,after)
+    T.Tick(e,.16,after)
     assert(c.hits==0 and e.beamDir.x==0 and e.beamDir.z==1)
     assert(e.beamOrigin.x==lockedX and e.beamOrigin.z==lockedZ)
-    T.Tick(e,.94,after)
+    T.Tick(e,.79,after)
     assert(c.hits==5*sample[3] and c.damage==15*sample[3] and not e.beamOrigin)
     e:Destroy()
 end

@@ -125,4 +125,47 @@ do
     methods.CreateComponent,cache.GetResource=component,resource
     LIGHT_POINT,SOUND_EFFECT=oldLight,oldSound
 end
-print('PASS construct: four spiral intakes, overload, 14 Hz pinions, impact sparks, light and 3 positional sounds, six exits')
+print('PASS construct: four spiral intakes, overload, 13 Hz focus plates, impact sparks, light and 3 positional sounds, six exits')
+
+-- Inspect the vertices actually submitted to the floor mesh at a court step.
+do
+    local actor=assert(H.newVisual('RuinConstruct'))
+    local fx=actor.optics
+    local vertices={}
+    fx.floorRail.DefineVertex=function(_,v) vertices[#vertices+1]=v end
+    actor.world.RaycastSingle=function(_,ray,d)
+        if ray.direction.y<-.9 then
+            local y=ray.origin.z>=2 and .50 or 0
+            return {hit=true,normal=Vector3.UP,distance=ray.origin.y-y}
+        end
+        local dz=ray.direction.z
+        local t=dz>.01 and (4-ray.origin.z)/dz or -1
+        return {hit=t>=0 and t<=d,distance=t,position=ray.origin+ray.direction*t,normal=Vector3(0,0,-1)}
+    end
+    actor.aggro=true;actor.lastTarget=target;actor:Face(target);actor.attackIndex=1;actor:StartAttack()
+    assert(fx.axis.enabled and fx.guide.enabled and #vertices>0 and not actor.warning.visible)
+    local low,high,left,right,far=10,-10,1,-1,0
+    for _,v in ipairs(vertices) do
+        low,high=math.min(low,v.y),math.max(high,v.y)
+        left,right,far=math.min(left,v.x),math.max(right,v.x),math.max(far,v.z)
+    end
+    H.T.Near(high-low,.50);H.T.Near(right-left,.68);H.T.Near(far+actor.beamOrigin.z,4)
+    local elapsed=0
+    for _,point in ipairs({{1.01,0},{1.03,1},{1.08,0},{1.12,1},{1.17,0}}) do
+        H.T.Tick(actor,point[1]-elapsed,target);elapsed=point[1]
+        assert(fx.flash==point[2] and actor.directionLocked==(elapsed>=1.02))
+    end
+    H.T.Tick(actor,.03,target)
+    assert(fx.starburst.enabled and fx.shock.enabled and fx.starEdge.enabled and not fx.axis.enabled)
+    local pose={}
+    actor.config.posePart(actor,'torso',pose);H.T.Near(pose.z,-.15)
+    for _,w in ipairs(fx.wheels) do
+        assert(w.rim.enabled and w.liner.enabled and w.gem.enabled)
+        local pos=w.rim.position
+        local radius=math.sqrt(pos.x^2+pos.y^2);assert(radius>=.60 and radius<=.85)
+    end
+    H.T.Tick(actor,.72,target)
+    assert(not fx.starburst.enabled and not fx.spine.enabled and fx.beamPass.tear>.70)
+    H.T.Tick(actor,.03,target);hidden(fx);actor:Destroy()
+end
+print('PASS construct: full clipped 0.68 m floor projection over a step, two lock flashes, ignition recoil, plates, late tear')
