@@ -18,6 +18,9 @@ uniform vec4 crown_frame = vec4(0.0);
 uniform vec4 lobe_center[20];
 uniform vec4 lobe_radius[20];
 uniform float lobe_count = 0.0;
+// 叶簇法线混合比例（0=方块面法线，1=整团椭球法线）与透光强度。
+uniform float cluster_normal = 0.7;
+uniform float leaf_translucency = 0.55;
 varying vec3 leaf_local;
 
 vec3 srgb_to_linear(vec3 c) {
@@ -63,92 +66,51 @@ void fragment() {
     float variation = dot(leafColor, vec3(0.24,0.58,0.18));
     // 顶部微暖、内部偏冷；环境遮蔽由叶簇实际占据格预计算。
     vec3 facing_tint = mix(vec3(0.93,0.99,1.035), vec3(1.035,1.015,0.95), n.y*0.5+0.5);
-    vec3 night_emission = vec3(0.0);
-    vec3 night_albedo = vec3(1.0);
-    if (palette_leaves>0.5 && crown_frame.w>0.5 && crown_night>0.0) {
-        // 夜间叶冠（参考 DreamWorks 聚合法线 + 半球色带）：
-        // 1) 叶簇法线：取最近叶团椭球的梯度方向，整团共用一个明暗过渡，远看能数清几团树冠；
-        // 2) 半球色带：簇法线朝下=低亮灰绿，中=叶色偏冷暗调，朝上=带天光的蓝绿，作为环境光；
-        // 3) 去西瓜纹：体素调色板按高度分的深浅条带在夜里收拢到同一族色，只留轻微颗粒；
-        // 4) 局部灯（点光）仍用方块面法线，灯边的叶块棱角照样接光；客栈周边叶底再染暖。
+    vec3 albedoColor = leafColor;
+    vec3 backlight = vec3(0.0);
+    vec3 crownEmission = vec3(0.0);
+    if (palette_leaves>0.5 && crown_frame.w>0.5) {
+        // 神木叶冠：叶子固有色昼夜不变（夜晚由光决定，不改材质）。
+        // 1) 去西瓜纹：同族色与调色板各半，高度条带变成柔和颗粒；高饱和、高明度（望舒客栈白天的金绿树冠）。
+        float g = step(31.5, voxel_palette_index(COLOR));
+        vec3 fam = mix(vec3(0.42, 0.64, 0.20), vec3(0.96, 0.72, 0.22), g);
+        vec3 calm = mix(fam, leafColor, 0.5) * (1.0 + 0.08 * (crown_noise(VERTEX * 1.7) - 0.5));
+        float l = dot(calm, vec3(0.2126, 0.7152, 0.0722));
+        albedoColor = clamp(mix(vec3(l), calm, 1.22) * 1.06, 0.0, 1.0);
+
+        // 2) 叶簇法线（DreamWorks 聚合法线）：最近叶团椭球的梯度方向，与方块面法线混合后直接写入 NORMAL，
+        //    让月光、天光、灯笼都按「一整团树冠」受光，明暗来自真实光照而不是查色表。
         vec3 q = VERTEX - crown_frame.xyz;
         float best = 1e6;
-        float second = 1e6;
         vec3 cn = n;
-        float lobeWarm = 0.0;
         for (int k = 0; k < 20; k++) {
             if (float(k) >= lobe_count) { break; }
             vec3 d = (q - lobe_center[k].xyz) / max(lobe_radius[k].xyz, vec3(0.5));
             float e = dot(d, d);
             if (e < best) {
-                second = best;
                 best = e;
                 cn = d / max(lobe_radius[k].xyz, vec3(0.5));
-                lobeWarm = lobe_center[k].w;
-            } else if (e < second) {
-                second = e;
             }
         }
-        cn = (lobe_count > 0.5 && dot(cn, cn) > 1e-6) ? normalize(cn) : n;
-        // 簇法线为主、面法线少量，保留一点块面感但不出六面硬阶。
-        vec3 bn = normalize(mix(n, cn, 0.82));
-        float t = clamp(0.5 + 0.5 * bn.y, 0.0, 1.0);
+        if (lobe_count > 0.5 && dot(cn, cn) > 1e-6) {
+            NORMAL = normalize(mix(NORMAL, normalize(cn), cluster_normal));
+        }
+        // 叶团深处少接环境光，团与团之间自然有前后。
+        occlusion *= mix(0.72, 1.0, smoothstep(0.10, 0.80, best));
 
-        // 去条带：同一族（金叶 / 绿叶）收拢到族色，保留 35% 原调色板颗粒。
-        float goldTone = step(31.5, voxel_palette_index(COLOR));
-        vec3 family = mix(vec3(0.36, 0.58, 0.18), vec3(0.95, 0.68, 0.18), goldTone);
-        float grain = crown_noise(VERTEX * 1.7) - 0.5;
-        vec3 unified = mix(family, leafColor, 0.35) * (1.0 + 0.10 * grain);
-        float luma = dot(unified, vec3(0.2126, 0.7152, 0.0722));
-
-        // 夜色直接指定（不再只乘本色，金叶本身几乎没有蓝通道，乘完仍是橙）：
-        // 叶色向月夜色靠 45%，保留色相但被夜色笼罩；再按叶簇法线 t 做三段明度：
-        // 底=深蓝绿（沉进暗部），中=夜色主体，顶=接月光的奶白蓝（望舒客栈树冠上沿）。
-        vec3 moon = vec3(0.34, 0.47, 0.70);
-        vec3 nightBase = mix(unified, moon * (0.55 + 0.9 * luma), mix(0.42, 0.62, goldTone));
-        vec3 lo = nightBase * vec3(0.22, 0.30, 0.40);
-        vec3 mid = nightBase * 0.62;
-        vec3 hi = mix(nightBase, vec3(0.70, 0.84, 1.00), 0.22) * 1.0;
-        vec3 ramp = t < 0.5 ? mix(lo, mid, t * 2.0) : mix(mid, hi, t * 2.0 - 1.0);
-        // 叶团交界的暗缝：两个叶团几乎同样近的地方是团与团之间的凹处，压暗，远看一团一团分开。
-        float seam = 1.0 - smoothstep(0.0, 0.35, second - best);
-        float clump = 0.6 * crown_noise(VERTEX * 0.125) + 0.4 * crown_noise(VERTEX * 0.33 + 7.1);
-        ramp *= mix(1.0, 0.55, seam) * (0.88 + 0.24 * clump);
-        night_emission += srgb_to_linear(ramp) * 0.30;
-
-        // 暖光：树干周边、叶冠下层的朝下面，灯笼映在叶底；金叶团额外一点琥珀余晖。
-        float radial = length(q.xz);
-        float under = smoothstep(0.35, -0.85, bn.y);
-        float near_inn = exp(-max(radial - 6.0, 0.0) / 10.0);
-        float low = exp(-max(q.y - 29.5, 0.0) / 5.0);
-        float warm = clamp(under * near_inn * low * (0.6 + 0.4 * clump) * 1.5, 0.0, 1.0);
-        night_emission += srgb_to_linear(unified) * vec3(1.0, 0.50, 0.18) * (0.30 * warm + 0.035 * lobeWarm * under);
-
-        // 反照率改为统一后的族色，并压低：环境/月光的面法线贡献变小，层次交给色带与局部灯。
-        vec3 tone = unified / max(leafColor, vec3(0.02));
-        // 反照率压低：直射月光/IBL 只留一点块面感，夜色由上面的色带给出；灯边恢复本色接暖光。
-        night_albedo = mix(vec3(1.0), tone * mix(vec3(0.22, 0.26, 0.34), vec3(0.95), warm), crown_night);
-        occlusion *= mix(1.0, mix(0.85, 1.0, t), crown_night);
-        night_emission *= crown_night;
+        // 3) 透光（次表面散射近似）：灯在叶子背后时按叶子本色透出光，饱和度保持；受灯色、衰减、阴影影响。
+        backlight = srgb_to_linear(albedoColor) * leaf_translucency;
+        // 金叶夜里留一点极弱的琥珀底（原有设计），只作氛围，不承担照明。
+        crownEmission = srgb_to_linear(albedoColor) * vec3(.10,.06,.015) * g * crown_night;
     }
-    vec3 dayLeaf = leafColor;
-    if (palette_leaves>0.5 && crown_frame.w>0.5) {
-        // 白天神木叶冠：高饱和、高明度（参考原神望舒客栈白天的金绿树冠）；夜里由 night_albedo 接管。
-        // 白天也收一半条带：同族色与调色板各半，横向深浅条（西瓜纹）变成柔和颗粒。
-        float g = step(31.5, voxel_palette_index(COLOR));
-        vec3 fam = mix(vec3(0.42, 0.64, 0.20), vec3(0.96, 0.72, 0.22), g);
-        vec3 calm = mix(fam, leafColor, 0.5) * (1.0 + 0.08 * (crown_noise(VERTEX * 1.7) - 0.5));
-        float l = dot(calm, vec3(0.2126, 0.7152, 0.0722));
-        dayLeaf = clamp(mix(vec3(l), calm, 1.22) * 1.06, 0.0, 1.0);
-        dayLeaf = mix(dayLeaf, leafColor, crown_night);
-    }
-    ALBEDO = srgb_to_linear(dayLeaf * facing_tint) * daynight_tint * night_albedo;
+    ALBEDO = srgb_to_linear(albedoColor * facing_tint) * daynight_tint;
     ROUGHNESS = mix(0.82,0.65,variation);
     METALLIC = 0.0;
     SPECULAR = 0.30;
     AO = occlusion;
+    BACKLIGHT = backlight;
     if (crown_frame.w>0.5) {
-        EMISSION = night_emission;
+        EMISSION = crownEmission;
     } else if (palette_leaves>0.5 && crown_night>0.0) {
         float gold=step(31.5,voxel_palette_index(COLOR));
         float vein=sin(VERTEX.x*.32+sin(VERTEX.z*.27)*2.3+VERTEX.y*.49);

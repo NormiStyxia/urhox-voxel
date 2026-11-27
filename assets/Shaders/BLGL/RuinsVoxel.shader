@@ -608,21 +608,13 @@ void fragment() {
     SPECULAR = dressed ? pbr.b*0.55 : pbr.b;
     EMISSION = srgb_to_linear(emi.rgb) * emiK * 16.0;
     if (inn_bounce.w > 0.0) {
-        // 暖：离树干越近、越靠客栈楼层（y 14..32）越浓；朝下与侧面接到灯火更多（檐底、梁底、栈道底）。
-        // 冷：朝上的面接一层月下天光。两者都乘反照率，只提亮暗部的「颜色」，不会把木头刷成平涂。
+        // 客房楼周边极弱的灯火余晖（只在檐底、梁底这类点光照不到的朝下面）。
+        // 主要明暗交给真实灯光与环境光，与叶冠同一套光，避免木构和树叶各刷各的颜色。
         vec3 qb = VERTEX - inn_bounce.xyz;
-        float rb = length(qb.xz);
-        float nearB = exp(-max(rb - 7.0, 0.0) / 8.0);
-        // 客房楼（y≈14..20）最浓，往上到树屋楼阁逐渐转冷；分三级：灯笼 → 暖晕 → 冷夜。
-        float band = smoothstep(6.0, 13.0, qb.y) * (1.0 - smoothstep(22.0, 36.0, qb.y));
-        // 上层楼阁与叶冠下的平台：琥珀灯与挂灯的余晖，比客房楼弱一半。
-        float upperBand = smoothstep(22.0, 28.0, qb.y) * (1.0 - smoothstep(38.0, 46.0, qb.y));
-        float faceWarm = 0.45 + 0.55 * smoothstep(0.3, -0.9, n.y);
-        float warmK = nearB * band + 0.70 * exp(-max(rb - 9.0, 0.0) / 12.0) * upperBand;
-        vec3 warmB = vec3(1.0, 0.48, 0.18) * 0.13 * warmK * faceWarm;
-        float sideCool = 1.0 - abs(n.y);
-        vec3 coolB = vec3(0.09, 0.14, 0.24) * (0.30 * max(n.y, 0.0) + 0.16 * sideCool + 0.07);
-        EMISSION += ALBEDO * (warmB + coolB * (1.0 - 0.6 * clamp(warmK, 0.0, 1.0))) * inn_bounce.w;
+        float nearB = exp(-max(length(qb.xz) - 7.0, 0.0) / 8.0);
+        float band = smoothstep(6.0, 13.0, qb.y) * (1.0 - smoothstep(22.0, 34.0, qb.y));
+        float down = smoothstep(0.2, -0.9, n.y);
+        EMISSION += ALBEDO * vec3(1.0, 0.48, 0.18) * 0.06 * nearB * band * down * inn_bounce.w;
     }
     vec4 charred = ruins_scorch(VERTEX, NORMAL);
     if (charred.a > 0.0) {
