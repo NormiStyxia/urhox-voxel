@@ -61,7 +61,10 @@ local BOUNCE_DAY, BOUNCE_DUSK, BOUNCE_NIGHT = Color(0.44, 0.43, 0.34), Color(0.5
 -- 方向光每转过约 0.08°（单位向量弦长 0.0014）才更新一次：常速约 0.6 秒一次，
 -- 10m 高的投影物影子端点每次移动约 1.5cm。
 -- 神木夜：暗部是看得清木纹的蓝灰（不死黑），暖色交给灯笼。
-local INN_NIGHT_AMBIENT = Color(.095, .110, .165)
+local INN_NIGHT_AMBIENT = Color(.105, .140, .235)
+-- 神木夜的月光：比其他岛更亮、更青（参考望舒客栈：树冠上沿被月光照成冷青、但明度很高）。
+local INN_MOON = Color(0.62, 0.80, 1.00)
+local INN_MOON_BRIGHTNESS = 1.65
 local LIGHT_TICK = math.rad(0.08)
 M.IBL_VIEW = 0x04000000 -- 与家园水面 0x10000000、镜像 0x08000000 互不重叠
 
@@ -228,11 +231,12 @@ function M:Apply()
         self.sunNode.direction=lightDir
     end
     local warm=SUN_RED:Lerp(SUN_GOLD,SmoothStep(-0.02,0.18,elev)):Lerp(SUN_DAY,SmoothStep(0.18,0.55,elev))
-    sun.color=warm:Lerp(MOON,nightK)
+    sun.color=warm:Lerp(self.innAmbient and INN_MOON or MOON,nightK)
     -- True solar direction/tint for sky clouds; the light node turns into the moon at night.
     self.sunToward=Vector3(-sunDir.x,-sunDir.y,-sunDir.z)
     self.sunWarm=warm
-    sun.brightness=(2.04*SmoothStep(-0.06,0.16,elev)+0.16)*(1-nightK)+self.nightMoon*nightK
+    local moonLevel=self.innAmbient and INN_MOON_BRIGHTNESS or self.nightMoon
+    sun.brightness=(2.04*SmoothStep(-0.06,0.16,elev)+0.16)*(1-nightK)+moonLevel*nightK
     -- Captured sky is linear radiance, not an additive flat ambient colour.
     -- Lift the night hemisphere and its diffuse IBL together; leave day intact.
     if self.capture.supported then

@@ -263,7 +263,7 @@ local function Effect(path)
 end
 
 -- o = { kind, pos (Vector3 世界坐标，底部中心), yaw (度), height (路灯), priority (越小越优先拿点光), seed }
----@param o { kind: string, pos: Vector3, yaw: number?, height: number?, priority: number?, seed: number?, drop: number?, range: number?, brightness: number?, first: integer?, last: integer?, home: boolean?, flame: boolean?, room: string?, permanent: boolean?, shadows: boolean? }
+---@param o { kind: string, pos: Vector3, yaw: number?, height: number?, priority: number?, seed: number?, drop: number?, range: number?, brightness: number?, first: integer?, last: integer?, home: boolean?, flame: boolean?, room: string?, permanent: boolean?, shadows: boolean?, halo: boolean? }
 function M:Add(o)
     local kind = KIND[o.kind]
     assert(kind, 'WarmLights: unknown kind ' .. tostring(o.kind))
@@ -366,6 +366,8 @@ function M:Add(o)
     lamp.light = light
     lamp.w = 0.0
     lamp.brightness = o.brightness or kind.brightness
+    -- 不可见的补光（没有灯体）不要光晕
+    lamp.halo = o.halo ~= false
     self.lamps[#self.lamps + 1] = lamp
     return lamp
 end
@@ -427,6 +429,14 @@ function M:Update(dt, dn)
     if self.disposed then return end
     self.clock = self.clock + dt
     local k = M.NightLevel(dn)
+    if self.haloMaterial then
+        local hq = math.floor(k * 32 + .5) / 32
+        if hq ~= self.haloLevel then
+            self.haloLevel = hq
+            self.haloNode.enabled = hq > 0
+            self.haloMaterial:SetShaderParameter('halo_strength', Variant(hq * self.haloStrength))
+        end
+    end
     -- 灯罩玻璃的自发光与火焰共用强度；量化到 1/32 才写调色板（全局一次，所有灯共享）
     local q = math.floor(k * 32 + .5) / 32
     if q ~= glassLevel[self.world] then
@@ -487,6 +497,47 @@ function M:Update(dt, dn)
             end
         end
     end
+end
+
+-- 灯笼光晕：给选中的灯各放一张面向相机的柔和暖光斑（夜里空气被灯照亮），全部合成一批。
+-- 手机没有体积雾时由它提供「灯在雾里」的氛围；opts.filter(lamp) 决定哪些灯有光晕。
+---@param opts { filter: (fun(lamp: table): boolean)|nil, strength: number|nil, size: number|nil }|nil
+function M:BuildHalos(opts)
+    opts = opts or {}
+    if self.disposed or self.haloNode then return end
+    local node = self.root:CreateChild('WarmHalos')
+    local g = node:CreateComponent('CustomGeometry')
+    g.castShadows, g.occluder, g.occludee = false, false, false
+    g.drawDistance = 140
+    g:BeginGeometry(0, TRIANGLE_LIST)
+    local uv = { Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1) }
+    local order = { 1, 2, 3, 1, 3, 4 }
+    local count = 0
+    for _, l in ipairs(self.lamps) do
+        if not opts.filter or opts.filter(l) then
+            local at = l.node.worldPosition + Vector3(0, l.def.lift, 0)
+            local c = l.color
+            local size = math.min(1.0, math.sqrt(l.brightness / 8))
+            for _, i in ipairs(order) do
+                g:DefineVertex(at); g:DefineNormal(Vector3.UP)
+                g:DefineTexCoord(uv[i]); g:DefineColor(Color(c.r, c.g * .92, c.b * .8, size))
+            end
+            count = count + 1
+        end
+    end
+    g:Commit()
+    local m = Material:new()
+    if count == 0 or not m:SetSurfaceShader('Shaders/BLGL/LanternHalo.shader') then
+        node:Remove()
+        return
+    end
+    m:SetShaderParameter('halo_size', Variant(opts.size or 2.6))
+    m:SetShaderParameter('halo_strength', Variant(0.0))
+    g:SetMaterial(m)
+    node.enabled = false
+    self.haloNode, self.haloMaterial = node, m
+    self.haloStrength, self.haloLevel = opts.strength or .35, -1
+    print(('WarmLights: %d halos'):format(count))
 end
 
 -- removeVolumes=true 时同时从体素世界移除灯具外壳（家园卸载 / 重建）；

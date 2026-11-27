@@ -79,13 +79,13 @@ function M.Definitions(ctx)
     -- 这是望舒客栈式夜景的「主光」，所有档位常驻，换灯预算不影响。
     for _, s in ipairs({ { -7.5, f + 4.25, -16.5 }, { 7.5, f + 4.25, -16.5 }, { 0, f + 9.5, -9 } }) do
         lamp(list, { kind = 'fixture', pos = Vector3(s[1], s[2], s[3]), flame = false,
-            permanent = true, range = 17, brightness = 7.5 })
+            permanent = true, range = 17, brightness = 7.5, halo = false })
     end
     -- 整树暖色「灯火反弹」补光：大半径、低亮度、无阴影的点光包住楼阁正面、栈道与叶冠底，
     -- 模拟满楼灯笼照到木构和叶底后的漫反弹，让暗部是暖褐而不是死黑（不是聚光、没有明暗硬边）。
     for _, s in ipairs({ { 0, 19, -21 }, { -14, 24, -12 }, { 12, 27, -10 }, { 0, 30, -15 } }) do
         lamp(list, { kind = 'fixture', pos = Vector3(s[1], s[2], s[3]), flame = false,
-            permanent = true, range = 22, brightness = 2.6 })
+            permanent = true, range = 22, brightness = 2.6, halo = false })
     end
     -- 西南回廊（r=10.75，栏杆在 r>12.47）：栏杆内侧两盏落地灯盏
     for _, t in ipairs({ .5, .7 }) do
@@ -170,6 +170,8 @@ function M.Build(scene, world, ctx)
             m:SetShaderParameter('room_wick_'..#lamps,Variant(Vector4(wick.x,wick.y,wick.z,l.light.range)))
         end
     end
+    -- 有灯体的灯（灯笼、灯盏、琥珀灯、路灯）都带一圈暖雾光晕；蜡烛太小不加。
+    lights:BuildHalos({ filter = function(l) return l.halo and l.kind ~= 'candles' end, strength = .35, size = 2.4 })
     print(('TreeWarmLayout: %d lamps'):format(#lights.lamps))
     return lights
 end
