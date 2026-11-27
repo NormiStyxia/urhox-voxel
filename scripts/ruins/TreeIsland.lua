@@ -38,6 +38,8 @@ swatches[38]={"mat",0xaab180}
 swatches[39]={"weave",0x667b59}
 swatches[40]={"cushion",0x628685}
 swatches[99]={"sill",0x875c3c}
+swatches[104]={"bedMoss",0x949e78}
+swatches[125]={"sand",0xccbd99}
 swatches[157]={"cedarPost",0x75432c}
 swatches[158]={"cedarBeamZ",0xad7447}
 swatches[192]={"homeAshlar",0x969480}
@@ -354,9 +356,9 @@ local function surface(x,z)
     local y=1+2*t+.75*n+1.2*sin(.074*z+.8)*sin(.066*x)
     local nearBase=clamp((sqrt(x*x+z*z)-17)/10)
     y=y*nearBase
-    local level,d=waterCourse(x,z)
+    local level,d,bank=waterCourse(x,z)
     if d then
-        if d<=0 then y=level-.5
+        if d<=0 then y=level-.5-.5*floor(2.5*(1-bank*bank))
         else y=y+(level+.5-y)*clamp(1-d/4)^2; level=nil end
     end
     if not level then
@@ -386,113 +388,130 @@ local function land(x,z)
     local under=-3.5-29*(1-r)^.82-3.5*cliff-5*tooth-1.6*n
     return y,.5*floor(under*2),level,n
 end
--- Ponds use the same open water sheet and camera capture as HomeIsland.
--- The retained survey grids describe wet columns for export and shoreline clipping.
+-- Flat receivers and falling sheets use the HomeIsland vertex convention.
+-- Keep the actual wet runs for choosing the reflected terrace from the bank.
 local function streamSurface(ctx,scene)
     local o=ctx.origin
     local node=scene:CreateChild("TreeSpring")
     node.position=o
     local g=node:CreateComponent("CustomGeometry")
+    g.viewMask=0x10000000
     g:BeginGeometry(0,TRIANGLE_LIST)
-    local function quad(a,b,c,d,fall,foam)
-        local n=fall and Vector3(0,0,-1) or Vector3.UP
-        for _,v in ipairs({a,b,c,a,c,d}) do
-            local _,_,bank=waterCourse(v.x,min(v.z,8))
-            local edge=clamp((bank-.66)/.39)
-            -- 落水用"离唇口的垂直米数"做 UV，落差写进 B 通道（1/12 米），
-            -- 着色器才知道泡沫带和末端化雾该落在哪里。
-            local drop=fall and clamp((a.y-v.y)/12,0,1) or 0
-            g:DefineVertex(v); g:DefineNormal(n)
-            g:DefineColor(Color(fall and 1 or 0,foam and .74 or .58*edge,drop,1))
-            g:DefineTexCoord(Vector2(v.x,fall and (a.y-v.y) or v.z))
-        end
-    end
-    local longX,longZ,longN,lowest=0,0,0,math.huge
-    local fallN,fallX0,fallX1,fallZ0,fallZ1,fallTop,fallBot=0,math.huge,-math.huge,math.huge,-math.huge,0,0
-    -- 先按 z 收拢崖口的落水格，落完再整排补满，避免水帘被地形的干格切成几根白条。
-    ---@type table<number, {x0: number, x1: number, h: number, low: number}>
-    local lipRows={}
-    for _,c in ipairs(ctx.chunks) do
-        if c.shader=="HomeSpring" then
-            local v=c.volume
-            local pos=v:GetNode().position
+    local rows={}
+    for _,chunk in ipairs(ctx.chunks) do
+        if chunk.shader=="HomeSpring" then
+            local v=chunk.volume
+            local pos=v:GetNode().position-o
             local grid=v:GetGrid()
-            for k=0,c.nz-1 do checkpoint(); for i=0,c.nx-1 do
-                local x,z=pos.x-o.x+i*.5,pos.z-o.z+k*.5
-                local _,level=surface(x+.25,z+.25)
-                if level then
-                    local j=floor((level+o.y-pos.y)*2)-1
-                    if j>=0 and j<c.ny and grid:IsSolid(i,j,k) then
-                        local bed,lower=surface(x+.25,z-.25)
-                        -- 邻格没水（干河床）也要落：旧判定只认"邻格无地形"，
-                        -- 结果崖口隔一格才有一片水，远看是几根分开的白条。
-                        local lip=(not bed) or (not lower) or (lower<level)
-                        local h=level-.055
-                        quad(Vector3(x,h,z),Vector3(x,h,z+.5),Vector3(x+.5,h,z+.5),Vector3(x+.5,h,z),false,lip)
-                        if lip then
-                            -- 邻格是干河床时 lower 为 nil，必须整体判空，否则 nil 参与算术后整段水都不生成。
-                            local low=(bed and lower) and (lower-.055) or -10.6
-                            local row=lipRows[z]
-                            if row then
-                                row.x0=math.min(row.x0,x); row.x1=math.max(row.x1,x+.5)
-                                row.h=math.max(row.h,h); row.low=math.min(row.low,low)
-                            else
-                                lipRows[z]={x0=x,x1=x+.5,h=h,low=low}
-                            end
-                            if not bed then
-                                longX,longZ,longN=longX+x+.25,longZ+z,longN+1
-                                lowest=math.min(lowest,low)
-                            end
+            for k=0,chunk.nz-1 do
+                checkpoint()
+                local z=pos.z+k*.5
+                for i=0,chunk.nx-1 do
+                    local x=pos.x+i*.5
+                    local bed,level=surface(x+.25,z+.25)
+                    if level then
+                        local j=floor((level-pos.y)*2)-1
+                        if j>=0 and j<chunk.ny and grid:IsSolid(i,j,k) then
+                            rows[z]=rows[z] or {}
+                            rows[z][x]={bed=bed,h=level-.055}
                         end
                     end
                 end
-            end end
+            end
         end
     end
-    -- 整排补满：每一排落水从 x0 连续铺到 x1（0.5 m 一段、共享边），
-    -- 不再按"有水格的格子"逐格出片，水帘才是一整片而不是几根白条。
-    local rowKeys={}
-    for rz in pairs(lipRows) do rowKeys[#rowKeys+1]=rz end
-    table.sort(rowKeys)
-    for _,rz in ipairs(rowKeys) do
-        local row=lipRows[rz]
-        local cur=row.x0
-        while cur<row.x1-1e-4 do
-            local nx=math.min(cur+.5,row.x1)
-            quad(Vector3(cur,row.h,rz-.25),Vector3(nx,row.h,rz-.25),
-                Vector3(nx,row.low,rz-1.35),Vector3(cur,row.low,rz-1.35),true,true)
-            fallN=fallN+1
-            fallX0=math.min(fallX0,cur); fallX1=math.max(fallX1,nx)
-            fallZ0=math.min(fallZ0,rz); fallZ1=math.max(fallZ1,rz)
-            fallTop=math.max(fallTop,row.h); fallBot=math.min(fallBot,row.low)
-            cur=nx
+    local function at(x,z)
+        local row=rows[floor(z*2)*.5]
+        return row and row[floor(x*2)*.5]
+    end
+    local runs,levels={},{}
+    local function poolVertex(x,h,z,lip)
+        local _,_,bank=waterCourse(x,min(z,8))
+        local foam=.3*clamp((bank-.72)/.30)
+        g:DefineVertex(Vector3(x,h,z));g:DefineNormal(Vector3.UP)
+        g:DefineTexCoord(Vector2(x,z));g:DefineColor(Color(0,foam,0,lip and 0 or 1))
+    end
+    local function fallVertex(x,z,h,t,u,drop,lean)
+        g:DefineVertex(Vector3(x,h-drop*t,z-lean*t*t))
+        g:DefineNormal(Vector3(0,2*lean*t/drop,-1):Normalized())
+        g:DefineTexCoord(Vector2(u,drop*t))
+        g:DefineColor(Color(1,0,min(1,drop/12),1))
+    end
+    local outlets={}
+    local function curtain(x0,x1,z,h,bottom)
+        local drop=h-bottom
+        local bands=max(1,ceil(drop))
+        local lean=min(.55,drop*.12)
+        for j=0,bands-1 do
+            local t,b=j/bands,(j+1)/bands
+            for x=x0,x1-.25,.5 do
+                local u,v=(x-x0)/(x1-x0),(x+.5-x0)/(x1-x0)
+                fallVertex(x,z,h,t,u,drop,lean);fallVertex(x+.5,z,h,t,v,drop,lean)
+                fallVertex(x+.5,z,h,b,v,drop,lean);fallVertex(x,z,h,t,u,drop,lean)
+                fallVertex(x+.5,z,h,b,v,drop,lean);fallVertex(x,z,h,b,u,drop,lean)
+            end
+        end
+        if drop>3 then
+            local side=x0<0 and 1 or 2
+            local best=outlets[side]
+            if not best or best.width<x1-x0 then
+                outlets[side]={x=(x0+x1)*.5,z=z-lean,y=bottom,width=x1-x0}
+            end
         end
     end
-    g:Commit(); g.castShadows=false; g.viewMask=0x10000000
-    print(string.format("TreeWater: falls=%d rows=%d x=[%.1f,%.1f] z=[%.1f,%.1f] y=[%.1f,%.1f] longN=%d",
-        fallN,#rowKeys,fallX0,fallX1,fallZ0,fallZ1,fallBot,fallTop,longN))
-    -- 出岛落水的白雾与水滴：和家园用同一套粒子，挂在同一节点下随场景回收。
-    if longN>0 then
-        local cascade=rawget(_G,'CascadeParticle')
-        local splash=cache:GetResource('CascadeParticleSystem','Effects/Water/WaterfallSplash.effect')
-        if cascade and splash and cascade.SpawnEmitterAttached then
-            cascade.SpawnEmitterAttached(splash,node,
-                Vector3(longX/longN,lowest+.15,longZ/longN-.35),Quaternion(),Vector3.ONE,false)
+    for z=-58,8,.5 do
+        local row=rows[z]
+        if row then
+            local run,lip
+            for x=-29,29,.5 do
+                local cell=row[x]
+                local h=cell and cell.h
+                if run and run.h~=h then run.x1=x;run=nil end
+                if cell and not run then
+                    run={x0=x,x1=x+.5,z=z,h=h}
+                    runs[#runs+1]=run
+                    levels[h]=true
+                end
+                local bottom
+                if cell then
+                    local nextCell=at(x+.25,z-.25)
+                    if nextCell and nextCell.h<h then bottom=nextCell.h
+                    elseif not nextCell and shore(x+.25,z-.25)<0 then bottom=-10.6 end
+                    poolVertex(x,h,z,bottom);poolVertex(x,h,z+.5);poolVertex(x+.5,h,z+.5)
+                    poolVertex(x,h,z,bottom);poolVertex(x+.5,h,z+.5);poolVertex(x+.5,h,z,bottom)
+                end
+                -- Terminate each spill at its own bank. East and west outlets
+                -- can share a Z row with dry meadow or a bridge between them.
+                if lip and (lip.h~=h or lip.bottom~=bottom) then
+                    curtain(lip.x,x,z,lip.h,lip.bottom)
+                    lip=nil
+                end
+                if bottom and not lip then lip={x=x,h=h,bottom=bottom} end
+            end
         end
     end
-    local mat=surfaceFor(ctx,"cascade_sheet",.5)
-    mat:SetShaderParameter("stream_frame",Variant(Vector4(o.x,o.y,o.z,2)))
+    g:Commit();g.castShadows=false
+    local cascade=rawget(_G,"CascadeParticle")
+    if cascade and cascade.SpawnEmitterAttached then
+        local splash=cache:GetResource("CascadeParticleSystem","Effects/Water/WaterfallSplash.effect")
+        if splash then for _,outlet in pairs(outlets) do
+            cascade.SpawnEmitterAttached(splash,node,Vector3(outlet.x,outlet.y+.15,outlet.z-.22),
+                Quaternion(),Vector3.ONE,false)
+        end end
+    end
+    local mat=require("ruins.HomeIsland").CreateSpringMaterial()
     g:SetMaterial(mat)
     ctx.water={spring=mat,x=o.x,z=o.z,base=o.y,planarReflectionEnabled=true,
-        centreX=0,centreZ=-20,level=0,
+        centreX=0,centreZ=-34,level=-.555,runs=runs,levels=levels,
         poolBounds=BoundingBox(o+Vector3(-30,-4,-58),o+Vector3(30,2,9))}
     function ctx.water.bed(x,z)
-        local bed,level=surface(floor(x*2)*.5+.25,floor(z*2)*.5+.25)
-        if level then return bed,level-.055 end
+        local cell=at(x,z)
+        if cell then return cell.bed,cell.h end
     end
 end
 
 local function bedrock(ctx)
+    local springBed=require("ruins.HomeIsland").SpringBedMaterial
     for ix=-2,1 do for iz=-2,1 do
         local x,z=ix*32,iz*29
         chunk(ctx,"base","crag_"..ix.."_"..iz,.5,{x,-42,z},{x+32,8,z+29},false,function(b)
@@ -508,7 +527,7 @@ local function bedrock(ctx)
                 span(b,i,k,y-2,y-.5,d>.55 and C.sunstone or C.granite)
                 local ground=n>.67 and C.moss or n<.31 and C.fern or C.grass
                 if d>.68 and shore(cx,cz)<3+n*4 then ground=C.sunstone end
-                span(b,i,k,y-.5,y,wet and C.granite or ground)
+                span(b,i,k,y-.5,y,wet and springBed(cx,cz) or ground)
             end)
         end)
     end end
@@ -1994,49 +2013,22 @@ local function corbels(ctx,scene)
     ctx.corbelCount=count
 end
 
--- Pixel-cutout sprays around the solid orchard crowns and the guest balcony.
--- All eleven plants share a single alpha-tested leaf-card batch.
+-- The orchard uses one solid voxel crown per tree.
 local function gardens(ctx,scene)
     local trees=require("ruins.RuinsTrees")
-    local mat=Material:new()
-    assert(mat:SetSurfaceShader("Shaders/BLGL/RuinsLeafCard.shader"))
-    mat:SetSurfaceTexture("leaf_tex",assert(cache:GetResource("Texture2D","Textures/RuinsLeaves.png")))
-    mat:SetShaderParameter("wind_strength",Variant(.075))
-    local node=scene:CreateChild("TreeGardenCards")
-    node.position=ctx.origin
-    local g=node:CreateComponent("CustomGeometry")
-    g:BeginGeometry(0,TRIANGLE_LIST)
     local plants={{-36,-18,4.4},{-40,9,5.2},{-28,30,3.6},{-8,36,4.3},
         {21,34,5},{38,15,4.2},{41,-11,3.8},{-16,-30,1.25},{18,-33,1.1},{-5.5,-15.625,.85,14.50},{5.5,-15.625,.85,14.50}}
     for i,p in ipairs(plants) do
         local x,z,h=p[1],p[2],p[3]
         local wx,wz=ctx.origin.x+x,ctx.origin.z+z
         local base=p[4] or (ctx.field.Height(wx,wz)-ctx.origin.y)
-        local rng=Noise.Rng(729+i*37)
-        local tree=h>2
-        if tree then
+        if h>2 then
             trees.Tree(scene,nil,wx,ctx.origin.y+base-.13,wz,{h=h,r=.46*h,trunk=.19+.025*h,
                 lean=.32,leanA=i*2.4,gold=i==3 or i==7,seed=729+i*37})
-        else trees.Bush(scene,wx,ctx.origin.y+base,wz,h*.68,rng) end
-        local radius=tree and .48*h or .50*h
-        for k=1,(tree and 66 or 28) do
-            local a=k*2.39996+rng:Range(-.15,.15)
-            local t=rng:Range(-.72,1)
-            local radial=sqrt(1-t*t)
-            local n=Vector3(cos(a)*radial,t,sin(a)*radial)
-            local center=Vector3(x,base+h*(tree and .74 or .63),z)+n*radius
-            local side=Vector3(-sin(a),0,cos(a))*radius*rng:Range(.29,.46)
-            local up=n:CrossProduct(side):Normalized()*radius*.47
-            local col=Color(.76+.21*t,rng:Next(),0,1)
-            local v={center-side-up,center+side-up,center+side+up,center-side+up}
-            for _,j in ipairs({1,2,3,1,3,4}) do
-                g:DefineVertex(v[j]);g:DefineNormal(n);g:DefineColor(col)
-                g:DefineTexCoord(Vector2((j==2 or j==3) and 1 or 0,j>=3 and 0 or 1))
-            end
+        else
+            trees.Bush(scene,wx,ctx.origin.y+base,wz,h*.68,Noise.Rng(729+i*37))
         end
     end
-    g:Commit();g:SetMaterial(mat);g.castShadows=true
-    ctx.gardenCount=#plants
 end
 
 M.x = -720
@@ -2419,13 +2411,30 @@ function M.BarkHit(x,z,dx,dz,y)
     return x,z
 end
 
-function M.ReflectionPool(ctx,eye)
+function M.ReflectionPool(ctx,eye,direction)
     local w=ctx.water
-    local z=max(-48,min(6,eye.z-w.z))
-    local side=eye.x<w.x and -1 or 1
-    local x=side*(14.5-.13*z+2*sin(.13*z+side))
-    w.centreX,w.centreZ=x,z
-    w.level=waterCourse(x,z)-.055
+    local x,y,z=eye.x-w.x,eye.y-w.base,eye.z-w.z
+    -- A bridge can overlook another terrace. Prefer the surface actually
+    -- under the view ray, then the nearest wet run beside the observer.
+    if direction and direction.y<-.001 then
+        local nearest=math.huge
+        for h in pairs(w.levels) do
+            local t=(h-y)/direction.y
+            if t>0 and t<nearest then
+                local u,v=x+t*direction.x,z+t*direction.z
+                local _,level=w.bed(u,v)
+                if level==h then w.centreX,w.centreZ,w.level=u,v,h;nearest=t end
+            end
+        end
+        if nearest<math.huge then return w end
+    end
+    local best=math.huge
+    for _,run in ipairs(w.runs) do
+        local u=max(run.x0+.125,min(x,run.x1-.125))
+        local v=run.z+.25
+        local distance=(u-x)^2+(v-z)^2
+        if distance<best then best=distance;w.centreX,w.centreZ,w.level=u,v,run.h end
+    end
     return w
 end
 

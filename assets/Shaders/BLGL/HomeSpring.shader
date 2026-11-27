@@ -32,10 +32,7 @@ void vertex() {
     foam_bank=0.0;
     fall_foam=0.0;
     cascade=COLOR.r;
-    if (stream_frame.w>1.5) {
-        foam_bank=COLOR.g;
-        VERTEX.y+=dot(sin(phases(VERTEX.xz,TIME)),vec2(.020,.008));
-    } else if (stream_frame.w>0.5) {
+    if (stream_frame.w>0.5) {
         vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz-stream_frame.xyz;
         cascade=1.0-step(0.5,abs(NORMAL.y));
         float id=floor(COLOR.r*255.0+0.5);
@@ -43,8 +40,9 @@ void vertex() {
         flow_uv=cascade>0.5 ? vec2(abs(NORMAL.x)>0.5 ? p.z : p.x,p.y) : p.xz;
     } else {
         vec2 waves=sin(phases(UV,TIME));
-        VERTEX.y+=dot(waves,vec2(.028,.012))*(1.0-cascade)*smoothstep(-16.0,-13.0,UV.y);
+        VERTEX.y+=dot(waves,vec2(.028,.012))*(1.0-cascade)*COLOR.a;
         // 水帘顶点带：R=帘体，G=泡沫。体素流（R 存调色板号）不进这个分支。
+        foam_bank=(1.0-cascade)*COLOR.g;
         fall_foam=cascade>0.5 ? step(0.5,COLOR.g) : 0.0;
     }
 }
@@ -88,9 +86,8 @@ void fragment() {
         float adv=flow_uv.y*1.15+TIME*1.7;
         strands=.5+.5*sin(flow_uv.x*2.6+sin(flow_uv.x*1.1+adv*.25)*.7+adv);
     }
-    // 落差：家园水帘来自 uniform，水渠落水来自顶点色 B（单位 1/12 米）。取两者较大值，
-    // 顶点色没写进来时也还能按默认落差算，不会把 alpha 乘成 0。
-    float dropH = max(COLOR.b*12.0, max(fall_height,0.5));
+    // 水渠用顶点色 B 编码各段落差（米数除以 12），家园水帘用材质的 fall_height。
+    float dropH = COLOR.b>0.0 ? max(COLOR.b*12.0,.1) : max(fall_height,.1);
     // 水帘：UV.y 是从唇口量起的垂直米数。
     // 纹理按体素格子量化——横向 13 列（0.25 米一格），纵向 0.25 米一格往下滚，
     // 这样水幕是一格一格落下的水，而不是一整块透出崖壁的玻璃。
@@ -131,7 +128,7 @@ void fragment() {
     float fres=.02+.98*pow(1.0-facing,5.0);
     float local_weight=0.0;
     vec3 local_light=vec3(0.0);
-    if (cascade<.5 && mirror_weight>.001 && (stream_frame.w<1.5 || abs(VERTEX.y-mirror_eye.w)<.20)) {
+    if (cascade<.5 && mirror_weight>.001) {
         vec3 on_plane=vec3(VERTEX.x,mirror_eye.w,VERTEX.z)-mirror_eye.xyz;
         float z=dot(mirror_forward,on_plane);
         vec2 capture=vec2(dot(mirror_right,on_plane),dot(mirror_up,on_plane))/max(z,.03)+.5;
@@ -171,7 +168,7 @@ void fragment() {
     // 只有落差够大才化雾——半米高的台坎整片淡掉就成了缺口。
     float dieNoise=.55*colRand+.45*cellRand;
     float fadeIn=dropH>2.5 ? 1.0-1.4/dropH : 2.0;
-    float die=smoothstep(fadeIn+.08*dieNoise,min(fadeIn+.22+.05*dieNoise,1.0),fallT)*isFall;
+    float die=dropH>2.5 ? smoothstep(fadeIn+.08*dieNoise,min(fadeIn+.22+.05*dieNoise,1.0),fallT)*isFall : 0.0;
     ALBEDO=mix(ALBEDO,vec3(.80,.91,.91),die*.50);
     // Opaque scene colour already includes Zone fog; the Forward mirror fogs
     // its own shore geometry. Fogging this composite would haze both twice.

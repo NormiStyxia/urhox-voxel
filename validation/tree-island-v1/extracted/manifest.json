@@ -449,6 +449,11 @@
       "srgb_hex": "#875c3c",
       "emission": 0
     },
+    "195": {
+      "name": "paving",
+      "srgb_hex": "#b7ac94",
+      "emission": 0
+    },
     "157": {
       "name": "cedarPost",
       "srgb_hex": "#75432c",
@@ -459,14 +464,19 @@
       "srgb_hex": "#ad7447",
       "emission": 0
     },
-    "195": {
-      "name": "paving",
-      "srgb_hex": "#b7ac94",
-      "emission": 0
-    },
     "192": {
       "name": "homeAshlar",
       "srgb_hex": "#969480",
+      "emission": 0
+    },
+    "104": {
+      "name": "bedMoss",
+      "srgb_hex": "#949e78",
+      "emission": 0
+    },
+    "125": {
+      "name": "sand",
+      "srgb_hex": "#ccbd99",
       "emission": 0
     }
   },
@@ -2513,11 +2523,6 @@
       ],
       "base": -8,
       "unit": 0.125
-    },
-    {
-      "path": "textures/RuinsLeaves.png",
-      "resource": "Textures/RuinsLeaves.png",
-      "alpha_cut": 0.5
     }
   ],
   "volumes": [
@@ -2619,7 +2624,7 @@
       "room": null,
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 96474
+      "solid_count": 95897
     },
     {
       "path": "base/crag_-1_-1.u8",
@@ -2639,7 +2644,7 @@
       "room": null,
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 194691
+      "solid_count": 194310
     },
     {
       "path": "base/crag_-1_0.u8",
@@ -2659,7 +2664,7 @@
       "room": null,
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 195668
+      "solid_count": 195534
     },
     {
       "path": "base/crag_-1_1.u8",
@@ -2699,7 +2704,7 @@
       "room": null,
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 93633
+      "solid_count": 93081
     },
     {
       "path": "base/crag_0_-1.u8",
@@ -2719,7 +2724,7 @@
       "room": null,
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 197506
+      "solid_count": 197088
     },
     {
       "path": "base/crag_0_0.u8",
@@ -2739,7 +2744,7 @@
       "room": null,
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 205671
+      "solid_count": 205578
     },
     {
       "path": "base/crag_0_1.u8",
@@ -3139,7 +3144,7 @@
       "room": null,
       "render_proxy": false,
       "visual_only": false,
-      "solid_count": 91054
+      "solid_count": 92393
     },
     {
       "path": "trunk/heartwood_1.u8",
@@ -4099,7 +4104,7 @@
       "room": null,
       "render_proxy": true,
       "visual_only": true,
-      "solid_count": 731
+      "solid_count": 1566
     },
     {
       "path": "base/cascade_1.u8",
@@ -4119,7 +4124,7 @@
       "room": null,
       "render_proxy": true,
       "visual_only": true,
-      "solid_count": 730
+      "solid_count": 1580
     },
     {
       "path": "canopy/leaf_cloud_-3_-2.u8",
@@ -4899,7 +4904,7 @@
       "room": null,
       "render_proxy": false,
       "visual_only": true,
-      "solid_count": 5339
+      "solid_count": 5873
     },
     {
       "path": "base/root_moss_2.u8",
@@ -4919,19 +4924,19 @@
       "room": null,
       "render_proxy": false,
       "visual_only": true,
-      "solid_count": 5396
+      "solid_count": 5666
     },
     {
       "path": "base/root_moss_3.u8",
       "dimensions": [
         68,
-        76,
+        92,
         52
       ],
       "cell_size": 0.0625,
       "grid_origin": [
         13.875,
-        1.5,
+        0.5,
         2.375
       ],
       "yaw_degrees": 0,
@@ -4939,7 +4944,7 @@
       "room": null,
       "render_proxy": false,
       "visual_only": true,
-      "solid_count": 6061
+      "solid_count": 6737
     },
     {
       "path": "base/root_moss_4.u8",
@@ -7362,7 +7367,7 @@
       "solid_count": 7918
     }
   ],
-  "mesh_encoding": "Triangle lists. Each little-endian vertex has 8 float32 (island XYZ, normal XYZ, UV) and 4 uint8 RGBA. TreeSpiralTreads and TreeCorbels use R as a palette index. TreeCorbels UV encodes the member axis azimuth/elevation. TreeGardenCards uses RuinsLeafCard with the supplied leaf texture and UVs. TreeSpring uses R for falling water and G for foam.",
+  "mesh_encoding": "Triangle lists. Each little-endian vertex has 8 float32 (island XYZ, normal XYZ, UV) and 4 uint8 RGBA. TreeSpiralTreads and TreeCorbels use R as a palette index. TreeCorbels UV encodes the member axis azimuth/elevation. TreeSpring uses R for falling water and G for foam.",
   "meshes": [
     {
       "name": "Tufts",
@@ -7382,7 +7387,7 @@
     {
       "name": "TreeSpring",
       "path": "surfaces/TreeSpring.bin",
-      "vertices": 8520
+      "vertices": 9516
     },
     {
       "name": "Bark",
@@ -7393,11 +7398,6 @@
       "name": "Leaves",
       "path": "surfaces/Leaves.bin",
       "vertices": 103140
-    },
-    {
-      "name": "TreeGardenCards",
-      "path": "surfaces/TreeGardenCards.bin",
-      "vertices": 3444
     }
   ]
 }

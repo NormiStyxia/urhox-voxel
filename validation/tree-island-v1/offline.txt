@@ -8,14 +8,14 @@ HomeTrees: seed=951 gold=false wood=1164 leaf=2191 surfaceQuads=3563, 2 drawable
 HomeTrees: seed=988 gold=true wood=1055 leaf=1977 surfaceQuads=3260, 2 drawables
 PASS 64 separate one-cell collision ramps
 occupied bounds XYZ [-59.00 -35.50 -56.50] .. [61.50 62.00 53.50]
-base: 29 volumes, 1698066 occupied / 8959272 allocated, 208064.03 m3
-trunk: 20 volumes, 388050 occupied / 3870190 allocated, 9027.20 m3
+base: 29 volumes, 1699076 occupied / 9015848 allocated, 208005.64 m3
+trunk: 20 volumes, 389389 occupied / 3870190 allocated, 9048.13 m3
 walkways: 152 volumes, 638899 occupied / 8996032 allocated, 1949.23 m3
 perch: 4 volumes, 12396 occupied / 84384 allocated, 154.99 m3
 canopy: 37 volumes, 157716 occupied / 2841221 allocated, 19573.95 m3
-TOTAL 242 volumes (78 physical, 164 visual), 2895127 occupied / 24751099 allocated, max axis 240
+TOTAL 242 volumes (78 physical, 164 visual), 2897476 occupied / 24807675 allocated, max axis 240
 PASS surface bindings, paper and amber emission, 287 wind-grass tiles / 59504 blades
-PASS camera occlusion, shared pool plane and entry ripple
+PASS camera occlusion, viewed pool terrace, deep channel and entry ripple
 PASS intact terrain: 41484 occupied ground columns, 360 shoreline transects
 PASS all 3858 buttress columns meet bedrock; five full wedges fade into the surface
 trunk width at Y 8.12 = 19.75 m
@@ -24,12 +24,12 @@ trunk width at Y 20.12 = 18.75 m
 trunk width at Y 30.12 = 19.25 m
 PASS crown 105.0 x 89.0 m, 87.1% of island width, footprint 5761.2 m2; leaf tips Y=32.0, 14147 outer columns below Y=41, 60.3% hollow inside occupied column spans
 PASS foliage heights of four branch-end peaks: 50.5 / 50.5 / 51.0 / 51.5 m
-PASS trunk skirt 32.75 m; crown centre 62.00 m, outer foliage 52.00 m, top two metres 4.3% of plan
+PASS trunk skirt 33.50 m; crown centre 62.00 m, outer foliage 52.00 m, top two metres 4.3% of plan
 PASS 16 hollow buckets with 32 cheeks and 16 lips, 12 interlocking tooth gaps, 6 balcony knees, 5 moss seats and 5 draped forks
 PASS 12 column feet embedded in their assigned live forks and 72 supported approach samples
 PASS five connected boughs, 6807 wood/socket and 10768 wood/leaf face contacts; five anchored pendant lights
 PASS waterwheel lift express, intermediate stops, empty car calls and passenger travel
-PASS contact atlas 280x260: 41484 visible heights, 5784 contact and 2738 penumbra cells; 68 pegged corbels, 11 cutout plants, 714/717 firefly bank samples
+PASS contact atlas 280x260: 41484 visible heights, 5797 contact and 2732 penumbra cells; 68 pegged corbels, 11 solid trees and shrubs, 714/717 firefly bank samples
 PASS grounded arrival, gateway, recessed guest rooms and gallery, three fork lodges, skybridge and 16 m arena; 516621 clearance probes
 PASS 38 lattice windows, 55565 luminous paper cells, 9 night uplights and 5 pendant lanterns; noon / dusk / night multiplier 0.23 / 0.68 / 1.00
 RuinsPalette: 61 entries

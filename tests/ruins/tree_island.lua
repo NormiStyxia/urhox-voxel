@@ -55,7 +55,6 @@ function Material:new()
 end
 cache={GetResource=function(_,kind,path)
     if kind=="CascadeParticleSystem" then local f=assert(io.open("assets/"..path));f:close();return {path=path} end
-    if kind=="Texture2D" then assert(path=="Textures/RuinsLeaves.png"); return {path=path} end
     assert(kind=="Material")
     local m=Material:new()
     function m:Clone() return Material:new() end
@@ -64,7 +63,9 @@ end}
 local grassVertices=0
 local function noop() end
 local meshes={}
+local nodeCounts={}
 local function sceneNode(parent,name)
+    if name then nodeCounts[name]=(nodeCounts[name] or 0)+1 end
     local node={parent=parent,name=name,CreateChild=sceneNode,Remove=noop,RemoveComponent=noop,SetWorldDirection=function(self,d) self.direction=d end}
     node.position=Vector3.ZERO
     node.SetDeepEnabled=function(self,v) self.enabled=v end
@@ -176,7 +177,7 @@ end
 local Island=require("ruins.TreeIsland")
 local ctx=Island.Build(world,sceneNode())
 assert(meshes.TreeSpiralTreads.vertices>160*4*6 and meshes.TreeSpiralTreads.material.params.tree_surface)
-assert(meshes.TreeSpring.vertices>0 and meshes.TreeSpring.viewMask==0x10000000 and meshes.TreeSpring.material.params.stream_frame.w==2)
+assert(meshes.TreeSpring.vertices>0 and meshes.TreeSpring.viewMask==0x10000000 and meshes.TreeSpring.material==ctx.water.spring and not ctx.water.spring.params.stream_frame)
 local chunks=ctx.chunks
 local byName,groups,space={},{},{}
 -- Bedrock and roots share a .5 m cell lattice. Record the top of every land
@@ -334,7 +335,14 @@ home.UpdateWater(.1,Vector3(w.centreX,bed,w.centreZ),w)
 assert(w.spring.params.foot_wave1.w==1)
 home.ClearRipples(w)
 assert(w.spring.params.foot_wave1.w==0)
-print("PASS camera occlusion, shared pool plane and entry ripple")
+-- From the bridge the viewed terrace can be different from the one nearest the eye.
+local near=Vector3(15,3,-23)
+local targetX,targetZ=8.25,-32.75
+local centreBed,centreLevel=w.bed(targetX,targetZ)
+assert(centreLevel and centreLevel-centreBed>1)
+local aimed=Island.ReflectionPool(ctx,near,Vector3(targetX,centreLevel,targetZ)-near)
+assert(aimed.level==centreLevel and abs(aimed.centreX-targetX)<.001 and abs(aimed.centreZ-targetZ)<.001)
+print("PASS camera occlusion, viewed pool terrace, deep channel and entry ripple")
 
 -- A continuous solid inner ellipse, followed by exactly one shoreline on
 -- every bearing; this also examines the former missing southern sector.
@@ -880,7 +888,7 @@ for key,h in pairs(surface) do
     if weight==255 then footPixels=footPixels+1 elseif weight>0 then softPixels=softPixels+1 end
 end
 assert(footPixels>3000 and softPixels>600)
-assert(ctx.gardenCount==11 and meshes.TreeGardenCards.material.textures.leaf_tex.path=="Textures/RuinsLeaves.png")
+assert(nodeCounts.Tree==7 and nodeCounts.Bush==4 and not nodeCounts.TreeGardenCards)
 assert(ctx.corbelCount>60 and meshes.TreeCorbels.vertices==ctx.corbelCount*8*(3*4+2*12+2)*3)
 local function hasSlot(name,slot)
     for _,m in pairs(byName[name].volume.grid.cells) do if m==slot then return true end end
@@ -900,8 +908,8 @@ for x=-30,30,.5 do for z=-45,2,1 do
     end
 end end
 assert(banks[1]>100 and banks[2]>100)
-print(("PASS contact atlas 280x260: %d visible heights, %d contact and %d penumbra cells; %d pegged corbels, %d cutout plants, %d/%d firefly bank samples")
-    :format(soilPixels,footPixels,softPixels,ctx.corbelCount,ctx.gardenCount,banks[1],banks[2]))
+print(("PASS contact atlas 280x260: %d visible heights, %d contact and %d penumbra cells; %d pegged corbels, %d solid trees and shrubs, %d/%d firefly bank samples")
+    :format(soilPixels,footPixels,softPixels,ctx.corbelCount,nodeCounts.Tree+nodeCounts.Bush,banks[1],banks[2]))
 local function lightFrame(day,night,dusk)
     Island.UpdateLight(ctx,{day=day,dusk=dusk or 0,nightK=night})
     local glow=byName.guest_rooms.volume.material.params.window_light

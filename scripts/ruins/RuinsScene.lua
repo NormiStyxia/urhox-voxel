@@ -1066,6 +1066,10 @@ local function TravelToRegion(region)
                 return nomi_:Position(),bounds
             end
             travelJob=HomeIsland.BeginBuild(world_,scene_,M.dayNight)
+            if M.startup and M.startup.loading then
+                M.startup.loading.Start('home')
+                M.startup.loading.Set('expand', 0.25, '正在展开家园小岛…')
+            end
             return false,'正在展开家园小岛…'
         end
         destination=Vector3(HomeIsland.x+5,HomeIsland.base+.1,HomeIsland.z-12)
@@ -1075,6 +1079,10 @@ local function TravelToRegion(region)
         if not Terrain.tree then
             if not M.treeIsland and WorldMap.IsOpen() then
                 travelJob=TreeIsland.BeginBuild(world_,scene_,TreeIsland.origin)
+                if M.startup and M.startup.loading then
+                    M.startup.loading.Start('tree')
+                    M.startup.loading.Set('expand', 0.25, '正在展开神木岛…')
+                end
                 return false,'正在展开神木岛…'
             end
             M.treeIsland=M.treeIsland or TreeIsland.Build(world_,scene_,TreeIsland.origin)
@@ -1137,6 +1145,7 @@ local function AdvanceIslandTravel()
     local done,err,result=travelJob:Step()
     if err then
         travelJob=nil
+        if M.startup and M.startup.loading and M.startup.loading.IsActive() then M.startup.loading.Stop() end
         print(region..' island build failed: '..tostring(err));WorldMap.SetNotice('载入中断，点小岛重试')
     elseif done then
         travelJob=nil
@@ -1147,7 +1156,12 @@ local function AdvanceIslandTravel()
             RenderBudget.Apply(scene_)
         end
         local ok,why=TravelToRegion(region)
+        if M.startup and M.startup.loading and M.startup.loading.IsActive() then M.startup.loading.Stop() end
         if ok then WorldMap.Close() else WorldMap.SetNotice(why) end
+    else
+        if M.startup and M.startup.loading and M.startup.loading.IsActive() then
+            M.startup.loading.Set('building', 0.65, '正在生成' .. (region == 'tree' and '苍翠神木' or '家园浮岛') .. '…')
+        end
     end
 end
 M.TravelToRegion=TravelToRegion -- 验证脚本直达区域
@@ -2785,7 +2799,7 @@ function Ruins_HandlePostUpdate(eventType, eventData)
         not ForgeShowroom.Active() and not WorldMap.IsOpen(),M.treeIsland and M.treeIsland.leaves)
     if (M.region=='home' or M.region=='tree') and not ForgeShowroom.Active() and not WorldMap.IsOpen() then
         local water
-        if M.region=='tree' then water=TreeIsland.ReflectionPool(M.treeIsland,cn.worldPosition) end
+        if M.region=='tree' then water=TreeIsland.ReflectionPool(M.treeIsland,cn.worldPosition,cn.worldDirection) end
         HomeIsland.UpdateReflection(dt,scene_,nomi_:Camera(),CombatSettings.GetProfile().quality,M.dayNight.sky.skybox,water)
     end
     -- 展示准星必须读取最终相机；不能把上一帧射线的结果画在当前帧视角。

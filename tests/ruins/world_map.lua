@@ -56,7 +56,7 @@ env.OnFoot=function() return not M.ride or M.ride.mode=='free' end
 env.Follower={open=function()return false end,close=noop}
 env.Training={blocked=function()return false end,leave=noop}
 local fn=assert(source:match('(local function TravelToRegion.-)local function AttachTouchControls'))
-local handlers={fn,'TravelToRegion_test = TravelToRegion','step=AdvanceHomeTravel'}
+local handlers={fn,'TravelToRegion_test = TravelToRegion','step=AdvanceIslandTravel'}
 for _,name in ipairs({'KeyDown','MouseDown','MouseMove','MouseUp'}) do
     handlers[#handlers+1]=assert(source:match('(function Ruins_Handle'..name..'.-\nend)'))
 end

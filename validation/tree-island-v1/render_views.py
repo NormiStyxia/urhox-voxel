@@ -85,9 +85,6 @@ for mesh in manifest.get("meshes", []):
         rgb = np.where(rgb[:, :1] > .5, palette[27], palette[26])
     elif mesh["name"] == "Tufts":
         rgb *= np.array([.36, .55, .24])
-    cards = mesh["name"] == "TreeGardenCards"
-    if cards:
-        leaf_tex = np.asarray(Image.open(os.path.join(data_dir, "textures/RuinsLeaves.png")).convert("RGBA")) / 255.
     for count in np.unique(levels):
         take = levels == count
         tri = points[take]
@@ -96,19 +93,9 @@ for mesh in manifest.get("meshes", []):
             for k in range(count-j):
                 u, v = (j + 1/3) / count, (k + 1/3) / count
                 xyz = tri[:, 0] * (1-u-v) + tri[:, 1] * u + tri[:, 2] * v
-                if cards:
-                    uv = verts["uv"][take]
-                    texel = np.clip(uv[:, 0]*(1-u-v)+uv[:, 1]*u+uv[:, 2]*v, 0, .99999)
-                    sample = leaf_tex[(texel[:, 1]*leaf_tex.shape[0]).astype(int), (texel[:, 0]*leaf_tex.shape[1]).astype(int)]
-                    keep = sample[:, 3] >= .5
-                    value = np.clip((sample[keep,:3] @ [.30,.55,.15] - .06)*1.9,0,1)[:,None]
-                    all_pts.append(xyz[keep])
-                    all_colors.append((np.array([.10,.22,.07])+value*[.46,.52,.19])*(.50+.62*rgb[take][keep,:1]))
-                    all_sizes.append(spacing[keep])
-                else:
-                    all_pts.append(xyz)
-                    all_colors.append(rgb[take])
-                    all_sizes.append(spacing)
+                all_pts.append(xyz)
+                all_colors.append(rgb[take])
+                all_sizes.append(spacing)
 
 all_pts = np.concatenate(all_pts, axis=0)
 all_colors = np.concatenate(all_colors, axis=0)

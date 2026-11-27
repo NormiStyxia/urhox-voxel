@@ -407,9 +407,12 @@ local function lawnPath(x,z)
     return pool(x,z)<1.22 or abs(z-4)<1.35 and x<8 and x>-18 or abs(x-4)<1.3 and abs(z)<10
         or x>-21 and x<-16.5 and z>1.5 and z<3.75
 end
+function H.SpringBedMaterial(x,z)
+    return pattern(x*.65,z*.65)+.36*pattern(x*1.8,z*1.8)>0 and P.SAND or P.STONE_MOSS
+end
 local function lawnMaterial(x,z,h)
+    if h<0 then return H.SpringBedMaterial(x,z) end
     local patch=pattern(x*.65,z*.65)+.36*pattern(x*1.8,z*1.8)
-    if h<0 then return patch>0 and P.SAND or P.STONE_MOSS end
     if Perch.Distance(x,z)<8.85 or (x>9 and x<15 and z>-10 and z<0) then return P.STONE_B end
     if lawnPath(x,z) then
         return patch>0 and P.PATH or P.PATH_B
@@ -1331,6 +1334,18 @@ local function trees(world,scene)
             lean=.24+i%3*.12,leanA=i*2.4,seed=730+i*37})
     end
 end
+function H.CreateSpringMaterial(fallHeight)
+    local mat=Material:new()
+    if mat:SetSurfaceShader('Shaders/BLGL/HomeSpring.shader') then
+        -- 竖直米数：流速、唇口与落底泡沫带都按真实落差换算，长帘不会被拉长。
+        if fallHeight then mat:SetShaderParameter('fall_height',Variant(fallHeight)) end
+    else
+        mat:SetTechnique(0,cache:GetResource('Technique','Techniques/PBR/PBRNoTextureAlpha.xml'))
+        mat:SetShaderParameter('MatDiffColor',Variant(Color(.19,.62,.60,.76)))
+    end
+    return mat
+end
+
 local function water(scene)
     local node=scene:CreateChild('HomeSpring')
     node.position=Vector3(H.x,H.base,H.z)
@@ -1341,7 +1356,8 @@ local function water(scene)
     local function quad(a,b,c,d,fall)
         for _,v in ipairs({a,b,c,a,c,d}) do
             g:DefineVertex(v); g:DefineNormal(fall and Vector3(0,0,-1) or Vector3.UP)
-            g:DefineTexCoord(Vector2(v.x,fall and v.y or v.z)); g:DefineColor(Color(fall and 1 or 0,0,0,1))
+            g:DefineTexCoord(Vector2(v.x,fall and v.y or v.z)); local t=math.max(0,math.min(1,(v.z+16)/3))
+            g:DefineColor(Color(fall and 1 or 0,0,0,t*t*(3-2*t)))
         end
     end
     for i=-37,9 do for k=-42,4 do
@@ -1399,15 +1415,8 @@ local function water(scene)
     end
     local fallX,fallZ,fallHeight=waterfall()
     g:Commit()
-    local mat=Material:new()
-    if mat:SetSurfaceShader('Shaders/BLGL/HomeSpring.shader') then
-        H.spring=mat
-        -- 竖直米数：流速、唇口与落底泡沫带都按真实落差换算，长帘不会被拉长。
-        mat:SetShaderParameter('fall_height',Variant(fallHeight))
-    else
-        mat:SetTechnique(0,cache:GetResource('Technique','Techniques/PBR/PBRNoTextureAlpha.xml'))
-        mat:SetShaderParameter('MatDiffColor',Variant(Color(.19,.62,.60,.76)))
-    end
+    local mat=H.CreateSpringMaterial(fallHeight)
+    H.spring=mat
     g:SetMaterial(mat);g.castShadows=false
     -- 水花：上唇的小飞溅 + 落底的白雾与水滴。挂在同一节点下，家园卸载时一起移除。
     local cascadeParticle=rawget(_G,'CascadeParticle')

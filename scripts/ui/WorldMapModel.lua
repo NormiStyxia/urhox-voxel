@@ -598,10 +598,11 @@ function Model.Anchor(v,id)
     local a=anchors[id]
     return project(v,c[1]+a[1],a[2],c[2]+a[3])
 end
-function Model.Update(v,limitW,limitH,cellSize)
+function Model.Update(v,limitW,limitH,cellSize,targetIsland)
     cellSize=cellSize or 1
-    if v.lastYaw==v.yaw and v.lastPitch==v.pitch and v.limitW==limitW and v.limitH==limitH and v.cellSize==cellSize then return end
+    if v.lastYaw==v.yaw and v.lastPitch==v.pitch and v.limitW==limitW and v.limitH==limitH and v.cellSize==cellSize and v.lastIsland==targetIsland then return end
     v.cellSize=cellSize
+    v.lastIsland=targetIsland
     local cols,rows=width//cellSize,height//cellSize
     v.scale,v.limitW,v.limitH=scale,limitW,limitH
     v.lastYaw,v.lastPitch=v.yaw,v.pitch
@@ -648,6 +649,7 @@ function Model.Update(v,limitW,limitH,cellSize)
             local upper=mid[2]>high[2] and (mid[1]-high[1])/(mid[2]-high[2]) or 0
             local lower=low[2]>mid[2] and (low[1]-mid[1])/(low[2]-mid[2]) or 0
             local colour,owner=f[4],f[5]
+            if not targetIsland or owner==targetIsland then
             for y=top,bottom do
                 local sample=y+.5
                 local xA=high[1]+(sample-high[2])*long
@@ -659,6 +661,7 @@ function Model.Update(v,limitW,limitH,cellSize)
                     if not depth[key] or z>depth[key] then depth[key],pixels[key],ids[key]=z,colour,owner end
                     z=z+dzdx
                 end
+            end
             end
         end
     end

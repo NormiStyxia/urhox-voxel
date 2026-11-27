@@ -170,7 +170,7 @@ void fragment() {
         // exposed stone ledges share the same grid and control map.
         if (ground_frame.w > 1.5) {
             turf=id>=6.0 && id<=8.0;
-            soilLip=(id==5.0 || (turf && n.y<0.5)) ? 1.0 : 0.0;
+            soilLip=(id==5.0 || (turf && n.y<0.5)) ? 1.0 : sand;
             if (id<=4.0) { wRock=1.0; }
             if (turf && n.y>0.5) {
                 canopyCover=1.0-smoothstep(0.68,1.0,length(wp.xz/vec2(50.0,43.0)));

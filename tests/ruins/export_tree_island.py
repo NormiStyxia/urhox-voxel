@@ -97,10 +97,9 @@ def export():
         },
         "textures": [{"path": "textures/GroundContactC.png", "encoding": "Linear RGB8. World height = base + (R + G / 256) * unit. B is footprint occlusion.",
                       "size": [int(frame.w), int(height_range.z)], "first_sample_xz": [frame.x, frame.y],
-                      "sample_step_xz": [1 / frame.z, -1 / frame.z], "base": height_range.x, "unit": height_range.y},
-                     {"path": "textures/RuinsLeaves.png", "resource": "Textures/RuinsLeaves.png", "alpha_cut": .5}],
+                      "sample_step_xz": [1 / frame.z, -1 / frame.z], "base": height_range.x, "unit": height_range.y}],
         "volumes": [],
-        "mesh_encoding": "Triangle lists. Each little-endian vertex has 8 float32 (island XYZ, normal XYZ, UV) and 4 uint8 RGBA. TreeSpiralTreads and TreeCorbels use R as a palette index. TreeCorbels UV encodes the member axis azimuth/elevation. TreeGardenCards uses RuinsLeafCard with the supplied leaf texture and UVs. TreeSpring uses R for falling water and G for foam.",
+        "mesh_encoding": "Triangle lists. Each little-endian vertex has 8 float32 (island XYZ, normal XYZ, UV) and 4 uint8 RGBA. TreeSpiralTreads and TreeCorbels use R as a palette index. TreeCorbels UV encodes the member axis azimuth/elevation. TreeSpring uses R for falling water and G for foam.",
         "meshes": [],
     }
     # A failed test or interrupted export must not replace the previous review package.
@@ -118,7 +117,6 @@ def export():
             image = BytesIO()
             Image.fromarray(rgb.reshape(contact.height, contact.width, 3)).save(image, format="PNG")
             archive.writestr("textures/GroundContactC.png", image.getvalue())
-            archive.write("assets/Textures/RuinsLeaves.png", "textures/RuinsLeaves.png")
             for c in chunks:
                 v = c.volume
                 data = bytearray(c.nx * c.ny * c.nz)
