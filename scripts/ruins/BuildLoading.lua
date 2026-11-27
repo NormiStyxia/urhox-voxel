@@ -1,9 +1,9 @@
--- BuildLoading.lua — 探索过场界面（原神风大画幅留空 × 纯正二头身侧面双人 × 灵蝶行进队）
--- 1. 小岛在右边：作为旅途目的地，大尺度 3D 浮岛展开（WorldMapModel 真实体素投影）
--- 2. 小人在左边：面向右侧小岛前进，严格对齐二头身（50%大圆头+50%短身小短腿，诺米与龙娘等高对齐）
--- 3. 动态行进：灵蝶在前领路扇翅，头顶跟随百分比，诺米与龙娘踏步跟随，走过路径变为金光星轨
--- 4. 标题文字弹跳：逐字按顺序波浪弹起，落回水平线时带有向下的缓冲和回弹 (Damped Overshoot)
--- 5. 电脑屏幕大字号：手账诗句与标题全面放大，排版固定绝无跳动与抖动
+-- BuildLoading.lua — 探索过场界面（原神风大画幅留空 × 统一像素网格精度 × 顺畅空间动线）
+-- 1. 小岛在右边：作为目的地，严格避让上方文字，绝不遮挡重叠
+-- 2. 人物像素精度与地图 100% 对齐：同比例 islandScale 放大，消除 Mixel 违和感
+-- 3. 动态行进：灵蝶在前领路扇翅，头顶跟随百分比，二头身诺米与龙娘踏步跟随向右行进
+-- 4. 标题文字逐字波浪弹跳：从左到右依次跳起，落回基线时带向下的缓冲和回弹 (Overshoot)
+-- 5. 适配 16:9 与 20:9 屏幕：上方纯净留白，电脑大屏字号清晰易读，名言诗句严格锁定零抖动
 local UI = require("urhox-libs/UI")
 local Draw = require("ui.PixelDraw")
 local Model = require("ui.WorldMapModel")
@@ -58,7 +58,7 @@ local REGION_INFO = {
 
 local activeQuote = ""
 
----拆分 UTF-8 字符串为字符数组
+---拆分 UTF-8 字符串为单字符数组
 local function splitUtf8(str)
     local chars = {}
     local i = 1
@@ -90,6 +90,8 @@ function LoadingLayer:Render(vg)
     local z = Draw.Zoom()
     local W = graphics:GetWidth() / dpr / z
     local H = graphics:GetHeight() / dpr / z
+    local aspect = W / math.max(1, H)
+    local isWide = aspect > 1.90 -- 20:9 等宽屏判定
 
     Draw.Begin(vg, true)
 
@@ -99,7 +101,8 @@ function LoadingLayer:Render(vg)
 
     -- 2. 四角极简电影画幅准星刻度线
     local C_TICK = {34, 48, 56}
-    local tickMarginX, tickMarginY = 32, 24
+    local tickMarginX = isWide and 40 or 28
+    local tickMarginY = 22
     local tickLen = 24
     Draw.Rect(vg, tickMarginX, tickMarginY, tickLen, 1, C_TICK, 0.6)
     Draw.Rect(vg, tickMarginX, tickMarginY, 1, tickLen, C_TICK, 0.6)
@@ -113,55 +116,23 @@ function LoadingLayer:Render(vg)
     local reg = REGION_INFO[targetRegion] or REGION_INFO.ruins
     local midX = math.floor(W * 0.5 + 0.5)
 
-    -- 3. 顶部标题：逐字按顺序波浪弹起，落回水平线带有向下的缓冲和回弹
-    local titleBaseY = math.floor(H * 0.18 + 0.5)
-    local C_TITLE = {242, 228, 196}
-    local C_SUB = {122, 142, 150}
-    local titleFontSize = 22
+    -- 3. 【响应式布局参数】：16:9 与 20:9 严格避让，杜绝重叠
+    -- 顶部标题在 13%~15% 高度
+    local titleBaseY = math.floor(H * (isWide and 0.12 or 0.14) + 0.5)
+    -- 小岛与队伍基准线在 58%~62% 高度
+    local groundY = math.floor(H * (isWide and 0.62 or 0.58) + 0.5)
 
-    local titleChars = splitUtf8(reg.title)
-    local charWidths = {}
-    local totalTitleW = 0
-    local charGap = 6
+    -- 小岛缩放尺度：与小人像素密度 100% 锁死！
+    -- 控制在合适体量，顶部绝不冒进标题区域
+    local islandScale = math.max(2.4, math.min(3.8, (H * 0.38) / 75))
 
-    for i, ch in ipairs(titleChars) do
-        local cw = Draw.TextWidth(vg, ch, titleFontSize) or 14
-        charWidths[i] = cw
-        totalTitleW = totalTitleW + cw + charGap
-    end
-    totalTitleW = totalTitleW - charGap
+    -- 小岛位置（右侧，与中线标题彻底错开）
+    local islandRightMargin = math.floor(W * (isWide and 0.18 or 0.20))
+    local islandCenterX = W - islandRightMargin
+    local islandFloatY = math.floor(math.sin(clock * 1.8) * 2.0 + 0.5)
+    local islandCenterY = groundY - math.floor(70 * (islandScale / 3.0)) + islandFloatY
 
-    local curCharX = midX - math.floor(totalTitleW * 0.5)
-    local bouncePeriod = 2.4
-    local jumpDuration = 0.52
-
-    for i, ch in ipairs(titleChars) do
-        local cw = charWidths[i]
-        local charCenterX = curCharX + math.floor(cw * 0.5)
-        
-        -- 逐字波浪弹跳动画（带向下的缓冲与回弹）
-        local charDelay = (i - 1) * 0.08
-        local charT = (clock - charDelay) % bouncePeriod
-        local bounceY = 0
-
-        if charT >= 0 and charT < jumpDuration then
-            local p = charT / jumpDuration
-            -- 阻尼正弦振荡：向上抛起 12px -> 落下穿过 0 轴 -> 向下沉 2.5px 缓冲 -> 回弹归位 0 轴停稳
-            bounceY = -math.sin(p * math.pi * 1.5) * math.exp(-p * 3.2) * 13.0
-            if math.abs(bounceY) < 0.1 then bounceY = 0 end
-        end
-
-        Draw.Text(vg, ch, charCenterX, titleBaseY + math.floor(bounceY + 0.5), titleFontSize, C_TITLE, NVG_ALIGN_CENTER)
-        curCharX = curCharX + cw + charGap
-    end
-
-    -- 英文副标题
-    Draw.Text(vg, reg.sub, midX, titleBaseY + 28, 9, C_SUB, NVG_ALIGN_CENTER)
-
-    -- 4. 水平基线（在 58% 高度）
-    local groundY = math.floor(H * 0.58 + 0.5)
-
-    -- 5. 【小岛在右边】：作为旅途终点大尺度呈现（4.2x 放大，填满右半侧大画幅）
+    -- 4. 【右侧小岛渲染】：复用 M 键世界地图 3D 浮岛（只渲染目标岛屿）
     if not mapView then
         mapView = Model.New()
     end
@@ -171,11 +142,6 @@ function LoadingLayer:Render(vg)
     Model.Update(mapView, 140, 100, 1, targetRegion)
 
     local ax, ay = Model.Anchor(mapView, targetRegion)
-    local islandScale = math.max(2.8, math.min(4.5, (W * 0.38) / 100))
-    local islandFloatY = math.floor(math.sin(clock * 1.8) * 2.0 + 0.5)
-    local islandCenterX = midX + math.floor(W * 0.28)
-    local islandCenterY = groundY - math.floor(100 * (islandScale / 3.0)) + islandFloatY
-
     local islandDrawX = math.floor(islandCenterX - ax * islandScale + 0.5)
     local islandDrawY = math.floor(islandCenterY - ay * islandScale + 0.5)
 
@@ -196,11 +162,11 @@ function LoadingLayer:Render(vg)
     end
     Draw.Restore(vg)
 
-    -- 6. 【下方加载轨道】：长星轨横跨在小岛前方
-    local trackY = groundY + 14
-    local trackLeft = midX - math.floor(W * 0.42)
-    local trackRight = islandCenterX - math.floor(130 * (islandScale / 3.0))
-    local trackW = math.max(200, trackRight - trackLeft)
+    -- 5. 【下方加载轨道】：长星轨横跨在小岛前方
+    local trackY = groundY + 12
+    local trackLeft = math.floor(W * (isWide and 0.12 or 0.14))
+    local trackRight = islandCenterX - math.floor(110 * (islandScale / 3.0))
+    local trackW = math.max(160, trackRight - trackLeft)
 
     local C_GOLD = {232, 186, 78}
     local C_TRACK_OFF = {38, 50, 60}
@@ -215,8 +181,8 @@ function LoadingLayer:Render(vg)
             end
         end
     end
-    drawDiamond(trackLeft - 10, trackY, 3, C_GOLD, 0.9)
-    drawDiamond(trackRight + 10, trackY, 3, C_SUB, 0.7)
+    drawDiamond(trackLeft - 8, trackY, 3, C_GOLD, 0.9)
+    drawDiamond(trackRight + 8, trackY, 3, {122, 142, 150}, 0.7)
 
     -- 轨道虚线小段
     local stepX = 14
@@ -229,8 +195,8 @@ function LoadingLayer:Render(vg)
         end
     end
 
-    -- 7. 【小人与灵蝶跟着进度朝右侧移动】：
-    -- 灵蝶在最前端领路，诺米紧随其后，龙娘在后排
+    -- 6. 【小人与灵蝶向右行进】：
+    -- 灵蝶在前领跑，小人踏步跟随，全部面向右侧，像素网格与地图 100% 对齐（使用相同 islandScale）
     local leadX = math.floor(trackLeft + trackW * displayProgress + 0.5)
 
     -- 像素灵蝶（最前端领跑，带 3 帧扇翅动画 + 波浪微动）
@@ -239,54 +205,112 @@ function LoadingLayer:Render(vg)
     local bfW, bfH = 36, 30
     local bfX = leadX - 6
     local bfWaveY = math.floor(math.sin(clock * 5.0) * 3.0 + 0.5)
-    local bfY = trackY - bfH - 18 + bfWaveY
+    local bfY = trackY - bfH - 16 + bfWaveY
 
     Draw.ImagePixels(vg, bfPath, bfX, bfY, 0, 0, bfW, bfH)
 
     -- 灵蝶身后跟随的金色星粉光尘
     for i = 1, 3 do
         local sparkX = bfX - i * 10
-        local sparkY = trackY - 14 + (i % 2 == 0 and 2 or -2)
+        local sparkY = trackY - 12 + (i % 2 == 0 and 2 or -2)
         if sparkX >= trackLeft then
             Draw.Rect(vg, sparkX, sparkY, 2, 2, C_GLOW, 0.6 / i)
         end
     end
 
-    -- 灵蝶头顶跟随的加载百分比数字
+    -- 灵蝶头顶跟随的加载百分比数字（大号清晰点阵）
     local pctValue = math.min(100, math.floor(displayProgress * 100 + 0.5))
     local pctStr = string.format("%d%%", pctValue)
-    Draw.Text(vg, pctStr, bfX + math.floor(bfW * 0.5), bfY - 12, 11, C_TITLE, NVG_ALIGN_CENTER)
+    Draw.Text(vg, pctStr, bfX + math.floor(bfW * 0.5), bfY - 12, 12, C_GOLD, NVG_ALIGN_CENTER)
 
-    -- 【纯正二头身侧面双人组】：小短腿迈步走，两人等高，严格 1:1 头身比
-    -- 步态帧切换：0 -> 1 -> 0 -> 1 循环
-    local stepCycle = (math.floor(clock * 4.8) % 2 == 1) and "_side_walk_1.png" or "_side_walk_0.png"
-    local nomiPath = "ui/loading/actors/nomi" .. stepCycle
-    local longnuPath = "ui/loading/actors/longnu" .. stepCycle
+    -- 【纯正二头身像素小人】：原生 1x 像素网格，按小岛同等 islandScale 放大，纹素密度绝对一致！
+    local stepSuffix = (math.floor(clock * 4.8) % 2 == 1) and "_1x_b.png" or "_1x.png"
+    local nomiGridPath = "ui/loading/actors/nomi_grid" .. stepSuffix
+    local longnuGridPath = "ui/loading/actors/longnu_grid" .. stepSuffix
 
-    -- 诺米（宽 100，高 138，严格二头身，面向右侧走步）
-    local nomiW, nomiH = 100, 138
+    -- 诺米（原生 27x38 像素网格）
+    local nomiNativeW, nomiNativeH = 27, 38
+    local nomiDispW = math.floor(nomiNativeW * islandScale + 0.5)
+    local nomiDispH = math.floor(nomiNativeH * islandScale + 0.5)
     local nomiStepY = math.floor(math.sin(clock * 7.0) * 2.0 + 0.5)
-    local nomiX = leadX - nomiW - 14
-    local nomiY = trackY - nomiH + nomiStepY
-    Draw.ImagePixels(vg, nomiPath, nomiX, nomiY, 0, 0, nomiW, nomiH)
+    local nomiX = leadX - nomiDispW - 12
+    local nomiY = trackY - nomiDispH + nomiStepY
 
-    -- 龙娘（宽 99，高 144，严格二头身，面向右侧走步，与诺米等高）
-    local longnuW, longnuH = 99, 144
+    Draw.Save(vg)
+    nvgTranslate(vg, nomiX, nomiY)
+    nvgScale(vg, islandScale, islandScale)
+    Draw.ImagePixels(vg, nomiGridPath, 0, 0, 0, 0, nomiNativeW, nomiNativeH)
+    Draw.Restore(vg)
+
+    -- 龙娘（原生 27x40 像素网格，等高并排，面向右侧走步）
+    local longnuNativeW, longnuNativeH = 27, 40
+    local longnuDispW = math.floor(longnuNativeW * islandScale + 0.5)
+    local longnuDispH = math.floor(longnuNativeH * islandScale + 0.5)
     local longnuStepY = math.floor(math.sin(clock * 7.0 + 1.6) * 2.0 + 0.5)
-    local longnuX = nomiX - longnuW - 16
-    local longnuY = trackY - longnuH + longnuStepY
-    Draw.ImagePixels(vg, longnuPath, longnuX, longnuY, 0, 0, longnuW, longnuH)
+    local longnuX = nomiX - longnuDispW - 14
+    local longnuY = trackY - longnuDispH + longnuStepY
 
-    -- 8. 底部意境手账碎碎念（大号字号 16，在电脑全屏下清晰易读，严格锁定同一句）
-    local quoteY = math.floor(H * 0.74 + 0.5)
-    local C_QUOTE = {204, 218, 224}
+    Draw.Save(vg)
+    nvgTranslate(vg, longnuX, longnuY)
+    nvgScale(vg, islandScale, islandScale)
+    Draw.ImagePixels(vg, longnuGridPath, 0, 0, 0, 0, longnuNativeW, longnuNativeH)
+    Draw.Restore(vg)
+
+    -- 7. 【顶部标题】：波浪按顺序逐字弹跳，落回水平线带有向下的缓冲和回弹 (Overshoot)
+    -- 文字置于最高视觉层级，且与小岛在垂直空间上彻底隔离
+    local C_TITLE = {242, 228, 196}
+    local C_SUB = {122, 142, 150}
+    local titleFontSize = isWide and 26 or 24
+
+    local titleChars = splitUtf8(reg.title)
+    local charWidths = {}
+    local totalTitleW = 0
+    local charGap = 6
+
+    for i, ch in ipairs(titleChars) do
+        local cw = Draw.TextWidth(vg, ch, titleFontSize) or 16
+        charWidths[i] = cw
+        totalTitleW = totalTitleW + cw + charGap
+    end
+    totalTitleW = totalTitleW - charGap
+
+    local curCharX = midX - math.floor(totalTitleW * 0.5)
+    local bouncePeriod = 2.4
+    local jumpDuration = 0.52
+
+    for i, ch in ipairs(titleChars) do
+        local cw = charWidths[i]
+        local charCenterX = curCharX + math.floor(cw * 0.5)
+        
+        -- 逐字波浪弹跳动画（带阻尼缓冲和回弹）
+        local charDelay = (i - 1) * 0.08
+        local charT = (clock - charDelay) % bouncePeriod
+        local bounceY = 0
+
+        if charT >= 0 and charT < jumpDuration then
+            local p = charT / jumpDuration
+            -- 阻尼振荡公式：向上弹起约 12px -> 穿过 0 轴落回基线 -> 向下沉 2.5px 缓冲 (overshoot) -> 回弹至 0 轴停稳
+            bounceY = -math.sin(p * math.pi * 1.5) * math.exp(-p * 3.2) * 13.0
+            if math.abs(bounceY) < 0.1 then bounceY = 0 end
+        end
+
+        Draw.Text(vg, ch, charCenterX, titleBaseY + math.floor(bounceY + 0.5), titleFontSize, C_TITLE, NVG_ALIGN_CENTER)
+        curCharX = curCharX + cw + charGap
+    end
+
+    -- 英文副标题
+    Draw.Text(vg, reg.sub, midX, titleBaseY + 30, 10, C_SUB, NVG_ALIGN_CENTER)
+
+    -- 8. 【底部意境手账碎碎念】：字号放大到 18，在电脑大屏和手机上清晰醒目，严格锁定同一句绝不跳动
+    local quoteY = math.floor(H * (isWide and 0.82 or 0.78) + 0.5)
+    local C_QUOTE = {214, 226, 230}
     local quoteToDisplay = isError and "“ 启程受阻，时空紊流尚未平息…… ”" or activeQuote
-    Draw.Text(vg, quoteToDisplay, midX, quoteY, 16, C_QUOTE, NVG_ALIGN_CENTER)
+    Draw.Text(vg, quoteToDisplay, midX, quoteY, 18, C_QUOTE, NVG_ALIGN_CENTER)
 
     -- 9. 底部阶段状态提示（基准绝对固定，绝无抖动）
-    local C_STATUS = {120, 142, 150}
+    local C_STATUS = {130, 150, 158}
     local statusText = isError and (currentMessage or "生成失败") or currentMessage
-    Draw.Text(vg, statusText, midX, quoteY + 28, 8, C_STATUS, NVG_ALIGN_CENTER)
+    Draw.Text(vg, statusText, midX, quoteY + 28, 9, C_STATUS, NVG_ALIGN_CENTER)
 
     Draw.Finish(vg)
 end
