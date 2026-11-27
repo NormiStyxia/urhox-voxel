@@ -1,8 +1,8 @@
--- BuildLoading.lua — 探索过场界面（原神风极简留空 × 纯正干净像素对齐）
--- 左侧：复用 M 键世界地图的 3D 像素孤岛（WorldMapModel 真实体素投影）
--- 右侧：两头身全身漫步小人（诺米背行囊 + 龙娘捧时之晶石）
--- 中央：金色微缩点阵航线（随加载进度点亮）
--- 边缘：克制留空、地名札记与意境碎碎念
+-- BuildLoading.lua — 探索过场界面（原神风大画幅留空 × 高清2.5头身像素小人）
+-- 左侧：复用 M 键世界地图 3D 像素孤岛（WorldMapModel 真实体素投影，大气尺度展开）
+-- 右侧：接龙项目同款高精度漫步诺米 + Mivo 生图同画风高精黑金红角龙娘（112x112 精品画风）
+-- 中央：金色微缩点阵航线（随加载进度逐块点亮）
+-- 边缘：电影画幅四角标尺、典雅米金地名标题与意境手账碎碎念
 local UI = require("urhox-libs/UI")
 local Draw = require("ui.PixelDraw")
 local Model = require("ui.WorldMapModel")
@@ -63,12 +63,11 @@ local LoadingLayer = UI.Panel:Extend("RuinsBuildLoadingLayer")
 function LoadingLayer:Render(vg)
     local timer = GetTime()
     local clock = timer and timer:GetElapsedTime() or 0.0
-    local elapsed = clock - startTime
 
     -- 平滑推进进度显示
     displayProgress = displayProgress + (progressValue - displayProgress) * 0.15
 
-    -- 获取屏幕尺寸与物理像素对齐参数
+    -- 获取屏幕逻辑分辨率与像素对齐参数
     local dpr = graphics:GetDPR()
     local z = Draw.Zoom()
     local W = graphics:GetWidth() / dpr / z
@@ -82,52 +81,51 @@ function LoadingLayer:Render(vg)
 
     -- 2. 四角极简电影画幅准星刻度线
     local C_TICK = {34, 48, 56}
-    local tickMarginX, tickMarginY = 28, 22
-    local tickLen = 16
-    -- Top-Left
+    local tickMarginX, tickMarginY = 32, 24
+    local tickLen = 22
     Draw.Rect(vg, tickMarginX, tickMarginY, tickLen, 1, C_TICK, 0.6)
     Draw.Rect(vg, tickMarginX, tickMarginY, 1, tickLen, C_TICK, 0.6)
-    -- Top-Right
     Draw.Rect(vg, W - tickMarginX - tickLen, tickMarginY, tickLen, 1, C_TICK, 0.6)
     Draw.Rect(vg, W - tickMarginX, tickMarginY, 1, tickLen, C_TICK, 0.6)
-    -- Bottom-Left
     Draw.Rect(vg, tickMarginX, H - tickMarginY, tickLen, 1, C_TICK, 0.6)
     Draw.Rect(vg, tickMarginX, H - tickMarginY - tickLen, 1, tickLen, C_TICK, 0.6)
-    -- Bottom-Right
     Draw.Rect(vg, W - tickMarginX - tickLen, H - tickMarginY, tickLen, 1, C_TICK, 0.6)
     Draw.Rect(vg, W - tickMarginX, H - tickMarginY - tickLen, 1, tickLen, C_TICK, 0.6)
 
-    -- 3. 核心中央微场景
     local reg = REGION_INFO[targetRegion] or REGION_INFO.ruins
     local midX = math.floor(W * 0.5 + 0.5)
-    local midY = math.floor(H * 0.48 + 0.5)
 
-    -- 顶部标题与副标
+    -- 3. 顶部标题与副标（在上方约 26% 高度，字号大幅提升，舒展清晰）
+    local titleY = math.floor(H * 0.25 + 0.5)
     local C_TITLE = {242, 228, 196}
     local C_SUB = {122, 142, 150}
-    Draw.Text(vg, reg.title, midX, midY - 62, 12, C_TITLE, NVG_ALIGN_CENTER)
-    Draw.Text(vg, reg.sub, midX, midY - 44, 5, C_SUB, NVG_ALIGN_CENTER)
+    Draw.Text(vg, reg.title, midX, titleY, 20, C_TITLE, NVG_ALIGN_CENTER)
+    Draw.Text(vg, reg.sub, midX, titleY + 24, 8, C_SUB, NVG_ALIGN_CENTER)
 
-    -- 4. 左侧：复用 M 键世界地图 3D 像素小岛
+    -- 4. 核心微场景水平基线（在 56% 高度）
+    local groundY = math.floor(H * 0.56 + 0.5)
+
+    -- 5. 左侧：复用 M 键世界地图 3D 像素小岛（大幅放大，宽约 240~280px，气势舒展）
     if not mapView then
         mapView = Model.New()
     end
     mapView.yaw = reg.yaw
     mapView.pitch = reg.pitch
 
-    -- 针对目标小岛光栅化（纯孤岛模型，无其他岛干扰）
     Model.Update(mapView, 140, 100, 1, targetRegion)
 
     local ax, ay = Model.Anchor(mapView, targetRegion)
-    local islandCenterX = midX - 110
-    local islandFloatY = math.floor(math.sin(clock * 1.8) * 1.5 + 0.5)
-    local islandCenterY = midY - 6 + islandFloatY
+    local islandScale = 2.0 -- 放大 2.0 倍显示，细节清晰震撼
+    local islandFloatY = math.floor(math.sin(clock * 1.8) * 2.0 + 0.5)
+    local islandCenterX = midX - 180
+    local islandCenterY = groundY - 50 + islandFloatY
 
-    local islandDrawX = math.floor(islandCenterX - ax + 0.5)
-    local islandDrawY = math.floor(islandCenterY - ay + 0.5)
+    local islandDrawX = math.floor(islandCenterX - ax * islandScale + 0.5)
+    local islandDrawY = math.floor(islandCenterY - ay * islandScale + 0.5)
 
     Draw.Save(vg)
     nvgTranslate(vg, islandDrawX, islandDrawY)
+    nvgScale(vg, islandScale, islandScale)
     for colId, rects in pairs(mapView.groups) do
         local rgb = Model.colours[colId]
         if rgb then
@@ -142,30 +140,30 @@ function LoadingLayer:Render(vg)
     end
     Draw.Restore(vg)
 
-    -- 5. 右侧：两个二头身全身像素小人（诺米 + 龙娘）
-    -- 步态动画：每 0.36 秒一拍，0->1->0->2 循环小走步
-    local walkCycle = math.floor(clock * 2.8) % 4
-    local walkFrame = (walkCycle == 3) and 1 or walkCycle
-    local nomiPath = "ui/loading/nomi_walk_" .. walkFrame .. ".png"
-    local longnuPath = "ui/loading/longnu_walk_" .. walkFrame .. ".png"
+    -- 6. 右侧：接龙项目同款高精度漫步诺米 + Mivo 同比例红角龙娘（112x112 规格，高精度呈现）
+    local actorDisplayW, actorDisplayH = 112, 112
+    local actorFootY = 104 -- 脚底锚点在 112 高度的 104 位置
 
-    local groundY = midY + 14
-    local actorsBaseX = midX + 64
+    -- 诺米 8 帧漫步循环
+    local nomiWalkFrame = math.floor(clock * 5.0) % 8
+    local nomiPath = "ui/loading/nomi_hires_walk_" .. nomiWalkFrame .. ".png"
 
-    -- 诺米（左侧前行，40x48）
-    local nomiX = actorsBaseX
-    local nomiY = groundY - 44
-    Draw.ImagePixels(vg, nomiPath, nomiX, nomiY, 0, 0, 40, 48)
+    -- 龙娘 2 帧微呼吸待机
+    local longnuFrame = (math.floor(clock * 1.8) % 2 == 1) and 1 or 0
+    local longnuPath = "ui/loading/longnu_hires_walk_" .. longnuFrame .. ".png"
 
-    -- 龙娘（紧随其后，40x48）
-    local longnuX = nomiX + 38
+    local nomiX = midX + 80
+    local nomiY = groundY - actorFootY
+    Draw.ImagePixels(vg, nomiPath, nomiX, nomiY, 0, 0, actorDisplayW, actorDisplayH)
+
+    local longnuX = nomiX + 84
     local longnuY = nomiY
-    Draw.ImagePixels(vg, longnuPath, longnuX, longnuY, 0, 0, 40, 48)
+    Draw.ImagePixels(vg, longnuPath, longnuX, longnuY, 0, 0, actorDisplayW, actorDisplayH)
 
-    -- 6. 中央：微缩金色虚线航线（连接小岛与小人，带进度发光）
-    local trailStartX = midX - 32
-    local trailEndX = nomiX - 10
-    local stepX = 12
+    -- 7. 中央：微缩金色虚线航线（跨越小岛与小人之间）
+    local trailStartX = midX - 60
+    local trailEndX = nomiX - 12
+    local stepX = 16
     local dotCount = math.max(1, math.floor((trailEndX - trailStartX) / stepX))
 
     local C_TRAIL_OFF = {42, 54, 62}
@@ -178,31 +176,29 @@ function LoadingLayer:Render(vg)
         local isActive = frac <= displayProgress
 
         if isActive then
-            -- 已激活点：闪亮金砖
-            Draw.Rect(vg, dotX, groundY - 2, 4, 2, C_TRAIL_ON)
-            -- 尾端微弱脉冲光斑
+            Draw.Rect(vg, dotX, groundY - 2, 6, 2, C_TRAIL_ON)
             if math.abs(frac - displayProgress) < 0.15 then
-                Draw.Rect(vg, dotX, groundY - 3, 4, 4, C_TRAIL_GLOW, 0.4)
+                Draw.Rect(vg, dotX - 1, groundY - 3, 8, 4, C_TRAIL_GLOW, 0.4)
             end
         else
-            -- 未激活点：暗灰蓝刻度
-            Draw.Rect(vg, dotX, groundY - 2, 3, 2, C_TRAIL_OFF, 0.7)
+            Draw.Rect(vg, dotX, groundY - 2, 5, 2, C_TRAIL_OFF, 0.7)
         end
     end
 
-    -- 小人脚下极淡的地表水平基准细线（给画面稳定感）
+    -- 小人脚下水平地表基准细线（给画面沉静的稳定感）
     local C_DATUM = {28, 40, 48}
-    Draw.Rect(vg, midX - 140, groundY + 1, 270, 1, C_DATUM, 0.5)
+    Draw.Rect(vg, midX - 240, groundY + 1, 480, 1, C_DATUM, 0.5)
 
-    -- 7. 底部意境碎碎念手账札记
+    -- 8. 底部意境手账碎碎念（字号放大为 14，排版清晰可读）
+    local quoteY = math.floor(H * 0.73 + 0.5)
     local C_QUOTE = {182, 198, 204}
     local quoteToDisplay = isError and "“ 启程受阻，时空紊流尚未平息…… ”" or activeQuote
-    Draw.Text(vg, quoteToDisplay, midX, groundY + 36, 6, C_QUOTE, NVG_ALIGN_CENTER)
+    Draw.Text(vg, quoteToDisplay, midX, quoteY, 12, C_QUOTE, NVG_ALIGN_CENTER)
 
-    -- 8. 底部极其克制的极淡进度信息（准备地形/生成中…，绝不大字喧宾夺主）
+    -- 9. 底部阶段状态提示
     local C_STATUS = {100, 120, 130}
     local statusText = isError and (currentMessage or "生成失败") or currentMessage
-    Draw.Text(vg, statusText, midX, groundY + 54, 5, C_STATUS, NVG_ALIGN_CENTER)
+    Draw.Text(vg, statusText, midX, quoteY + 22, 6, C_STATUS, NVG_ALIGN_CENTER)
 
     Draw.Finish(vg)
 end
@@ -270,7 +266,6 @@ function M.Set(stage, progress, message)
     currentMessage = message or stage or currentMessage
     progressValue = math.max(progressValue, math.max(0, math.min(1, progress)))
     if message and not isError then
-        -- 尝试从描述中感知目的地
         if message:find("神木") then M.SetRegion("tree")
         elseif message:find("家园") then M.SetRegion("home")
         end
