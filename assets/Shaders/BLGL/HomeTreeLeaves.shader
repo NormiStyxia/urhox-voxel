@@ -125,8 +125,11 @@ void fragment() {
         vec3 tone = unified / max(leafColor, vec3(0.02));
         // 夜里反照率乘「环境色」：绿叶偏月夜青蓝、金叶偏灰琥珀；饱和度保留，色相被夜色带走。
         // 灯边（warm）恢复本色，冷暖对比由此而来。
-        vec3 envTint = mix(vec3(0.42, 0.56, 0.86), vec3(0.62, 0.56, 0.62), goldTone);
-        night_albedo = mix(vec3(1.0), tone * mix(envTint * 0.62, vec3(0.95), warm), crown_night);
+        // 参考望舒客栈夜景：树冠上沿接住月光（偏奶白蓝），下半团沉进蓝灰暗部。
+        // 用叶簇法线 t 驱动反照率的上下明暗，金叶在月下偏淡奶黄而不是橙。
+        vec3 envTint = mix(vec3(0.45, 0.60, 0.92), vec3(0.62, 0.64, 0.82), goldTone);
+        float lift = mix(0.38, 1.0, smoothstep(0.25, 0.95, t));
+        night_albedo = mix(vec3(1.0), tone * mix(envTint * 0.70 * lift, vec3(0.95), warm), crown_night);
         occlusion *= mix(1.0, mix(0.85, 1.0, t), crown_night);
         night_emission *= crown_night;
     }
