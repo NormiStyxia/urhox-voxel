@@ -111,10 +111,10 @@ local VIEWS = {
         { name = "tree_fall_close", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(34, -3, -70), lookOffset = Vector3(22, -6, -52), stage = 0, hour = 13 },
     },
     treewater = {
-        -- 神木水渠：锚在水渠节点上取相对位置，先俯视定位，再切出岛落水的近景。
-        { name = "tree_water_aerial", nomi = true, at = Vector3(-702, 8, -30), anchor = "TreeSpring", offset = Vector3(0, 78, -16), lookOffset = Vector3(0, -78, -16), stage = 0, hour = 13 },
+        -- 神木水体固定验收机位：河道台阶近景（昼/夜）+ 出岛水柱。
+        { name = "tree_water_step", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(20, 4.5, -18), lookOffset = Vector3(15, .8, -10), stage = 0, hour = 13 },
+        { name = "tree_water_step_night", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(20, 4.5, -18), lookOffset = Vector3(15, .8, -10), stage = 0, hour = 22 },
         { name = "tree_water_fall", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(34, -3, -70), lookOffset = Vector3(22, -6, -52), stage = 0, hour = 13 },
-        { name = "tree_water_channel", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(26, 9, -30), lookOffset = Vector3(18, 1, -42), stage = 0, hour = 13 },
     },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
