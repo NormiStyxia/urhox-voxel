@@ -23,7 +23,7 @@
     "icon_url": "https://img.tapimg.com/market/images/ef4719159691d7db73760cadfc67eac4.png"
   },
   "dc_publish_sync": {
-    "synced": true,
+    "synced": false,
     "dcVersion": "V-20261103",
     "dcStatus": "INIT",
     "baseFields": {
@@ -38,22 +38,23 @@
       "cover_vertical_url": null,
       "screenshot_urls": null
     },
-    "pending": {},
+    "pending": {
+      "icon_url": "https://img.tapimg.com/market/images/ef4719159691d7db73760cadfc67eac4.png"
+    },
     "baseGameplayDemoVideoId": 0
   },
   "metadata": {
-    "updated_at": "2026-11-27T07:27:49.742Z"
+    "updated_at": "2026-11-27T08:15:36.050Z"
   },
   "test_qrcode": {
-    "url": "https://img-tc.tapimg.com/market/images/FoChT6TlLs2ax-afJlGTppCYBzOm.png",
-    "generated_at": "2026-11-26T05:41:46.550Z",
+    "url": "https://img-tc.tapimg.com/market/images/Fi5f6uhrMYXA_vNe0F3WZw8NCUES.png",
+    "generated_at": "2026-11-27T08:15:36.050Z",
     "pending_upload": null,
-    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcx3epvjxagpvht&type=develop&version_id=595435",
+    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcx3epvjxagpvht&type=develop&version_id=610821",
     "mode": "develop",
-    "game_version": "1.0.5",
-    "map_version": "6",
-    "version_id": "595435",
-    "miniapp_id": "tapmcx3epvjxagpvht",
-    "operation_id": "01a2165f-0ce1-7afb-9723-7e490b7fe7a3"
+    "game_version": "1.0.6",
+    "map_version": "7",
+    "version_id": "610821",
+    "miniapp_id": "tapmcx3epvjxagpvht"
   }
 }
