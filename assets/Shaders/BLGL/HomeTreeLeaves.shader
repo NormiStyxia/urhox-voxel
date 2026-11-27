@@ -73,6 +73,7 @@ void fragment() {
         // 4) 局部灯（点光）仍用方块面法线，灯边的叶块棱角照样接光；客栈周边叶底再染暖。
         vec3 q = VERTEX - crown_frame.xyz;
         float best = 1e6;
+        float second = 1e6;
         vec3 cn = n;
         float lobeWarm = 0.0;
         for (int k = 0; k < 20; k++) {
@@ -80,9 +81,12 @@ void fragment() {
             vec3 d = (q - lobe_center[k].xyz) / max(lobe_radius[k].xyz, vec3(0.5));
             float e = dot(d, d);
             if (e < best) {
+                second = best;
                 best = e;
                 cn = d / max(lobe_radius[k].xyz, vec3(0.5));
                 lobeWarm = lobe_center[k].w;
+            } else if (e < second) {
+                second = e;
             }
         }
         cn = (lobe_count > 0.5 && dot(cn, cn) > 1e-6) ? normalize(cn) : n;
@@ -97,16 +101,18 @@ void fragment() {
         vec3 unified = mix(family, leafColor, 0.25) * (1.0 + 0.10 * grain);
         float luma = dot(unified, vec3(0.2126, 0.7152, 0.0722));
 
-        // 三点半球色带（sRGB 拾色，线性插值）：底=低亮灰绿，中=叶色冷暗调，顶=天光蓝绿。
-        vec3 lo = vec3(0.13, 0.16, 0.16);
-        vec3 mid = mix(vec3(luma), unified, 0.55) * vec3(0.55, 0.68, 0.80);
-        vec3 hi = mix(vec3(luma), unified, 0.45) * vec3(0.82, 1.00, 1.18) + vec3(0.03, 0.06, 0.10);
+        // 三点半球色带（sRGB 拾色，线性插值）：底=低亮灰绿，中=叶色冷暗调，顶=月下天光蓝绿。
+        // 金叶降饱和更多：月下是淡琥珀灰，只在灯边恢复金色。
+        float sat = mix(0.50, 0.32, goldTone);
+        vec3 lo = vec3(0.10, 0.13, 0.14);
+        vec3 mid = mix(vec3(luma), unified, sat) * vec3(0.52, 0.64, 0.78);
+        vec3 hi = mix(vec3(luma), unified, sat) * vec3(0.66, 0.86, 1.10) + vec3(0.02, 0.05, 0.10);
         vec3 ramp = t < 0.5 ? mix(lo, mid, t * 2.0) : mix(mid, hi, t * 2.0 - 1.0);
-        // 冠内深处（离叶团中心近、被包在里面的方块）再压一点，团与团之间有前后。
-        float inner = 1.0 - smoothstep(0.15, 0.85, best);
+        // 叶团交界的暗缝：两个叶团几乎同样近的地方是团与团之间的凹处，压暗，远看一团一团分开。
+        float seam = 1.0 - smoothstep(0.0, 0.35, second - best);
         float clump = 0.6 * crown_noise(VERTEX * 0.125) + 0.4 * crown_noise(VERTEX * 0.33 + 7.1);
-        ramp *= mix(0.78, 1.0, 1.0 - inner * 0.6) * (0.88 + 0.24 * clump);
-        night_emission += srgb_to_linear(ramp) * 0.34;
+        ramp *= mix(1.0, 0.55, seam) * (0.88 + 0.24 * clump);
+        night_emission += srgb_to_linear(ramp) * 0.32;
 
         // 暖光：树干周边、叶冠下层的朝下面，灯笼映在叶底；金叶团额外一点琥珀余晖。
         float radial = length(q.xz);
