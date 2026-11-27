@@ -97,11 +97,15 @@ void fragment() {
         }
         // 叶团深处少接环境光，团与团之间自然有前后。
         occlusion *= mix(0.72, 1.0, smoothstep(0.10, 0.80, best));
+        // 叶冠底面的漫透光（原神树冠暗部仍带黄绿本色）：天光与灯火穿过叶层在背面形成的柔和散射。
+        // 只作用于朝下、朝侧的面，按叶子本色输出，饱和度不变；强度随夜晚一起进入，白天不叠加。
+        float under = clamp(0.55 - 0.45 * NORMAL.y, 0.0, 1.0);
+        crownEmission += srgb_to_linear(albedoColor) * vec3(0.040, 0.046, 0.040) * under * crown_night;
 
         // 3) 透光（次表面散射近似）：灯在叶子背后时按叶子本色透出光，饱和度保持；受灯色、衰减、阴影影响。
         backlight = srgb_to_linear(albedoColor) * leaf_translucency;
         // 金叶夜里留一点极弱的琥珀底（原有设计），只作氛围，不承担照明。
-        crownEmission = srgb_to_linear(albedoColor) * vec3(.05,.03,.008) * g * crown_night;
+        crownEmission += srgb_to_linear(albedoColor) * vec3(.05,.03,.008) * g * crown_night;
     }
     ALBEDO = srgb_to_linear(albedoColor * facing_tint) * daynight_tint;
     ROUGHNESS = mix(0.82,0.65,variation);

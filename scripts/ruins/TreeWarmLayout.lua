@@ -85,7 +85,7 @@ function M.Definitions(ctx)
     -- 模拟满楼灯笼照到木构和叶底后的漫反弹，让暗部是暖褐而不是死黑（不是聚光、没有明暗硬边）。
     for _, s in ipairs({ { 0, 19, -21 }, { -14, 24, -12 }, { 12, 27, -10 }, { 0, 30, -15 } }) do
         lamp(list, { kind = 'fixture', pos = Vector3(s[1], s[2], s[3]), flame = false,
-            permanent = true, range = 22, brightness = 2.6, halo = false })
+            permanent = true, range = 24, brightness = 3.4, halo = false })
     end
     -- 西南回廊（r=10.75，栏杆在 r>12.47）：栏杆内侧两盏落地灯盏
     for _, t in ipairs({ .5, .7 }) do
