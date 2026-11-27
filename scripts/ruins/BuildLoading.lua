@@ -140,20 +140,20 @@ function LoadingLayer:Render(vg)
     end
     Draw.Restore(vg)
 
-    -- 6. 右侧：基于官方三视图的诺米与龙娘（高清原案像素人设）
+    -- 6. 右侧：基于官方三视图的二头身诺米与龙娘（2-head-tall 纯正高精像素人设）
     -- 呼吸轻微微动：每 1.2 秒轻微浮动 1 像素
     local breathSuffix = (math.floor(clock * 1.6) % 2 == 1) and "_b.png" or ".png"
     local nomiPath = "ui/loading/actors/nomi_canon" .. breathSuffix
     local longnuPath = "ui/loading/actors/longnu_canon" .. breathSuffix
 
-    -- 诺米：宽 62，高 142，脚底锚点对齐 groundY
-    local nomiW, nomiH = 62, 142
+    -- 诺米（二头身）：宽 83，高 138，脚底锚点对齐 groundY
+    local nomiW, nomiH = 83, 138
     local nomiX = midX + 70
     local nomiY = groundY - nomiH
     Draw.ImagePixels(vg, nomiPath, nomiX, nomiY, 0, 0, nomiW, nomiH)
 
-    -- 龙娘：宽 78，高 146，脚底赤足对齐 groundY
-    local longnuW, longnuH = 78, 146
+    -- 龙娘（二头身）：宽 61，高 142，脚底赤足对齐 groundY
+    local longnuW, longnuH = 61, 142
     local longnuX = nomiX + nomiW + 18
     local longnuY = groundY - longnuH
     Draw.ImagePixels(vg, longnuPath, longnuX, longnuY, 0, 0, longnuW, longnuH)
