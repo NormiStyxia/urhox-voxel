@@ -674,6 +674,54 @@ function N:UpdateCamera(dt, mode, followNode)
     end
 end
 
+-- Compose the conversation over this frame's normal gameplay camera. The
+-- underlying camera keeps tracking its real target, including a mount or recall.
+function N:UpdateCompanionCamera(dt,companion)
+    local shot=self.companionShot
+    if companion and companion.position then
+        if not shot then
+            shot={blend=0}
+            self.companionShot=shot
+            self.nomi.root:SetDeepEnabled(false)
+        end
+        shot.center=companion.position+Vector3(0,.86,0)
+        shot.heading=companion.heading or 0
+        shot.blend=math.min(1,shot.blend+dt/.25)
+    elseif shot then
+        shot.blend=math.max(0,shot.blend-dt/.25)
+        if shot.blend<=0 then
+            self.nomi.root:ResetDeepEnabled()
+            self.companionShot=nil
+            return
+        end
+    else return end
+
+    local cam,node=self:Camera(),self:CameraNode()
+    local basePos,baseRot=node.worldPosition,node.worldRotation
+    local k=shot.blend*shot.blend*(3-2*shot.blend)
+    local arm=basePos-shot.center
+    local radius=math.sqrt(arm.x*arm.x+arm.z*arm.z)
+    local azimuth=math.deg(math.atan(arm.x,arm.z))
+    -- Orbit around the companion instead of passing through her on the way
+    -- from the player's shoulder to the front three-quarter portrait.
+    local portraitYaw=shot.heading+16
+    local a=math.rad(azimuth+WrapDeg(portraitYaw-azimuth)*k)
+    local distance=radius+(2.65-radius)*k
+    local offset=Vector3(math.sin(a)*distance,arm.y+(.17-arm.y)*k,math.cos(a)*distance)
+    local length=offset:Length()
+    if length>.01 then
+        local hit=self.world:SphereCast(Sphere(shot.center,.10),offset/length,length,self.aimMask)
+        if hit.hit then offset=offset*(math.max(.02,hit.distance-.04)/length) end
+    end
+    node.worldPosition=shot.center+offset
+    local fov=43
+    local aspect=graphics:GetWidth()/math.max(1,graphics:GetHeight())
+    local composition=math.deg(math.atan(.38*aspect*math.tan(math.rad(fov*.5))))
+    local facing=Quaternion(portraitYaw+180+composition,Vector3.UP)*Quaternion(3.7,Vector3.RIGHT)
+    node.worldRotation=baseRot:Slerp(facing,k)
+    cam.fov=cam.fov+(fov-cam.fov)*k
+end
+
 -- 粗筛只排除射线不可能碰到的包围球；最终仍逐格检测，不能把球当可选表面。
 local aimBounds=setmetatable({}, {__mode="k"})
 -- 相机 -> [空气 | 实心格]；高坐标面负向进入时属于 n-1，不属于网格外的 n。

@@ -1,0 +1,33 @@
+IslandStairTest: home startY=6.03 finish=Vector3(714.308655, 15.7699995, 16.1911716) pop=0.027 minSpeed=2.18 slow=0
+IslandStairTest: tree samples=948 missing=0 worstStep=0.087 worstDrop=0.000
+IslandStairTest: lower_flight finish=14.00 maxPop=0.031 minSpeed=2.60 slow=0
+IslandStairTest: upper_flight finish=26.00 maxPop=0.026 minSpeed=2.60 slow=0
+IslandStairTest: watch_stair finish=32.00 maxPop=0.024 minSpeed=2.60 slow=0
+IslandStairTest: home and tree stair regressions completed
+PHYS_DONE true nil
+StairGeometryTest: height/quantization assertions completed (not physical evidence)
+StairGeometryTest: up sign=-1 lane=-2.90 feet=Vector3(-2.90001249, 6.00000048, -34.2836342) grounded=true hitsExceeded=false frames=254 minSpeed=3.36 slowFrames=0 maxPop=0.028
+StairGeometryTest: down sign=-1 lane=-2.90 feet=Vector3(-2.9000001, 2.60770321e-08, -19.4810829) grounded=true hitsExceeded=false frames=211 minSpeed=4.18 slowFrames=0 maxPop=0.048
+StairGeometryTest: up sign=-1 lane=0.00 feet=Vector3(-9.59166573e-06, 6.00000048, -34.2836304) grounded=true hitsExceeded=false frames=254 minSpeed=3.36 slowFrames=0 maxPop=0.028
+StairGeometryTest: down sign=-1 lane=0.00 feet=Vector3(0, 3.16649675e-08, -19.4810829) grounded=true hitsExceeded=false frames=211 minSpeed=4.18 slowFrames=0 maxPop=0.048
+StairGeometryTest: up sign=-1 lane=2.90 feet=Vector3(2.9000001, 6.00000095, -34.2832069) grounded=true hitsExceeded=false frames=254 minSpeed=3.36 slowFrames=0 maxPop=0.028
+StairGeometryTest: down sign=-1 lane=2.90 feet=Vector3(2.90000939, 1.34110451e-07, -19.4808693) grounded=true hitsExceeded=false frames=211 minSpeed=4.18 slowFrames=0 maxPop=0.048
+StairGeometryTest: up sign=1 lane=-2.90 feet=Vector3(-2.9000001, 6.00000095, 34.2832069) grounded=true hitsExceeded=false frames=254 minSpeed=3.36 slowFrames=0 maxPop=0.028
+StairGeometryTest: down sign=1 lane=-2.90 feet=Vector3(-2.90000939, 1.04308128e-07, 19.4808693) grounded=true hitsExceeded=false frames=211 minSpeed=4.18 slowFrames=0 maxPop=0.048
+StairGeometryTest: up sign=1 lane=0.00 feet=Vector3(9.81022458e-06, 6.00000048, 34.2836304) grounded=true hitsExceeded=false frames=254 minSpeed=3.36 slowFrames=0 maxPop=0.028
+StairGeometryTest: down sign=1 lane=0.00 feet=Vector3(0, 3.16649675e-08, 19.4810829) grounded=true hitsExceeded=false frames=211 minSpeed=4.18 slowFrames=0 maxPop=0.048
+StairGeometryTest: up sign=1 lane=2.90 feet=Vector3(2.90001249, 6.00000048, 34.2836342) grounded=true hitsExceeded=false frames=254 minSpeed=3.36 slowFrames=0 maxPop=0.028
+StairGeometryTest: down sign=1 lane=2.90 feet=Vector3(2.9000001, -5.40167093e-08, 19.4810829) grounded=true hitsExceeded=false frames=211 minSpeed=4.18 slowFrames=0 maxPop=0.048
+StairGeometryTest: real Grid and VoxelCharacterController regressions completed
+PHYS_DONE true nil
+PASS blank tap and dragged release never initiate travel
+PASS island selection is separate from travel button	644.0	221.0
+PASS mouse orbit exposes back; island order reverses
+PASS right-button pan without travel
+PASS island selection is separate from travel button	468.0	269.0
+PASS rotated model click upon release, combat gate and asynchronous home arrival
+PASS one-finger orbit, two-finger pan, selection, and explicit travel button
+PASS keyboard travel, Escape, reopen, pointer restoration, build reuse and dragon pad
+PASS F to depart and touch to call a lift after tree island travel
+PASS tree island fast travel and dragon nest coordination
+PASS mobile map button tap opens once; drag and cancellation do not open

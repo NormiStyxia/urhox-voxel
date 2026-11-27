@@ -53,6 +53,13 @@ end
 function M.Round(vg,x,y,w,h,r,color,alpha)
     nvgBeginPath(vg);nvgRoundedRect(vg,x,y,w,h,r);nvgFillColor(vg,Color(color,alpha));nvgFill(vg)
 end
+-- Share the UI renderer's bounded backdrop treatment with custom-drawn panels.
+local backdropShape={shape='rounded'}
+function M.Backdrop(vg,layer,x,y,w,h,r)
+    backdropShape.x,backdropShape.y=x,y
+    backdropShape.w,backdropShape.h,backdropShape.radius=w,h,r or 0
+    layer:RenderBackdropBlur(vg,backdropShape,12)
+end
 function M.Stroke(vg,x,y,w,h,r,color,alpha,width)
     nvgBeginPath(vg);nvgRoundedRect(vg,x+.5,y+.5,w-1,h-1,math.max(0,r-.5))
     nvgStrokeColor(vg,Color(color,alpha));nvgStrokeWidth(vg,width or 1);nvgStroke(vg)

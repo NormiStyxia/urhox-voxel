@@ -858,8 +858,8 @@ function M.HeightAt(x, z)
 end
 
 -- 龙庭大阶梯的踏面查询：隐形斜坡架在前沿上方，模型按这里沉到看得见的台面。
-require("ruins.StairAssist").Register("ruins", function(x, z)
-    if M.InStair(x, z) then return M.StairY(z), M.STAIR_RISE end
+require("ruins.StairAssist").Register("ruins", function(x, z, y)
+    if M.InStair(x, z) and abs(y-M.StairY(z))<.55 then return M.StairY(z), M.STAIR_RISE end
     return nil
 end)
 

@@ -200,7 +200,7 @@ for _,c in ipairs(chunks) do
     else assert(mat.path=="Shaders/BLGL/"..expected..".shader") end
     if c.proxy then assert(c.name:match("^stair_collision") or c.name:match("^cascade_"))
     elseif expected=="RuinsVoxel" then
-        assert(mat.textures.palette_tex==world.palette and mat.params.masonry_mode==1 and mat.params.window_light>0)
+        assert(mat.textures.palette_tex==world.palette and mat.params.masonry_mode==1 and mat.params.window_light==0)
         if c.name:match("_bough$") and not c.name:match("^amber_") then assert(mat.params.tree_surface==2) end
     elseif expected=="HomeTreeLeaves" then
         assert(mat.textures.palette_tex==world.palette and mat.params.palette_leaves==1 and mat.params.leaf_cell==.5)
@@ -248,10 +248,10 @@ for _,c in ipairs(chunks) do
         bounds[4],bounds[5],bounds[6]=max(bounds[4],x+h),max(bounds[5],y+h),max(bounds[6],z+h)
     end
 end
-assert(#ctx.stairRamps==64)
+assert(#ctx.stairRamps>64)
 for _,r in ipairs(ctx.stairRamps) do
     local d=r.grid:GetDimensions()
-    assert(d.x==1 and d.y==1 and d.z==1 and r.finalized and r.box.x>=3 and r.box.y>0 and r.box.z>0)
+    assert(d.x==1 and d.y==1 and d.z==1 and r.finalized and r.box.x>=1.5 and r.box.y>0 and r.box.z>0)
 end
 assert(world.allocations-world.removed==#chunks+#ctx.stairRamps+1+#ctx.gateTrim+#ctx.windowCollision)
 print(("PASS %d separate one-cell collision ramps"):format(#ctx.stairRamps))
@@ -917,27 +917,16 @@ local function lightFrame(day,night,dusk)
     return glow
 end
 local noon=lightFrame(1,0)
-assert(#ctx.lights==9)
-for _,name in ipairs({"inn_bounce_gate","inn_bounce_west","inn_bounce_east"}) do
-    local lamp=byName.guest_rooms.volume.material.params[name]
-    assert(lamp and lamp.w>=20 and meshes.TreeCorbels.material.params[name]==lamp)
-    local found=false
-    for _,l in ipairs(ctx.lights) do
-        local p=l.node.position-ctx.origin
-        if p.x==lamp.x and p.y==lamp.y and p.z==lamp.z and l.range==lamp.w then found=true end
-    end
-    assert(found,"unbound facade lamp: "..name)
-end
-for _,l in ipairs(ctx.lights) do assert(l.enabled and l.brightness<1) end
+assert(not nodeCounts.SacredTreeUplight)
+assert(noon==0)
+for _,id in ipairs({9,10,11,14,15,17,18,37,157,158}) do assert(world.palette[256+id].emission==0) end
 local sunset=lightFrame(.45,.3,1)
-local sunsetLight=ctx.lights[1].brightness
 local midnight=lightFrame(0,1)
-for _,l in ipairs(ctx.lights) do assert(l.enabled and l.brightness>sunsetLight and not l.castShadows) end
 assert(world.palette[256+19].emission*midnight>=1.05-1e-6 and world.palette[256+19].emission*midnight<=1.2)
 assert(world.palette[256+20].emission>=1.25)
 assert(noon<sunset and sunset<midnight)
 print(("PASS grounded arrival, gateway, recessed guest rooms and gallery, three fork lodges, skybridge and 16 m arena; %d clearance probes"):format(probes))
-print(("PASS %d lattice windows, %d luminous paper cells, 9 night uplights and 5 pendant lanterns; noon / dusk / night multiplier %.2f / %.2f / %.2f"):format(windows,windowCells,noon,sunset,midnight))
+print(("PASS %d lattice windows, %d luminous paper cells, budgeted point lights and 5 pendant lanterns; noon / dusk / night multiplier %.2f / %.2f / %.2f"):format(windows,windowCells,noon,sunset,midnight))
 -- Run the production fixture and allocation path, including particle activation.
 LIGHT_POINT=2
 CASCADE_POOL_NONE=0

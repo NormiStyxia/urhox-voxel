@@ -739,6 +739,7 @@ function Follower.attach()
         Follower.port.near,Follower.port.available,Follower.port.changed=Follower.near,Follower.available,Follower.changed
     end
     M.longnuPanel=require('ui.LongnuPanel').Attach(HUD.root,Follower.port)
+    HUD.companionPanel=M.longnuPanel
     TouchControls.longnuPanel=M.longnuPanel
 end
 function Follower.close()
@@ -2346,7 +2347,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     time_ = time_ + dt
     Safe('Touch.Update',TouchControls.Update,dt)
-    if Follower.open() and not Follower.available() then Follower.close() end
+    if Follower.open() and not Follower.near() then Follower.close() end
     if Training.update() then return end
     if M.housePanel and (M.housePanel.open or M.housePanel.contact) then
         if not M.housePanel.port.available() then M.housePanel:Close()
@@ -2430,6 +2431,9 @@ function Ruins_HandleUpdate(eventType, eventData)
                 or not input.focus or input.minimized or animPreview_.index>0 or WorldMap.IsOpen()
                 or Follower.open() or SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or Training.blocked() or WeaponWheel.IsBlocked(),
             CombatHasAggro())
+        if Follower.open() and M.companion.position then
+            Safe('Dragon.CompanionIdle',M.companion.ports.pose,M.companion.position,M.companion.heading,0,false,dt)
+        end
     end
     if combatArrows_ then Safe('Arrows.Update',combatArrows_.Update,combatArrows_,dt) end
     if bowArrowTrailFx_ then Safe('ArrowTrail.Update',BowArrowTrailFx.Update,bowArrowTrailFx_,dt) end
@@ -2582,13 +2586,13 @@ function Ruins_HandleUpdate(eventType, eventData)
         or (caster_.castAnim > 0 and lastSpell and lastSpell.color) or Spells.WHITE
     local glow = caster_.charging and (0.4 + 0.6 * caster_.charge) or (caster_.castAnim > 0 and 1.0 or 0.28)
     if CombatState.InCombat() then fx_.handGlow=0 end
-    glow=glow*CombatState.Glow()
+    glow=Follower.open() and 0 or glow*CombatState.Glow()
     Safe('FX.Hand',CombatMoves.UpdateHandFX,fx_,handMotes_,dt,nomi_:HandPos(),glowCol,glow)
     if timeCatalyst_ then
         Safe('TimeCatalyst',function()
             TimeCatalyst.Step(timeCatalyst_)
             local active=CombatState.GetSelection()=='time' and not M.mounted and not (combatMoves_ and combatMoves_.dead)
-                and not ForgeShowroom.Active()
+                and not ForgeShowroom.Active() and not Follower.open()
             TimeCatalyst.Update(timeCatalyst_,dt,{active=active,position=nomi_:Position(),yaw=nomi_.yaw or 0,
                 hand=nomi_:HandPos(),aiming=caster_.charging or caster_.castAnim>0,charge=caster_.charging and caster_.charge or 0,
                 casting=caster_.castAnim>0})
@@ -2795,6 +2799,9 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     if combatMoves_ then SwingPerf.Invalidate() end
     nomi_:BeginQueryScope()
     if combatMoves_ then Safe('Camera.Combat',UpdateCombatCamera,dt,cn) end
+    if Follower.open() or nomi_.companionShot then
+        Safe('Camera.Companion',nomi_.UpdateCompanionCamera,nomi_,dt,Follower.open() and M.companion or nil)
+    end
     HomeTrees.UpdateView(cn.worldPosition,nomi_:Position()+Vector3(0,1.25,0),
         not ForgeShowroom.Active() and not WorldMap.IsOpen(),M.treeIsland and M.treeIsland.leaves)
     if (M.region=='home' or M.region=='tree') and not ForgeShowroom.Active() and not WorldMap.IsOpen() then
@@ -2806,7 +2813,7 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     -- Update 的 aim 仍用于本帧技能输入，PostUpdate 再校准选中反馈与悬停材质。
     local aim=not M.mounted and UpdateAim() or {hit=false,far=nomi_:HandPos()+nomi_.node.worldDirection*60}
     Safe('Puzzles.Presentation',Puzzles.UpdatePresentation,dt)
-    Safe('FX.Sigils',M.sigils.Update,M.sigils,dt,aim,nomi_:HandPos(),nomi_:CameraNode(),caster_,Spells.ShatterRadius(caster_.charge),not M.mounted and not M.debugOn and CombatState.CanUseTime(),CombatState.GetSelection()=='time')
+    Safe('FX.Sigils',M.sigils.Update,M.sigils,dt,aim,nomi_:HandPos(),nomi_:CameraNode(),caster_,Spells.ShatterRadius(caster_.charge),not M.mounted and not M.debugOn and not Follower.open() and CombatState.CanUseTime(),CombatState.GetSelection()=='time')
     if combatMoves_ then Safe('HUD.Update',UpdateCombatHUD,cn,dt) end
     Safe('HUD.Material',Resources.present,cn,dt)
     nomi_:EndQueryScope()
@@ -2818,7 +2825,7 @@ end
 
 function M.Stop()
     Follower.close()
-    M.longnuPanel,TouchControls.longnuPanel,Follower.port=nil,nil,nil
+    M.longnuPanel,TouchControls.longnuPanel,HUD.companionPanel,Follower.port=nil,nil,nil,nil
     if M.companion then M.companion:Destroy(); M.companion=nil end
     if scene_ then scene_.updateEnabled = false end
     M.CancelStartup()

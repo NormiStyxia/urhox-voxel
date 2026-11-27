@@ -296,8 +296,19 @@ local function railHere(p,x,z,h,t)
     return true
 end
 local function exterior(ctx)
+    ctx.railLamps={}
     for _,p in ipairs(walks) do
         if p.steps>=12 then
+            for t=5,p.run-1.5,5 do
+                local d=t+.25
+                local side=1.8*p.rail
+                local x,z=p.x+p.dx*d+p.dz*side,p.z+p.dz*d-p.dx*side
+                local h=pathHeight(p,x,z)
+                if h and railHere(p,x,z,h,d) then
+                    -- Just inside the luminous post so the timber receives light.
+                    ctx.railLamps[#ctx.railLamps+1]=Vector3(x-.45*p.dz*p.rail,h+.66,z+.45*p.dx*p.rail)
+                end
+            end
             chunk(ctx,"walkways","stair_collision_"..p.name,.25,{p.x0,min(p.a,p.b)-.75,p.z0},
                 {p.x1,max(p.a,p.b),p.z1},false,function(b)
                 columns(b,function(x,z,i,k)
@@ -763,6 +774,12 @@ local function stairRamps(ctx)
                 v.material=Terrain.HiddenMaterial()
                 out[#out+1]=v
             end
+        end
+        if tier==0 then
+            -- At the entry level there is no preceding revolution to supply
+            -- the south landing. Ease up to the first sloped segment.
+            ramp(-2*bay-RAMP_OVERLAP,-RAMP_LIFT+.015,0,-RAMP_LIFT+.015)
+            ramp(-RAMP_OVERLAP,-RAMP_LIFT+.015,2*bay+RAMP_OVERLAP,0)
         end
         for decade=0,3 do
             local base=decade*10
@@ -1541,11 +1558,17 @@ local function exteriorRamps(ctx)
             -- the highest edge of a tread is at its far end.
             if p.b>p.a then start=start-p.tread end
             local stop=start+p.steps*p.tread
-            place(p.x+p.dx*start,p.z+p.dz*start,p.a,p.x+p.dx*stop,p.z+p.dz*stop,p.b,2,
+            -- Bury both end faces in the level decks. The extended low end
+            -- clears the snapped tread noses without a vertical collision lip.
+            local lead=.07*p.tread/.25
+            local y0,y1=p.a,p.b
+            if p.b>p.a then start=start-lead;y1=y1+.07
+            else stop=stop+lead;y0=y0+.07 end
+            place(p.x+p.dx*start,p.z+p.dz*start,y0,p.x+p.dx*stop,p.z+p.dz*stop,y1,2,
                 function(x,z)
                     if p.steps>=12 then return pathHeight(p,x,z)+.018 end
                     return pathHeight(p,(floor(x*4)+.5)/4,(floor(z*4)+.5)/4)
-                end,.072)
+                end,.012)
         end
     end
     local function gate(_,z) return gateStep((floor(z*4)+.5)/4) end

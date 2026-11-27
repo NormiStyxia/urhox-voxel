@@ -109,6 +109,7 @@ function H.UpdateReflection(dt,scene,source,tier,skybox,owner)
     Mirror.Update(dt,scene,source,tier,skybox,owner or H)
 end
 
+local outerRampParts,stairRamps={},{}
 local houseStage=0
 local houseParts
 local houseReady=false
@@ -165,6 +166,7 @@ function H.SetHouseStage(stage)
     end
     local ascending=stage>houseStage
     houseStage=stage
+    for _,part in ipairs(outerRampParts) do setHouseCollision(part,stage==3) end
     -- All occupancy checks have passed. Commit collision filters before the
     -- next physics tick, including a reversal before the first visual frame.
     for _,p in ipairs(houseParts or {}) do
@@ -272,6 +274,7 @@ function H.Stop()
     if landingPerch then landingPerch:Stop(); landingPerch=nil end
     if rewindFX then rewindFX:Stop();rewindFX=nil end
     houseParts,houseReady=nil,false
+    outerRampParts,stairRamps={},{}
     H.ReleaseReflection()
     H.poolBounds=nil
     H.ClearRipples()
@@ -1192,7 +1195,6 @@ function H.NearForge(p) return (p.x-H.x-FORGE.x)^2+(p.z-H.z-FORGE.z+1)^2<15 and 
 
 -- 外梯的隐形斜坡：渲染的 0.375 m 台阶照旧，物理上改由两段斜板 + 两块平台接住胶囊，
 -- 和龙庭大阶梯同一做法，上楼不再每级猛抬。斜面起点提前一级，末级与平台齐平。
-local stairRamps={}
 local function buildStairRamps(world)
     local S=Upper.Stair
     local V=Vector3
@@ -1207,13 +1209,44 @@ local function buildStairRamps(world)
         world3(midA,0,S.startZ-S.tread), world3(midA,S.landA,S.turnLand), halfA)
     -- 转角平台：末级台面本身就是 landA，平铺到 B 段起始前
     list[#list+1]=StairRamp.Create(world,
-        world3(midA,S.landA,S.turnLand), world3(midA,S.landA,S.back0), halfA)
+        world3(midA,S.landA,S.turnLand), world3(midA,S.landA,S.back1), halfA)
     -- B 段：X 从 lane0+tread 降到 endX+tread（landA → landB）
     list[#list+1]=StairRamp.Create(world,
         world3(S.lane0+S.tread,S.landA,midB), world3(S.endLand,S.landB,midB), halfB)
     -- 露台前平台
     list[#list+1]=StairRamp.Create(world,
         world3(S.landingX0,S.landB,midB), world3(S.endLand,S.landB,midB), halfB)
+    for _,door in ipairs({S.middleDoor,S.atticDoor}) do
+        local x=(door.x0+door.x1)*.5
+        local w=(door.x1-door.x0)*.5
+        if door==S.middleDoor then
+            list[#list+1]=StairRamp.Create(world,world3(x,door.bottom,S.z1-1.25),
+                world3(x,door.bottom+.75,S.z1+.25),w)
+        else
+            list[#list+1]=StairRamp.Create(world,world3(x,S.landB,S.z1+.75),
+                world3(x,door.bottom,S.z1+.25),w)
+        end
+    end
+    -- The outside stair is rebuilt with the third storey. Its proxies obey
+    -- the same rewind collision filters as the rendered terrace.
+    outerRampParts={}
+    for _,v in ipairs(list) do
+        local part={volume=v,mask=v.collisionMask,layer=v.collisionLayer}
+        outerRampParts[#outerRampParts+1]=part
+        setHouseCollision(part,houseStage==3)
+    end
+    local function ramp(ax,ay,az,bx,by,bz,half)
+        list[#list+1]=StairRamp.Create(world,world3(ax,ay,az),world3(bx,by,bz),half)
+    end
+    ramp(-4.25,0,3.25,-4.25,.75,4,1.375) -- front door
+    ramp(-4.125,0,3,-4.125,.5,2,1.375) -- timber jetty
+    ramp(-1.75,-1.5,-5.125,2.25,0,-5.125,1.125) -- six submerged treads
+    -- Landing approach meets a round paved rim. Each longitudinal strip
+    -- ends at its own rim instead of crossing the shoulder at a fixed Z.
+    for x=9.5,14.5 do
+        local rim=Perch.z-sqrt(Perch.radius^2-(x-Perch.x)^2)
+        ramp(x,0,-10,x,Perch.surface,rim,.5)
+    end
     stairRamps=list
     return list
 end
@@ -1291,6 +1324,7 @@ local function banks(world)
             b:Ellipsoid(x,-.5,z,rx,crest+.55,rz,rng:Next()<.35 and P.STONE_MOSS or P.STONE_C)
         end
     end
+    b:Box(-5.5,0,2,-2.75,.25,2.5,P.HOME_COPING)
     for i=0,16 do local z=2-i*.5
         b:Box(-5.5,.25,z-.375,-2.75,.5,z+.0625,i%4==1 and amber or oak)
     end
@@ -1680,11 +1714,35 @@ end
 -- 外梯踏面查询：控制器靠它把模型沉到看得见的那一级台阶上，而碰撞走隐形斜坡。
 -- 注册一次即可，坐标按地图原点换算，不依赖是否已经建过世界。
 StairAssist.Register('home', function(x, z, y)
-    local localY = Upper.StairTreadY(x - H.x, z - H.z)
+    local lx,lz=x-H.x,z-H.z
+    local localY = houseStage==3 and Upper.StairTreadY(lx,lz) or nil
+    local S=Upper.Stair
+    if houseStage==3 then
+        local middle,attic=S.middleDoor,S.atticDoor
+        if lx>=middle.x0 and lx<middle.x1 and lz>=S.z1-1.25 and lz<=S.z1+.5 then
+            local h=middle.bottom+math.min(6,floor((lz-S.z1+1.25)*4))*.125
+            if abs(y-H.base-h)<.55 then localY=h end
+        elseif lx>=attic.x0 and lx<attic.x1 and lz>=S.z1 and lz<=S.z1+.75 then
+            localY=lz<S.z1+.25 and attic.bottom or lz<S.z1+.5 and S.landB+.125 or S.landB
+        end
+    end
+    if lx>=-5.625 and lx< -2.875 and lz>=3.25 and lz<=4 then
+        localY=.25*floor((lz-3.25)*4)
+    elseif lx>=-5.5 and lx< -2.75 and lz>=2 and lz<=3 then
+        localY=lz<2.5 and .25 or top(lx,lz)
+    elseif lz>=-6.25 and lz< -4 and lx>=-1.75 and lx<=2.75 then
+        localY=top(lx,lz)
+        local centre=(floor(lx*4)+.5)*.25
+        for i=0,5 do
+            if centre>=-1+i*.65 and centre<=-.25+i*.65 then localY=math.max(localY,-1.25+i*.25) end
+        end
+    elseif lx>=9 and lx<15 and lz>=-10 and lz< -4 then
+        localY=Perch.Distance(lx,lz)<Perch.radius and Perch.surface or top(lx,lz)
+    end
     if localY then
         local world = H.base + localY
         -- 只认脚底附近的踏面，蹦到屋顶/地面时不拉模型。
-        if abs(y - world) < 2.5 then return world end
+        if abs(y - world) < .58 then return world end
     end
     return nil
 end)

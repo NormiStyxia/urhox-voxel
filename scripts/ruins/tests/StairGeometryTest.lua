@@ -66,6 +66,17 @@ local function Actual(game)
     local stairs = Build.stairVolumes
     Check(#stairs == 2, "踏面和扶墙只有南北两个Volume")
     Check(#Build.stairRamps == 2, "南北各一条隐形斜坡碰撞")
+    local assist=require("ruins.StairAssist")
+    for _,sample in ipairs({{0,53.125,6.5},{10.5,60,7},{-11.25,60,6.5},
+        {0,-2.875,.25},{0,-2.375,.5}}) do
+        local x,z,h=table.unpack(sample)
+        local ground=world:RaycastSingle(Ray(Vector3(x,h+.8,z),Vector3.DOWN),1.5)
+        Check(ground.hit,"北殿与祭坛斜板接住脚步")
+        local physical=h+.8-ground.distance
+        local tread=assist.TreadAt(x,z,physical)
+        Check(tread and math.abs(tread-h)<.001 and physical>=h-.02 and physical<h+.55,
+            "北殿与祭坛踏面与可见石阶一致")
+    end
     local cc = game.nomiCtl.cc
     Check(math.abs(cc.stepHeight - .55) < .00001 and cc.enhancedInternalEdgeRemoval,
         "保留0.55步高并启用内部边接触剔除")

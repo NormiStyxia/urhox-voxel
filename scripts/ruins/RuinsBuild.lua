@@ -139,6 +139,8 @@ local function BuildCourtFloor(world)
 end
 
 -- ---------------------------------------------------------------- 祭坛（龙卧处）
+local StairRamp=require("ruins.StairRamp")
+local StairAssist=require("ruins.StairAssist")
 local function BuildAltar(world)
     -- 中心 (0, 0, 4)，低圆台 r=6.5 高 0.5，外圈台阶；北侧一道弧形矮墙当背景
     local b = Brush.New(world, { min = { -8, 0, -4 }, max = { 8, 3.5, 13 }, size = 0.25 })
@@ -164,6 +166,21 @@ local function BuildAltar(world)
         return MossyStone(x, y, z, 0)
     end)
     Keep(b:Finish({}))
+    -- Short radial boards meet the round lip; the standing arc-wall still blocks passage.
+    for j=0,31 do
+        local a=j*2*pi/32
+        local dx,dz=cos(a),sin(a)
+        Keep(StairRamp.Create(world,Vector3(7.95*dx,0,4+7.95*dz),
+            Vector3(6.45*dx,.5,4+6.45*dz),7.95*math.tan(pi/32),.2,.035))
+    end
+    StairAssist.Register("altar",function(x,z,y)
+        local u,v=(floor(x*4)+.5)/4,(floor(z*4)+.5)/4-4
+        local r=sqrt(u*u+v*v)
+        if r>=6.35 and r<8 then
+            local h=r<6.5 and .5 or r<7.2 and .25 or 0
+            if abs(y-h)<.55 then return h end
+        end
+    end)
 end
 
 -- ---------------------------------------------------------------- 柱子工具
@@ -499,20 +516,8 @@ local function BuildStairRamp(world, sz)
     local rise, tread = Terrain.STAIR_RISE, Terrain.STAIR_TREAD
     local d0 = Terrain.COURT_R - tread -- 斜面零点：首级前沿 (COURT_R, rise) 向下延一级
     local run = Terrain.RING_Y * tread / rise
-    local angle = math.deg(math.atan(rise / tread))
-    local rot = Quaternion(-angle * sz, Vector3.RIGHT)
-    local up = rot * Vector3.UP
-    local d = d0 + run * 0.5
-    local center = Vector3(0, Terrain.RING_Y * 0.5 + RAMP_LIFT, sz * d) - up * 0.5
-    local origin = Vector3(-0.125, -3.0, sz * d - 0.125)
-    local volume = world:CreateVolume(1, 1, 1, 0.25, origin)
-    if volume == nil then return nil end
-    volume:GetGrid():FillBox(0, 0, 0, 0, 0, 0, true)
-    volume.destructible, volume.evictable = false, false
-    world:FinalizeVolume(volume)
-    volume:SetCollisionBox(Vector3(Terrain.STAIR_HALF * 2, 1.0, math.sqrt(run * run + Terrain.RING_Y ^ 2)),
-        center - (origin + Vector3(0.125, 0.125, 0.125)), rot)
-    return volume
+    return StairRamp.Create(world,Vector3(0,0,sz*d0),
+        Vector3(0,Terrain.RING_Y,sz*(d0+run)),Terrain.STAIR_HALF,1.0,RAMP_LIFT)
 end
 
 -- ---------------------------------------------------------------- 大阶梯（龙庭 ↔ 内环，南北各一条）
@@ -720,6 +725,31 @@ local function BuildNorthHall(world)
         if ly < 1.5 and abs(x) < 10 and dz > -5.5 and dz < 7.5 then return Marble(x, y, z) end
     end)
     Keep(b:Finish({ masonry = "ashlar" }))
+    -- The front and both sides of the plinth are stepped. Shorten the
+    -- intersecting ramps at the two corners to follow the nested rectangles.
+    local front=cz-7.75
+    local function board(ax,az,bx,bz,rise,half)
+        Keep(StairRamp.Create(world,Vector3(ax,baseY,az),Vector3(bx,baseY+rise,bz),half,.3,.025))
+    end
+    board(0,front,0,front+2.25,1.5,10)
+    for _,side in ipairs({-1,1}) do
+        local along=(cz-5.5+cz+7.5)*.5
+        board(12.25*side,along,10*side,along,1.5,6.5)
+        for k=0,8 do
+            local run=(k+.5)*.25
+            local x=(12.25-run)*side
+            board(x,front,x,front+run,run*2/3,.125)
+            board(12.25*side,front+run,x,front+run,run*2/3,.125)
+        end
+    end
+    StairAssist.Register("northHall",function(x,z,y)
+        if z>=cz+7.5 then return end
+        local run=min(12.25-abs(x),z-front)
+        if run>=0 and run<=2.25 then
+            local h=baseY+.5*min(3,floor(run/.75))
+            if abs(y-h)<.65 then return h,.55 end
+        end
+    end)
     -- 后墙单独分左右两段，保留壁龛与高度，只加细可见立面。
     for side = 0, 1 do
         local x0, x1 = -10 + side * 10, side * 10
@@ -1015,6 +1045,8 @@ end
 -- ---------------------------------------------------------------- 入口
 -- Native scenery is owned by the scene; release this module's references.
 function M.Stop()
+    StairAssist.Unregister("altar")
+    StairAssist.Unregister("northHall")
     M.volumes,M.floaters,M.stairVolumes,M.stairRamps,M.trees={},{},{},{},{}
     M.colBroken,M.ribs=nil,nil
     M.scene=nil

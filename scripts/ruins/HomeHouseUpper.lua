@@ -94,6 +94,7 @@ S.landingX0 = min(S.endX - 1.625, terraceDoor.x0 - .25)
 S.z1 = Z1
 S.turnLand = Z1 - TREAD   -- A 段斜板结束、平台开始的 z
 S.endLand = S.endX + TREAD -- B 段斜板结束、终平台开始的 x
+S.middleDoor,S.atticDoor=secondEntry,terraceDoor
 Upper.Stair = S
 
 -- 该点的可见踏面顶面（岛屿局部 Y）；不在外梯范围返回 nil。

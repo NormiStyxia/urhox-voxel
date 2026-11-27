@@ -255,6 +255,11 @@ local function BridgeVoxels(world)
     return Harvest(world, b)
 end
 
+local puzzleRamps={}
+local function addRamp(world,from,to,width)
+    local v=require("ruins.StairRamp").Create(world,from,to,width)
+    puzzleRamps[#puzzleRamps+1]=v
+end
 local function BuildBridge(world, scene)
     local o = BridgeVoxels(world)
     o.id = "bridge"
@@ -287,8 +292,20 @@ local function BuildBridge(world, scene)
     end
     local obj = Add(TimeObject.New(o))
     obj.title = "断桥"
+    local assist=require("ruins.StairAssist")
     obj:On(function(self, ev)
         if ev == "restored" and not M.steps.bridge then
+            for _,endZ in ipairs({-49.75,-38.25}) do
+                local sign=endZ < -44 and 1 or -1
+                addRamp(world,Vector3(0,Terrain.RING_Y,endZ-.5*sign),
+                    Vector3(0,Terrain.RING_Y+BRIDGE_D,endZ+.5*sign),1.75)
+            end
+            assist.Register("restoredBridge",function(x,z,y)
+                local edge=min(z+49.75,-38.25-z)
+                if abs(x)<=1.75 and edge>=-.5 and edge<=.5 and abs(y-Terrain.RING_Y)<.65 then
+                    return Terrain.RING_Y+(edge<0 and 0 or edge<.5 and .125 or BRIDGE_D),.16
+                end
+            end)
             M.steps.bridge = true
             Emit("bridge", {})
         end
@@ -349,12 +366,27 @@ local function BuildBoulderTower(world, scene)
     -- 矮墙残段（第一级台阶，巨石东侧）
     local sx0, sz0 = tx + 6.5, az + 0.3
     local sb = Brush.New(world, { min = { sx0, base - 0.25, sz0 }, max = { sx0 + 2.2, base + 1.3, sz0 + 2.2 }, size = 0.25 })
-    sb:Shape(sx0, base - 0.25, sz0, sx0 + 2.2, base + 1.3, sz0 + 2.2, function(x, y, z)
-        local top2 = base + 0.7 + 0.4 * Noise.Value2(x * 2, z * 2, 9)
-        if y > top2 then return nil end
-        return Build.MossyStone(x, y, z, base)
+    -- Grade the east face of the surviving wall into four visible courses.
+    -- The flat west end remains the take-off point for the frozen shards.
+    local east=floor((sx0+2.2)*4+.5)*.25
+    local south=floor(sz0*4+.5)*.25
+    local north=floor((sz0+2.2)*4+.5)*.25
+    local function wallTread(x)
+        return base+.25*max(0,min(4,1+floor((east-x)/.5)))
+    end
+    sb:Shape(sx0,base-.25,sz0,sx0+2.2,base+1.3,sz0+2.2,function(x,y,z)
+        if y<wallTread(x) then return Build.MossyStone(x,y,z,base) end
     end)
     sb:Finish({})
+    local mid=(south+north)*.5
+    addRamp(world,Vector3(east+.5,base,mid),
+        Vector3(east-1.5,base+1,mid),(north-south)*.5)
+    require("ruins.StairAssist").Register("towerWall",function(x,z,y)
+        if z>=south and z<north and x>=east-2 and x<east+.5 then
+            local h=wallTread((floor(x*4)+.5)/4)
+            if abs(y-h)<.55 then return h end
+        end
+    end)
     -- 巨石（时之物件）：中心在梁端下方
     local bx, by, bz = ax, top + 0.6, az
     -- 锁链（视觉，无碰撞）
@@ -680,10 +712,19 @@ end
 -- The parent scene owns all other static scenery.
 function M.Stop()
     StructuralSupport.Reset()
+    require("ruins.StairAssist").Unregister("restoredBridge")
+    require("ruins.StairAssist").Unregister("towerWall")
     if M.world then
         UnsubscribeFromEvent(M.world,'VoxelDamaged')
         UnsubscribeFromEvent(M.world,'VoxelSevered')
     end
+    for _,v in ipairs(puzzleRamps) do
+        local node=v:GetNode()
+        M.world:RemoveVolume(v)
+        v:Dispose()
+        if node then node:Dispose() end
+    end
+    puzzleRamps={}
     for _,object in ipairs(M.list) do object:Dispose() end
     for _,key in ipairs({'gateRubble','towerVol','chain'}) do
         local volume=M[key]

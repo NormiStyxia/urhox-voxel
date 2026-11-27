@@ -45,12 +45,8 @@ function Rules.Bind(companion)
         end
         s.stay=companion.GetMode()==4
         s.pickup,s.assist=companion.pickup,companion.assist
-        if s.stay or companion.GetForm()=='dragon' then s.expression='sleep'
-        elseif companion.target then s.expression='alert'
-        elseif companion.drop then s.expression='happy'
-        elseif s.pickup and not s.assist then s.expression='happy'
-        elseif s.assist and not s.pickup then s.expression='alert'
-        else s.expression='gentle' end
+        s.materials=s.materials or {}
+        for _,id in ipairs({'timber','crystal_ore','stone'}) do s.materials[id]=not current[id] end
         local count,onlyMonster=0,true
         for _,item in ipairs(Catalog.Items) do
             local blocked=current[item.id]==true

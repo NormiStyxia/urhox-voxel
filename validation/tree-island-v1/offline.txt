@@ -6,7 +6,7 @@ HomeTrees: seed=877 gold=false wood=1109 leaf=2402 surfaceQuads=3542, 2 drawable
 HomeTrees: seed=914 gold=false wood=1568 leaf=3469 surfaceQuads=4397, 2 drawables
 HomeTrees: seed=951 gold=false wood=1164 leaf=2191 surfaceQuads=3563, 2 drawables
 HomeTrees: seed=988 gold=true wood=1055 leaf=1977 surfaceQuads=3260, 2 drawables
-PASS 64 separate one-cell collision ramps
+PASS 177 separate one-cell collision ramps
 occupied bounds XYZ [-59.00 -35.50 -56.50] .. [61.50 62.00 53.50]
 base: 29 volumes, 1699076 occupied / 9015848 allocated, 208005.64 m3
 trunk: 20 volumes, 389389 occupied / 3870190 allocated, 9048.13 m3
@@ -31,8 +31,8 @@ PASS five connected boughs, 6807 wood/socket and 10768 wood/leaf face contacts; 
 PASS waterwheel lift express, intermediate stops, empty car calls and passenger travel
 PASS contact atlas 280x260: 41484 visible heights, 5797 contact and 2732 penumbra cells; 68 pegged corbels, 11 solid trees and shrubs, 714/717 firefly bank samples
 PASS grounded arrival, gateway, recessed guest rooms and gallery, three fork lodges, skybridge and 16 m arena; 516621 clearance probes
-PASS 38 lattice windows, 55565 luminous paper cells, 9 night uplights and 5 pendant lanterns; noon / dusk / night multiplier 0.23 / 0.68 / 1.00
+PASS 38 lattice windows, 55565 luminous paper cells, budgeted point lights and 5 pendant lanterns; noon / dusk / night multiplier 0.00 / 0.56 / 1.00
 RuinsPalette: 61 entries
-TreeWarmLayout: 58 lamps
+TreeWarmLayout: 69 lamps
 PASS 6 room points with wick, particle and window bindings; low/mid/high budgets from 3 destinations; 41 fixture volumes
 PASS world-space voxel ownership at native pitches down to 1/32 m: zero overlapping occupied cells

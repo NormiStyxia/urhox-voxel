@@ -64,6 +64,9 @@ function M.Definitions(ctx)
         lamp(list, { kind = 'hanging', pos = porchPoint(p, i==2 and -1.8 or 1.4, f+3.75, 18.5), drop = 1.25, priority = 1, room=p.name,
             range = 7, brightness = 6.5, seed = i })
     end
+    for _,p in ipairs(ctx.railLamps) do
+        lamp(list,{kind="fixture",pos=p,flame=false,range=4.8,brightness=3.8,priority=1})
+    end
     -- 西南回廊（r=10.75，栏杆在 r>12.47）：栏杆内侧两盏落地灯盏
     for _, t in ipairs({ .5, .7 }) do
         local a = -pi / 2 + t * pi / 2

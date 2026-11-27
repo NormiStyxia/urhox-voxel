@@ -65,7 +65,7 @@ local function HomeStair()
     -- 外梯属于房产第三阶段，未回溯到那一步之前碰撞是关的（玩家真的看不到也上不去）。
     Home.SetHouseStage(3)
     local ramps = Home.StairRamps()
-    Check(#ramps == 4 and ramps[1] ~= nil and ramps[4] ~= nil, "外梯铺了 2 段斜板 + 2 块平台替身")
+    Check(#ramps == 15 and ramps[1] ~= nil and ramps[4] ~= nil, "外梯铺了 2 段斜板 + 2 块平台替身")
 
     local S = Upper.Stair
     local ox, oz, base = Home.x, Home.z, Home.base
@@ -142,7 +142,23 @@ local function TreeSpiral()
     end
     print(string.format("IslandStairTest: tree samples=%d missing=%d worstStep=%.3f worstDrop=%.3f", samples, missing, worstStep, worstDrop))
     Check(missing == 0, "旋梯碰撞面整圈都有台面接住")
+    Check(worstStep < .1, "首层门厅与连续旋梯平顺接合")
     Check(worstDrop < .03, "旋梯碰撞面只升不降，接缝没有裂缝")
+
+    for _,route in ipairs({
+        {"lower_flight",14,-26,2.5,-1,0,24,14},
+        {"upper_flight",-11,-18.75,14,1,0,24,26},
+        {"watch_stair",-25.5,-8,27.5,0,-1,14,32},
+    }) do
+        local name,x,z,start,dx,dz,length,finishY=table.unpack(route)
+        local node,walker=Walker()
+        Settle(node,walker,Vector3(ox+x,oy+start+.15,oz+z))
+        local finish,pop,speed,slow=WalkCourse(node,walker,{{name=name,dir=Vector3(dx,0,dz),speed=3.4,
+            reached=function(p) return (p.x-ox-x)*dx+(p.z-oz-z)*dz>=length end}},650)
+        print(string.format("IslandStairTest: %s finish=%.2f maxPop=%.3f minSpeed=%.2f slow=%d",name,finish.y-oy,pop,speed,slow))
+        Check(math.abs(finish.y-oy-finishY)<.3 and pop<.1 and slow==0,name.." continuous capsule climb")
+        node:Dispose()
+    end
 
     -- 模型对齐全靠踏面查询，不能沉进台阶也不能浮空。
     local tread = StairAssist.TreadAt(ox, oz - R, oy + 2.1)
