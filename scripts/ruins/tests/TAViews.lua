@@ -236,8 +236,22 @@ function TAViews_PostUpdate(eventType, eventData)
         if v == nil then return end
         if v.name:find("^home") or v.name:find("^house") then BuildHome() end
         if v.region == "tree" then
-            -- 走游戏真实的进岛流程：建岛、暖光、萤火虫与每帧光照更新都和玩家一致。
-            if _G["RUINS"].region ~= "tree" then print("TAViews: travel tree", _G["RUINS"].TravelToRegion("tree")) end
+            -- 与 RuinsScene.TravelToRegion('tree') 相同的进岛装配：建岛、暖光、萤火虫、客栈环境光，
+            -- 并切到 tree 区域让每帧的叶冠/暖灯更新照常运行（验证环境里诺米未落地，不能走旅行检查）。
+            local R = _G["RUINS"]
+            if R.region ~= "tree" then
+                local Tree = require("ruins.TreeIsland")
+                R.treeIsland = R.treeIsland or Tree.Build(game.world, game.scene, Tree.origin)
+                Tree.field = R.treeIsland.field
+                local TreeWarm = require("ruins.TreeWarmLayout")
+                R.treeIsland.warm = R.treeIsland.warm or TreeWarm.Build(game.scene, game.world, R.treeIsland)
+                require("ruins.RuinsTerrain").tree = Tree
+                require("ruins.RenderBudget").Apply(game.scene)
+                R.region = "tree"
+                game.dayNight:SetInnAmbient(true)
+                game.nomiCtl.cc:Teleport(Tree.EntrancePosition())
+                print("TAViews: tree region ready, lamps=" .. #R.treeIsland.warm.lamps)
+            end
             game.nomiCtl.node:SetDeepEnabled(false)
         elseif v.name:find("^tree") then BuildTree() end
         wait = WAIT
