@@ -105,10 +105,10 @@ void fragment() {
         // 叶色向月夜色靠 45%，保留色相但被夜色笼罩；再按叶簇法线 t 做三段明度：
         // 底=深蓝绿（沉进暗部），中=夜色主体，顶=接月光的奶白蓝（望舒客栈树冠上沿）。
         vec3 moon = vec3(0.34, 0.47, 0.70);
-        vec3 nightBase = mix(unified, moon * (0.55 + 0.9 * luma), mix(0.42, 0.55, goldTone));
+        vec3 nightBase = mix(unified, moon * (0.55 + 0.9 * luma), mix(0.42, 0.62, goldTone));
         vec3 lo = nightBase * vec3(0.22, 0.30, 0.40);
         vec3 mid = nightBase * 0.62;
-        vec3 hi = mix(nightBase, vec3(0.72, 0.82, 0.95), 0.30) * 1.05;
+        vec3 hi = mix(nightBase, vec3(0.70, 0.84, 1.00), 0.22) * 1.0;
         vec3 ramp = t < 0.5 ? mix(lo, mid, t * 2.0) : mix(mid, hi, t * 2.0 - 1.0);
         // 叶团交界的暗缝：两个叶团几乎同样近的地方是团与团之间的凹处，压暗，远看一团一团分开。
         float seam = 1.0 - smoothstep(0.0, 0.35, second - best);
