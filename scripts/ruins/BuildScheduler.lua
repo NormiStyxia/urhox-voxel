@@ -22,11 +22,18 @@ function M.Checkpoint(force)
     end
 end
 
+-- 离线截图/验证（CPU 软渲染每帧 60ms+）可传 -build-budget=秒 放大每帧建造时间片，避免按帧摊出十分钟加载。
+local budgetOverride = nil
+for _, a in ipairs(GetArguments and GetArguments() or {}) do
+    local v = a:match("^%-build%-budget=([%d.]+)$")
+    if v then budgetOverride = tonumber(v) end
+end
+
 ---@param work fun()
 ---@param budget? number
 ---@return RuinsBuildJob
 function M.New(work, budget)
-    return { thread = coroutine.create(work), deadline = 0.0, budget = budget or .008,
+    return { thread = coroutine.create(work), deadline = 0.0, budget = budgetOverride or budget or .008,
         done = false, cancelled = false, frames = 0, maxSlice = 0.0, checks = 0 }
 end
 
