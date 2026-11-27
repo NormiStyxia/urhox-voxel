@@ -367,7 +367,7 @@ local function DrawSet(vg,mode,alpha,offset)
         local down=mode==current and (Input.Down(b.name) or (b.name=='breath' and state.breathActive))
         local active=(b.name=='glide' and state.gliding) or (b.name=='dash' and down)
         local holding=state.combatCharge and state.combatCharge>0
-        local a=(down and 1 or (idle>=3 and not holding and .45 or .78))*alpha
+        local a=(down and 1 or (idle>=6 and not holding and .75 or .92))*alpha
         local cd=(b.name=='skill' and (state.skillLeft or 0)) or (state.cool and state.cool[b.name]) or 0
         local total=(b.name=='skill' and 4) or (state.cooldown and state.cooldown[b.name]) or 1
         local charge=b.name=='shatter' and (state.charge or 0) or (b.name=='attack' and (state.combatCharge or 0) or 0)
@@ -389,7 +389,7 @@ local Layer=UI.Panel:Extend('RuinsTouchControls')
 local function RenderControls(self,vg)
     if not Input.IsEnabled() or state.blocked or SettingsMenu.IsBlocked() then return end
     Draw.Begin(vg)
-    local alpha=idle>=3 and .45 or .78
+    local alpha=idle>=6 and .75 or .92
     if joy then
         local running=Input.Down('runIntent')
         Draw.Image(vg,running and 'joy_base_run' or 'joy_base',joy.x-64,joy.y-64,1)
@@ -399,15 +399,15 @@ local function RenderControls(self,vg)
         if releasedJoy and frame-releasedFrame<2 then
             Draw.Image(vg,'joy_base',releasedJoy.x-64,releasedJoy.y-64,(2-(frame-releasedFrame))*.25)
         end
-        Draw.Image(vg,'joy_base',math.ceil((safe.left+20)/2)*2,math.floor((height-safe.bottom-148)/2)*2,.35)
+        Draw.Image(vg,'joy_base',math.ceil((safe.left+20)/2)*2,math.floor((height-safe.bottom-148)/2)*2,.45)
     end
-    if previous and transition<2 then DrawSet(vg,previous,transition==0 and 1 or .5,0) end
+    if previous and transition<2 then DrawSet(vg,previous,transition==0 and 1 or .65,0) end
     local a=transition<2 and 0 or math.min(1,(transition-1)/3)
     if a>0 then DrawSet(vg,current,a,transition<4 and (4-transition)*2 or 0) end
     for i,b in ipairs(TopButtons()) do
         local x,y=Position(b,true,i)
         local down=Input.Down(b.name) or (buttons[b.name]~=nil)
-        Draw.TopNavButton(vg,b,x,y,52,26,math.min(.92,alpha),down,Disabled(b))
+        Draw.TopNavButton(vg,b,x,y,52,26,math.min(.95,alpha),down,Disabled(b))
     end
     -- 原神式 ESC 综合折叠菜单面板绘制（采用展开卷轴底板与绿色切换视觉语言）
     if M.menuOpen then

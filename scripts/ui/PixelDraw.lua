@@ -340,9 +340,9 @@ function M.CircleButton(vg,b,x,y,alpha,down,active,disabled,cool,total,charge)
         nvgStroke(vg)
     end
 
-    -- 2. 通透半透明底色（未按下时仅 0.20~0.25，透光率 80%，完全不遮挡场景视野！）
+    -- 2. 通透半透明底色（未按下时 0.38，既透出场景，又在亮景下给白色图标提供扎实暗底）
     local baseFill = down and {52,64,84} or (active and {40,54,70} or {18,24,34})
-    local fillAlpha = (down and 0.46 or (active and 0.35 or 0.22)) * alpha
+    local fillAlpha = (down and 0.62 or (active and 0.48 or 0.38)) * alpha
     nvgBeginPath(vg)
     nvgCircle(vg,cx,cy,r-1)
     nvgFillColor(vg,Color(baseFill,fillAlpha))
@@ -352,16 +352,22 @@ function M.CircleButton(vg,b,x,y,alpha,down,active,disabled,cool,total,charge)
     if down then
         nvgBeginPath(vg)
         nvgCircle(vg,cx,cy,r-2)
-        nvgFillColor(vg,Color(M.colors.bright,0.20*alpha))
+        nvgFillColor(vg,Color(M.colors.bright,0.25*alpha))
         nvgFill(vg)
     end
 
-    -- 4. 纤细精致单色圆环描边（极简 1px/1.5px 优雅细环）
-    local borderColor=down and M.colors.bright or (main and M.colors.gold or {180,195,205})
+    -- 4. 纤细精致单色圆环描边（双层描边：1px 深色墨线防亮景冲淡 + 1.5px 鎏金/银白高光环）
+    local borderColor=down and M.colors.bright or (main and M.colors.gold or {210,222,232})
     nvgBeginPath(vg)
     nvgCircle(vg,cx,cy,r)
-    nvgStrokeColor(vg,Color(borderColor,0.85*alpha))
-    nvgStrokeWidth(vg,main and 1.8 or 1.2)
+    nvgStrokeColor(vg,Color(M.colors.deep,0.85*alpha))
+    nvgStrokeWidth(vg,1)
+    nvgStroke(vg)
+
+    nvgBeginPath(vg)
+    nvgCircle(vg,cx,cy,r-1)
+    nvgStrokeColor(vg,Color(borderColor,0.95*alpha))
+    nvgStrokeWidth(vg,main and 2 or 1.5)
     nvgStroke(vg)
 
     -- 主按键（普攻）内衬纤细金环
@@ -447,17 +453,17 @@ function M.TopNavButton(vg,b,x,y,w,h,alpha,down,disabled)
         nvgClosePath(vg)
     end
 
-    -- 2. 通透半透明底色（仅 0.28，轻盈悬浮于天空，不挡视野）
+    -- 2. 通透半透明底色（0.45，轻盈悬浮于天空，对比度扎实清晰）
     local baseFill = down and {52,66,88} or {18,24,34}
     PolyPath()
-    nvgFillColor(vg, Color(baseFill, (down and 0.50 or 0.28) * alpha))
+    nvgFillColor(vg, Color(baseFill, (down and 0.65 or 0.45) * alpha))
     nvgFill(vg)
 
     -- 3. 晶石 1px 细线描边（八角刻面高光）
-    local border = down and M.colors.bright or (b.name=='worldMap' and M.colors.gold or {180,198,212})
+    local border = down and M.colors.bright or (b.name=='worldMap' and M.colors.gold or {210,222,232})
     PolyPath()
-    nvgStrokeColor(vg, Color(border, 0.90 * alpha))
-    nvgStrokeWidth(vg, 1.2)
+    nvgStrokeColor(vg, Color(border, 0.95 * alpha))
+    nvgStrokeWidth(vg, 1.4)
     nvgStroke(vg)
 
     -- 4. 左侧单色 SVG 扁平图标
