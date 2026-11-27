@@ -236,7 +236,9 @@ function M:Apply()
     -- Captured sky is linear radiance, not an additive flat ambient colour.
     -- Lift the night hemisphere and its diffuse IBL together; leave day intact.
     if self.capture.supported then
-        self.zone.envTextureDiffIntensity=0.68+(self.nightIBL-0.68)*nightK
+        -- 神木夜：天空捕获的漫反射再抬一档，暗部木构有冷色天光托底（通透而不是死黑）。
+        local nightIBL = self.innAmbient and self.nightIBL * 1.55 or self.nightIBL
+        self.zone.envTextureDiffIntensity=0.68+(nightIBL-0.68)*nightK
         self.zone.envTextureSpecIntensity=0.38+0.06*nightK
     end
     if self.contactAO then self.contactAO:Apply(day) end
