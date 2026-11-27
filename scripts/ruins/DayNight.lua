@@ -61,7 +61,7 @@ local BOUNCE_DAY, BOUNCE_DUSK, BOUNCE_NIGHT = Color(0.44, 0.43, 0.34), Color(0.5
 -- 方向光每转过约 0.08°（单位向量弦长 0.0014）才更新一次：常速约 0.6 秒一次，
 -- 10m 高的投影物影子端点每次移动约 1.5cm。
 -- 神木夜：暗部是看得清木纹的蓝灰（不死黑），暖色交给灯笼。
-local INN_NIGHT_AMBIENT = Color(.080, .100, .165)
+local INN_NIGHT_AMBIENT = Color(.095, .110, .165)
 local LIGHT_TICK = math.rad(0.08)
 M.IBL_VIEW = 0x04000000 -- 与家园水面 0x10000000、镜像 0x08000000 互不重叠
 

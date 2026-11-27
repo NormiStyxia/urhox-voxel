@@ -24,6 +24,18 @@ float crown_hash(vec3 p) {
     return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
 
+// 三线性插值的值噪声：叶团明暗连续过渡，不出现硬边方块（棋盘格）。
+float crown_noise(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = mix(crown_hash(i), crown_hash(i + vec3(1,0,0)), f.x);
+    float b = mix(crown_hash(i + vec3(0,1,0)), crown_hash(i + vec3(1,1,0)), f.x);
+    float c = mix(crown_hash(i + vec3(0,0,1)), crown_hash(i + vec3(1,0,1)), f.x);
+    float d = mix(crown_hash(i + vec3(0,1,1)), crown_hash(i + vec3(1,1,1)), f.x);
+    return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+}
+
 void vertex() {
     leaf_local = VERTEX;
 }
@@ -50,34 +62,34 @@ void fragment() {
     vec3 night_emission = vec3(0.0);
     float night_albedo = 1.0;
     if (palette_leaves>0.5 && crown_frame.w>0.5 && crown_night>0.0) {
-        // 夜间层次（不靠整片自发光，也不用 rim：体素平面上 rim 会让整面泛白）：
-        // 1) 3m 叶团明暗交替；2) 冠内深、外缘浅；3) 顶面受月光、底面压暗；4) 客栈上方叶底被暖灯染色。
+        // 夜间叶冠：暗部是「带颜色的补光」而不是压黑（原神式色相偏移：底部暖、顶部冷青）。
+        // 层次 = 平滑大团块(8m) + 小团块(3m) + 冠内深/外缘浅 + 顶亮/底暗，全部连续过渡。
         vec3 q = VERTEX - crown_frame.xyz;
         float radial = length(q.xz);
-        float outer = smoothstep(5.0, 20.0, radial);
-        float clump = crown_hash(floor(VERTEX / 3.0));
+        float outer = smoothstep(4.0, 20.0, radial);
         float up = n.y*0.5 + 0.5;
-        float depth_ao = clamp(0.30 + 0.40*outer + 0.30*up, 0.0, 1.0);
-        float clump_k = mix(0.62, 1.12, clump);
-        night_albedo = mix(1.0, depth_ao * clump_k, crown_night);
-        occlusion *= mix(1.0, mix(0.55, 1.0, up), crown_night);
+        float clump = 0.65*crown_noise(VERTEX*0.125) + 0.35*crown_noise(VERTEX*0.33 + 7.1);
+        float depth = clamp(0.45*outer + 0.35*up + 0.35*(clump-0.5) + 0.2, 0.0, 1.0);
+        night_albedo = mix(1.0, 0.70 + 0.30*depth, crown_night);
+        occlusion *= mix(1.0, mix(0.80, 1.0, up), crown_night);
 
         vec3 leaf_lin = srgb_to_linear(leafColor);
-        // 月光只点亮叶团顶部的外缘一圈，冷而淡。
-        float top = smoothstep(0.55, 0.95, n.y) * outer * (0.5 + 0.5*clump);
-        night_emission += leaf_lin * vec3(0.040, 0.070, 0.110) * top;
+        // 半球补光：顶面冷月青、侧面中性、底面被客栈与灯笼的暖反弹照亮；外缘更亮（透光感）。
+        vec3 sky_fill = mix(vec3(0.050, 0.060, 0.072), vec3(0.060, 0.105, 0.150), up);
+        float fill_k = (0.55 + 0.45*outer) * (0.70 + 0.60*clump);
+        night_emission += leaf_lin * sky_fill * fill_k;
 
-        // 暖光下染：树干周边、叶冠底面，越高越冷，团块之间断续。
-        float under = smoothstep(0.2, -0.8, n.y);
-        float near_inn = exp(-max(radial - 6.0, 0.0) / 9.0);
-        float low = exp(-max(q.y - 29.5, 0.0) / 4.0);
-        float warm = under * near_inn * low * (0.45 + 0.55*clump);
-        night_emission += leaf_lin * vec3(1.0, 0.52, 0.18) * 0.85 * warm;
+        // 暖光下染：树干周边、叶冠底面，越高越冷，用平滑噪声断开。
+        float under = smoothstep(0.35, -0.85, n.y);
+        float near_inn = exp(-max(radial - 6.0, 0.0) / 12.0);
+        float low = exp(-max(q.y - 29.5, 0.0) / 5.0);
+        float warm = (0.25 + 0.75*under) * near_inn * low * (0.55 + 0.45*clump);
+        night_emission += leaf_lin * vec3(1.0, 0.55, 0.22) * 0.55 * warm;
 
-        // 金叶保留温润的琥珀底色，随团块明暗起伏，远看是一盏盏灯而不是一整片。
+        // 金叶保留温润的琥珀底色，随团块起伏，越往下越亮（被灯照）。
         float gold = step(31.5, voxel_palette_index(COLOR));
         float breath = .97 + .03*sin(TIME*.55 + VERTEX.z*.09);
-        night_emission += leaf_lin * vec3(.30,.17,.04) * gold * breath * (0.25 + 0.75*clump) * (0.35 + 0.65*(1.0-up));
+        night_emission += leaf_lin * vec3(.22,.13,.035) * gold * breath * (0.45 + 0.55*clump) * (0.55 + 0.45*(1.0-up));
         night_emission *= crown_night;
     }
     ALBEDO = srgb_to_linear(leafColor * facing_tint) * daynight_tint * night_albedo;

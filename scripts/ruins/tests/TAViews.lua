@@ -120,6 +120,8 @@ local VIEWS = {
         -- 神木树屋夜景验收（岛原点 -720,6,0）：南面正对客房楼与树冠、远景全岛。
         { name = "tree_n_front", region = "tree", hour = 22, pos = Vector3(-718, 21, -42), look = Vector3(-720, 27, -6) },
         { name = "tree_n_wide", region = "tree", hour = 22, pos = Vector3(-680, 30, -78), look = Vector3(-720, 26, 0) },
+        -- 叶冠底部仰视（用户反馈棋盘格斑块的位置）
+        { name = "tree_n_under", region = "tree", hour = 22, pos = Vector3(-706, 31, -30), look = Vector3(-718, 40, -8) },
     },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
