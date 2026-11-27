@@ -94,24 +94,27 @@ void fragment() {
         vec3 bn = normalize(mix(n, cn, 0.82));
         float t = clamp(0.5 + 0.5 * bn.y, 0.0, 1.0);
 
-        // 去条带：同一族（金叶 / 绿叶）收拢到族色，保留 25% 原调色板颗粒。
+        // 去条带：同一族（金叶 / 绿叶）收拢到族色，保留 35% 原调色板颗粒。
         float goldTone = step(31.5, voxel_palette_index(COLOR));
         vec3 family = mix(vec3(0.36, 0.58, 0.18), vec3(0.95, 0.68, 0.18), goldTone);
         float grain = crown_noise(VERTEX * 1.7) - 0.5;
         vec3 unified = mix(family, leafColor, 0.35) * (1.0 + 0.10 * grain);
         float luma = dot(unified, vec3(0.2126, 0.7152, 0.0722));
 
-        // 三点半球色带：不降饱和，而是把叶子本色「乘上环境色」（原神式）：
-        // 底=压暗的深青绿，中=叶色 × 月夜蓝，顶=叶色 × 带天光的青白；金叶顶部保留暖金，只轻微偏冷。
-        vec3 lo = unified * vec3(0.10, 0.15, 0.22);
-        vec3 mid = unified * mix(vec3(0.38, 0.56, 0.84), vec3(0.52, 0.52, 0.66), goldTone);
-        vec3 hi = unified * mix(vec3(0.80, 0.98, 1.15), vec3(1.00, 0.95, 0.90), goldTone) + vec3(0.015, 0.035, 0.070);
+        // 夜色直接指定（不再只乘本色，金叶本身几乎没有蓝通道，乘完仍是橙）：
+        // 叶色向月夜色靠 45%，保留色相但被夜色笼罩；再按叶簇法线 t 做三段明度：
+        // 底=深蓝绿（沉进暗部），中=夜色主体，顶=接月光的奶白蓝（望舒客栈树冠上沿）。
+        vec3 moon = vec3(0.34, 0.47, 0.70);
+        vec3 nightBase = mix(unified, moon * (0.55 + 0.9 * luma), mix(0.42, 0.55, goldTone));
+        vec3 lo = nightBase * vec3(0.22, 0.30, 0.40);
+        vec3 mid = nightBase * 0.62;
+        vec3 hi = mix(nightBase, vec3(0.72, 0.82, 0.95), 0.30) * 1.05;
         vec3 ramp = t < 0.5 ? mix(lo, mid, t * 2.0) : mix(mid, hi, t * 2.0 - 1.0);
         // 叶团交界的暗缝：两个叶团几乎同样近的地方是团与团之间的凹处，压暗，远看一团一团分开。
         float seam = 1.0 - smoothstep(0.0, 0.35, second - best);
         float clump = 0.6 * crown_noise(VERTEX * 0.125) + 0.4 * crown_noise(VERTEX * 0.33 + 7.1);
         ramp *= mix(1.0, 0.55, seam) * (0.88 + 0.24 * clump);
-        night_emission += srgb_to_linear(ramp) * 0.24;
+        night_emission += srgb_to_linear(ramp) * 0.30;
 
         // 暖光：树干周边、叶冠下层的朝下面，灯笼映在叶底；金叶团额外一点琥珀余晖。
         float radial = length(q.xz);
@@ -123,13 +126,8 @@ void fragment() {
 
         // 反照率改为统一后的族色，并压低：环境/月光的面法线贡献变小，层次交给色带与局部灯。
         vec3 tone = unified / max(leafColor, vec3(0.02));
-        // 夜里反照率乘「环境色」：绿叶偏月夜青蓝、金叶偏灰琥珀；饱和度保留，色相被夜色带走。
-        // 灯边（warm）恢复本色，冷暖对比由此而来。
-        // 参考望舒客栈夜景：树冠上沿接住月光（偏奶白蓝），下半团沉进蓝灰暗部。
-        // 用叶簇法线 t 驱动反照率的上下明暗，金叶在月下偏淡奶黄而不是橙。
-        vec3 envTint = mix(vec3(0.45, 0.60, 0.92), vec3(0.62, 0.64, 0.82), goldTone);
-        float lift = mix(0.38, 1.0, smoothstep(0.25, 0.95, t));
-        night_albedo = mix(vec3(1.0), tone * mix(envTint * 0.70 * lift, vec3(0.95), warm), crown_night);
+        // 反照率压低：直射月光/IBL 只留一点块面感，夜色由上面的色带给出；灯边恢复本色接暖光。
+        night_albedo = mix(vec3(1.0), tone * mix(vec3(0.22, 0.26, 0.34), vec3(0.95), warm), crown_night);
         occlusion *= mix(1.0, mix(0.85, 1.0, t), crown_night);
         night_emission *= crown_night;
     }
