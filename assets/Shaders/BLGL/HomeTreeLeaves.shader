@@ -123,7 +123,10 @@ void fragment() {
 
         // 反照率改为统一后的族色，并压低：环境/月光的面法线贡献变小，层次交给色带与局部灯。
         vec3 tone = unified / max(leafColor, vec3(0.02));
-        night_albedo = mix(vec3(1.0), tone * mix(0.55, 0.95, warm), crown_night);
+        // 夜里反照率乘「环境色」：绿叶偏月夜青蓝、金叶偏灰琥珀；饱和度保留，色相被夜色带走。
+        // 灯边（warm）恢复本色，冷暖对比由此而来。
+        vec3 envTint = mix(vec3(0.42, 0.56, 0.86), vec3(0.62, 0.56, 0.62), goldTone);
+        night_albedo = mix(vec3(1.0), tone * mix(envTint * 0.62, vec3(0.95), warm), crown_night);
         occlusion *= mix(1.0, mix(0.85, 1.0, t), crown_night);
         night_emission *= crown_night;
     }
