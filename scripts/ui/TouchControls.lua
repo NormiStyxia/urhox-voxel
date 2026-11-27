@@ -194,6 +194,17 @@ local function JoyMove(x,y)
     if atTop and not joy.atTop then joy.flash=frame end
     joy.atTop=atTop
 end
+local function GetEscMenuLayout()
+    local mw = math.min(360, math.max(310, math.floor(width * 0.44)))
+    local mh = 216
+    local mx = Draw.Snap((width - mw) / 2)
+    local my = Draw.Snap(math.max(safe.top + 16, (height - mh) / 2))
+    local roller = 10
+    local cols, rows = 3, 2
+    local cardW = math.floor((mw - 2 * roller - 24 - (cols - 1) * 8) / cols)
+    local cardH = 56
+    return mw, mh, mx, my, roller, cols, rows, cardW, cardH
+end
 function M.BeginTouch(id,x,y)
     Input.OnTouch(); M.Sync()
     Settings.TouchDetected()
@@ -208,19 +219,13 @@ function M.BeginTouch(id,x,y)
     idle=0
     -- 原神式 ESC 综合折叠菜单打开时的触控消费与卡片点击响应
     if M.menuOpen then
-        local mw=math.min(340,width-safe.left-safe.right-30)
-        local mh=216
-        local mx,my=Draw.Snap((width-mw)/2),Draw.Snap(math.max(safe.top+14,(height-mh)/2))
-        -- 检查 6 个卡片
-        local cols,rows=3,2
-        local cardW=math.floor((mw-28-(cols-1)*8)/cols)
-        local cardH=56
+        local mw,mh,mx,my,roller,cols,rows,cardW,cardH = GetEscMenuLayout()
         local hitCard=nil
         for i,item in ipairs(ESC_MENU_ITEMS) do
             local col=(i-1)%cols
             local row=math.floor((i-1)/cols)
-            local cx=mx+14+col*(cardW+8)
-            local cy=my+36+row*(cardH+8)
+            local cx=mx+roller+12+col*(cardW+8)
+            local cy=my+34+row*(cardH+8)
             if x>=cx and x<cx+cardW and y>=cy and y<cy+cardH then
                 hitCard=item.id; break
             end
@@ -388,7 +393,7 @@ end
 local Layer=UI.Panel:Extend('RuinsTouchControls')
 local function RenderControls(self,vg)
     if not Input.IsEnabled() or state.blocked or SettingsMenu.IsBlocked() then return end
-    Draw.Begin(vg)
+    Draw.Begin(vg,true) -- 重置屏幕空间绝对坐标，确保 16:9 与 20:9 下触屏按键严格对齐物理命中点
     local alpha=idle>=6 and .75 or .92
     if joy then
         local running=Input.Down('runIntent')
@@ -411,9 +416,7 @@ local function RenderControls(self,vg)
     end
     -- 原神式 ESC 综合折叠菜单面板绘制（采用展开卷轴底板与绿色切换视觉语言）
     if M.menuOpen then
-        local mw=math.min(350,width-safe.left-safe.right-30)
-        local mh=216
-        local mx,my=Draw.Snap((width-mw)/2),Draw.Snap(math.max(safe.top+14,(height-mh)/2))
+        local mw,mh,mx,my,roller,cols,rows,cardW,cardH = GetEscMenuLayout()
         local P = {
             ink={49,62,68}, muted={86,100,98}, edge={137,151,143},
             paper={244,241,228}, paperDeep={227,224,207}, light={250,244,222},
@@ -421,9 +424,8 @@ local function RenderControls(self,vg)
         }
         -- 半透明背景暗幕
         Draw.Rect(vg,0,0,width,height,Draw.colors.deep,0.50)
-        
+
         -- 卷轴底托：左右轴木 + 羊皮纸纸面
-        local roller=10
         Draw.Rect(vg,mx,my,roller,mh,P.roller)
         Draw.Rect(vg,mx+roller-2,my,2,mh,P.rollerDark)
         Draw.Rect(vg,mx+mw-roller,my,roller,mh,P.roller)
@@ -437,10 +439,7 @@ local function RenderControls(self,vg)
         Draw.Rect(vg,mx+mw-roller-54,my+10,46,18,P.green)
         Draw.Text(vg,'收起 ×',mx+mw-roller-31,my+19,10,P.light,NVG_ALIGN_CENTER)
 
-        -- 6 个功能卡片（3 列 2 行，采用卷轴底色与绿色切换视觉语言）
-        local cols=3
-        local cardW=math.floor((mw-2*roller-24-(cols-1)*8)/cols)
-        local cardH=56
+        -- 6 个功能卡片（3 列 2 行，采用卷轴底色与绿色切换视觉语言，图文严密排版对齐）
         for i,item in ipairs(ESC_MENU_ITEMS) do
             local col=(i-1)%cols
             local row=math.floor((i-1)/cols)
@@ -449,11 +448,11 @@ local function RenderControls(self,vg)
             -- 卡片底板（卷轴暗纸底色 + 石青边框）
             Draw.Rect(vg,cx,cy,cardW,cardH,P.edge)
             Draw.Rect(vg,cx+1,cy+1,cardW-2,cardH-2,P.paperDeep)
-            -- 卡片左侧图标
-            Draw.Image(vg,item.icon,cx+6,cy+math.floor((cardH-20)*0.5),1)
-            -- 卡片右侧文字（深墨标题 + 柔和副标题）
-            Draw.Text(vg,item.title,cx+28,cy+18,12,P.ink,NVG_ALIGN_LEFT)
-            Draw.Text(vg,item.desc,cx+28,cy+36,10,P.muted,NVG_ALIGN_LEFT)
+            -- 卡片左侧图标（精准 20x20，绝不放大覆盖文字）
+            Draw.DrawImageFit(vg,item.icon,cx+6,cy+math.floor((cardH-20)*0.5),20,20,1)
+            -- 卡片右侧文字（cx+32 起写，与图标留 6dp 安全间隔，绝对不重叠）
+            Draw.Text(vg,item.title,cx+32,cy+18,11,P.ink,NVG_ALIGN_LEFT)
+            Draw.Text(vg,item.desc,cx+32,cy+36,9,P.muted,NVG_ALIGN_LEFT)
         end
         -- 底部说明
         Draw.Text(vg,'轻触卡片直达 · 点击空白处返回',mx+mw/2,my+mh-16,10,P.muted,NVG_ALIGN_CENTER)

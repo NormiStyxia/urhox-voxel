@@ -525,6 +525,17 @@ function M.Button(vg,b,x,y,alpha,down,active,disabled,cool,total,charge)
         end
     end
 end
+-- 绘制精确指定宽高的图片，直接通过 nvgImagePattern 铺满矩形，绝对不经过 w*2 的放大假设
+function M.DrawImageFit(vg,name,x,y,w,h,alpha)
+    local img,iw,ih=Image(vg,name)
+    if not img then return end
+    x,y,w,h=M.Snap(x),M.Snap(y),M.Snap(w),M.Snap(h)
+    M.Save(vg)
+    nvgBeginPath(vg); nvgRect(vg,x,y,w,h)
+    nvgFillPaint(vg,nvgImagePattern(vg,x,y,w,h,0,img,alpha or 1))
+    nvgFill(vg)
+    M.Restore(vg)
+end
 function M.Release()
     local live=require('urhox-libs/UI/Core/ImageCache').GetContext()
     for vg,c in pairs(contexts) do

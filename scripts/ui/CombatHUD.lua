@@ -231,34 +231,32 @@ function H.Render(vg,w,h,s,objective)
         local hx,hy = Draw.Snap(s.left+16), Draw.Snap(s.top+14)
         local shake=moves.invuln>.76 and (math.floor(moves.age*30)%2==0 and 2 or -2) or 0
         hx = hx + shake
-        local radius = 16
+        local radius = 17
         local cx,cy = hx + radius, hy + radius
 
-        -- 头像底色与外圈金环
-        Draw.Rect(vg,cx-radius,cy-radius,radius*2,radius*2,C.deep,0.85)
+        -- 1. 头像：使用专门的 DrawImageFit 精准绘制 34x34，绝对不会放大到 68 盖住右边！
+        Draw.Rect(vg,hx,hy,34,34,C.deep,0.85)
+        Draw.DrawImageFit(vg,'nomi_avatar',hx,hy,34,34,1)
         nvgBeginPath(vg)
         nvgCircle(vg,cx,cy,radius)
         nvgStrokeColor(vg,nvgRGBA(C.gold[1],C.gold[2],C.gold[3],240))
         nvgStrokeWidth(vg,1.5)
         nvgStroke(vg)
 
-        -- 头像图标 (使用独立圆形的诺米头像 nomi_avatar)
-        Draw.Image(vg,'nomi_avatar',cx-16,cy-16,1)
-
-        -- 头像右侧血条
-        local bx = hx + 38
-        local by = hy + 16
-        local bw = 110
+        -- 2. 头像右侧血条与文字（严格对齐！中间留 8dp 自然空隙，绝对不重叠）
+        local bx = hx + 42
+        local bw = math.min(130, math.max(105, math.floor(w*0.14)))
         local bh = 8
+        local by = hy + 18
 
         -- 上方角色名与血量文字
-        Draw.Text(vg,'诺米',bx+2,hy+6,10,C.paper)
+        Draw.Text(vg,'诺米',bx+1,hy+8,11,C.paper)
         local hpText = string.format('%d/%d', math.ceil(moves.hp), math.ceil(moves.maxHP))
-        Draw.Text(vg,hpText,bx+bw,hy+6,10,C.gold,NVG_ALIGN_RIGHT)
+        Draw.Text(vg,hpText,bx+bw,hy+8,10,C.gold,NVG_ALIGN_RIGHT)
 
         -- 血条底槽与边框
         Draw.Rect(vg,bx-1,by-1,bw+2,bh+2,{56,74,92},0.95)
-        Draw.Rect(vg,bx,by,bw,bh,C.deep,0.90)
+        Draw.Rect(vg,bx,by,bw,bh,C.deep,0.92)
 
         -- 延迟历史血量
         local trail=trails[moves]
