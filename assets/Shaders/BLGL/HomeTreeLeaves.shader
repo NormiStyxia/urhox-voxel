@@ -20,7 +20,7 @@ uniform vec4 lobe_radius[20];
 uniform float lobe_count = 0.0;
 // 叶簇法线混合比例（0=方块面法线，1=整团椭球法线）与透光强度。
 uniform float cluster_normal = 0.7;
-uniform float leaf_translucency = 0.55;
+uniform float leaf_translucency = 0.9;
 varying vec3 leaf_local;
 
 vec3 srgb_to_linear(vec3 c) {
@@ -101,7 +101,7 @@ void fragment() {
         // 3) 透光（次表面散射近似）：灯在叶子背后时按叶子本色透出光，饱和度保持；受灯色、衰减、阴影影响。
         backlight = srgb_to_linear(albedoColor) * leaf_translucency;
         // 金叶夜里留一点极弱的琥珀底（原有设计），只作氛围，不承担照明。
-        crownEmission = srgb_to_linear(albedoColor) * vec3(.10,.06,.015) * g * crown_night;
+        crownEmission = srgb_to_linear(albedoColor) * vec3(.05,.03,.008) * g * crown_night;
     }
     ALBEDO = srgb_to_linear(albedoColor * facing_tint) * daynight_tint;
     ROUGHNESS = mix(0.82,0.65,variation);

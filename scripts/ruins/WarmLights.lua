@@ -357,7 +357,8 @@ function M:Add(o)
         light.shadowDistance = 48
     end
     light.useTemperature = false
-    light.affectVolumetricFog = false
+    -- 常驻主灯（门厅、客房吊灯）在桌面体积雾里散出暖光晕；没有体积雾的平台此项无效果，由光晕卡片代替。
+    light.affectVolumetricFog = (o.permanent and o.shadows) or false
     light.specularIntensity = .35
     -- 远处的点光直接淡出，只留火焰和自发光
     light.drawDistance = o.permanent and 0 or (o.kind == 'campfire' and 70 or 45)

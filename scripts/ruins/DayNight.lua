@@ -61,14 +61,14 @@ local BOUNCE_DAY, BOUNCE_DUSK, BOUNCE_NIGHT = Color(0.44, 0.43, 0.34), Color(0.5
 -- 方向光每转过约 0.08°（单位向量弦长 0.0014）才更新一次：常速约 0.6 秒一次，
 -- 10m 高的投影物影子端点每次移动约 1.5cm。
 -- 神木夜：暗部是看得清木纹的蓝灰（不死黑），暖色交给灯笼。
-local INN_NIGHT_AMBIENT = Color(.105, .140, .235)
+local INN_NIGHT_AMBIENT = Color(.090, .110, .170)
 -- 神木夜的月光：比其他岛更亮、更青（参考望舒客栈：树冠上沿被月光照成冷青、但明度很高）。
-local INN_MOON = Color(0.62, 0.80, 1.00)
-local INN_MOON_BRIGHTNESS = 1.65
+local INN_MOON = Color(0.70, 0.84, 1.00)
+local INN_MOON_BRIGHTNESS = 1.35
 -- 神木夜空（参考望舒客栈实拍：天空是明亮饱和的月夜蓝，不是深藏青）。
 -- 可见天空与环境光捕获天空同时换色，叶子、木构、地面被同一层月夜环境光托住。
-local INN_TOP_NIGHT, INN_HOR_NIGHT = Color(0.10, 0.29, 0.56), Color(0.22, 0.38, 0.58)
-local INN_IBL_TOP, INN_IBL_HOR, INN_IBL_BOUNCE = Color(0.24, 0.42, 0.74), Color(0.26, 0.40, 0.60), Color(0.12, 0.16, 0.22)
+local INN_TOP_NIGHT, INN_HOR_NIGHT = Color(0.07, 0.20, 0.42), Color(0.18, 0.30, 0.48)
+local INN_IBL_TOP, INN_IBL_HOR, INN_IBL_BOUNCE = Color(0.22, 0.34, 0.56), Color(0.22, 0.31, 0.44), Color(0.16, 0.14, 0.14)
 local LIGHT_TICK = math.rad(0.08)
 M.IBL_VIEW = 0x04000000 -- 与家园水面 0x10000000、镜像 0x08000000 互不重叠
 
