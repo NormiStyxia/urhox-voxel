@@ -1,8 +1,8 @@
--- BuildLoading.lua — 探索过场界面（原神风大画幅留空 × 统一像素网格精度 × 顺畅空间动线）
--- 1. 小岛在右边：作为目的地，严格避让上方文字，绝不遮挡重叠
--- 2. 人物像素精度与地图 100% 对齐：同比例 islandScale 放大，消除 Mixel 违和感
+-- BuildLoading.lua — 探索过场界面（原神风大画幅留空 × 纯净大色块二头身 × 统一像素网格）
+-- 1. 小岛在右边：作为旅途目的地，大尺度 3D 浮岛展开，严格避让上方文字，绝不遮挡重叠
+-- 2. 人物像素精度与地图 100% 对齐：同比例 islandScale 放大，大色块纯净黑描边，消除脏色与杂色
 -- 3. 动态行进：灵蝶在前领路扇翅，头顶跟随百分比，二头身诺米与龙娘踏步跟随向右行进
--- 4. 标题文字逐字波浪弹跳：从左到右依次跳起，落回基线时带向下的缓冲和回弹 (Overshoot)
+-- 4. 标题文字逐字波浪弹跳：从左到右依次跳起，落回水平线带有向下的缓冲和回弹 (Overshoot)
 -- 5. 适配 16:9 与 20:9 屏幕：上方纯净留白，电脑大屏字号清晰易读，名言诗句严格锁定零抖动
 local UI = require("urhox-libs/UI")
 local Draw = require("ui.PixelDraw")
@@ -117,7 +117,7 @@ function LoadingLayer:Render(vg)
     local midX = math.floor(W * 0.5 + 0.5)
 
     -- 3. 【响应式布局参数】：16:9 与 20:9 严格避让，杜绝重叠
-    -- 顶部标题在 13%~15% 高度
+    -- 顶部标题在 12%~14% 高度
     local titleBaseY = math.floor(H * (isWide and 0.12 or 0.14) + 0.5)
     -- 小岛与队伍基准线在 58%~62% 高度
     local groundY = math.floor(H * (isWide and 0.62 or 0.58) + 0.5)
@@ -223,10 +223,10 @@ function LoadingLayer:Render(vg)
     local pctStr = string.format("%d%%", pctValue)
     Draw.Text(vg, pctStr, bfX + math.floor(bfW * 0.5), bfY - 12, 12, C_GOLD, NVG_ALIGN_CENTER)
 
-    -- 【纯正二头身像素小人】：原生 1x 像素网格，按小岛同等 islandScale 放大，纹素密度绝对一致！
-    local stepSuffix = (math.floor(clock * 4.8) % 2 == 1) and "_1x_b.png" or "_1x.png"
-    local nomiGridPath = "ui/loading/actors/nomi_grid" .. stepSuffix
-    local longnuGridPath = "ui/loading/actors/longnu_grid" .. stepSuffix
+    -- 【纯净大色块二头身小人】：原生 1x 像素网格，按小岛同等 islandScale 放大，纹素密度绝对一致！
+    local stepSuffix = (math.floor(clock * 4.8) % 2 == 1) and "_1.png" or "_0.png"
+    local nomiGridPath = "ui/loading/actors/nomi_grid_clean" .. stepSuffix
+    local longnuGridPath = "ui/loading/actors/longnu_grid_clean" .. stepSuffix
 
     -- 诺米（原生 27x38 像素网格）
     local nomiNativeW, nomiNativeH = 27, 38
