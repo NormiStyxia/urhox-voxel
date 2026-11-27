@@ -612,12 +612,14 @@ void fragment() {
         // 冷：朝上的面接一层月下天光。两者都乘反照率，只提亮暗部的「颜色」，不会把木头刷成平涂。
         vec3 qb = VERTEX - inn_bounce.xyz;
         float rb = length(qb.xz);
-        float nearB = exp(-max(rb - 8.0, 0.0) / 14.0);
-        float band = smoothstep(4.0, 12.0, qb.y) * (1.0 - smoothstep(34.0, 46.0, qb.y));
-        float faceWarm = 0.55 + 0.45 * smoothstep(0.3, -0.9, n.y);
-        vec3 warmB = vec3(1.0, 0.50, 0.20) * 0.30 * nearB * band * faceWarm;
-        vec3 coolB = vec3(0.10, 0.16, 0.26) * 0.22 * (0.35 + 0.65 * max(n.y, 0.0));
-        EMISSION += ALBEDO * (warmB + coolB) * inn_bounce.w;
+        float nearB = exp(-max(rb - 7.0, 0.0) / 8.0);
+        // 客房楼（y≈14..20）最浓，往上到树屋楼阁逐渐转冷；分三级：灯笼 → 暖晕 → 冷夜。
+        float band = smoothstep(6.0, 13.0, qb.y) * (1.0 - smoothstep(22.0, 36.0, qb.y));
+        float faceWarm = 0.45 + 0.55 * smoothstep(0.3, -0.9, n.y);
+        vec3 warmB = vec3(1.0, 0.48, 0.18) * 0.13 * nearB * band * faceWarm;
+        float sideCool = 1.0 - abs(n.y);
+        vec3 coolB = vec3(0.09, 0.14, 0.24) * (0.30 * max(n.y, 0.0) + 0.12 * sideCool + 0.05);
+        EMISSION += ALBEDO * (warmB + coolB * (1.0 - 0.6 * nearB * band)) * inn_bounce.w;
     }
     vec4 charred = ruins_scorch(VERTEX, NORMAL);
     if (charred.a > 0.0) {

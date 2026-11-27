@@ -90,7 +90,7 @@ void fragment() {
         night_emission += srgb_to_linear(moon_leaf) * sky_fill * (0.6 + 0.4*outer) * (0.65 + 0.70*clump);
 
         // 暖光下染：灯火色，越靠下越浓。
-        night_emission += leaf_lin * vec3(1.0, 0.52, 0.20) * 0.50 * warm;
+        night_emission += leaf_lin * vec3(1.0, 0.52, 0.20) * 0.34 * warm;
 
         // 金叶：只在暖区与叶底保留琥珀余晖，冷区只剩很弱的底色，随团块起伏。
         float gold = step(31.5, voxel_palette_index(COLOR));
