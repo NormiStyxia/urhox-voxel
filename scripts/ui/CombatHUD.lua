@@ -242,8 +242,8 @@ function H.Render(vg,w,h,s,objective)
         nvgStrokeWidth(vg,1.5)
         nvgStroke(vg)
 
-        -- 头像图标 (使用 longnu_portrait)
-        Draw.Image(vg,'longnu_portrait',cx-14,cy-14,1)
+        -- 头像图标 (使用独立圆形的诺米头像 nomi_avatar)
+        Draw.Image(vg,'nomi_avatar',cx-16,cy-16,1)
 
         -- 头像右侧血条
         local bx = hx + 38

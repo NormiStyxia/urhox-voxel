@@ -473,6 +473,8 @@ local function streamSurface(ctx,scene)
     local outlets={}
     local function curtain(x0,x1,z,h,bottom)
         local drop=h-bottom
+        -- 微小落差（缓坡、溪流小阶梯）不生成独立水帘面片，避免在水面上切出突兀的发光白色横杠
+        if drop < 1.2 then return end
         local bands=max(1,ceil(drop))
         local lean=min(.55,drop*.12)
         for j=0,bands-1 do
