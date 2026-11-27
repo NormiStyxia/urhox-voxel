@@ -146,15 +146,15 @@ function LoadingLayer:Render(vg)
     local nomiPath = "ui/loading/actors/nomi_canon" .. breathSuffix
     local longnuPath = "ui/loading/actors/longnu_canon" .. breathSuffix
 
-    -- 诺米：宽 84，高 140，脚底锚点对齐 groundY
-    local nomiW, nomiH = 84, 140
+    -- 诺米：宽 62，高 142，脚底锚点对齐 groundY
+    local nomiW, nomiH = 62, 142
     local nomiX = midX + 70
     local nomiY = groundY - nomiH
     Draw.ImagePixels(vg, nomiPath, nomiX, nomiY, 0, 0, nomiW, nomiH)
 
     -- 龙娘：宽 78，高 146，脚底赤足对齐 groundY
     local longnuW, longnuH = 78, 146
-    local longnuX = nomiX + nomiW + 16
+    local longnuX = nomiX + nomiW + 18
     local longnuY = groundY - longnuH
     Draw.ImagePixels(vg, longnuPath, longnuX, longnuY, 0, 0, longnuW, longnuH)
 
