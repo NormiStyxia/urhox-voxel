@@ -1,0 +1,1 @@
+- [Ruins render validation](ruins-render-validation.md) — build first, render_ta.sh, ~10k frames, poll via BashOutput
