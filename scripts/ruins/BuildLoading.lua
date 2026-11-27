@@ -1,8 +1,8 @@
--- BuildLoading.lua — 探索过场界面（原神风大画幅留空 × 顺畅空间叙事 × 灵蝶行进队）
+-- BuildLoading.lua — 探索过场界面（原神风大画幅留空 × 纯正二头身侧面双人 × 灵蝶行进队）
 -- 1. 小岛在右边：作为旅途目的地，大尺度 3D 浮岛展开（WorldMapModel 真实体素投影）
--- 2. 小人在左边：面向右侧小岛前进，统一采用小龙娘同款 2.5 头身比例，诺米与龙娘等高对齐
+-- 2. 小人在左边：面向右侧小岛前进，严格对齐二头身（50%大圆头+50%短身小短腿，诺米与龙娘等高对齐）
 -- 3. 动态行进：灵蝶在前领路扇翅，头顶跟随百分比，诺米与龙娘踏步跟随，走过路径变为金光星轨
--- 4. 标题文字弹跳：逐字按顺序波浪弹起，落回基准线时带有平滑阻尼缓冲和回弹
+-- 4. 标题文字弹跳：逐字按顺序波浪弹起，落回水平线时带有向下的缓冲和回弹 (Damped Overshoot)
 -- 5. 电脑屏幕大字号：手账诗句与标题全面放大，排版固定绝无跳动与抖动
 local UI = require("urhox-libs/UI")
 local Draw = require("ui.PixelDraw")
@@ -113,7 +113,7 @@ function LoadingLayer:Render(vg)
     local reg = REGION_INFO[targetRegion] or REGION_INFO.ruins
     local midX = math.floor(W * 0.5 + 0.5)
 
-    -- 3. 顶部标题：波浪按顺序逐字弹跳，落回水平线带有向下的缓冲和回弹
+    -- 3. 顶部标题：逐字按顺序波浪弹起，落回水平线带有向下的缓冲和回弹
     local titleBaseY = math.floor(H * 0.18 + 0.5)
     local C_TITLE = {242, 228, 196}
     local C_SUB = {122, 142, 150}
@@ -139,15 +139,15 @@ function LoadingLayer:Render(vg)
         local cw = charWidths[i]
         local charCenterX = curCharX + math.floor(cw * 0.5)
         
-        -- 逐字波浪弹跳动画（带阻尼缓冲和回弹）
+        -- 逐字波浪弹跳动画（带向下的缓冲与回弹）
         local charDelay = (i - 1) * 0.08
         local charT = (clock - charDelay) % bouncePeriod
         local bounceY = 0
 
         if charT >= 0 and charT < jumpDuration then
             local p = charT / jumpDuration
-            -- 阻尼振荡公式：向上弹起约 10px -> 穿过 0 轴落回基线 -> 向下沉 2.5px 缓冲 (overshoot) -> 回弹至 0 轴停稳
-            bounceY = -math.sin(p * math.pi * 1.5) * math.exp(-p * 3.2) * 12.0
+            -- 阻尼正弦振荡：向上抛起 12px -> 落下穿过 0 轴 -> 向下沉 2.5px 缓冲 -> 回弹归位 0 轴停稳
+            bounceY = -math.sin(p * math.pi * 1.5) * math.exp(-p * 3.2) * 13.0
             if math.abs(bounceY) < 0.1 then bounceY = 0 end
         end
 
@@ -161,7 +161,7 @@ function LoadingLayer:Render(vg)
     -- 4. 水平基线（在 58% 高度）
     local groundY = math.floor(H * 0.58 + 0.5)
 
-    -- 5. 【小岛放在右边】：作为目的地终点大尺度呈现
+    -- 5. 【小岛在右边】：作为旅途终点大尺度呈现（4.2x 放大，填满右半侧大画幅）
     if not mapView then
         mapView = Model.New()
     end
@@ -171,7 +171,7 @@ function LoadingLayer:Render(vg)
     Model.Update(mapView, 140, 100, 1, targetRegion)
 
     local ax, ay = Model.Anchor(mapView, targetRegion)
-    local islandScale = math.max(2.8, math.min(4.4, (W * 0.36) / 100))
+    local islandScale = math.max(2.8, math.min(4.5, (W * 0.38) / 100))
     local islandFloatY = math.floor(math.sin(clock * 1.8) * 2.0 + 0.5)
     local islandCenterX = midX + math.floor(W * 0.28)
     local islandCenterY = groundY - math.floor(100 * (islandScale / 3.0)) + islandFloatY
@@ -230,7 +230,7 @@ function LoadingLayer:Render(vg)
     end
 
     -- 7. 【小人与灵蝶跟着进度朝右侧移动】：
-    -- 灵蝶在最前端领路，诺米跟在后，龙娘在最后
+    -- 灵蝶在最前端领路，诺米紧随其后，龙娘在后排
     local leadX = math.floor(trackLeft + trackW * displayProgress + 0.5)
 
     -- 像素灵蝶（最前端领跑，带 3 帧扇翅动画 + 波浪微动）
@@ -257,30 +257,31 @@ function LoadingLayer:Render(vg)
     local pctStr = string.format("%d%%", pctValue)
     Draw.Text(vg, pctStr, bfX + math.floor(bfW * 0.5), bfY - 12, 11, C_TITLE, NVG_ALIGN_CENTER)
 
-    -- 【诺米（侧面面向右侧）】：紧随灵蝶身后踏步前进，按小龙娘同款 2.5 头身比例
-    local actorDisplayScale = 1.15
-    local nomiW = math.floor(48 * actorDisplayScale + 0.5)
-    local nomiH = math.floor(138 * actorDisplayScale + 0.5)
+    -- 【纯正二头身侧面双人组】：小短腿迈步走，两人等高，严格 1:1 头身比
+    -- 步态帧切换：0 -> 1 -> 0 -> 1 循环
+    local stepCycle = (math.floor(clock * 4.8) % 2 == 1) and "_side_walk_1.png" or "_side_walk_0.png"
+    local nomiPath = "ui/loading/actors/nomi" .. stepCycle
+    local longnuPath = "ui/loading/actors/longnu" .. stepCycle
+
+    -- 诺米（宽 100，高 138，严格二头身，面向右侧走步）
+    local nomiW, nomiH = 100, 138
     local nomiStepY = math.floor(math.sin(clock * 7.0) * 2.0 + 0.5)
     local nomiX = leadX - nomiW - 14
     local nomiY = trackY - nomiH + nomiStepY
+    Draw.ImagePixels(vg, nomiPath, nomiX, nomiY, 0, 0, nomiW, nomiH)
 
-    Draw.ImagePixels(vg, "ui/loading/actors/nomi_side_right.png", nomiX, nomiY, 0, 0, nomiW, nomiH)
-
-    -- 【龙娘（侧面面向右侧）】：跟在诺米身后踏步前进，头身比与诺米完全一致
-    local longnuW = math.floor(52 * actorDisplayScale + 0.5)
-    local longnuH = math.floor(144 * actorDisplayScale + 0.5)
+    -- 龙娘（宽 99，高 144，严格二头身，面向右侧走步，与诺米等高）
+    local longnuW, longnuH = 99, 144
     local longnuStepY = math.floor(math.sin(clock * 7.0 + 1.6) * 2.0 + 0.5)
     local longnuX = nomiX - longnuW - 16
     local longnuY = trackY - longnuH + longnuStepY
+    Draw.ImagePixels(vg, longnuPath, longnuX, longnuY, 0, 0, longnuW, longnuH)
 
-    Draw.ImagePixels(vg, "ui/loading/actors/longnu_side_right.png", longnuX, longnuY, 0, 0, longnuW, longnuH)
-
-    -- 8. 底部意境手账碎碎念（大号字号 15，在电脑全屏下清晰易读，严格锁定同一句）
+    -- 8. 底部意境手账碎碎念（大号字号 16，在电脑全屏下清晰易读，严格锁定同一句）
     local quoteY = math.floor(H * 0.74 + 0.5)
     local C_QUOTE = {204, 218, 224}
     local quoteToDisplay = isError and "“ 启程受阻，时空紊流尚未平息…… ”" or activeQuote
-    Draw.Text(vg, quoteToDisplay, midX, quoteY, 15, C_QUOTE, NVG_ALIGN_CENTER)
+    Draw.Text(vg, quoteToDisplay, midX, quoteY, 16, C_QUOTE, NVG_ALIGN_CENTER)
 
     -- 9. 底部阶段状态提示（基准绝对固定，绝无抖动）
     local C_STATUS = {120, 142, 150}
