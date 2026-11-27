@@ -104,6 +104,8 @@ local function surfaceFor(ctx,name,size,yaw)
                 ctx.leaves=m
                 m:SetShaderParameter("palette_leaves",Variant(1.0))
                 m:SetShaderParameter("leaf_cell",Variant(size))
+                local o=ctx.origin
+                m:SetShaderParameter("crown_frame",Variant(Vector4(o.x,o.y,o.z,1)))
             else
                 GroundContact.Register(m,"c")
                 m:SetShaderParameter("cedar_along_x",Variant(alongX and 1 or 0))

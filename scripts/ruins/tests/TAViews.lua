@@ -117,8 +117,7 @@ local VIEWS = {
         { name = "tree_water_fall", nomi = true, at = Vector3(-702, 8, -40), anchor = "TreeSpring", offset = Vector3(34, -3, -70), lookOffset = Vector3(22, -6, -52), stage = 0, hour = 13 },
     },
     treenight = {
-        -- 神木树屋夜景验收（岛原点 -720,6,0）：回廊仰视客栈（对应手机截图1）、正面客房楼、远景全岛。
-        { name = "tree_n_gallery", region = "tree", hour = 22, pos = Vector3(-733, 17.5, -21), look = Vector3(-719, 29, -2) },
+        -- 神木树屋夜景验收（岛原点 -720,6,0）：南面正对客房楼与树冠、远景全岛。
         { name = "tree_n_front", region = "tree", hour = 22, pos = Vector3(-718, 21, -42), look = Vector3(-720, 27, -6) },
         { name = "tree_n_wide", region = "tree", hour = 22, pos = Vector3(-680, 30, -78), look = Vector3(-720, 26, 0) },
     },

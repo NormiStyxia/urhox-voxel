@@ -71,7 +71,15 @@ function M.Definitions(ctx)
             permanent = true, range = 12, brightness = 10, seed = i })
     end
     for _,p in ipairs(ctx.railLamps) do
-        lamp(list,{kind="fixture",pos=p,flame=false,range=8,brightness=4.8,priority=1})
+        -- 栏杆灯只照栈道本身：贴地光压低，不抢客栈主光（原 4.8 让台阶成为全画面最亮处）
+        lamp(list,{kind="fixture",pos=p,flame=false,range=7,brightness=2.6,priority=1})
+    end
+    -- 客栈外立面的常驻暖光（客房楼 x±9、z-15..-6、地板 y=14）：两盏在楼前左右檐下，
+    -- 一盏在屋顶上方贴树干，照亮梁柱与屋檐体块，并把树冠底部染暖。
+    -- 这是望舒客栈式夜景的「主光」，所有档位常驻，换灯预算不影响。
+    for _, s in ipairs({ { -7.5, f + 4.25, -16.5 }, { 7.5, f + 4.25, -16.5 }, { 0, f + 9.5, -9 } }) do
+        lamp(list, { kind = 'fixture', pos = Vector3(s[1], s[2], s[3]), flame = false,
+            permanent = true, range = 17, brightness = 7.5 })
     end
     -- 西南回廊（r=10.75，栏杆在 r>12.47）：栏杆内侧两盏落地灯盏
     for _, t in ipairs({ .5, .7 }) do
@@ -111,12 +119,12 @@ function M.Definitions(ctx)
     end
     -- 五条主枝上原有的琥珀大灯：只补点光（体素灯体本身就发光）
     for _, p in ipairs(ctx.amber) do
-        lamp(list, { kind = 'fixture', pos = p, flame = false, range = 10, brightness = 6, priority = 2 })
+        lamp(list, { kind = 'fixture', pos = p, flame = false, range = 14, brightness = 6, priority = 2 })
     end
     -- 叶团下沿垂挂的小灯笼：每三个取一个，挂在树冠外缘
     for k = 1, #ctx.canopyHooks, 3 do
         local h = ctx.canopyHooks[k]
-        lamp(list, { kind = 'hanging', pos = h, drop = 1.6, priority = 5, range = 6, brightness = 4.5 })
+        lamp(list, { kind = 'hanging', pos = h, drop = 1.6, priority = 5, range = 9, brightness = 4.5 })
     end
     -- 庭院小树：从树冠下沿垂一盏灯笼（世界坐标 → 岛局部）
     local o = ctx.origin

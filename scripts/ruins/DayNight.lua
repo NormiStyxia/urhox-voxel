@@ -60,7 +60,8 @@ local IBL_DESAT_DAY, IBL_DESAT_NIGHT = 0.28, 0.30 -- 白天天光保留更多天
 local BOUNCE_DAY, BOUNCE_DUSK, BOUNCE_NIGHT = Color(0.44, 0.43, 0.34), Color(0.50, 0.38, 0.27), Color(0.12, 0.13, 0.16)
 -- 方向光每转过约 0.08°（单位向量弦长 0.0014）才更新一次：常速约 0.6 秒一次，
 -- 10m 高的投影物影子端点每次移动约 1.5cm。
-local INN_NIGHT_AMBIENT = Color(.065, .082, .112)
+-- 神木夜：暗部是看得清木纹的蓝灰（不死黑），暖色交给灯笼。
+local INN_NIGHT_AMBIENT = Color(.105, .120, .165)
 local LIGHT_TICK = math.rad(0.08)
 M.IBL_VIEW = 0x04000000 -- 与家园水面 0x10000000、镜像 0x08000000 互不重叠
 
@@ -128,7 +129,9 @@ end
 function M:SetInnAmbient(active)
     if self.innAmbient == active then return end
     self.innAmbient = active
+    self.lightDir = nil -- 月光朝向随区域切换，立即对齐
     self.zone.ambientColor = active and self.baseAmbient:Lerp(INN_NIGHT_AMBIENT, self.nightK) or self.baseAmbient
+    self:Apply()
 end
 
 function M:SetHour(h)
@@ -209,7 +212,10 @@ function M:Apply()
 
     local sun = self.sun
     local m = (h + 12.0 - 6.0) / 12.0 * math.pi
-    local moonDir=Vector3(-math.cos(m)*0.7,-0.75,-0.45):Normalized()
+    -- 神木的入口与主视角都在岛南侧朝北看：月亮放到西南斜后方，正面受冷光、檐口和树冠留月光边。
+    -- 其余岛沿用北侧月光（各自机位已按此调过）。
+    local moonDir=self.innAmbient and Vector3(0.55,-0.72,0.42):Normalized()
+        or Vector3(-math.cos(m)*0.7,-0.75,-0.45):Normalized()
     -- One continuous dusk handover: no colour/direction jump at elev=-.06.
     -- Every turn of the light re-rasterises the shadow map on a rotated texel grid,
     -- so a sun creeping a few thousandths of a degree per frame makes every shadow
@@ -240,6 +246,11 @@ function M:Apply()
     zone.fogColor = horizon
     zone.depthFogStart = 80 + day * 20
     zone.depthFogEnd = 240 + day * 60
+    if self.innAmbient then
+        -- 神木夜雾拉近：树屋 30~60m 尺度，远处树冠与浮岛退进蓝灰，近处暖灯才有前后层次。
+        zone.depthFogStart = zone.depthFogStart + (34 - zone.depthFogStart) * nightK
+        zone.depthFogEnd = zone.depthFogEnd + (170 - zone.depthFogEnd) * nightK
+    end
     if zone.volumetricFogEnabled then
         sun.volumetricFogIntensity = 1.1 + day * 0.6
         zone.volumetricFogScatteringColor = Color(1, 1, 1):Lerp(Color(1.0, 0.72, 0.5), dusk * 0.7):Lerp(MOON, nightK * 0.8)
