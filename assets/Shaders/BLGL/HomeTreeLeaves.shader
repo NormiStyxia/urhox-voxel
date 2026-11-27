@@ -103,15 +103,15 @@ void fragment() {
 
         // 三点半球色带：不降饱和，而是把叶子本色「乘上环境色」（原神式）：
         // 底=压暗的深青绿，中=叶色 × 月夜蓝，顶=叶色 × 带天光的青白；金叶顶部保留暖金，只轻微偏冷。
-        vec3 lo = unified * vec3(0.20, 0.28, 0.36);
-        vec3 mid = unified * mix(vec3(0.46, 0.62, 0.86), vec3(0.62, 0.62, 0.74), goldTone);
+        vec3 lo = unified * vec3(0.10, 0.15, 0.22);
+        vec3 mid = unified * mix(vec3(0.38, 0.56, 0.84), vec3(0.52, 0.52, 0.66), goldTone);
         vec3 hi = unified * mix(vec3(0.80, 0.98, 1.15), vec3(1.00, 0.95, 0.90), goldTone) + vec3(0.015, 0.035, 0.070);
         vec3 ramp = t < 0.5 ? mix(lo, mid, t * 2.0) : mix(mid, hi, t * 2.0 - 1.0);
         // 叶团交界的暗缝：两个叶团几乎同样近的地方是团与团之间的凹处，压暗，远看一团一团分开。
         float seam = 1.0 - smoothstep(0.0, 0.35, second - best);
         float clump = 0.6 * crown_noise(VERTEX * 0.125) + 0.4 * crown_noise(VERTEX * 0.33 + 7.1);
         ramp *= mix(1.0, 0.55, seam) * (0.88 + 0.24 * clump);
-        night_emission += srgb_to_linear(ramp) * 0.40;
+        night_emission += srgb_to_linear(ramp) * 0.24;
 
         // 暖光：树干周边、叶冠下层的朝下面，灯笼映在叶底；金叶团额外一点琥珀余晖。
         float radial = length(q.xz);
@@ -130,8 +130,12 @@ void fragment() {
     vec3 dayLeaf = leafColor;
     if (palette_leaves>0.5 && crown_frame.w>0.5) {
         // 白天神木叶冠：高饱和、高明度（参考原神望舒客栈白天的金绿树冠）；夜里由 night_albedo 接管。
-        float l = dot(leafColor, vec3(0.2126, 0.7152, 0.0722));
-        dayLeaf = clamp(mix(vec3(l), leafColor, 1.22) * 1.06, 0.0, 1.0);
+        // 白天也收一半条带：同族色与调色板各半，横向深浅条（西瓜纹）变成柔和颗粒。
+        float g = step(31.5, voxel_palette_index(COLOR));
+        vec3 fam = mix(vec3(0.42, 0.64, 0.20), vec3(0.96, 0.72, 0.22), g);
+        vec3 calm = mix(fam, leafColor, 0.5) * (1.0 + 0.08 * (crown_noise(VERTEX * 1.7) - 0.5));
+        float l = dot(calm, vec3(0.2126, 0.7152, 0.0722));
+        dayLeaf = clamp(mix(vec3(l), calm, 1.22) * 1.06, 0.0, 1.0);
         dayLeaf = mix(dayLeaf, leafColor, crown_night);
     }
     ALBEDO = srgb_to_linear(dayLeaf * facing_tint) * daynight_tint * night_albedo;
