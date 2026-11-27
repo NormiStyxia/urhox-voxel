@@ -1,6 +1,6 @@
--- BuildLoading.lua — 探索过场界面（原神风大画幅留空 × 高清2.5头身像素小人）
+-- BuildLoading.lua — 探索过场界面（原神风大画幅留空 × 严格对齐原案三视图像素小人）
 -- 左侧：复用 M 键世界地图 3D 像素孤岛（WorldMapModel 真实体素投影，大气尺度展开）
--- 右侧：接龙项目同款高精度漫步诺米 + Mivo 生图同画风高精黑金红角龙娘（112x112 精品画风）
+-- 右侧：100% 严格对齐官方三视图的诺米（长款破边藏青风衣+黄领巾）与龙娘（红花黑斗篷+赤足脚环+红花尾）
 -- 中央：金色微缩点阵航线（随加载进度逐块点亮）
 -- 边缘：电影画幅四角标尺、典雅米金地名标题与意境手账碎碎念
 local UI = require("urhox-libs/UI")
@@ -95,17 +95,17 @@ function LoadingLayer:Render(vg)
     local reg = REGION_INFO[targetRegion] or REGION_INFO.ruins
     local midX = math.floor(W * 0.5 + 0.5)
 
-    -- 3. 顶部标题与副标（在上方约 26% 高度，字号大幅提升，舒展清晰）
-    local titleY = math.floor(H * 0.25 + 0.5)
+    -- 3. 顶部标题与副标（在上方约 24% 高度，舒展清晰）
+    local titleY = math.floor(H * 0.24 + 0.5)
     local C_TITLE = {242, 228, 196}
     local C_SUB = {122, 142, 150}
     Draw.Text(vg, reg.title, midX, titleY, 20, C_TITLE, NVG_ALIGN_CENTER)
     Draw.Text(vg, reg.sub, midX, titleY + 24, 8, C_SUB, NVG_ALIGN_CENTER)
 
-    -- 4. 核心微场景水平基线（在 56% 高度）
-    local groundY = math.floor(H * 0.56 + 0.5)
+    -- 4. 核心微场景水平基线（在 58% 高度）
+    local groundY = math.floor(H * 0.58 + 0.5)
 
-    -- 5. 左侧：复用 M 键世界地图 3D 像素小岛（大幅放大，宽约 240~280px，气势舒展）
+    -- 5. 左侧：复用 M 键世界地图 3D 像素小岛（放大 2.2 倍，细节清晰舒展）
     if not mapView then
         mapView = Model.New()
     end
@@ -115,10 +115,10 @@ function LoadingLayer:Render(vg)
     Model.Update(mapView, 140, 100, 1, targetRegion)
 
     local ax, ay = Model.Anchor(mapView, targetRegion)
-    local islandScale = 2.0 -- 放大 2.0 倍显示，细节清晰震撼
+    local islandScale = 2.2
     local islandFloatY = math.floor(math.sin(clock * 1.8) * 2.0 + 0.5)
-    local islandCenterX = midX - 180
-    local islandCenterY = groundY - 50 + islandFloatY
+    local islandCenterX = midX - 190
+    local islandCenterY = groundY - 60 + islandFloatY
 
     local islandDrawX = math.floor(islandCenterX - ax * islandScale + 0.5)
     local islandDrawY = math.floor(islandCenterY - ay * islandScale + 0.5)
@@ -140,29 +140,27 @@ function LoadingLayer:Render(vg)
     end
     Draw.Restore(vg)
 
-    -- 6. 右侧：接龙项目同款高精度漫步诺米 + Mivo 同比例红角龙娘（112x112 规格，高精度呈现）
-    local actorDisplayW, actorDisplayH = 112, 112
-    local actorFootY = 104 -- 脚底锚点在 112 高度的 104 位置
+    -- 6. 右侧：基于官方三视图的诺米与龙娘（高清原案像素人设）
+    -- 呼吸轻微微动：每 1.2 秒轻微浮动 1 像素
+    local breathSuffix = (math.floor(clock * 1.6) % 2 == 1) and "_b.png" or ".png"
+    local nomiPath = "ui/loading/actors/nomi_canon" .. breathSuffix
+    local longnuPath = "ui/loading/actors/longnu_canon" .. breathSuffix
 
-    -- 诺米 8 帧漫步循环
-    local nomiWalkFrame = math.floor(clock * 5.0) % 8
-    local nomiPath = "ui/loading/nomi_hires_walk_" .. nomiWalkFrame .. ".png"
+    -- 诺米：宽 84，高 140，脚底锚点对齐 groundY
+    local nomiW, nomiH = 84, 140
+    local nomiX = midX + 70
+    local nomiY = groundY - nomiH
+    Draw.ImagePixels(vg, nomiPath, nomiX, nomiY, 0, 0, nomiW, nomiH)
 
-    -- 龙娘 2 帧微呼吸待机
-    local longnuFrame = (math.floor(clock * 1.8) % 2 == 1) and 1 or 0
-    local longnuPath = "ui/loading/longnu_hires_walk_" .. longnuFrame .. ".png"
+    -- 龙娘：宽 78，高 146，脚底赤足对齐 groundY
+    local longnuW, longnuH = 78, 146
+    local longnuX = nomiX + nomiW + 16
+    local longnuY = groundY - longnuH
+    Draw.ImagePixels(vg, longnuPath, longnuX, longnuY, 0, 0, longnuW, longnuH)
 
-    local nomiX = midX + 80
-    local nomiY = groundY - actorFootY
-    Draw.ImagePixels(vg, nomiPath, nomiX, nomiY, 0, 0, actorDisplayW, actorDisplayH)
-
-    local longnuX = nomiX + 84
-    local longnuY = nomiY
-    Draw.ImagePixels(vg, longnuPath, longnuX, longnuY, 0, 0, actorDisplayW, actorDisplayH)
-
-    -- 7. 中央：微缩金色虚线航线（跨越小岛与小人之间）
+    -- 7. 中央：金色微缩点阵航线（从小岛延伸到诺米身旁）
     local trailStartX = midX - 60
-    local trailEndX = nomiX - 12
+    local trailEndX = nomiX - 16
     local stepX = 16
     local dotCount = math.max(1, math.floor((trailEndX - trailStartX) / stepX))
 
@@ -185,17 +183,17 @@ function LoadingLayer:Render(vg)
         end
     end
 
-    -- 小人脚下水平地表基准细线（给画面沉静的稳定感）
+    -- 小人与小岛脚下的水平地表基准细线
     local C_DATUM = {28, 40, 48}
-    Draw.Rect(vg, midX - 240, groundY + 1, 480, 1, C_DATUM, 0.5)
+    Draw.Rect(vg, midX - 250, groundY + 1, 510, 1, C_DATUM, 0.5)
 
-    -- 8. 底部意境手账碎碎念（字号放大为 14，排版清晰可读）
-    local quoteY = math.floor(H * 0.73 + 0.5)
+    -- 8. 底部意境手账碎碎念（在 74% 高度，字号 12，优雅耐看）
+    local quoteY = math.floor(H * 0.74 + 0.5)
     local C_QUOTE = {182, 198, 204}
     local quoteToDisplay = isError and "“ 启程受阻，时空紊流尚未平息…… ”" or activeQuote
     Draw.Text(vg, quoteToDisplay, midX, quoteY, 12, C_QUOTE, NVG_ALIGN_CENTER)
 
-    -- 9. 底部阶段状态提示
+    -- 9. 底部阶段状态提示（在 79% 高度）
     local C_STATUS = {100, 120, 130}
     local statusText = isError and (currentMessage or "生成失败") or currentMessage
     Draw.Text(vg, statusText, midX, quoteY + 22, 6, C_STATUS, NVG_ALIGN_CENTER)
