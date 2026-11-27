@@ -300,25 +300,49 @@ function M.VoxelizePart(prims, bone, s, origin, opts)
     local k0, k1 = floor((bmin[3] - oz) / s) - 1, floor((bmax[3] - oz) / s) + 1
     if j0 < 0 and opts.clampGround then j0 = 0 end
     local nx, ny, nz = i1 - i0 + 1, j1 - j0 + 1, k1 - k0 + 1
-    local inside, owner = {}, {}
+    local inside, owner, out = {}, {}, {}
     local function idx(i, j, k) return ((k - k0) * ny + (j - j0)) * nx + (i - i0) + 1 end
-    for k = k0, k1 do
+    -- Body parts without joint overlap only consume the winning material at
+    -- this voxel. They need neither a neighbourhood grid nor its halo.
+    local direct = opts.overlap == false
+    local border = direct and 1 or 0
+    local slice, row = {}, {}
+    for k = k0 + border, k1 - border do
+        if opts.checkpoint then opts.checkpoint() end
         local z = oz + (k + 0.5) * s
-        for j = j0, j1 do
+        for n = #slice, 1, -1 do slice[n] = nil end
+        for _, p in ipairs(cands) do
+            if z >= p.bmin[3] and z <= p.bmax[3] then slice[#slice+1] = p end
+        end
+        for j = j0 + border, j1 - border do
             local y = oy + (j + 0.5) * s
-            for i = i0, i1 do
-                local x = ox + (i + 0.5) * s
-                local d, best = EvalField(cands, x, y, z)
-                if d <= 0 and best ~= nil then
-                    local n = idx(i, j, k)
-                    inside[n] = true
-                    owner[n] = best
+            for n = #row, 1, -1 do row[n] = nil end
+            for _, p in ipairs(slice) do
+                if y >= p.bmin[2] and y <= p.bmax[2] then row[#row+1] = p end
+            end
+            if #row > 0 then
+                for i = i0 + border, i1 - border do
+                    local x = ox + (i + 0.5) * s
+                    local d, best = EvalField(row, x, y, z)
+                    if d <= 0 and best then
+                        if direct then
+                            if best.bone == bone then
+                                local c = best.color
+                                if type(c) == "function" then c = c(x, y, z, best) end
+                                out[#out+1] = {i, j, k, c}
+                            end
+                        else
+                            local n = idx(i, j, k)
+                            inside[n], owner[n] = true, best
+                        end
+                    end
                 end
             end
         end
     end
-    local out = {}
+    if direct then return out end
     for k = k0 + 1, k1 - 1 do
+        if opts.checkpoint then opts.checkpoint() end
         local z = oz + (k + 0.5) * s
         for j = j0 + 1, j1 - 1 do
             local y = oy + (j + 0.5) * s
@@ -328,7 +352,7 @@ function M.VoxelizePart(prims, bone, s, origin, opts)
                     local p = owner[n]
                     local x = ox + (i + 0.5) * s
                     local take = (p.bone == bone)
-                    if not take and opts.overlap ~= false then
+                    if not take then
                         -- 关节搭接：自身体块内部 + 两格内邻居全实心（离外表面至少 2 格，
                         -- 关节转动时不会顶出皮肤和邻接部件的表面打架闪烁）
                         local deep = true

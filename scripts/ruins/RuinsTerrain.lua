@@ -7,6 +7,7 @@
 local Noise = require("ruins.Noise")
 local Pal = require("ruins.RuinsPalette")
 local P = Pal.P
+local Checkpoint = require("ruins.BuildScheduler").Checkpoint
 
 local M = {}
 
@@ -283,14 +284,15 @@ local function BuildCollision(world)
     local c, N, x0 = M.CELL, math.floor(M.HALF*2/M.CELL), -M.HALF
     local H, C, B = {}, {}, {}
     for i=-1,N do
+        Checkpoint()
         H[i],C[i],B[i] = {},{},{}
         for k=-1,N do
             local x,z=x0+(i+.5)*c,x0+(k+.5)*c
             local h=M.Height(x,z)
             H[i][k]=h
-            C[i][k]=M.CollideHeight(x,z,h)
+            C[i][k]=h~=M.VOID_Y and M.CollideHeight(x,z,h) or M.VOID_Y
             if C[i][k]~=M.VOID_Y and M.InBumpy(x,z) then C[i][k]=M.RING_Y end
-            B[i][k]=M.HasGround(x,z) and math.floor(M.BottomHeight(x,z)/c)*c or M.VOID_Y
+            B[i][k]=h~=M.VOID_Y and math.floor(M.BottomHeight(x,z)/c)*c or M.VOID_Y
         end
     end
     M.heightMap=H
@@ -298,6 +300,7 @@ local function BuildCollision(world)
     local CH=32 -- 16m：减少空洞块包围盒的浪费
     local allocated,solid=0,0
     for ci=0,N-1,CH do for ck=0,N-1,CH do
+        Checkpoint()
         local i1,k1=min(N-1,ci+CH-1),min(N-1,ck+CH-1)
         local lo,hi=1e9,-1e9
         for i=ci,i1 do for k=ck,k1 do
@@ -328,6 +331,7 @@ local function BuildCollision(world)
     -- 细盖层：每 16m 一块，0.25m 体素，只铺在外环起伏区的粗网格顶面上。
     local q=c/M.CAP
     for ci=0,N-1,CH do for ck=0,N-1,CH do
+        Checkpoint()
         local i1,k1=min(N-1,ci+CH-1),min(N-1,ck+CH-1)
         local nx,nz=(i1-ci+1)*q,(k1-ck+1)*q
         local tops,top={},0
@@ -390,6 +394,7 @@ local function BuildSplat(VH, NV)
         return VH[i][k]
     end
     for py = 0, NV - 1 do
+        Checkpoint()
         local k = NV - 1 - py
         local z = x0 + k * c
         for i = 0, NV - 1 do
@@ -436,7 +441,7 @@ end
 -- 同格中心裁剪顶/底，四邻空列才封侧缘。分块限制 Web 单网格顶点数。
 ---@param scene Scene
 ---@param mat Material
-local function BuildIslandMesh(scene,mat)
+local function BuildIslandMesh(scene,mat,top)
     local c,N=M.CELL,math.floor(M.HALF*2/M.CELL)
     -- 48 格（24m）一块：岩壳不投影，128 块 → 约 36 块，主视角少约 70 个批次；
     -- 单块最多约 1.2 万顶点，仍低于 Web 单网格 65535 的上限（下方会打印最大块）。
@@ -446,23 +451,22 @@ local function BuildIslandMesh(scene,mat)
     local function Land(i,k)
         return M.heightMap[i] and M.heightMap[i][k]~=nil and M.heightMap[i][k]~=M.VOID_Y
     end
-    local top,bottom={},{}
+    -- Top heights already exist for the grass surface. Only vertices touching
+    -- a solid cell can appear in the shell or contribute a shoreline normal.
+    local bottom,shore={},{}
     for i=0,N do
-        top[i],bottom[i]={},{}
+        Checkpoint()
+        bottom[i]={}
         for k=0,N do
-            local x,z=-M.HALF+i*c,-M.HALF+k*c
-            top[i][k]=M.VisualHeight(x,z)
-            bottom[i][k]=min(top[i][k]-.75,M.BottomHeight(x,z))
+            local count=(Land(i,k) and 1 or 0)+(Land(i-1,k) and 1 or 0)
+                +(Land(i,k-1) and 1 or 0)+(Land(i-1,k-1) and 1 or 0)
+            if count>0 then
+                local x,z=-M.HALF+i*c,-M.HALF+k*c
+                bottom[i][k]=min(top[i][k]-.75,M.BottomHeight(x,z))
+                if count<4 then shore[i*(N+1)+k]={} end
+            end
         end
     end
-    -- 仅岸线共享点平滑岩壳法线：真实相邻面按角度加权，跨块共用。
-    -- 岛顶/土唇保持硬边；顶点、三角形、底高及碰撞都不变。
-    local shore={}
-    for i=0,N do for k=0,N do
-        local count=(Land(i,k) and 1 or 0)+(Land(i-1,k) and 1 or 0)
-            +(Land(i,k-1) and 1 or 0)+(Land(i-1,k-1) and 1 or 0)
-        if count>0 and count<4 then shore[i*(N+1)+k]={} end
-    end end
     local function V(i,k,h) return Vector3(-M.HALF+i*c,h,-M.HALF+k*c) end
     local function ShoreKey(v)
         local i,k=floor((v.x+M.HALF)/c+.5),floor((v.z+M.HALF)/c+.5)
@@ -496,6 +500,7 @@ local function BuildIslandMesh(scene,mat)
         end
     end
     for ci=0,N-1,CH do for ck=0,N-1,CH do
+        Checkpoint()
         local geom
         ---@param a Vector3
         ---@param b Vector3
@@ -532,17 +537,25 @@ local function BuildIslandMesh(scene,mat)
         -- 崖缘/台阶保留 .5m，不把小洞跨接成面。
         local used={}
         local function Key(i,k) return i*(N+1)+k end
-        for i=ci,min(N-1,ci+CH-1) do for k=ck,min(N-1,ck+CH-1) do if Land(i,k) and not used[Key(i,k)] then
+        for i=ci,min(N-1,ci+CH-1) do
+            Checkpoint()
+            for k=ck,min(N-1,ck+CH-1) do if Land(i,k) and not used[Key(i,k)] then
             local size=8
             local merge=i+size<=min(N,ci+CH) and k+size<=min(N,ck+CH)
             local h=top[i][k]
             local low,high=h,h
             if merge then
-                for ii=i,i+size do for kk=k,k+size do
-                    if not Land(ii,kk) or not Land(ii-1,kk-1) or used[Key(ii,kk)]
-                        or abs(top[ii][kk]-h)>1.0 then merge=false end
-                    low=min(low,top[ii][kk]); high=max(high,top[ii][kk])
-                end end
+                for ii=i,i+size do
+                    for kk=k,k+size do
+                        if not Land(ii,kk) or not Land(ii-1,kk-1) or used[Key(ii,kk)]
+                            or abs(top[ii][kk]-h)>1.0 then
+                            merge=false
+                            break
+                        end
+                        low=min(low,top[ii][kk]); high=max(high,top[ii][kk])
+                    end
+                    if not merge then break end
+                end
             end
             if merge then
                 -- 只有完全等高才压成四角面；近似等高也保留边界点，避免邻片微缝。
@@ -638,6 +651,7 @@ local function BuildVisual(scene)
     local x0 = -M.HALF
     local VH = {}
     for i = 0, NV - 1 do
+        Checkpoint()
         local row = {}
         local x = x0 + i * c
         for k = 0, NV - 1 do row[k] = M.VisualHeight(x, x0 + k * c) end
@@ -650,6 +664,7 @@ local function BuildVisual(scene)
     local sourceN=math.floor((NV-1)/2)+1 -- 草高度源 1m，控制图仍为 .5m
     img:SetSize(sourceN, sourceN, 3)
     for py = 0, sourceN - 1 do
+        Checkpoint()
         local k = (sourceN - 1 - py)*2
         for i = 0, sourceN - 1 do
             local v = (VH[i*2][k] - M.Y_BASE) / unit
@@ -677,7 +692,7 @@ local function BuildVisual(scene)
     M.splat = splat
     local mat = M.NewGroundMaterial(splat,M.HALF)
     t.material = mat
-    BuildIslandMesh(scene,mat)
+    BuildIslandMesh(scene,mat,VH)
     M.groundMaterial = mat
     M.terrain = t
     M.terrainNode = node
@@ -823,7 +838,7 @@ function M.Build(world, scene)
     local t0 = os.clock()
     local vols = BuildCollision(world)
     BuildVisual(scene)
-    local ok, err = pcall(M.BuildGrass, scene, M)
+    local ok, err = pcall(M.BuildGrass, scene, M, nil, Checkpoint)
     if not ok then print("RuinsTerrain: grass FAILED: " .. tostring(err)) end
     print(string.format("RuinsTerrain: total %.2fs", os.clock() - t0))
     return { volumes = vols }

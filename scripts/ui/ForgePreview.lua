@@ -1,5 +1,5 @@
 -- The 184 x 154 orthographic stage from the HTML prototype, in art pixels.
-local data = require('ui.ForgePreviewMeshes')
+local data -- Load the preview art only when a preview is actually shown.
 local Preview = {}
 local W,H,OFFSET_X,OFFSET_Y = 184,154,22,29
 local OUTLINE = {40,48,64}
@@ -126,14 +126,27 @@ local function Slot(v,index,clock,focus,id)
     return x,y,z,front
 end
 function Preview.Raster(v,id,forge,equipped,roles,focus,clock)
+    data=data or require('ui.ForgePreviewMeshes')
     local mesh=data.meshes[id]
     if not mesh then return end
     local sway=round(math.sin(clock*1.65))
-    local bob1,bob2,bob3=round(math.sin(clock*2.35+1.3)),round(math.sin(clock*1.95+3.1)),round(math.sin(clock*2.75+4.7))
-    local key=table.concat({id,forge and 1 or 0,v.yaw,v.pitch,v.angle,focus or 0,sway,bob1,bob2,bob3,
-        equipped.edge or '',equipped['break'] or '',equipped.time or ''},':')
-    if key==v.key then return end
-    v.key=key
+    -- Forge mode has no sockets. At a fixed view the weapon has exactly
+    -- three raster poses, regardless of the seal bob or orbit angle.
+    if forge then
+        if v.forgeId~=id or v.forgeYaw~=v.yaw or v.forgePitch~=v.pitch then
+            v.forgeFrames={}
+            v.forgeId,v.forgeYaw,v.forgePitch=id,v.yaw,v.pitch
+        end
+        v.key=nil
+        local cached=v.forgeFrames[sway]
+        if cached then v.batches=cached; return end
+    else
+        local bob1,bob2,bob3=round(math.sin(clock*2.35+1.3)),round(math.sin(clock*1.95+3.1)),round(math.sin(clock*2.75+4.7))
+        local key=table.concat({id,v.yaw,v.pitch,v.angle,focus or 0,sway,bob1,bob2,bob3,
+            equipped.edge or '',equipped['break'] or '',equipped.time or ''},':')
+        if key==v.key then return end
+        v.key=key
+    end
     for index in pairs(v.depth) do v.depth[index]=nil;v.color[index]=nil end
     -- The string can cover transparent pixels and therefore has no depth entry.
     for index in pairs(v.color) do v.color[index]=nil end
@@ -175,6 +188,7 @@ function Preview.Raster(v,id,forge,equipped,roles,focus,clock)
             else x=x+1 end
         end
     end
+    if forge then v.forgeFrames[sway]=batches end
     v.batches=batches
 end
 

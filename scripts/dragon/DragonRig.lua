@@ -172,7 +172,7 @@ local function AlignedChain(name)
 end
 
 -- 沿节轴体素化一节：返回局部格子的体素 { i, j, k, color }、局部原点（相对枢轴）、旋转、节长
-local function VoxelizeAligned(prims, bone, s, pivot, spec, arc0, limb)
+local function VoxelizeAligned(prims, bone, s, pivot, spec, arc0, limb, checkpoint)
     local a, b = TailAxis(prims, bone)
     if a == nil then return nil end
     -- An S-neck crosses vertical. Keep the ventral axis facing the throat on both bends.
@@ -229,6 +229,7 @@ local function VoxelizeAligned(prims, bone, s, pivot, spec, arc0, limb)
     r0, r1 = r0 or 0.2, r1 or 0.2
     local out = {}
     for k = k0, k1 do
+        if checkpoint then checkpoint() end
         local lz = (k + 0.5) * s
         for j = j0, j1 do
             local ly = (j + 0.5) * s
@@ -415,7 +416,7 @@ end
 ---@param spec table|nil 型号规格，缺省为中号 DragonSpec
 ---@param partReady fun(rig:DragonRig)|nil Optional checkpoint for incremental preview builds.
 ---@return DragonRig
-function Rig.Build(scene, world, parent, spec, partReady)
+function Rig.Build(scene, world, parent, spec, partReady, checkpoint)
     local t0 = os.clock()
     local self = setmetatable({}, Rig)
     spec = spec or Spec
@@ -465,14 +466,14 @@ function Rig.Build(scene, world, parent, spec, partReady)
         local vox, lo, rot, len = nil, nil, nil, nil
         if chain ~= nil then
             -- 尾 / 颈 / 四肢：沿节轴体素化 + 环纹（见 VoxelizeAligned）
-            vox, lo, rot, len = VoxelizeAligned(prims, b.name, s, b.pivot, spec, chainArc[chain] or 0.0, limb)
+            vox, lo, rot, len = VoxelizeAligned(prims, b.name, s, b.pivot, spec, chainArc[chain] or 0.0, limb, checkpoint)
         end
         if vox ~= nil then
             part = MakeVolumeLocal(world, material, vox, s, lo, rot, self.bones[b.name], b.name)
             chainArc[chain] = (chainArc[chain] or 0.0) + len
         else
             -- 不复制外壳（overlap=false）：关节缝由 DragonSpec 的关节球（挂父骨骼、只占内部）填
-            local wvox = Sculpt.VoxelizePart(prims, b.name, s, origin, { clampGround = true, overlap = false })
+            local wvox = Sculpt.VoxelizePart(prims, b.name, s, origin, { clampGround = true, overlap = false, checkpoint = checkpoint })
             part = MakeVolume(world, material, wvox, s, origin, b.pivot, self.bones[b.name], b.name)
         end
         if part ~= nil then
@@ -485,8 +486,8 @@ function Rig.Build(scene, world, parent, spec, partReady)
     local tBody = os.clock() - t0
 
     -- 翅膀
-    self:BuildWing("_R", 1.0, world, material, partReady)
-    self:BuildWing("_L", -1.0, world, material, partReady)
+    self:BuildWing("_R", 1.0, world, material, partReady, checkpoint)
+    self:BuildWing("_L", -1.0, world, material, partReady, checkpoint)
     for _, part in pairs(self.parts) do
         if part.wing then nVox = nVox + part.voxels end
     end
@@ -512,7 +513,7 @@ function Rig.Build(scene, world, parent, spec, partReady)
 end
 
 -- 一侧翅膀：sign = +1 右翼，-1 左翼（几何沿 X 镜像）
-function Rig:BuildWing(sfx, sign, world, material, partReady)
+function Rig:BuildWing(sfx, sign, world, material, partReady, checkpoint)
     local spec = self.spec
     local lay = WingLayout(spec.WING)
     local w, W, E, B, O = lay.w, lay.W, lay.E, lay.B, lay.O
@@ -579,7 +580,7 @@ function Rig:BuildWing(sfx, sign, world, material, partReady)
         boneNames[#boneNames + 1] = "wf" .. i .. "m"
     end
     for _, bn in ipairs(boneNames) do
-        local vox = Mirror(Sculpt.VoxelizePart(bprims, bn, s, originL))
+        local vox = Mirror(Sculpt.VoxelizePart(bprims, bn, s, originL, {checkpoint = checkpoint}))
         local name = bn .. sfx
         local part = MakeVolume(world, material, vox, s, OriginW(), self.pivots[name], self.bones[name], name)
         if part ~= nil then

@@ -37,7 +37,7 @@ local RuinsWarmLayout = require("ruins.RuinsWarmLayout")
 local WarmLights = require("ruins.WarmLights")
 local WorldMap = require("ui.WorldMap")
 local PixelDraw = require("ui.PixelDraw")
-local lastRuinsLanding,homeJob
+local lastRuinsLanding,travelJob
 local SettingsMenu = require("ui.SettingsMenu")
 local PerformanceHUD = require("ui.PerformanceHUD")
 local DebugLog = require("ruins.DebugLog")
@@ -345,7 +345,7 @@ end
 -- ---------------------------------------------------------------- 龙
 local function SetupDragon()
     M.variant = "red_dragon"
-    local rig = Rig.Build(scene_, world_, nil, Variants.Get(M.variant))
+    local rig = Rig.Build(scene_, world_, nil, Variants.Get(M.variant), nil, M.startup.scheduler.Checkpoint)
     if M.trainingMode then rig.root:SetDeepEnabled(false) end
     local ctrl = Controller.New(rig, world_)
     M.rig, M.ctrl = rig, ctrl
@@ -1049,6 +1049,7 @@ local function TravelToRegion(region)
     if not OnFoot() then return false,'先下龙，再启程' end
     if CombatState.Engaged() or combatMoves_.dead then return false,'脱离战斗后可启程' end
     if voidInputBlocked or not nomi_.cc.onGround then return false,'请先回到地面' end
+    if travelJob then return false,'正在展开小岛…' end
     local destination,yaw
     if region=='home' then
         if not Terrain.home then
@@ -1064,7 +1065,7 @@ local function TravelToRegion(region)
                 end
                 return nomi_:Position(),bounds
             end
-            homeJob=homeJob or HomeIsland.BeginBuild(world_,scene_,M.dayNight)
+            travelJob=HomeIsland.BeginBuild(world_,scene_,M.dayNight)
             return false,'正在展开家园小岛…'
         end
         destination=Vector3(HomeIsland.x+5,HomeIsland.base+.1,HomeIsland.z-12)
@@ -1072,7 +1073,11 @@ local function TravelToRegion(region)
         lastRuinsLanding=nomi_.safePos
     elseif region=='tree' then
         if not Terrain.tree then
-            M.treeIsland=TreeIsland.Build(world_,scene_,TreeIsland.origin)
+            if not M.treeIsland and WorldMap.IsOpen() then
+                travelJob=TreeIsland.BeginBuild(world_,scene_,TreeIsland.origin)
+                return false,'正在展开神木岛…'
+            end
+            M.treeIsland=M.treeIsland or TreeIsland.Build(world_,scene_,TreeIsland.origin)
             TreeIsland.field=M.treeIsland.field
             -- 神木夜灯 + 草坪萤火虫
             if scene_ and world_ then
@@ -1127,15 +1132,21 @@ local function TravelToRegion(region)
     RefreshObjective()
     return true
 end
-local function AdvanceHomeTravel()
-    local done,err=homeJob:Step()
+local function AdvanceIslandTravel()
+    local region=travelJob.region or "home"
+    local done,err,result=travelJob:Step()
     if err then
-        homeJob=nil
-        print('HomeIsland build failed: '..tostring(err));WorldMap.SetNotice('载入中断，点家园重试')
+        travelJob=nil
+        print(region..' island build failed: '..tostring(err));WorldMap.SetNotice('载入中断，点小岛重试')
     elseif done then
-        homeJob=nil;Terrain.home=HomeIsland
-        RenderBudget.Apply(scene_) -- 家园新建的体积/树木同样限制阴影与绘制距离
-        local ok,why=TravelToRegion('home')
+        travelJob=nil
+        if region=='tree' then
+            M.treeIsland=result
+        else
+            Terrain.home=HomeIsland
+            RenderBudget.Apply(scene_)
+        end
+        local ok,why=TravelToRegion(region)
         if ok then WorldMap.Close() else WorldMap.SetNotice(why) end
     end
 end
@@ -1147,7 +1158,7 @@ local function OpenWorldMap()
     if weaponGesture_ then weaponGesture_:ForceClose('map') end
     TouchControls.Cancel();pointer:SetBlocked(true);drag.buttons=0
     WorldMap.Open(HUD.root,M.region,TravelToRegion,function()
-        if homeJob then homeJob:Cancel();homeJob=nil end
+        if travelJob then travelJob:Cancel();travelJob=nil end
         TouchControls.Cancel();combatInputBlocked=true;pointer:SetBlocked(false);pointer:Release('map-close');pointer:Resume()
     end,TouchInput.IsEnabled())
 end
@@ -2330,7 +2341,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     if WorldMap.IsOpen() then
         if voidInputBlocked or combatMoves_.dead then WorldMap.Close()
         elseif WorldMap.StepClosing() then return
-        elseif homeJob then AdvanceHomeTravel();return
+        elseif travelJob then AdvanceIslandTravel();return
         else return end
     end
     if combatInputBlocked then
@@ -2705,7 +2716,12 @@ local function UpdateCombatHUD(cn,dt)
         local a,b=cn.worldPosition,cn.worldPosition+cn.worldDirection*(combatRig_:GetStats().range or 60)
         local hits=CombatHit.Query(enemies,a,b,.03,nil,hudAimHits,hudAimPool)
         local wall
-        if drawing then wall=CombatBowCast(a,b) else wall=CombatCast(a,b,true) end
+        -- The wall only disqualifies an enemy hit or terminates a drawn bow trajectory.
+        if drawing then
+            wall=CombatBowCast(a,b)
+        elseif hits[1] then
+            wall=CombatCast(a,b,true)
+        end
         local aimed=hits[1] and (not wall or hits[1].t<wall) and hits[1].enemy or nil
         M.combat.aimed=aimed
         combatLookScale_=CombatState.Engaged() and combatCameraFrame_ and combatCameraFrame_.look or 1
@@ -2809,7 +2825,7 @@ function M.Stop()
     if M.atmosphere then M.atmosphere:Stop() end
     DebugLog.RegisterProbe('Ruins',nil)
     WorldMap.Close(); TouchControls.onMap=nil
-    if homeJob then homeJob:Cancel();homeJob=nil end
+    if travelJob then travelJob:Cancel();travelJob=nil end
     HomeTrees.Stop()
     if M.treeIsland then
         if M.treeIsland.warm then M.treeIsland.warm:Release(false) end

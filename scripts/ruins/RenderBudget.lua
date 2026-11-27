@@ -62,7 +62,7 @@ local function BudgetChild(node, stats)
         end
     elseif name == "Crystal" then
         EachDrawable(node, function(d) d.shadowDistance = 40; stats.foliage = stats.foliage + 1 end)
-    elseif name == "HomeIslandScenery" then
+    elseif name == "HomeIslandScenery" or name == "TreeIslandScenery" then
         -- 家园的树与装饰挂在建造任务的根节点下，规则相同。
         for _, child in ipairs(node:GetChildren()) do BudgetChild(child, stats) end
     end

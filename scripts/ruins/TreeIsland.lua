@@ -3,11 +3,13 @@
 -- Scene owns the volumes via its VoxelPhysicsWorld. The standalone prototype is centred at zero.
 local Brush = require("ruins.VoxelBrush")
 local Terrain = require("ruins.RuinsTerrain")
+local Meadow = require("ruins.TreeMeadow")
 local GroundContact = require("ruins.GroundContact")
 local Noise = require("ruins.Noise")
 local StairRamp = require("ruins.StairRamp")
 local StairAssist = require("ruins.StairAssist")
-local checkpoint = require("ruins.BuildScheduler").Checkpoint
+local Scheduler = require("ruins.BuildScheduler")
+local checkpoint = Scheduler.Checkpoint
 local M = {}
 local abs, floor, ceil, sin, cos, sqrt = math.abs, math.floor, math.ceil, math.sin, math.cos, math.sqrt
 local min, max, pi = math.min, math.max, math.pi
@@ -117,6 +119,10 @@ end
 
 -- Check the snapped allocation BEFORE passing it to the engine. Brush coordinates
 -- are local to the island, except for quadrant-oriented pavilions and boughs.
+local function trackVolume(ctx, volume)
+    if ctx.buildIds then ctx.buildIds[volume:GetVolumeId()]=true end
+end
+
 local function chunk(ctx, group, name, size, lo, hi, visual, paint, offset, yaw)
     for axis=1,3 do
         local n = ceil(hi[axis]/size-1e-6)-floor(lo[axis]/size)
@@ -124,6 +130,7 @@ local function chunk(ctx, group, name, size, lo, hi, visual, paint, offset, yaw)
     end
     local b = Brush.New(ctx.world,{name=name,origin=offset and ctx.origin+offset or ctx.origin,
         yaw=yaw or 0,min=lo,max=hi,size=size})
+    trackVolume(ctx,b.volume)
     b.volume:SetPaletteBank(ctx.bank)
     paint(b)
     -- Work on the island lattice, including the quarter-turned porches.
@@ -339,7 +346,7 @@ local function waterCourse(x,z)
     if abs(z-channelAxis(x))<3 and abs(x)<abs(axis)-2 then level=-.5 end
     return level,d-width,d/width
 end
-local function land(x,z)
+local function surface(x,z)
     local edge=shore(x,z)
     if edge<0 then return end
     local n=Noise.Value2(x*.23,z*.23,91)
@@ -366,6 +373,12 @@ local function land(x,z)
         if abs(x-liftX)<2 and abs(z-liftZ)<2 then y=min(y,1.75) end
     end
     y=.5*floor(y*2)
+    return y,level,n,edge
+end
+
+local function land(x,z)
+    local y,level,n,edge=surface(x,z)
+    if not y then return end
     -- An irregular, deep keel with shelves of broken basalt beneath the lip.
     local r=1-clamp(edge/55)
     local cliff=Noise.Value2(x*.16,z*.16,53)
@@ -373,140 +386,6 @@ local function land(x,z)
     local under=-3.5-29*(1-r)^.82-3.5*cliff-5*tooth-1.6*n
     return y,.5*floor(under*2),level,n
 end
--- Bake the mask and grass sampling field from the same half-metre terrain
--- columns as the collidable crag. Row zero faces +Z in RuinsGround.
--- Half-metre samples are centred on the solid crag columns, including the
--- channel bed. Contact seeds are taken from the actual near-ground joinery.
-local function bakeContact(ctx)
-    local w,h,step=280,260,.5
-    local o=ctx.origin
-    local firstX,firstZ=-70+.25,65-.25
-    local base,unit=o.y-8,.125
-    local height,distance={},{}
-    for z=0,h-1 do for x=0,w-1 do
-        local k=1+x+w*z
-        height[k]=ctx.field.Height(o.x+firstX+x*step,o.z+firstZ-z*step)
-        distance[k]=8
-    end end
-    for _,c in ipairs(ctx.pending) do
-        if not c.visual and not c.name:match("^crag_") and c.lo[2]<6 and c.hi[2]>-2 then
-            local b=c.brush
-            for z=max(0,ceil((firstZ-c.hi[3])/step)),min(h-1,floor((firstZ-c.lo[3])/step)) do
-                for x=max(0,ceil((c.lo[1]-firstX)/step)),min(w-1,floor((c.hi[1]-firstX)/step)) do
-                    local k=1+x+w*z
-                    local dx,dz=firstX+x*step-c.x,firstZ-z*step-c.z
-                    local i=floor((dx*c.co-dz*c.si)/c.size)
-                    local l=floor((dx*c.si+dz*c.co)/c.size)
-                    if i>=0 and i<b.nx and l>=0 and l<b.nz then
-                        local soil=height[k]-o.y-c.y
-                        for j=max(0,floor(soil/c.size)),min(b.ny-1,floor((soil+.45)/c.size)) do
-                            if b.grid:IsSolid(i,j,l) then distance[k]=0;break end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    -- Two chamfer sweeps extend contact onto the meadow beside each footprint.
-    for _,dir in ipairs({1,-1}) do
-        local start,stop=dir==1 and 1 or h-2,dir==1 and h-2 or 1
-        for z=start,stop,dir do
-            for x=dir==1 and 1 or w-2,dir==1 and w-2 or 1,dir do
-                local k=1+x+w*z
-                distance[k]=min(distance[k],distance[k-dir]+step,distance[k-w*dir]+step,
-                    distance[k-(w+1)*dir]+.7071,distance[k-(w-1)*dir]+.7071)
-            end
-        end
-    end
-    local image=Image:new()
-    image:SetSize(w,h,3)
-    for z=0,h-1 do
-        checkpoint()
-        for x=0,w-1 do
-            local k=1+x+w*z
-            local shade=clamp(1-distance[k]/1.8)
-            GroundContact.EncodeHeight(image,x,z,height[k],base,unit,floor(255*shade*shade+.5))
-        end
-    end
-    assert(GroundContact.SetRegion("c",image,o.x+firstX,o.z+firstZ,2,base,unit),"tree contact texture upload")
-    GroundContact.Register(ctx.ground,"c")
-end
-
-local function meadow(ctx,scene)
-    local half,step=64,.5
-    local dim=half*2/step
-    local o=ctx.origin
-    local image=Image:new()
-    image:SetSize(dim,dim,4)
-    local heights,density={},{}
-    local height=Image:new()
-    height:SetSize(dim+1,dim+1,3)
-    for row=0,dim do
-        checkpoint()
-        local z=half-(row+.5)*step
-        for col=0,dim do
-            local x=(col+.5)*step-half
-            local y,_,wet=land(x,z)
-            local vertex=land(x-step*.5,z+step*.5) or -4
-            height:SetPixelInt(col,row,floor((vertex+4)*16))
-            if row<dim and col<dim and y then
-                local edge=shore(x,z)
-                local path=((abs(x)<3.25 and z<0 and z>PERCH_Z) or x*x+(z-PERCH_Z)^2<PERCH_RADIUS^2) and 1 or 0
-                local dirt=clamp((Noise.Value2(x*.13,z*.13,201)-.51)*1.8)
-                local rock=wet and 1 or clamp(1-edge/2.5)
-                local grass=0
-                if not wet and path==0 and edge>1 and x*x+z*z>15^2 then
-                    grass=Terrain.MeadowDensity(x,z,dirt)*(1-rock)
-                    local _,bank=waterCourse(x,z)
-                    if (bank and bank>0 and bank<2.5) or (abs(x)<6.25 and abs(x)>3.25 and z< -16 and z> -38) then
-                        grass=max(grass,.96)
-                    end
-                end
-                local key=1+col+dim*row
-                if grass>0 and (vertex~=y or land(x+.25,z+.25)~=y or land(x-.25,z-.25)~=y or land(x+.25,z-.25)~=y) then grass=0 end
-                heights[key],density[key]=o.y+y,grass
-                image:SetPixelInt(col,row,(path*255) | (floor(dirt*255)<<8) |
-                    (floor(rock*255)<<16) | (floor(grass*255)<<24))
-            elseif row<dim and col<dim then image:SetPixelInt(col,row,0) end
-        end
-    end
-    local mask=Texture2D:new()
-    mask:SetNumLevels(1)
-    mask:SetData(image,true)
-    mask:SetFilterMode(FILTER_NEAREST)
-    mask:SetAddressMode(COORD_U,ADDRESS_CLAMP)
-    mask:SetAddressMode(COORD_V,ADDRESS_CLAMP)
-    ctx.ground=Terrain.NewGroundMaterial(mask,half,Vector4(o.x,o.y,o.z,2))
-    ctx.ground:SetShaderParameter("meadow_sun",Variant(.85))
-    local function key(wx,wz)
-        local col,row=floor((wx-o.x+half)/step),floor((half-wz+o.z)/step)
-        if col>=0 and row>=0 and col<dim and row<dim then return 1+col+dim*row end
-    end
-    local field={x=o.x,z=o.z,grassExtent=66,splat=mask,meadowMaterial=ctx.ground}
-    function field.Height(x,z) return heights[key(x,z)] or o.y-128 end
-    function field.FireflyHeight(x,z)
-        local _,bank=waterCourse(x-o.x,z-o.z)
-        if not bank or bank<.5 or bank>3.6 or abs(x-o.x)<3.3 then return nil end
-        local h=heights[key(x,z)]
-        if h and shore(x-o.x,z-o.z)>2 then return h end
-    end
-    function field.GrassAt(x,z) return density[key(x,z)] or 0 end
-    function field.HasGround(x,z) return heights[key(x,z)]~=nil end
-    local node=scene:CreateChild("TreeGrassHeight")
-    node.position=Vector3(o.x,o.y-4,o.z)
-    field.terrainNode=node
-    local t=node:CreateComponent("Terrain")
-    field.terrain=t
-    t.visible=false; t.castShadows=false; t.viewMask=0; t.occluder=false
-    Terrain.BuildGrass(scene,field,function()
-        t.patchSize=32; t.spacing=Vector3(step,1/16,step)
-        t.smoothing=false; t.heightMap=height
-    end,checkpoint)
-    if not field.grass then node:Remove(); field.terrain,field.terrainNode=nil,nil end
-    ctx.field=field
-    require("ruins.SceneQuality").ApplyGrass(field,require("ruins.GameSettings").GetProfile())
-end
-
 -- Ponds use the same open water sheet and camera capture as HomeIsland.
 -- The retained survey grids describe wet columns for export and shoreline clipping.
 local function streamSurface(ctx,scene)
@@ -538,13 +417,13 @@ local function streamSurface(ctx,scene)
             local v=c.volume
             local pos=v:GetNode().position
             local grid=v:GetGrid()
-            for k=0,c.nz-1 do for i=0,c.nx-1 do
+            for k=0,c.nz-1 do checkpoint(); for i=0,c.nx-1 do
                 local x,z=pos.x-o.x+i*.5,pos.z-o.z+k*.5
-                local _,_,level=land(x+.25,z+.25)
+                local _,level=surface(x+.25,z+.25)
                 if level then
                     local j=floor((level+o.y-pos.y)*2)-1
                     if j>=0 and j<c.ny and grid:IsSolid(i,j,k) then
-                        local bed,_,lower=land(x+.25,z-.25)
+                        local bed,lower=surface(x+.25,z-.25)
                         -- 邻格没水（干河床）也要落：旧判定只认"邻格无地形"，
                         -- 结果崖口隔一格才有一片水，远看是几根分开的白条。
                         local lip=(not bed) or (not lower) or (lower<level)
@@ -608,7 +487,7 @@ local function streamSurface(ctx,scene)
         centreX=0,centreZ=-20,level=0,
         poolBounds=BoundingBox(o+Vector3(-30,-4,-58),o+Vector3(30,2,9))}
     function ctx.water.bed(x,z)
-        local bed,_,level=land(floor(x*2)*.5+.25,floor(z*2)*.5+.25)
+        local bed,level=surface(floor(x*2)*.5+.25,floor(z*2)*.5+.25)
         if level then return bed,level-.055 end
     end
 end
@@ -637,9 +516,9 @@ local function bedrock(ctx)
         local x=side==-1 and -29 or 0
         chunk(ctx,"base","cascade_"..side,.5,{x,-15,-58},{x+29,2,9},true,function(b)
             columns(b,function(cx,cz,i,k)
-                local bed,_,level=land(cx,cz)
+                local bed,level=surface(cx,cz)
                 if not level then return end
-                local below,_,nextLevel=land(cx,cz-.5)
+                local below,nextLevel=surface(cx,cz-.5)
                 local bottom=not below and -10-3*Noise.Value2(cx,2,81) or nextLevel and min(bed,nextLevel-.25) or bed
                 local _,_,bank=waterCourse(cx,cz)
                 local foam=bottom<level-.55 or bank>.87
@@ -711,7 +590,7 @@ local function roots(ctx)
                 local half=width*(1-t)^.64+.3
                 local r=sqrt(x*x+z*z)
                 if r<6.5 or side>=half or (z<0 and abs(x)<3.25) then return end
-                local terrain=land(x,z)
+                local terrain=surface(x,z)
                 local rib=height*(1-t)^1.65*(1-(side/half)^.82)^.82
                 if rib<.26 then return end
                 local top=terrain+rib
@@ -861,6 +740,7 @@ local function stairRamps(ctx)
         local function ramp(a0,h0,a1,h1)
             local v=StairRamp.Create(ctx.world,at(a0,h0),at(a1,h1),halfW,.3,0)
             if v then
+                trackVolume(ctx,v)
                 v.material=Terrain.HiddenMaterial()
                 out[#out+1]=v
             end
@@ -1117,7 +997,7 @@ local function southFront(ctx)
         end
         for _,x in ipairs({-5.5,-3.5,3.5,5.5}) do
             for _,z in ipairs({-16.75,-11.5}) do
-                b:Box(x-.5,land(x,z)-.25,z-.5,x+.5,2.75,z+.5,C.homeAshlar)
+                b:Box(x-.5,surface(x,z)-.25,z-.5,x+.5,2.75,z+.5,C.homeAshlar)
                 b:Box(x-.25,2.75,z-.25,x+.25,7,z+.25,C.beam)
                 b:Box(x-.75,6.25,z-.5,x+.75,6.75,z+.5,C.heartwood)
                 b:Box(x-.50,6.25,z-.50,x+.5,6.5,z-.25,C.litTimber)
@@ -1134,7 +1014,7 @@ local function southFront(ctx)
     end)
     chunk(ctx,"walkways","waterside_pavilion",.25,{11.75,-1,-25.25},{18.25,9,-18},false,function(b)
         for _,x in ipairs({12.75,17.25}) do for _,z in ipairs({-24,-19}) do
-            b:Box(x-.25,land(x,z)-.25,z-.25,x+.25,6.25,z+.25,C.beam)
+            b:Box(x-.25,surface(x,z)-.25,z-.25,x+.25,6.25,z+.25,C.beam)
             b:Box(x-.5,5.75,z-.5,x+.5,6.25,z+.5,C.heartwood)
             b:Box(x-.25,5.25,z-.25,x+.25,5.75,z+.25,C.paper)
         end end
@@ -1628,7 +1508,7 @@ local function landing(ctx)
             local r=sqrt(x*x+dz*dz)
             local m=medallion(x,dz,PERCH_RADIUS)
             if not m then return end
-            span(b,i,k,min(land(floor(x*2)*.5+.25,floor(z*2)*.5+.25),1),1.25,C.grout)
+            span(b,i,k,min(surface(floor(x*2)*.5+.25,floor(z*2)*.5+.25),1),1.25,C.grout)
             span(b,i,k,1.25,1.75,(r>5 and floor(sector(x,dz)*18/pi)%3==0) and C.inlay or C.paver)
             span(b,i,k,1.75,PERCH_Y,m)
         end)
@@ -2191,7 +2071,7 @@ function M.Height(x, z)
         return M.base+PERCH_Y
     end
     if abs(lx)<3.25 and lz>=-32 and lz< -5.75 then return M.base+gateStep((floor(lz*4)+.5)*.25) end
-    local y = land(lx,lz)
+    local y = surface(lx,lz)
     return M.base + (y or 0)
 end
 
@@ -2214,7 +2094,7 @@ local function liftWorks(ctx)
     chunk(ctx,"walkways","lift_trestle",.25,{liftX-3.5,-2,liftZ-2.5},{liftX+3,31,liftZ+6},false,function(b)
         for _,dx in ipairs({-2,2}) do for _,dz in ipairs({-2,2}) do
             local x,z=liftX+dx,liftZ+dz
-            b:Box(x-.25,land(x,z)-.5,z-.25,x+.25,29.5,z+.25,C.beam)
+            b:Box(x-.25,surface(x,z)-.5,z-.25,x+.25,29.5,z+.25,C.beam)
             b:Box(x-.5,.5,z-.5,x+.5,1.5,z+.5,C.grout)
         end end
         for _,h in ipairs(floors) do
@@ -2234,7 +2114,7 @@ local function liftWorks(ctx)
         -- The bearings stand outboard of the swept wheel and geared drum.
         -- Keep the spokes and all sixteen scoops clear of the sloping bank.
         for _,x in ipairs({liftX-3.25,liftX+1.5}) do
-            b:Box(x-.25,land(x,wheelZ)-.25,wheelZ-.375,x+.25,wheelY,wheelZ+.375,C.beam)
+            b:Box(x-.25,surface(x,wheelZ)-.25,wheelZ-.375,x+.25,wheelY,wheelZ+.375,C.beam)
             b:Box(x-.25,wheelY-.375,wheelZ-.5,x+.25,wheelY+.375,wheelZ+.5,C.heartwood)
         end
         b:Box(liftX-3.5,wheelY-.25,wheelZ-.25,liftX+1.75,wheelY+.25,wheelZ+.25,C.heartwood)
@@ -2347,6 +2227,7 @@ local function prepareLift(ctx)
     lift.winch_gear.pivot=o+Vector3(liftX-2.5,wheelY,wheelZ)
     local at=o+Vector3(liftX,floors[1]-.125,liftZ)
     local proxy=ctx.world:CreateVolume(1,1,1,.25,at-Vector3(.125,.125,.125))
+    trackVolume(ctx,proxy)
     proxy:GetGrid():FillBox(0,0,0,0,0,0,true)
     proxy.destructible=false; proxy.evictable=false; proxy.material=Terrain.HiddenMaterial()
     ctx.world:FinalizeVolume(proxy)
@@ -2357,6 +2238,7 @@ local function prepareLift(ctx)
     local function staticBox(x,y,z,w,h,d)
         local centre=o+Vector3(x,y,z)
         local v=ctx.world:CreateVolume(1,1,1,.25,centre-Vector3(.125,.125,.125))
+        trackVolume(ctx,v)
         v:GetGrid():FillBox(0,0,0,0,0,0,true)
         v.material=Terrain.HiddenMaterial(); v.destructible=false; v.evictable=false
         ctx.world:FinalizeVolume(v)
@@ -2502,7 +2384,7 @@ function M.MeadowSpots(ctx,count)
         local a=Noise.Hash2(tries,7)*TAU
         local r=16+34*sqrt(Noise.Hash2(tries,19))
         local x,z=r*cos(a),r*sin(a)*.92
-        local y,_,wet=land(x,z)
+        local y,wet=surface(x,z)
         local _,bank=waterCourse(x,z)
         local nearWater=bank and bank<2.5
         if y and shore(x,z)>3 and not wet and (nearWater or field.GrassAt(o.x+x,o.z+z)>.3) then
@@ -2550,23 +2432,15 @@ end
 ---@param world VoxelPhysicsWorld
 ---@param scene Scene
 ---@param origin? Vector3 island-local (0,0,0) in the caller's world
-function M.Build(world,scene,origin)
+function M.Build(world,scene,origin,buildIds)
     assert(world and scene,"TreeIsland.Build requires the scene and its VoxelPhysicsWorld")
-    local ctx={world=world,origin=origin or Vector3(0,0,0),chunks={},pending={},materials={},roomMaterials={},detailRooms={},sashBoxes={},bank=setupPalette(world),
+    local ctx={world=world,buildIds=buildIds,origin=origin or Vector3(0,0,0),chunks={},pending={},materials={},roomMaterials={},detailRooms={},sashBoxes={},bank=setupPalette(world),
         amber={},canopyHooks={},gardenTrees={}}
-    meadow(ctx,scene)
+    Meadow.Build(ctx,scene,surface,shore,waterCourse,PERCH_Z,PERCH_RADIUS)
     bedrock(ctx)
     roots(ctx)
     stairCollision(ctx)
     ctx.stairRamps=stairRamps(ctx)
-    -- 注册踏面查询：图上四层旋梯靠脚底高度分辨，坐标按本次构建的原点换算。
-    StairAssist.Register("tree", function(x, z, y)
-        local localY = stairTreadY(x - ctx.origin.x, z - ctx.origin.z, y - ctx.origin.y)
-        if localY == nil then return nil end
-        local worldY = ctx.origin.y + localY
-        if abs(y - worldY) < 2.5 then return worldY end
-        return nil
-    end)
     trunk(ctx)
     liftWorks(ctx)
     exterior(ctx)
@@ -2576,7 +2450,7 @@ function M.Build(world,scene,origin)
     for _,p in ipairs(PORCHES) do pavilion(ctx,p) end
     landing(ctx)
     crown(ctx,boughs(ctx))
-    bakeContact(ctx)
+    Meadow.BakeContact(ctx)
     fineJoinery(ctx)
     arrivalCarpentry(ctx)
     porchTrim(ctx)
@@ -2590,6 +2464,45 @@ function M.Build(world,scene,origin)
     ctx.perch=ctx.origin+Vector3(0,PERCH_Y,PERCH_Z)
     ctx.entrance=ctx.origin+Vector3(0,PERCH_Y,ARRIVAL_Z)
     ctx.arena=ctx.origin+Vector3(0,ARENA_Y,0)
+    -- 注册踏面查询：图上四层旋梯靠脚底高度分辨，坐标按本次构建的原点换算。
+    StairAssist.Register("tree", function(x, z, y)
+        local localY = stairTreadY(x - ctx.origin.x, z - ctx.origin.z, y - ctx.origin.y)
+        if localY == nil then return nil end
+        local worldY = ctx.origin.y + localY
+        if abs(y - worldY) < 2.5 then return worldY end
+        return nil
+    end)
+    ctx.buildIds=nil
     return ctx
+end
+
+-- The map advances the same generator once per update. Its root and volume IDs
+-- allow closing the map or retrying after an error without touching other islands.
+function M.BeginBuild(world,scene,origin)
+    local root=scene:CreateChild("TreeIslandScenery")
+    local ids={}
+    local result
+    local work=Scheduler.New(function() result=M.Build(world,root,origin,ids) end)
+    local job={region="tree"}
+    function job:Cancel()
+        if work.cancelled then return end
+        Scheduler.Cancel(work)
+        for i=world:GetVolumeCount()-1,0,-1 do
+            local v=world:GetVolume(i)
+            if v and ids[v:GetVolumeId()] then
+                local node=v:GetNode()
+                world:RemoveVolume(v)
+                v:Dispose()
+                if node then node:Dispose() end
+            end
+        end
+        root:Remove()
+    end
+    function job:Step()
+        Scheduler.Step(work)
+        if work.error then self:Cancel() end
+        return work.done,work.error,result
+    end
+    return job
 end
 return M
