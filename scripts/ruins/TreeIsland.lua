@@ -2096,6 +2096,10 @@ end
 
 local function boughs(ctx)
     local branches,clouds=scaffold()
+    -- 每个 leafy() 的主叶团（每 10 个里的第 1 个）：夜间叶冠用它们的椭球算「叶簇法线」，
+    -- 整团共用一个明暗过渡，而不是每个方块各算各的。
+    ctx.lobes={}
+    for i=1,#clouds,10 do ctx.lobes[#ctx.lobes+1]=clouds[i] end
     -- 主叶团（每 6 个里的第 1 个）底面中心：吊挂小灯笼的挂点
     for i=1,#clouds,6 do
         local p=clouds[i]
@@ -2638,6 +2642,20 @@ function M.UpdateLight(ctx,dn)
     if ctx.day==day and ctx.night==night and ctx.dusk==dusk then return end
     ctx.day,ctx.night,ctx.dusk=day,night,dusk
     ctx.leaves:SetShaderParameter("crown_night",Variant(night))
+    if not ctx.lobesSent and ctx.lobes then
+        ctx.lobesSent=true
+        local centers,radii=VectorBuffer(),VectorBuffer()
+        local n=math.min(#ctx.lobes,20)
+        for k=1,20 do
+            local p=ctx.lobes[math.min(k,n)]
+            centers:WriteFloat(p[1]);centers:WriteFloat(p[2]);centers:WriteFloat(p[3]);centers:WriteFloat(p[7] and 1 or 0)
+            radii:WriteFloat(p[4]);radii:WriteFloat(p[5]);radii:WriteFloat(p[6]);radii:WriteFloat(0)
+        end
+        ctx.leaves:SetShaderParameter("lobe_center",centers)
+        ctx.leaves:SetShaderParameter("lobe_radius",radii)
+        ctx.leaves:SetShaderParameter("lobe_count",Variant(n+0.0))
+        print(("TreeIsland: crown lobes %d"):format(n))
+    end
     ctx.ground:SetShaderParameter("meadow_sun",Variant(day*(1-night)))
     local glow=Variant(require("ruins.WarmLights").NightLevel(dn))
     local o=ctx.origin
