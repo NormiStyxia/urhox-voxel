@@ -268,7 +268,7 @@ local function RenderHUD(self,vg)
     Draw.Finish(vg)
 end
 function Layer:Render(vg)
-    if ForgeHidden() then return end
+    if (M.companionPanel and M.companionPanel.open) or ForgeHidden() then return end
     local depth=Draw.Depth(vg)
     CombatState.Isolated('HUD.Render',CombatState.PerfCall,'hudRebuild',RenderHUD,self,vg)
     Draw.Unwind(vg,depth)

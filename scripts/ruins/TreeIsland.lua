@@ -243,7 +243,7 @@ local function lane(name,x0,z0,x1,z1,y0,y1,rail)
     local steps=math.floor(abs(y1-y0)*4+.5)
     local tread=steps>=12 and .45 or (steps>0 and min(.75,(run-2)/steps) or 1)
     assert(tread>=.45,name.." tread too short")
-    walks[#walks+1]={name=name,x=x0,z=z0,dx=dx/run,dz=dz/run,run=run,
+    walks[#walks+1]={name=name,index=#walks+1,x=x0,z=z0,dx=dx/run,dz=dz/run,run=run,
         a=y0,b=y1,tread=tread,steps=steps,rail=rail,
         x0=min(x0,x1)-2,x1=max(x0,x1)+2,z0=min(z0,z1)-2,z1=max(z0,z1)+2}
 end
@@ -287,12 +287,32 @@ local function inclined(p,t)
     local edge=(p.run-p.steps*p.tread)*.5
     return p.steps>=12 and t>=edge and t<edge+p.steps*p.tread
 end
-local function railHere(p,x,z,h,t)
-    if t<1.5 or t>p.run-1.5 then return false end
-    for _,other in ipairs(walks) do if other~=p then
-        local oh=pathHeight(other,x,z)
-        if oh and abs(oh-h)<1 then return false end
-    end end
+-- Test the outer face, so the exposed rim of a shared landing runs through
+-- the corner while the side entered from the next flight stays open.
+local function railHere(p,t,side,h)
+    if not h then return false end
+    local x=p.x+p.dx*t+p.dz*side*2.0625
+    local z=p.z+p.dz*t-p.dx*side*2.0625
+    if h<3 and abs(x)<5.75 and z>=-20.875 then return false end -- arrival hall
+    if p.name=="guest_entry" and x>=-9 then return false end -- guest balcony
+    if p.name=="tea_door" and z>-10 then return false end
+    if p.name=="watch_balcony" and x>=-23 then return false end
+    if p.name=="high_dock" and ((x<liftX+3 and abs(z-liftZ)<1.75) or z> -12) then return false end
+    if p.name=="sky_join" and z>=-24.25 then return false end -- summit arc
+    if p.name=="sky_bridge" and abs(x)<2.5 and z> -24 then return false end
+    local innerX=x-p.dz*side*.25
+    local innerZ=z+p.dx*side*.25
+    for index,other in ipairs(walks) do
+        if other~=p then
+            local oh=pathHeight(other,x,z)
+            if oh and abs(oh-h)<1 then return false end
+            -- Collinear segments share the same edge across a landing.
+            if index<p.index and p.dx*other.dz==p.dz*other.dx then
+                oh=pathHeight(other,innerX,innerZ)
+                if oh and abs(oh-h)<.001 then return false end
+            end
+        end
+    end
     return true
 end
 local function exterior(ctx)
@@ -304,7 +324,7 @@ local function exterior(ctx)
                 local side=1.8*p.rail
                 local x,z=p.x+p.dx*d+p.dz*side,p.z+p.dz*d-p.dx*side
                 local h=pathHeight(p,x,z)
-                if h and railHere(p,x,z,h,d) then
+                if h and railHere(p,d,p.rail,h) then
                     -- Just inside the luminous post so the timber receives light.
                     ctx.railLamps[#ctx.railLamps+1]=Vector3(x-.45*p.dz*p.rail,h+.66,z+.45*p.dx*p.rail)
                 end
@@ -327,10 +347,10 @@ local function exterior(ctx)
                     span(b,i,k,h-.25,h,floor(t*2)%4==0 and C.boardLight or C.board)
                 end
                 if abs(side)>1.5 then span(b,i,k,h-.75,h-.5,C.heartwood) end
-                if side*p.rail<=1.65 or not railHere(p,x,z,h,t) then return end
+                if abs(side)<1.65 or not railHere(p,t,side<0 and -1 or 1,h) then return end
                 if t%2.5<.5 then span(b,i,k,h,h+1,C.beam) end
                 span(b,i,k,h+.5,h+.75,C.rail)
-                if t%5<.5 then span(b,i,k,h+.25,h+.5,C.paper) end
+                if side*p.rail>0 and t%5<.5 then span(b,i,k,h+.25,h+.5,C.paper) end
             end)
         end)
     end
@@ -914,35 +934,56 @@ local function stairFinish(ctx,scene)
                 end
             end
         end
-        -- One continuous timber per level run, including the dock approaches.
-        -- Open the endpoints where the walker crosses onto the next landing.
-        local start,level
-        for i=0,floor(p.run*4) do
-            local t=(i+.5)*.25
-            local x,z=p.x+p.dx*t+1.81*p.dz*p.rail,p.z+p.dz*t-1.81*p.dx*p.rail
-            local h=pathHeight(p,x,z)
-            if not railHere(p,x,z,h,t) then h=nil end
-            if h~=level then
-                if start then
-                    -- Prismatic cap with a 1/16 m bevel along both shoulders.
-                    local left,right=1.625,2
-                    local section={{left,1},{left,1.0625},{left+.0625,1.125},
-                        {right-.0625,1.125},{right,1.0625},{right,1}}
-                    local ends={}
-                    for j,at in ipairs({start,t-.125}) do
-                        ends[j]={}
-                        for k,v in ipairs(section) do
-                            local across=v[1]*p.rail
-                            ends[j][k]=Vector3(p.x+p.dx*at+p.dz*across,level+v[2],p.z+p.dz*at-p.dx*across)
-                        end
-                    end
-                    local a,b=ends[1],ends[2]
-                    if p.rail<0 then a,b=b,a end
-                    for k=1,6 do local nextK=k%6+1;quad(a[k],b[k],b[nextK],a[nextK],C.rail) end
-                    quad(a[1],a[2],a[3],a[6],C.rail);quad(a[6],a[3],a[4],a[5],C.rail)
-                    quad(b[6],b[3],b[2],b[1],C.rail);quad(b[5],b[4],b[3],b[6],C.rail)
+        -- The cap follows the stair pitch in one timber, with level returns
+        -- at either end. Its opening mask is shared with the collidable rail.
+        local runStart=(p.run-p.steps*p.tread)*.5-p.tread*.5
+        local runEnd=runStart+p.steps*p.tread
+        local profile={{1.625,1},{1.625,1.0625},{1.6875,1.125},
+                       {1.9375,1.125},{2,1.0625},{2,1}}
+        local function capSection(t,side)
+            local h=p.a
+            if p.steps>0 then h=h+(p.b-p.a)*clamp((t-runStart)/(runEnd-runStart)) end
+            local ring={}
+            for i,v in ipairs(profile) do
+                local w=v[1]*side
+                ring[i]=Vector3(p.x+p.dx*t+p.dz*w,h+v[2],p.z+p.dz*t-p.dx*w)
+            end
+            return ring
+        end
+        local function cap(first,last,side)
+            local cuts={first}
+            if p.steps>0 then
+                for _,t in ipairs({runStart,runEnd}) do
+                    if t>first and t<last then cuts[#cuts+1]=t end
                 end
-                start,level=h and t-.125,h
+            end
+            cuts[#cuts+1]=last
+            local start=capSection(first,side)
+            local prev=start
+            for j=2,#cuts do
+                local nextRing=capSection(cuts[j],side)
+                local a,b=prev,nextRing
+                if side<0 then a,b=b,a end
+                for k=1,6 do local n=k%6+1;quad(a[k],b[k],b[n],a[n],C.rail) end
+                prev=nextRing
+            end
+            local a,b=start,prev
+            if side<0 then a,b=b,a end
+            quad(a[1],a[2],a[3],a[6],C.rail);quad(a[6],a[3],a[4],a[5],C.rail)
+            quad(b[6],b[3],b[2],b[1],C.rail);quad(b[5],b[4],b[3],b[6],C.rail)
+        end
+        for _,side in ipairs({-1,1}) do
+            local first
+            for i=-8,floor(p.run*4)+8 do
+                local t=(i+.5)*.25
+                local x,z=p.x+p.dx*t+p.dz*1.81*side,p.z+p.dz*t-p.dx*1.81*side
+                local h=pathHeight(p,x,z)
+                if railHere(p,t,side,h) then
+                    first=first or i*.25
+                elseif first then
+                    cap(first,i*.25,side)
+                    first=nil
+                end
             end
         end
     end
@@ -992,7 +1033,7 @@ local function terrace(ctx,upper)
                 if not upper or t<.18 or t>=.78 then
                     span(b,i,k,h-.5,h,floor(t*90)%4==0 and C.boardLight or C.board)
                 end
-                if r>radius+1.72 then
+                if abs(r-radius)>1.72 then
                     if not upper or t<.18 or t>=.78 then span(b,i,k,h-.9,h-.5,C.beam) end
                     local crossesWest=not upper and abs(z-approach(PORCHES[1],-x))<2.8
                     if t>.23 and t<.76 and not crossesWest then
@@ -1355,6 +1396,141 @@ local function fineJoinery(ctx)
             local a=Vector3(0,0,p.shift)+rot*Vector3(x,0,z)
             column(p.name.."_"..x.."_"..z,a.x,a.z,p.y+.1875,p.y+2.875)
         end end
+    end
+end
+
+-- Hand-scale groups use the same island lattice as the surrounding joinery.
+-- Each vignette is clipped against the building before its mesh is finalized.
+local function innFurnishings(ctx)
+    local q=1/16
+    local function prop(name,x,y,z,lo,hi,paint)
+        chunk(ctx,"walkways","inn_"..name,q,lo,hi,true,paint,Vector3(x,y,z))
+    end
+    local function tableFrame(b,x,y,z,w,d,h)
+        for _,sx in ipairs({-1,1}) do for _,sz in ipairs({-1,1}) do
+            local a,c=x+sx*(w-.125),z+sz*(d-.125)
+            b:Box(a-q,y,c-q,a+q,y+h,c+q,C.beam)
+        end end
+        b:Box(x-w+q,y+h-.1875,z-d+q,x+w-q,y+h-q,z+d-q,C.heartwood)
+        b:Box(x-w,y+h-q,z-d,x+w,y+h,z+d,C.boardLight)
+    end
+    local function jar(b,x,y,z,r,h,body,lid)
+        b:Cylinder(x,z,r*.62,y,y+q,body)
+        b:Ellipsoid(x,y+h*.46,z,r,h*.45,r,body)
+        b:Cylinder(x,z,r*.53,y+h*.72,y+h-q,body)
+        b:Cylinder(x,z,r*.66,y+h-q,y+h,lid)
+    end
+    local function ledger(b,x,y,z)
+        b:Box(x-.25,y,z-.1875,x+.25,y+q,z+.1875,C.heartwood)
+        b:Box(x-.25,y+q,z-.1875,x+.25,y+.125,z+.1875,C.sand)
+        b:Box(x-.25,y+.125,z-.1875,x+.25,y+.1875,z+.1875,C.weave)
+        b:Box(x-.1875,y+.1875,z-.1875,x-.125,y+.25,z+.1875,C.mat)
+    end
+    local function crate(b,x,y,z)
+        b:Box(x,y,z,x+.875,y+.6875,z+.75,C.board)
+        for _,a in ipairs({x,x+.75}) do
+            b:Box(a,y,z-q,a+.125,y+.75,z+.8125,C.heartwood)
+        end
+        for i=0,7 do
+            b:Box(x+i*.09375,y+.0625+i*.0625,z-q,x+.1875+i*.09375,y+.1875+i*.0625,z,C.rail)
+        end
+    end
+    prop("reception",-3.875,2,-10.5,{-1.125,0,-.625},{1.125,2.625,1.5},function(b)
+        tableFrame(b,0,0,0,1.0625,.5,1)
+        ledger(b,-.375,1,0)
+        b:Box(.125,1,-.25,.375,1.0625,.0625,C.tile)
+        b:Box(.25,1.0625,-.125,.3125,1.4375,-.0625,C.rail)
+        jar(b,.6875,1,.125,.1875,.3125,C.inlay,C.tile)
+        for _,x in ipairs({-1,.875}) do b:Box(x,0,.875,x+.125,2.5,1.375,C.beam) end
+        for _,h in ipairs({.5,1.1875,1.875,2.5}) do
+            b:Box(-1.0625,h-q,.8125,1.0625,h,1.4375,C.heartwood)
+            if h<2.5 then
+                jar(b,-.625,h,1.125,.1875,.4375,C.cushion,C.tile)
+                jar(b,0,h,1.125,.25,.5,C.furrow,C.weave)
+                jar(b,.625,h,1.125,.1875,.375,C.tileEdge,C.inlay)
+            end
+        end
+    end)
+    prop("arrival_sign",4.5,2,-15,{-1,0,-.5},{1.25,1.875,.5},function(b)
+        for _,x in ipairs({-.875,-.1875}) do
+            b:Box(x,0,-.3125,x+.125,q,.375,C.heartwood)
+            b:Box(x,0,-q,x+.125,1.75,q,C.beam)
+        end
+        b:Box(-.9375,.625,-.125,0,1.5625,.125,C.sill)
+        b:Box(-1,1.5625,-.1875,.0625,1.6875,.1875,C.rail)
+        for _,x in ipairs({-.75,-.5,-.3125}) do
+            b:Box(x,.8125,-.1875,x+q,1.375,-.125,C.sand)
+        end
+        crate(b,.25,0,-.375)
+    end)
+    -- Level loading pallet sits into the sloping bank beside the pier.
+    prop("dock_freight",-17,1.5625,-22,{-1.625,-1.5,-.8125},{1.625,1.625,.75},function(b)
+        for _,x in ipairs({-1.375,0,1.375}) do for _,z in ipairs({-.5,.5}) do
+            b:Box(x-.125,-1.5,z-.125,x+.125,.125,z+.125,C.beam)
+        end end
+        b:Box(-1.625,.0625,-.8125,1.625,.1875,.75,C.boardLight)
+        crate(b,-1.4375,.1875,-.625)
+        crate(b,-1.375,.9375,-.5625)
+        for _,y in ipairs({.25,.875}) do b:Cylinder(.0625,-.1875,.4375,y,y+.125,C.tile) end
+        b:Ellipsoid(.0625,.625,-.1875,.4375,.4375,.4375,C.board)
+        b:Cylinder(.0625,-.1875,.375,.9375,1.0625,C.heartwood)
+        for i=0,2 do
+            local x=i==2 and 1 or .875+i*.25
+            local y=i==2 and .6875 or .4375
+            local z=i==1 and .3125 or -.25
+            b:Ellipsoid(x,y,z,.4375,.25,.3125,C.sand)
+            b:Cylinder(x+.1875,z,.09375,y+.1875,y+.3125,C.weave)
+        end
+    end)
+    prop("tea_service",17.5,26,-8.125,{-.53125,0,-.3125},{.5625,.4375,.3125},function(b)
+        jar(b,-.0625,0,0,.1875,.3125,C.cushion,C.tileEdge)
+        b:Box(-.3125,.1875,-q,-.1875,.25,q,C.cushion)
+        b:Box(.0625,.125,-q,.25,.1875,q,C.cushion)
+        b:Box(.1875,.1875,-q,.25,.3125,q,C.cushion)
+        b:Box(.0625,.25,-q,.25,.3125,q,C.cushion)
+        b:Cylinder(.375,0,.1875,0,q,C.tileEdge)
+        b:Ellipsoid(.375,.09375,0,.125,q,.125,C.sand)
+    end)
+    prop("study_desk",2.25,25,18.375,{-.625,0,-1.125},{.625,1.625,1.125},function(b)
+        tableFrame(b,0,0,0,.5,1,.875)
+        ledger(b,0,.875,-.5)
+        b:Box(-.25,.875,.125,0,.9375,.5,C.tile)
+        for i=0,3 do
+            local z=.5625+i*.125
+            b:Box(.1875,.875,z,.4375,1.375,z+q,i%2==0 and C.mat or C.sill)
+        end
+    end)
+    prop("washstand",7.25,14,-8.5,{-.5,0,-.5},{.5,1.125,.5},function(b)
+        tableFrame(b,0,0,0,.4375,.4375,.8125)
+        b:Cylinder(0,0,.25,.8125,.875,C.inlay)
+        b:Cylinder(0,0,.375,.875,1.0625,C.inlay)
+        b:Cylinder(0,0,.3125,.9375,1.0625,false)
+    end)
+    prop("balcony_bench",8.125,14,-13,{-.4375,0,-1.375},{.4375,.875,1.375},function(b)
+        tableFrame(b,0,0,0,.375,1.3125,.5)
+        for _,z in ipairs({-.75,.375}) do b:Box(-.3125,.5,z,.3125,.625,z+.625,C.cushion) end
+    end)
+    prop("terrace_pine",5.5,14.5,-15.5,{-.75,0,-.5625},{.75,1.6875,.5625},function(b)
+        b:Box(-.4375,0,-.3125,.4375,.125,.3125,C.homeAshlar)
+        b:Box(-.5,.125,-.375,.5,.4375,.375,C.tile)
+        b:Box(-.5625,.375,-.4375,.5625,.5,.4375,C.tileEdge)
+        b:Box(-.4375,.5,-.3125,.4375,.5625,.3125,C.bedMoss)
+        for i=0,6 do
+            local x=i<4 and -.1875+i*q or (6-i)*q
+            b:Box(x,.5625+i*.125,-q,x+.1875,.75+i*.125,q,C.bark)
+        end
+        b:Ellipsoid(-.25,.9375,0,.4375,.1875,.3125,C.leafDeep)
+        b:Ellipsoid(.3125,1.1875,0,.375,.1875,.25,C.fern)
+        b:Ellipsoid(0,1.5,0,.375,.1875,.25,C.leafFern)
+    end)
+    for _,x in ipairs({-2.75,2.75}) do
+        prop("bell_"..x,x,6.75,-16.75,{-.1875,-.875,-.1875},{.1875,0,.1875},function(b)
+            b:Box(0,-.25,0,q,0,q,C.sill)
+            b:Cylinder(0,0,.125,-.375,-.25,C.inlay)
+            b:Cylinder(0,0,.1875,-.4375,-.375,C.inlay)
+            b:Box(0,-.6875,0,q,-.4375,q,C.inlay)
+            b:Box(-q,-.875,0,q,-.6875,q,C.mat)
+        end)
     end
 end
 
@@ -2557,6 +2733,7 @@ function M.Build(world,scene,origin,buildIds)
     crown(ctx,boughs(ctx))
     Meadow.BakeContact(ctx)
     fineJoinery(ctx)
+    innFurnishings(ctx)
     arrivalCarpentry(ctx)
     porchTrim(ctx)
     finishChunks(ctx)

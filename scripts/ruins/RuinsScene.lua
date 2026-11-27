@@ -1138,6 +1138,7 @@ local function TravelToRegion(region)
     end
     combatArrows_:Clear()
     M.region=region
+    M.dayNight:SetInnAmbient(region=="tree")
     RefreshObjective()
     return true
 end
@@ -2560,7 +2561,7 @@ function Ruins_HandleUpdate(eventType, eventData)
         TreeIsland.UpdateLight(island,dn)
         TreeIsland.UpdateLift(island,dt,OnFoot() and not combatMoves_.dead and nomi_ or nil)
         if island.warm then
-            -- 六盏室内点光常驻，剩余名额按距离分给街灯与栈道。
+            -- 大厅与楼阁主光常驻；此额度单独分给街灯与栈道。
             local tier=CombatSettings.GetProfile().quality
             local budget=tier=='low' and 7 or (tier=='medium' and 9 or 12)
             island.warm:SetFocus(playerFeet)
@@ -2800,7 +2801,12 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     nomi_:BeginQueryScope()
     if combatMoves_ then Safe('Camera.Combat',UpdateCombatCamera,dt,cn) end
     if Follower.open() or nomi_.companionShot then
-        Safe('Camera.Companion',nomi_.UpdateCompanionCamera,nomi_,dt,Follower.open() and M.companion or nil)
+        local worldFraction
+        if Follower.open() then
+            local left,_,_,_,_,screenWidth=M.longnuPanel:Metrics()
+            worldFraction=left/screenWidth
+        end
+        Safe('Camera.Companion',nomi_.UpdateCompanionCamera,nomi_,dt,Follower.open() and M.companion or nil,worldFraction)
     end
     HomeTrees.UpdateView(cn.worldPosition,nomi_:Position()+Vector3(0,1.25,0),
         not ForgeShowroom.Active() and not WorldMap.IsOpen(),M.treeIsland and M.treeIsland.leaves)

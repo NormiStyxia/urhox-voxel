@@ -40,6 +40,7 @@ local function node(name)
  CreateComponent=function(s,k)
   if k=='CustomGeometry' then return geometry() end
   if k=='ParticleEmitter' then return{removed=0,RemoveAllParticles=function(e)e.removed=e.removed+1 end,ApplyEffect=function()end}end
+  if k=='ProceduralSky' then return{skybox={viewMask=0xffffffff}}end
   if k=='SkyLightCapture' then return{supported=true,capturing=false,requests=0,RequestCapture=function(c)c.requests=c.requests+1 end}end
   return{}
  end}

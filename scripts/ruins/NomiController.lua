@@ -676,7 +676,7 @@ end
 
 -- Compose the conversation over this frame's normal gameplay camera. The
 -- underlying camera keeps tracking its real target, including a mount or recall.
-function N:UpdateCompanionCamera(dt,companion)
+function N:UpdateCompanionCamera(dt,companion,worldFraction)
     local shot=self.companionShot
     if companion and companion.position then
         if not shot then
@@ -684,8 +684,9 @@ function N:UpdateCompanionCamera(dt,companion)
             self.companionShot=shot
             self.nomi.root:SetDeepEnabled(false)
         end
-        shot.center=companion.position+Vector3(0,.86,0)
+        shot.center=companion.position+Vector3(0,1.04,0)
         shot.heading=companion.heading or 0
+        shot.screenX=(worldFraction or .60)*.52
         shot.blend=math.min(1,shot.blend+dt/.25)
     elseif shot then
         shot.blend=math.max(0,shot.blend-dt/.25)
@@ -706,7 +707,7 @@ function N:UpdateCompanionCamera(dt,companion)
     -- from the player's shoulder to the front three-quarter portrait.
     local portraitYaw=shot.heading+16
     local a=math.rad(azimuth+WrapDeg(portraitYaw-azimuth)*k)
-    local distance=radius+(2.65-radius)*k
+    local distance=radius+(2.75-radius)*k
     local offset=Vector3(math.sin(a)*distance,arm.y+(.17-arm.y)*k,math.cos(a)*distance)
     local length=offset:Length()
     if length>.01 then
@@ -714,9 +715,10 @@ function N:UpdateCompanionCamera(dt,companion)
         if hit.hit then offset=offset*(math.max(.02,hit.distance-.04)/length) end
     end
     node.worldPosition=shot.center+offset
-    local fov=43
     local aspect=graphics:GetWidth()/math.max(1,graphics:GetHeight())
-    local composition=math.deg(math.atan(.38*aspect*math.tan(math.rad(fov*.5))))
+    local halfFov=math.atan(math.tan(math.rad(25))/math.min(1,aspect))
+    local fov=math.deg(halfFov)*2
+    local composition=math.deg(math.atan((1-2*shot.screenX)*aspect*math.tan(halfFov)))
     local facing=Quaternion(portraitYaw+180+composition,Vector3.UP)*Quaternion(3.7,Vector3.RIGHT)
     node.worldRotation=baseRot:Slerp(facing,k)
     cam.fov=cam.fov+(fov-cam.fov)*k

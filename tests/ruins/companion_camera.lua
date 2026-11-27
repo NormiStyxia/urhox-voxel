@@ -35,27 +35,28 @@ local player = setmetatable({
 }, {__index = methods})
 local base = Vector3(5, 4, 1)
 local rotation = Quaternion(10, 30, 0)
-local function frame(dt, target)
+local function frame(dt, target, worldFraction)
     node.worldPosition, node.worldRotation, camera.fov = base, rotation, 55
-    player:UpdateCompanionCamera(dt, target)
+    player:UpdateCompanionCamera(dt, target, worldFraction)
 end
 frame(.125, companion)
-near(camera.fov, 49)
+near(camera.fov, 52.5)
 frame(.0625, nil)
-assert(camera.fov > 49 and camera.fov < 55)
+assert(camera.fov > 52.5 and camera.fov < 55)
 frame(.1875, companion)
-near(camera.fov, 43)
+near(camera.fov, 50)
 assert(hides == 1 and restores == 0)
 local center = player.companionShot.center
 local fromCenter = node.worldPosition - center
-near(math.sqrt(fromCenter.x ^ 2 + fromCenter.z ^ 2), 2.65)
-for _, aspect in ipairs({16 / 9, 4 / 3}) do
+near(math.sqrt(fromCenter.x ^ 2 + fromCenter.z ^ 2), 2.75)
+for _, aspect in ipairs({390 / 844, 16 / 9, 4 / 3}) do
+    local worldFraction=aspect<1 and .283 or .592
     width = height * aspect
-    frame(.016, companion)
+    frame(.016, companion, worldFraction)
     local q = node.worldRotation
     local view = Quaternion(q.w, -q.x, -q.y, -q.z) * (center - node.worldPosition)
     local projectedX = .5 + .5 * view.x / (view.z * math.tan(math.rad(camera.fov / 2)) * aspect)
-    assert(view.z > 0 and math.abs(projectedX - .31) < .003)
+    assert(view.z > 0 and math.abs(projectedX - worldFraction*.52) < .003)
 end
 obstruction = 1.1
 frame(.016, companion)
@@ -63,7 +64,7 @@ near((node.worldPosition - center):Length(), 1.06)
 obstruction = nil
 base = Vector3(2, 2, 8)
 frame(.125, nil)
-near(camera.fov, 49)
+near(camera.fov, 52.5)
 frame(.125, nil)
 near(camera.fov, 55)
 assert(node.worldPosition == base and node.worldRotation == rotation)

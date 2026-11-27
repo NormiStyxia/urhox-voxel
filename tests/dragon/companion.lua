@@ -60,7 +60,7 @@ Material={new=function() return {SetTechnique=noop,SetShaderParameter=function(s
 GetPlatform=function() return 'Mac OS X' end
 local fx=require('dragon.ButterflyFlight').New(scene)
 fx:InitWards(scene)
-assert(fx.canvas.n==720 and fx.wardCanvas.n==720)
+assert(fx.canvas.n==1800 and fx.circle.n==700 and fx.wardCanvas.n==720)
 assert(not fx.wardCanvas.node.enabled and not fx.wardNode.enabled)
 
 local p=Vector3.ZERO
@@ -69,7 +69,7 @@ local drops,notices,hits,stuns,casts,bursts,shatters=2,{},0,0,0,0,0
 local enemy={active=true,aggro=true,state='CHASE',position=Vector3(0,0,6)}
 enemy.hurtShapes={{enabled=true,center=enemy.position+Vector3.UP,radius=.48}}
 function enemy:ApplyHit(info)
-    assert(info.dmg==2.5 and info.poise>0 and info.kind=='butterfly')
+    assert(info.dmg==1.2 and info.poise>0 and info.kind=='butterfly')
     assert(math.abs((info.pos-self.hurtShapes[1].center):Length()-.48)<.0001,'surface contact')
     hits=hits+1
     return {hit=true}
@@ -89,7 +89,7 @@ local c=require('dragon.DragonCompanion').New({
     fx=function(...) fx:Update(...) end,
     wardFX=function(...) fx:Wards(...) end,clearWards=function() fx:ClearWards() end,
     shatter=function(...) shatters=shatters+1;fx:Shatter(...) end,
-    impact=function(pos) bursts=bursts+1;fx:Impact(pos) end,
+    impact=function(...) bursts=bursts+1;fx:Impact(...) end,
     sound=function(id) if id=='bow_fire' then casts=casts+1 end end,
     say=function(s) notices[#notices+1]=s end,
     drop=function(_,filter)
@@ -130,14 +130,34 @@ tick(40);assert(drops==0 and #notices==1 and notices[1]:find('+2',1,true))
 assert(c.Recall() and (c.position-p):Length()<2.5)
 assert(c.SetMode(3));blocked=true;tick(30,true);assert(casts==0)
 blocked=false
-for _=1,100 do tick(1,true);if c.charge then break end end
-assert(c.charge and fx.node.enabled and fx.canvas.prev>=30)
-for _=1,20 do if casts>0 then break end;tick(1,true) end
-assert(casts==1 and #c.shots==5 and hits==0)
-blocked=true;tick(12,true);assert(#c.shots==0 and hits==0)
+local function beginCast()
+    for _=1,160 do
+        tick(1,true)
+        if c.cast then return c.cast end
+    end
+    error('companion did not start channeling')
+end
+local blockedCast=beginCast()
+assert(blockedCast.windup==.6 and blockedCast.channel==2.2)
+tick(8,true)
+assert(fx.node.enabled and fx.circle.prev>0 and blockedCast.spawned==0 and hits==0)
+for _=1,8 do if blockedCast.spawned>0 then break end;tick(1,true) end
+assert(casts==1 and blockedCast.spawned==1 and #c.shots==1 and fx.canvas.prev>0)
+blocked=true;tick(1,true)
+assert(#c.shots==0 and hits==0 and bursts==1,'wall intercepts the first projectile')
+tick(72,true)
+assert(hits==0 and not c.cast and #c.shots==0)
+local wallBursts=bursts
 blocked=false
-for _=1,120 do if hits==5 then break end;tick(1,true) end
-assert(casts==2 and hits==5 and bursts==10 and stuns==1)
+local clearCast=beginCast()
+for _=1,80 do
+    local previous=clearCast.spawned
+    tick(1,true)
+    assert(clearCast.spawned-previous<=1,'release butterflies progressively')
+    if clearCast.done and #c.shots==0 then break end
+end
+assert(clearCast.done and clearCast.spawned==19 and hits==19)
+assert(clearCast.volley.hits==hits and bursts==wallBursts+hits and stuns==4)
 local info={dmg=8,pos=Vector3(1,0,0),dir=Vector3.FORWARD}
 assert(c:Protect('player',info) and c.wards.player.charges==2 and c.wards.companion.charges==3)
 tick(1,true);assert(fx.wardNode.enabled and fx.wardCanvas.prev>0)
@@ -189,12 +209,12 @@ assert(roamMoved>20,'拾取优先没有掉落时也会闲逛')
 -- Reposition within casting range, then stop to cast while facing the enemy.
 enemy.position=Vector3(0,0,6);enemy.hurtShapes[1].center=enemy.position+Vector3.UP
 enemies={enemy};assert(c.SetMode(3) and c.Recall());blocked=false
-for _=1,140 do tick(1,true);if c.charge then break end end
-assert(c.charge and moveSpeed==0 and c.target==enemy)
+for _=1,140 do tick(1,true);if c.cast then break end end
+assert(c.cast and moveSpeed==0 and c.target==enemy)
 local face=flat(enemy.position,c.position)
 assert(face:Length()>=4.5 and face:Length()<=12 and math.abs(((heading-math.deg(math.atan(face.x,face.z))+180)%360)-180)<25)
 local castAt=c.position;tick(3,true)
-assert(c.charge and c.position==castAt and moveSpeed==0)
+assert(c.cast and c.position==castAt and moveSpeed==0)
 assert(c.SetMode(1))
 print('PASS free roaming, grounded pursuit, stationary standby and facing the target to cast')
 
@@ -215,7 +235,7 @@ local owned={}
 for _,b in ipairs(model.bones) do assert(not b.parent or owned[b.parent]);owned[b.name]=true end
 assert(owned.arm_right and owned.RightHandLocator and model.animations.idle and model.animations.run)
 assert(#model.cubes>1000 and model.texture=='Textures/Characters/longnu.png')
-print('PASS follow, landing, exclusions, merged grants, aggro interrupt, recall, occlusion, five butterflies, cooldown, dual ward, pixel sprites, asset')
+print('PASS follow, landing, exclusions, merged grants, aggro interrupt, recall, occlusion, channeled butterflies, cooldown, dual ward, pixel sprites, asset')
 
 assert(fx.wardSand:Count()==0 and #fx.wardDebris.live==0 and not fx.wardNode.enabled)
 print('PASS pixel butterfly canvas, three ward intercepts, directional dash, debris and cleanup')

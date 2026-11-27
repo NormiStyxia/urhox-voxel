@@ -45,11 +45,17 @@ function Rules.Bind(companion)
         end
         s.stay=companion.GetMode()==4
         s.pickup,s.assist=companion.pickup,companion.assist
-        s.materials=s.materials or {}
-        for _,id in ipairs({'timber','crystal_ore','stone'}) do s.materials[id]=not current[id] end
+        s.groupSummary=s.groupSummary or {}
+        s.groupSummary.basic,s.groupSummary.rare,s.groupSummary.monster=nil,nil,nil
         local count,onlyMonster=0,true
         for _,item in ipairs(Catalog.Items) do
             local blocked=current[item.id]==true
+            local category=group[item.id]
+            if category then
+                local decision=blocked and 'deny' or 'allow'
+                local previous=s.groupSummary[category]
+                s.groupSummary[category]=previous and previous~=decision and 'mixed' or decision
+            end
             if blocked then count=count+1 end
             if blocked~=(group[item.id]~='monster') then onlyMonster=false end
         end

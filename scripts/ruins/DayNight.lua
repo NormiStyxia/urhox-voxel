@@ -31,6 +31,8 @@ if not logOK then DebugLog=nil end
 ---@field captureElapsed number
 ---@field capturePending boolean
 ---@field nightMoon number
+---@field innAmbient boolean
+---@field baseAmbient Color
 ---@field nightIBL number
 ---@field contactAO RuinsContactAO|nil
 ---@field lightDir Vector3|nil 方向光当前实际朝向（按小台阶转动，见 Apply）
@@ -58,6 +60,7 @@ local IBL_DESAT_DAY, IBL_DESAT_NIGHT = 0.28, 0.30 -- 白天天光保留更多天
 local BOUNCE_DAY, BOUNCE_DUSK, BOUNCE_NIGHT = Color(0.44, 0.43, 0.34), Color(0.50, 0.38, 0.27), Color(0.12, 0.13, 0.16)
 -- 方向光每转过约 0.08°（单位向量弦长 0.0014）才更新一次：常速约 0.6 秒一次，
 -- 10m 高的投影物影子端点每次移动约 1.5cm。
+local INN_NIGHT_AMBIENT = Color(.065, .082, .112)
 local LIGHT_TICK = math.rad(0.08)
 M.IBL_VIEW = 0x04000000 -- 与家园水面 0x10000000、镜像 0x08000000 互不重叠
 
@@ -73,6 +76,8 @@ end
 function M.New(o)
     local self = setmetatable({}, M) --[[@as DayNight]]
     self.zone = o.zone
+    self.baseAmbient = o.zone.ambientColor
+    self.innAmbient = false
     self.sun = o.sun
     self.sunNode = o.sunNode
     self.hour = o.hour or 12.0
@@ -117,6 +122,13 @@ function M.New(o)
         DebugLog.Log("SkyFx","DayNight ready hour=%.1f capture=%s (manual,64px,time-sliced)",self.hour,tostring(self.capture.supported))
     end
     return self
+end
+
+-- Apply on arrival as well as during the time cycle (the clock may be locked).
+function M:SetInnAmbient(active)
+    if self.innAmbient == active then return end
+    self.innAmbient = active
+    self.zone.ambientColor = active and self.baseAmbient:Lerp(INN_NIGHT_AMBIENT, self.nightK) or self.baseAmbient
 end
 
 function M:SetHour(h)
@@ -224,6 +236,7 @@ function M:Apply()
     if self.contactAO then self.contactAO:Apply(day) end
     -- 雾：颜色跟地平线；夜里雾更近一点，压住远山
     local zone = self.zone
+    if self.innAmbient then zone.ambientColor = self.baseAmbient:Lerp(INN_NIGHT_AMBIENT, nightK) end
     zone.fogColor = horizon
     zone.depthFogStart = 80 + day * 20
     zone.depthFogEnd = 240 + day * 60

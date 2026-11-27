@@ -1,4 +1,4 @@
--- Production scene event handlers, TouchControls, paper layout and companion API.
+-- Production scene event handlers, TouchControls, drawer layout and companion API.
 package.path='scripts/?.lua;'..package.path
 local noop=function()end
 local off=function()return false end
@@ -113,8 +113,10 @@ key(KEY_F);assert(panel.open);now=now+.3
 local function expect(stay,pickup,assist)
     local cfg=panel.port.config()
     assert(cfg.stay==stay and cfg.pickup==pickup and cfg.assist==assist)
-    local expected=stay and 'sleep' or pickup==assist and 'gentle' or pickup and 'happy' or 'alert'
-    assert(cfg.expression==expected)
+    local excluded=companion.GetFilter()
+    local basic=excluded.timber==excluded.stone and (excluded.stone and 'deny' or 'allow') or 'mixed'
+    assert(cfg.groupSummary.basic==basic)
+    assert(cfg.groupSummary.rare==(excluded.crystal_ore and 'deny' or 'allow'))
 end
 expect(true,true,true)
 click('toggle','pickup');expect(true,true,true)
@@ -130,17 +132,21 @@ click('toggle','assist');expect(false,true,true)
 assert(panel.port.status()=='随行中')
 panel.port.preset('exclude_stone')
 assert(panel.port.config().summary=='已排除普通石料')
-local l,t,k=Draw.ScrollMetrics()
-assert(not panel:Hit(l+88*k,t+90*k),'display stage must not activate a control')
-local sx,sy=l+44*k,t+90*k
-mouse('Down',sx,sy);mouse('Move',l+300*k,sy);mouse('Up',l+310*k,t+130*k)
-assert(panel.page=='main' and not panel.contact,'portrait drag into the card must not activate it')
+assert(panel.port.config().groupSummary.basic=='mixed' and panel.port.config().groupSummary.monster=='allow')
+local l,t,k=panel:Metrics()
+local dx,dy,dw,dh=panel:DrawerBounds()
+assert(dx==l and dy==t and dw/w>=.38 and dw/w<=.42 and dh<h and dx+dw<w)
+local sx,sy=l/2,t+90*k
+assert(not panel:Hit(sx,sy),'the visible world must not activate a control')
+local fx,fy=center(pick('filters'))
+mouse('Down',sx,sy);mouse('Move',fx,fy);mouse('Up',fx,fy)
+assert(panel.page=='main' and not panel.contact,'dragging across the world must not activate the drawer')
 companion.drop={}
-assert(panel.port.config().expression=='happy')
+assert(panel.port.status()=='拾取中')
 companion.target={}
-assert(panel.port.config().expression=='alert')
+assert(panel.port.status()=='协战中')
 companion.target,companion.drop=nil,nil
-assert(panel.port.config().expression=='gentle')
+assert(panel.port.status()=='随行中')
 shot('main')
 click('filters');assert(panel.page=='filters')
 click('preset','exclude_stone')
@@ -205,16 +211,16 @@ assert(panel.buttons[panel.focus].kind=='filters')
 inputKeys.SHIFT=true;key(KEY_TAB);inputKeys.SHIFT=false
 assert(panel.buttons[panel.focus].key=='assist')
 key(KEY_RETURN);expect(false,false,false)
-key(KEY_LEFT);key(KEY_UP);key(KEY_RETURN);expect(true,false,false)
+key(KEY_UP);key(KEY_UP);key(KEY_RETURN);expect(true,false,false)
 key(KEY_TAB);assert(panel.buttons[panel.focus].kind=='filters')
 local rx,ry=center(pick('recall'));touch('Begin',9,rx,ry);touch('End',9,rx,ry);assert(not panel.open and companion.position==at)
 print('PASS touch launcher, drag cancellation, subpage return, portrait/landscape hit alignment, keyboard navigation and recall')
 
 -- Compact touch controls stay reachable through the same transform used for drawing.
-w,h=330,480
+w,h=640,320
 assert(panel:Open());now=now+.3
 local l,t,k=panel:SyncLayout()
-assert(panel.single and panel.limit>0 and panel.target*k>=48)
+assert(panel.compact and panel.limit>0 and panel.target*k>=48)
 local b=pick('mode')
 local sx,sy=l+(b.x+12)*k,t+(panel.listBottom-12)*k
 panel:Down(32,sx,sy);panel:Move(32,sx,sy-90*k);panel:Up(32,sx,sy-90*k)
@@ -223,4 +229,8 @@ x,y=center(pick('filters'));assert(panel:Hit(x,y).kind=='filters')
 key(KEY_ESCAPE);assert(not panel.open)
 print('PASS compact touch scroll, 48 dp target, snapped offset and visible hit region')
 
-print('PASS four portrait expressions, task priority, portrait pointer isolation and explicit keyboard/panel mounting')
+assert(panel:Progress()==1);now=now+.125;assert(math.abs(panel:Progress()-.5)<.001)
+now=now+.125;assert(panel:Progress()==0)
+assert(panel:Open() and panel:Progress()==0);now=now+.125
+assert(math.abs(panel:Progress()-.5)<.001);now=now+.125;assert(panel:Progress()==1)
+print('PASS live status, world pointer isolation, right-aligned bounds and reversible quarter-second drawer transition')

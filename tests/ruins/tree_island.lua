@@ -763,6 +763,26 @@ for _,p in ipairs(paths) do
         end
     end
 end
+-- Sample both physical side rails along every long exposed flight and the sky bridge.
+for _,p in ipairs({paths[1],paths[2],paths[3],paths[4]}) do
+    local name,x0,z0,x1,z1,y0,y1=table.unpack(p)
+    local run=abs(x1-x0)+abs(z1-z0)
+    local dx,dz=(x1-x0)/run,(z1-z0)/run
+    local n=abs(y1-y0)*4
+    for t=4.125,run-4,.25 do
+        local rise=min(n,max(0,floor((t-(run-n*.45)/2)/.45)+1))*.25
+        for _,w in ipairs({-1.875,1.875}) do
+            local x,z=x0+t*dx+w*dz,z0+t*dz-w*dx
+            assert(hit(x,y0+rise+.625,z),name.." side rail at "..t)
+        end
+    end
+end
+for _,name in ipairs({"arrival_sign","dock_freight","reception","tea_service","study_desk",
+    "washstand","balcony_bench","terrace_pine","bell_-2.75","bell_2.75"}) do
+    local c=assert(byName["inn_"..name],name)
+    assert(c.visual and c.size==1/16 and c.solids>=25,name)
+end
+print("PASS both physical rails on all three long flights and the sky bridge; 10 compact furnished groups")
 local l=ctx.lift
 assert(l.floor.finalized and l.floor.box.x==3 and l.floor.box.z==3)
 local rider={p=Vector3(-21.5,2.5,-18.75)}
@@ -939,30 +959,36 @@ ctx.warm=warm
 local core=0
 local definitions=require("ruins.TreeWarmLayout").Definitions(ctx)
 for index,l in ipairs(warm.lamps) do
-    if l.room then
+    local d=definitions[index]
+    if l.permanent then
         core=core+1
-        assert(l.priority==1 and l.light.lightType==LIGHT_POINT and l.light.range>=6 and l.light.range<=8)
-        assert(l.brightness>=6 and l.brightness<=8 and #l.fx==1)
+        assert(l.kind=="hanging" and l.light.lightType==LIGHT_POINT and l.light.drawDistance==0)
+        assert(l.light.range>=10 and l.light.range<=14 and l.brightness>=8 and #l.fx==1)
         assert(l.fx[1].effect.path=="Effects/Warm/LanternFlame.effect")
         local p=l.node.worldPosition
-        air(p.x,p.y,p.z)
-        local m=ctx.roomMaterials[l.room]
-        assert(m and m==byName[l.room].volume.material)
-        local mount=definitions[index].pos.y+(l.kind=="floor" and -.02 or .02)
-        assert(hit(p.x,mount,p.z),"unseated fixture in "..l.room)
+        air(p.x,p.y,p.z,true)
+        assert(hit(p.x,d.pos.y+.02,p.z,true),"unseated fixture at "..d.pos.y)
+        if l.room then
+            assert(l.priority==1 and ctx.roomMaterials[l.room]==byName[l.room].volume.material)
+        else
+            assert(l.light.castShadows and d.pos.z<0)
+        end
+    elseif l.kind=="streetlamp" or l.kind=="wall" or l.kind=="floor" or
+        (l.kind=="fixture" and l.light.range~=10) then
+        assert(l.light.range>=7 and l.light.range<=9)
     end
 end
-assert(core==6)
+assert(core==8)
 local daytime={day=1,dusk=0,nightK=0}
 local night={day=0,dusk=0,nightK=1}
-for _,focus in ipairs({ctx.perch,ctx.arena,ctx.entrance}) do
+for _,focus in ipairs({ctx.perch,ctx.arena,ctx.entrance,ctx.origin+Vector3(0,0,-220)}) do
     warm:SetFocus(focus)
-    for _,budget in ipairs({7,9,12}) do
+    for _,budget in ipairs({0,7,9,12}) do
         warm:SetLightBudget(budget)
         warm:Update(.5,night)
-        assert(warm:LitCount()==budget)
+        assert(warm:LitCount()==core+budget)
         for _,l in ipairs(warm.lamps) do
-            if l.room then assert(l.lit and l.light.enabled and l.light.brightness>5 and l.fx[1].on) end
+            if l.permanent then assert(l.lit and l.light.enabled and l.light.brightness>5 and l.fx[1].on) end
         end
     end
 end
@@ -980,5 +1006,5 @@ for _,l in ipairs(warm.lamps) do for _,fx in ipairs(l.fx) do assert(not fx.on) e
 Island.UpdateLight(ctx,daytime);assert(ctx.leaves.params.crown_night==0)
 Island.UpdateLight(ctx,night);assert(ctx.leaves.params.crown_night==1)
 warm:SetFocus(ctx.perch);warm:SetLightBudget(7);warm:Update(.5,night)
-print(("PASS %d room points with wick, particle and window bindings; low/mid/high budgets from 3 destinations; %d fixture volumes"):format(core,#warm.volumes))
+print(("PASS %d permanent points with wicks; window bindings and 0/7/9/12 exterior budgets from 4 destinations; %d fixture volumes"):format(core,#warm.volumes))
 return ctx

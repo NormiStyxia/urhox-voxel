@@ -6,7 +6,7 @@
 --   落龙台：外圈金嵌线上的蜡烛簇
 --   树内：螺旋梯每层一盏壁灯（只在走进树干时由动态预算点亮）
 --   树上：五条主枝原有的琥珀大灯补点光；叶团下沿与庭院小树上垂挂灯笼
--- 点光按「离玩家距离 + 优先级」动态分配（WarmLights:SetFocus），换灯时淡入淡出。
+-- 室内主光与门廊溢光常驻，室外点光按「离玩家距离 + 优先级」动态分配（WarmLights:SetFocus），换灯时淡入淡出。
 local WarmLights = require('ruins.WarmLights')
 local Island = require('ruins.TreeIsland')
 
@@ -42,14 +42,20 @@ function M.Definitions(ctx)
     -- 树洞拱门（|x|<3，y 2..6.6）两侧树皮上的铁壁灯，朝南
     for _, side in ipairs({ -1, 1 }) do
         local x, z = Island.BarkHit(side * 3.75, -22, 0, 1, 4.1)
-        lamp(list, { kind = 'wall', pos = Vector3(x, 4.1, z - .04), yaw = 180, priority = 1 })
+        lamp(list, { kind = 'wall', pos = Vector3(x, 4.1, z - .04), yaw = 180, range = 8, priority = 1 })
     end
+    -- Tree hollow ceiling and the underside of the outer gate beam. The door
+    -- remains open from the paving to the lintel between these two pools.
+    lamp(list, { kind='hanging', pos=Vector3(1.75,7.75,-7.75), drop=1.55,
+        permanent=true, shadows=true, range=14, brightness=12 })
+    lamp(list, { kind='hanging', pos=Vector3(-.875,6.75,-16.75), drop=.95,
+        permanent=true, shadows=true, range=10.5, brightness=10.5 })
     local f=Island.GUEST_Y
-    for _,x in ipairs({-5.75,.75}) do
+    for i,x in ipairs({-5.75,.75,6.875}) do
         lamp(list,{kind='hanging',room='guest_rooms',priority=1,pos=Vector3(x,f+3.75,-9.25),
-            drop=x<0 and 1.35 or 1.05, range=7,brightness=7.2})
+            drop=i==1 and 1.15 or .95, permanent=true, shadows=i==1,
+            range=i==2 and 12 or 10.5, brightness=i==2 and 8.8 or 9.6})
     end
-    lamp(list,{kind='floor',room='guest_rooms',priority=1,pos=Vector3(6.875,f,-10.125),range=6.4,brightness=6.8})
     -- 三座树屋
     for i, p in ipairs(Island.PORCHES) do
         local f = p.y
@@ -57,37 +63,37 @@ function M.Definitions(ctx)
         for _, x in ipairs({ -3.5, 3.5 }) do
             for _, z in ipairs({ 14.75, 20.25 }) do
                 lamp(list, { kind = 'fixture', pos = porchPoint(p, x, f + 2.625, z + .625),
-                    range = 5.5, brightness = 3.2, priority = z < 15 and 2 or 4 })
+                    range = 7.5, brightness = 4.5, priority = z < 15 and 2 or 4 })
             end
         end
         -- 屋内吊灯：从屋脊下垂到檐口高度，纸窗与后墙从里面透出暖光
         lamp(list, { kind = 'hanging', pos = porchPoint(p, i==2 and -1.8 or 1.4, f+3.75, 18.5), drop = 1.25, priority = 1, room=p.name,
-            range = 7, brightness = 6.5, seed = i })
+            permanent = true, range = 12, brightness = 10, seed = i })
     end
     for _,p in ipairs(ctx.railLamps) do
-        lamp(list,{kind="fixture",pos=p,flame=false,range=4.8,brightness=3.8,priority=1})
+        lamp(list,{kind="fixture",pos=p,flame=false,range=8,brightness=4.8,priority=1})
     end
     -- 西南回廊（r=10.75，栏杆在 r>12.47）：栏杆内侧两盏落地灯盏
     for _, t in ipairs({ .5, .7 }) do
         local a = -pi / 2 + t * pi / 2
         local x, z = 12.0 * sin(a), -12.0 * cos(a)
-        lamp(list, { kind = 'floor', pos = Vector3(x, Island.GalleryHeight(x, z, t), z), priority = 3 })
+        lamp(list, { kind = 'floor', range = 7.5, pos = Vector3(x, Island.GalleryHeight(x, z, t), z), priority = 3 })
     end
     -- 登顶阶梯（外缘栏杆内侧）：三盏落地灯盏，高度与 stairFinish 的踏面一致
     for _, t in ipairs({ .30, .50, .70 }) do
         local step = math.floor((t - .18) / .6 * 25)
         local r = Island.SummitRadius(t) + 1.3
         local a = t * pi / 2
-        lamp(list, { kind = 'floor', pos = Vector3(r * sin(a), Island.ARENA_Y-6 + .25 * step + .02, -r * cos(a)), priority = 3 })
+        lamp(list, { kind = 'floor', range = 7.5, pos = Vector3(r * sin(a), Island.ARENA_Y-6 + .25 * step + .02, -r * cos(a)), priority = 3 })
     end
     -- 空中栈桥（落龙台 → 树干）两侧灯盏
     for _, side in ipairs({ -1, 1 }) do
-        lamp(list, { kind = 'floor', pos = Vector3(side * 1.85, Island.BridgeHeight(-20.5), -20.5), priority = 3 })
+        lamp(list, { kind = 'floor', range = 7.5, pos = Vector3(side * 1.85, Island.BridgeHeight(-20.5), -20.5), priority = 3 })
     end
     -- 树顶圆台（y=32，半径 8；+X 方向接登顶阶梯）四个斜角
     for k = 0, 3 do
         local a = pi / 4 + k * pi / 2
-        lamp(list, { kind = 'floor', pos = Vector3(7.0 * cos(a), Island.ARENA_Y, 7.0 * sin(a)), priority = k % 2 == 0 and 2 or 4 })
+        lamp(list, { kind = 'floor', range = 7.5, pos = Vector3(7.0 * cos(a), Island.ARENA_Y, 7.0 * sin(a)), priority = k % 2 == 0 and 2 or 4 })
     end
     -- 落龙台外圈（半径 5.75，北侧接栈桥）蜡烛簇
     local pz = Island.PERCH_Z
@@ -101,7 +107,7 @@ function M.Definitions(ctx)
         local a = (bay - 1.5) * 2 * pi / 40
         local x, z = 6.04 * sin(a), -6.04 * cos(a)
         local rise = Island.StairRise(x * .9, z * .9)
-        lamp(list, { kind = 'wall', pos = Vector3(x, 2 + (tier - 1) * 6 + rise + 2.7, z), yaw = -math.deg(a), priority = 2 })
+        lamp(list, { kind = 'wall', pos = Vector3(x, 2 + (tier - 1) * 6 + rise + 2.7, z), yaw = -math.deg(a), range = 7, priority = 2 })
     end
     -- 五条主枝上原有的琥珀大灯：只补点光（体素灯体本身就发光）
     for _, p in ipairs(ctx.amber) do

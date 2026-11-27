@@ -10,10 +10,10 @@ PASS 177 separate one-cell collision ramps
 occupied bounds XYZ [-59.00 -35.50 -56.50] .. [61.50 62.00 53.50]
 base: 29 volumes, 1699076 occupied / 9015848 allocated, 208005.64 m3
 trunk: 20 volumes, 389389 occupied / 3870190 allocated, 9048.13 m3
-walkways: 152 volumes, 638899 occupied / 8996032 allocated, 1949.23 m3
+walkways: 162 volumes, 667973 occupied / 9175604 allocated, 1987.08 m3
 perch: 4 volumes, 12396 occupied / 84384 allocated, 154.99 m3
 canopy: 37 volumes, 157716 occupied / 2841221 allocated, 19573.95 m3
-TOTAL 242 volumes (78 physical, 164 visual), 2897476 occupied / 24807675 allocated, max axis 240
+TOTAL 252 volumes (78 physical, 174 visual), 2926550 occupied / 24987247 allocated, max axis 240
 PASS surface bindings, paper and amber emission, 287 wind-grass tiles / 59504 blades
 PASS camera occlusion, viewed pool terrace, deep channel and entry ripple
 PASS intact terrain: 41484 occupied ground columns, 360 shoreline transects
@@ -28,11 +28,12 @@ PASS trunk skirt 33.50 m; crown centre 62.00 m, outer foliage 52.00 m, top two m
 PASS 16 hollow buckets with 32 cheeks and 16 lips, 12 interlocking tooth gaps, 6 balcony knees, 5 moss seats and 5 draped forks
 PASS 12 column feet embedded in their assigned live forks and 72 supported approach samples
 PASS five connected boughs, 6807 wood/socket and 10768 wood/leaf face contacts; five anchored pendant lights
+PASS both physical rails on all three long flights and the sky bridge; 10 compact furnished groups
 PASS waterwheel lift express, intermediate stops, empty car calls and passenger travel
 PASS contact atlas 280x260: 41484 visible heights, 5797 contact and 2732 penumbra cells; 68 pegged corbels, 11 solid trees and shrubs, 714/717 firefly bank samples
 PASS grounded arrival, gateway, recessed guest rooms and gallery, three fork lodges, skybridge and 16 m arena; 516621 clearance probes
 PASS 38 lattice windows, 55565 luminous paper cells, budgeted point lights and 5 pendant lanterns; noon / dusk / night multiplier 0.00 / 0.56 / 1.00
 RuinsPalette: 61 entries
-TreeWarmLayout: 69 lamps
-PASS 6 room points with wick, particle and window bindings; low/mid/high budgets from 3 destinations; 41 fixture volumes
+TreeWarmLayout: 71 lamps
+PASS 8 permanent points with wicks; window bindings and 0/7/9/12 exterior budgets from 4 destinations; 43 fixture volumes
 PASS world-space voxel ownership at native pitches down to 1/32 m: zero overlapping occupied cells

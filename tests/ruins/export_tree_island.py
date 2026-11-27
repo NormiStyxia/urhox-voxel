@@ -149,7 +149,7 @@ def export():
             for index, lamp in enumerate(ctx.warm.lamps.values(), 1):
                 entry = {"kind": lamp.kind, "room": lamp.room, "priority": lamp.priority,
                          "position": xyz(lamp.node.worldPosition), "range": lamp.light.range,
-                         "brightness": lamp.brightness, "color": [lamp.color.r, lamp.color.g, lamp.color.b],
+                         "permanent": lamp.permanent, "brightness": lamp.brightness, "color": [lamp.color.r, lamp.color.g, lamp.color.b],
                          "effect": lamp["def"].effect if len(lamp.fx) else None}
                 if lamp.shell is not None:
                     v = next(volumes)

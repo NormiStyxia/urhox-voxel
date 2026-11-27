@@ -20,7 +20,7 @@ end
 local function noop() end
 local function brush() return {Shape=noop,Box=noop,Carve=noop} end
 local sockets={}
-local groups={second={2,3},secondRoof={2,2},third={3,3}}
+local groups={second={2,3},secondRoof={2,2},third={3,3},terrace={3,3}}
 local function finish(name,_,first,last,options)
     if options.windowLamps then
         assert(options.masonry=='homeWindows')
@@ -42,8 +42,17 @@ local function register()
     end
 end
 register()
-local zone,sun,sunNode={},{},Node()
+local baseAmbient=Color(0,.01717,.05)
+local zone,sun,sunNode={ambientColor=baseAmbient},{},Node()
 local dn=DayNight.New({scene=Node(),zone=zone,zoneNode=Node(),sun=sun,sunNode=sunNode,hour=12})
+dn:SetInnAmbient(true)
+assert(zone.ambientColor.r==baseAmbient.r and zone.ambientColor.b==baseAmbient.b)
+dn:SetHour(21)
+assert(zone.ambientColor.r>baseAmbient.r and zone.ambientColor.b>zone.ambientColor.r and zone.ambientColor.b<.13)
+dn:SetInnAmbient(false)
+assert(zone.ambientColor==baseAmbient)
+dn:SetHour(12)
+print("PASS tree night ambient and immediate restoration on region change")
 local writes=0
 local function material()
     return {SetShaderParameter=function(self,key,value) assert(key=='window_light'); self.light=value; writes=writes+1 end}
