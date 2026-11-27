@@ -2640,8 +2640,13 @@ function M.UpdateLight(ctx,dn)
     ctx.leaves:SetShaderParameter("crown_night",Variant(night))
     ctx.ground:SetShaderParameter("meadow_sun",Variant(day*(1-night)))
     local glow=Variant(require("ruins.WarmLights").NightLevel(dn))
+    local o=ctx.origin
+    local bounce=Variant(Vector4(o.x,o.y,o.z,night))
     for key,m in pairs(ctx.materials) do
-        if key:match("^RuinsVoxel/") then m:SetShaderParameter("window_light",glow) end
+        if key:match("^RuinsVoxel/") then
+            m:SetShaderParameter("window_light",glow)
+            m:SetShaderParameter("inn_bounce",bounce)
+        end
     end
     -- 琥珀灯：白天只是温润的琥珀色，入夜才真正点亮（与暖光点光同步）
     local id=ctx.bank*256+C.honey

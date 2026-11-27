@@ -60,36 +60,42 @@ void fragment() {
     // 顶部微暖、内部偏冷；环境遮蔽由叶簇实际占据格预计算。
     vec3 facing_tint = mix(vec3(0.93,0.99,1.035), vec3(1.035,1.015,0.95), n.y*0.5+0.5);
     vec3 night_emission = vec3(0.0);
-    float night_albedo = 1.0;
+    vec3 night_albedo = vec3(1.0);
     if (palette_leaves>0.5 && crown_frame.w>0.5 && crown_night>0.0) {
-        // 夜间叶冠：暗部是「带颜色的补光」而不是压黑（原神式色相偏移：底部暖、顶部冷青）。
-        // 层次 = 平滑大团块(8m) + 小团块(3m) + 冠内深/外缘浅 + 顶亮/底暗，全部连续过渡。
+        // 夜间叶冠的冷暖分区（原神式色相偏移）：远离客栈的叶冠是月下冷色剪影（降饱和、偏青、压暗），
+        // 客栈周边与叶底被灯火染暖。层次 = 平滑大团块(8m)+小团块(3m) + 冠内深/外缘浅 + 顶亮/底暗。
         vec3 q = VERTEX - crown_frame.xyz;
         float radial = length(q.xz);
         float outer = smoothstep(4.0, 20.0, radial);
         float up = n.y*0.5 + 0.5;
         float clump = 0.65*crown_noise(VERTEX*0.125) + 0.35*crown_noise(VERTEX*0.33 + 7.1);
         float depth = clamp(0.45*outer + 0.35*up + 0.35*(clump-0.5) + 0.2, 0.0, 1.0);
-        night_albedo = mix(1.0, 0.70 + 0.30*depth, crown_night);
-        occlusion *= mix(1.0, mix(0.80, 1.0, up), crown_night);
+
+        // 暖光范围：树干周边、叶冠下层，叶底更多；用平滑噪声断开，不成片。
+        float under = smoothstep(0.35, -0.85, n.y);
+        float near_inn = exp(-max(radial - 6.0, 0.0) / 10.0);
+        float low = exp(-max(q.y - 29.5, 0.0) / 5.0);
+        float warm = clamp((0.30 + 0.70*under) * near_inn * low * (0.55 + 0.45*clump) * 1.4, 0.0, 1.0);
+
+        // 月下冷色：降饱和后偏青，明度随团块与深度起伏；暖区保留原色。
+        float luma = dot(leafColor, vec3(0.2126, 0.7152, 0.0722));
+        vec3 moon_leaf = mix(vec3(luma), leafColor, 0.55) * vec3(0.80, 0.92, 1.10);
+        vec3 tone = mix(moon_leaf / max(leafColor, vec3(0.02)), vec3(1.0), warm);
+        night_albedo = mix(vec3(1.0), tone * (0.58 + 0.42*depth), crown_night);
+        occlusion *= mix(1.0, mix(0.78, 1.0, up), crown_night);
 
         vec3 leaf_lin = srgb_to_linear(leafColor);
-        // 半球补光：顶面冷月青、侧面中性、底面被客栈与灯笼的暖反弹照亮；外缘更亮（透光感）。
-        vec3 sky_fill = mix(vec3(0.050, 0.060, 0.072), vec3(0.060, 0.105, 0.150), up);
-        float fill_k = (0.55 + 0.45*outer) * (0.70 + 0.60*clump);
-        night_emission += leaf_lin * sky_fill * fill_k;
+        // 冷色天光补光：只托住暗部不死黑，顶面与外缘略多（叶缘透光的感觉）。
+        vec3 sky_fill = mix(vec3(0.020, 0.028, 0.040), vec3(0.030, 0.055, 0.085), up);
+        night_emission += srgb_to_linear(moon_leaf) * sky_fill * (0.6 + 0.4*outer) * (0.65 + 0.70*clump);
 
-        // 暖光下染：树干周边、叶冠底面，越高越冷，用平滑噪声断开。
-        float under = smoothstep(0.35, -0.85, n.y);
-        float near_inn = exp(-max(radial - 6.0, 0.0) / 12.0);
-        float low = exp(-max(q.y - 29.5, 0.0) / 5.0);
-        float warm = (0.25 + 0.75*under) * near_inn * low * (0.55 + 0.45*clump);
-        night_emission += leaf_lin * vec3(1.0, 0.55, 0.22) * 0.55 * warm;
+        // 暖光下染：灯火色，越靠下越浓。
+        night_emission += leaf_lin * vec3(1.0, 0.52, 0.20) * 0.50 * warm;
 
-        // 金叶保留温润的琥珀底色，随团块起伏，越往下越亮（被灯照）。
+        // 金叶：只在暖区与叶底保留琥珀余晖，冷区只剩很弱的底色，随团块起伏。
         float gold = step(31.5, voxel_palette_index(COLOR));
         float breath = .97 + .03*sin(TIME*.55 + VERTEX.z*.09);
-        night_emission += leaf_lin * vec3(.22,.13,.035) * gold * breath * (0.45 + 0.55*clump) * (0.55 + 0.45*(1.0-up));
+        night_emission += leaf_lin * vec3(.20,.11,.03) * gold * breath * (0.35 + 0.65*clump) * (0.15 + 0.85*max(warm, 0.35*(1.0-up)));
         night_emission *= crown_night;
     }
     ALBEDO = srgb_to_linear(leafColor * facing_tint) * daynight_tint * night_albedo;

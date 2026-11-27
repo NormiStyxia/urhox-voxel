@@ -35,6 +35,9 @@ uniform vec4 room_wick_1 = vec4(0.0);
 uniform vec4 room_wick_2 = vec4(0.0);
 uniform vec4 room_wick_3 = vec4(0.0);
 uniform vec3 room_flux = vec3(0.0);
+// 神木夜间灯火反弹（x,y,z = 岛原点，w = 夜间强度；0 = 关闭，其它岛不受影响）：
+// 模拟满楼灯笼照到木构后的漫反射，暗部是暖褐与冷蓝天光，而不是死黑。
+uniform vec4 inn_bounce = vec4(0.0);
 // XYZ: world-space cross-section centre; W=1 only on private near-joint materials.
 uniform vec4 wood_center = vec4(0.0);
 // 可破坏体积被准星选中时的外轮廓光（碎时 = 红）
@@ -604,6 +607,18 @@ void fragment() {
     // Dry limestone has no polish: halve the dielectric highlight on dressed stone.
     SPECULAR = dressed ? pbr.b*0.55 : pbr.b;
     EMISSION = srgb_to_linear(emi.rgb) * emiK * 16.0;
+    if (inn_bounce.w > 0.0) {
+        // 暖：离树干越近、越靠客栈楼层（y 14..32）越浓；朝下与侧面接到灯火更多（檐底、梁底、栈道底）。
+        // 冷：朝上的面接一层月下天光。两者都乘反照率，只提亮暗部的「颜色」，不会把木头刷成平涂。
+        vec3 qb = VERTEX - inn_bounce.xyz;
+        float rb = length(qb.xz);
+        float nearB = exp(-max(rb - 8.0, 0.0) / 14.0);
+        float band = smoothstep(4.0, 12.0, qb.y) * (1.0 - smoothstep(34.0, 46.0, qb.y));
+        float faceWarm = 0.55 + 0.45 * smoothstep(0.3, -0.9, n.y);
+        vec3 warmB = vec3(1.0, 0.50, 0.20) * 0.30 * nearB * band * faceWarm;
+        vec3 coolB = vec3(0.10, 0.16, 0.26) * 0.22 * (0.35 + 0.65 * max(n.y, 0.0));
+        EMISSION += ALBEDO * (warmB + coolB) * inn_bounce.w;
+    }
     vec4 charred = ruins_scorch(VERTEX, NORMAL);
     if (charred.a > 0.0) {
         ALBEDO = mix(ALBEDO, vec3(0.026, 0.011, 0.014), charred.a * 0.91);
