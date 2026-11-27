@@ -394,24 +394,23 @@ local function streamSurface(ctx,scene)
     node.position=o
     local g=node:CreateComponent("CustomGeometry")
     g:BeginGeometry(0,TRIANGLE_LIST)
-    local function quad(a,b,c,d,fall,foam)
-        local n=fall and Vector3(0,0,-1) or Vector3.UP
-        for _,v in ipairs({a,b,c,a,c,d}) do
-            local _,_,bank=waterCourse(v.x,min(v.z,8))
-            local edge=clamp((bank-.66)/.39)
-            -- 落水用"离唇口的垂直米数"做 UV，落差写进 B 通道（1/12 米），
-            -- 着色器才知道泡沫带和末端化雾该落在哪里。
-            local drop=fall and clamp((a.y-v.y)/12,0,1) or 0
+    -- 体素水：每个半米水格是一块平顶，落水是半米厚的水柱（正面+露出的侧面）。
+    -- 顶点色 R=落水，G=泡沫量（整格同值，块状），B=落水总长/16 米；
+    -- UV 水面为岛内 XZ 米数，落水为（横向米数，离唇口下落米数）。
+    local function face(a,b,c,d,n,fall,foam,len,ua,ub)
+        local verts,us={a,b,c,a,c,d},{ua,ub,ub,ua,ub,ua}
+        for idx,v in ipairs(verts) do
             g:DefineVertex(v); g:DefineNormal(n)
-            g:DefineColor(Color(fall and 1 or 0,foam and .74 or .58*edge,drop,1))
-            g:DefineTexCoord(Vector2(v.x,fall and (a.y-v.y) or v.z))
+            g:DefineColor(Color(fall and 1 or 0,foam,len/16,1))
+            if fall then g:DefineTexCoord(Vector2(us[idx],a.y-v.y))
+            else g:DefineTexCoord(Vector2(v.x,v.z)) end
         end
     end
-    local longX,longZ,longN,lowest=0,0,0,math.huge
-    local fallN,fallX0,fallX1,fallZ0,fallZ1,fallTop,fallBot=0,math.huge,-math.huge,math.huge,-math.huge,0,0
-    -- 先按 z 收拢崖口的落水格，落完再整排补满，避免水帘被地形的干格切成几根白条。
-    ---@type table<number, {x0: number, x1: number, h: number, low: number}>
-    local lipRows={}
+    local function levelAt(x,z)
+        local _,lv=surface(x+.25,z+.25)
+        return lv
+    end
+    local cells,lips={},{}
     for _,c in ipairs(ctx.chunks) do
         if c.shader=="HomeSpring" then
             local v=c.volume
@@ -419,69 +418,93 @@ local function streamSurface(ctx,scene)
             local grid=v:GetGrid()
             for k=0,c.nz-1 do checkpoint(); for i=0,c.nx-1 do
                 local x,z=pos.x-o.x+i*.5,pos.z-o.z+k*.5
-                local _,level=surface(x+.25,z+.25)
+                local level=levelAt(x,z)
                 if level then
                     local j=floor((level+o.y-pos.y)*2)-1
                     if j>=0 and j<c.ny and grid:IsSolid(i,j,k) then
-                        local bed,lower=surface(x+.25,z-.25)
-                        -- 邻格没水（干河床）也要落：旧判定只认"邻格无地形"，
-                        -- 结果崖口隔一格才有一片水，远看是几根分开的白条。
-                        local lip=(not bed) or (not lower) or (lower<level)
-                        local h=level-.055
-                        quad(Vector3(x,h,z),Vector3(x,h,z+.5),Vector3(x+.5,h,z+.5),Vector3(x+.5,h,z),false,lip)
-                        if lip then
-                            -- 邻格是干河床时 lower 为 nil，必须整体判空，否则 nil 参与算术后整段水都不生成。
-                            local low=(bed and lower) and (lower-.055) or -10.6
-                            local row=lipRows[z]
-                            if row then
-                                row.x0=math.min(row.x0,x); row.x1=math.max(row.x1,x+.5)
-                                row.h=math.max(row.h,h); row.low=math.min(row.low,low)
-                            else
-                                lipRows[z]={x0=x,x1=x+.5,h=h,low=low}
-                            end
-                            if not bed then
-                                longX,longZ,longN=longX+x+.25,longZ+z,longN+1
-                                lowest=math.min(lowest,low)
-                            end
-                        end
+                        cells[#cells+1]={x=x,z=z,level=level}
+                        lips[x..","..z]=level
                     end
                 end
             end end
         end
     end
-    -- 整排补满：每一排落水从 x0 连续铺到 x1（0.5 m 一段、共享边），
-    -- 不再按"有水格的格子"逐格出片，水帘才是一整片而不是几根白条。
-    local rowKeys={}
-    for rz in pairs(lipRows) do rowKeys[#rowKeys+1]=rz end
-    table.sort(rowKeys)
-    for _,rz in ipairs(rowKeys) do
-        local row=lipRows[rz]
-        local cur=row.x0
-        while cur<row.x1-1e-4 do
-            local nx=math.min(cur+.5,row.x1)
-            quad(Vector3(cur,row.h,rz-.25),Vector3(nx,row.h,rz-.25),
-                Vector3(nx,row.low,rz-1.35),Vector3(cur,row.low,rz-1.35),true,true)
-            fallN=fallN+1
-            fallX0=math.min(fallX0,cur); fallX1=math.max(fallX1,nx)
-            fallZ0=math.min(fallZ0,rz); fallZ1=math.max(fallZ1,rz)
-            fallTop=math.max(fallTop,row.h); fallBot=math.min(fallBot,row.low)
-            cur=nx
+    local function wet(x,z) return lips[x..","..z] end
+    local surfaceN,stepN,edgeN=0,0,0
+    local longX,longZ,longN,lowest=0,0,0,math.huge
+    local lipX,lipY=0,0
+    for _,c in ipairs(cells) do
+        local x,z,level=c.x,c.z,c.level
+        local h=level-.055
+        -- 岸边泛白：离岸 1/4 河宽内起泡；台阶下游 1.5 米翻白，上游唇口半米起泡。
+        local _,_,bank=waterCourse(x+.25,min(z+.25,8))
+        local foam=clamp((bank-.62)/.38)*.75
+        for d=.5,1.5,.5 do
+            local up=levelAt(x,z+d)
+            if up and up>level then foam=max(foam,.95-.22*(d-.5)) end
+        end
+        local below=wet(x,z-.5)
+        local bed=surface(x+.25,z-.25)
+        if bed and below and below<level then foam=max(foam,.45) end
+        face(Vector3(x,h,z),Vector3(x,h,z+.5),Vector3(x+.5,h,z+.5),Vector3(x+.5,h,z),Vector3.UP,false,foam,0)
+        surfaceN=surfaceN+1
+        -- 横向相邻水格更低时补侧面，水面不会悬空出缝。
+        for _,sx in ipairs({-.5,.5}) do
+            local nb=wet(x+sx,z)
+            if nb and nb<level then
+                local fx=sx<0 and x or x+.5
+                local nl=nb-.055
+                face(Vector3(fx,h,z),Vector3(fx,h,z+.5),Vector3(fx,nl,z+.5),Vector3(fx,nl,z),
+                    Vector3(sx<0 and -1 or 1,0,0),true,.9,h-nl,z,z+.5)
+            end
+        end
+        if not bed then
+            -- 出岛：半米厚的水柱直落 10 米，末端在着色器里碎成水块消散。
+            local low=-10.6
+            local len=h-low
+            local zf=z-.5
+            face(Vector3(x,h,zf),Vector3(x+.5,h,zf),Vector3(x+.5,low,zf),Vector3(x,low,zf),
+                Vector3(0,0,-1),true,0,len,x,x+.5)
+            -- 唇口顶面：水从格子前沿翻出去的半米
+            face(Vector3(x,h,zf),Vector3(x,h,z),Vector3(x+.5,h,z),Vector3(x+.5,h,zf),Vector3.UP,false,.85,0)
+            for _,sx in ipairs({-.5,.5}) do
+                local nbBed=surface(x+sx+.25,z-.25)
+                local nbWet=wet(x+sx,z)
+                if not (nbWet and not nbBed) then
+                    local fx=sx<0 and x or x+.5
+                    face(Vector3(fx,h,z),Vector3(fx,h,zf),Vector3(fx,low,zf),Vector3(fx,low,z),
+                        Vector3(sx<0 and -1 or 1,0,0),true,0,len,x+(sx<0 and -.5 or 1),x+(sx<0 and 0 or .5))
+                end
+            end
+            edgeN=edgeN+1
+            longX,longZ,longN=longX+x+.25,longZ+zf,longN+1
+            lowest=min(lowest,low)
+            lipX,lipY=lipX+x+.25,lipY+h
+        elseif below and below<level then
+            -- 河道台阶：贴着台阶前沿的竖直水面，整面翻白
+            local nl=below-.055
+            face(Vector3(x,h,z),Vector3(x+.5,h,z),Vector3(x+.5,nl,z),Vector3(x,nl,z),
+                Vector3(0,0,-1),true,.9,h-nl,x,x+.5)
+            stepN=stepN+1
         end
     end
     g:Commit(); g.castShadows=false; g.viewMask=0x10000000
-    print(string.format("TreeWater: falls=%d rows=%d x=[%.1f,%.1f] z=[%.1f,%.1f] y=[%.1f,%.1f] longN=%d",
-        fallN,#rowKeys,fallX0,fallX1,fallZ0,fallZ1,fallBot,fallTop,longN))
-    -- 出岛落水的白雾与水滴：和家园用同一套粒子，挂在同一节点下随场景回收。
-    if longN>0 then
-        local cascade=rawget(_G,'CascadeParticle')
-        local splash=cache:GetResource('CascadeParticleSystem','Effects/Water/WaterfallSplash.effect')
-        if cascade and splash and cascade.SpawnEmitterAttached then
-            cascade.SpawnEmitterAttached(splash,node,
-                Vector3(longX/longN,lowest+.15,longZ/longN-.35),Quaternion(),Vector3.ONE,false)
+    print(string.format("TreeWater: surface=%d steps=%d edge=%d",surfaceN,stepN,edgeN))
+    -- 出岛水柱：唇口一层水花，下半段散成白雾与水滴。
+    local cascade=rawget(_G,'CascadeParticle')
+    if longN>0 and cascade and cascade.SpawnEmitterAttached then
+        local cx,cz=longX/longN,longZ/longN
+        local mist=cache:GetResource('CascadeParticleSystem','Effects/Water/WaterfallSplash.effect')
+        if mist then
+            cascade.SpawnEmitterAttached(mist,node,Vector3(cx,lowest+3.2,cz-.3),Quaternion(),Vector3.ONE,false)
+        end
+        local lipFx=cache:GetResource('CascadeParticleSystem','Effects/Water/WaterfallLip.effect')
+        if lipFx then
+            cascade.SpawnEmitterAttached(lipFx,node,Vector3(lipX/longN,lipY/longN+.02,cz+.1),Quaternion(),Vector3.ONE,false)
         end
     end
-    local mat=surfaceFor(ctx,"cascade_sheet",.5)
-    mat:SetShaderParameter("stream_frame",Variant(Vector4(o.x,o.y,o.z,2)))
+    local mat=Material:new()
+    assert(mat:SetSurfaceShader("Shaders/BLGL/TreeStream.shader"),"TreeIsland surface: TreeStream")
     g:SetMaterial(mat)
     ctx.water={spring=mat,x=o.x,z=o.z,base=o.y,planarReflectionEnabled=true,
         centreX=0,centreZ=-20,level=0,
