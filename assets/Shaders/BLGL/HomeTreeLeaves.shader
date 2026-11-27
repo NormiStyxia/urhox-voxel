@@ -79,7 +79,9 @@ void fragment() {
 
         // 月下冷色：降饱和后偏青，明度随团块与深度起伏；暖区保留原色。
         float luma = dot(leafColor, vec3(0.2126, 0.7152, 0.0722));
-        vec3 moon_leaf = mix(vec3(luma), leafColor, 0.55) * vec3(0.80, 0.92, 1.10);
+        // 金叶高明度高饱和，月下更容易「整片亮黄」：冷区额外降饱和、压明度，让它和绿冠一起退进夜色。
+        float goldTone = step(31.5, voxel_palette_index(COLOR));
+        vec3 moon_leaf = mix(vec3(luma), leafColor, mix(0.55, 0.40, goldTone)) * vec3(0.80, 0.92, 1.10) * mix(1.0, 0.82, goldTone);
         vec3 tone = mix(moon_leaf / max(leafColor, vec3(0.02)), vec3(1.0), warm);
         night_albedo = mix(vec3(1.0), tone * (0.50 + 0.55*depth), crown_night);
         occlusion *= mix(1.0, mix(0.78, 1.0, up), crown_night);

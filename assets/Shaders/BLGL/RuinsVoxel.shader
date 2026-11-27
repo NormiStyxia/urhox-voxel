@@ -618,7 +618,7 @@ void fragment() {
         // 上层楼阁与叶冠下的平台：琥珀灯与挂灯的余晖，比客房楼弱一半。
         float upperBand = smoothstep(22.0, 28.0, qb.y) * (1.0 - smoothstep(38.0, 46.0, qb.y));
         float faceWarm = 0.45 + 0.55 * smoothstep(0.3, -0.9, n.y);
-        float warmK = nearB * band + 0.45 * exp(-max(rb - 9.0, 0.0) / 12.0) * upperBand;
+        float warmK = nearB * band + 0.70 * exp(-max(rb - 9.0, 0.0) / 12.0) * upperBand;
         vec3 warmB = vec3(1.0, 0.48, 0.18) * 0.13 * warmK * faceWarm;
         float sideCool = 1.0 - abs(n.y);
         vec3 coolB = vec3(0.09, 0.14, 0.24) * (0.30 * max(n.y, 0.0) + 0.16 * sideCool + 0.07);
