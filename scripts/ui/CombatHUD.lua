@@ -235,9 +235,9 @@ function H.Render(vg,w,h,s,objective)
         if bw<300*k then bw=math.min(520*k,w-s.left-s.right-160*k);by=(objective.statusBottom or 0)+(isTouch and 30 or 36)*k end
         local name=boss.config and boss.config.name or boss.name or '石甲兽'
         local half=bw*.5*intro
-        Kit.Band(vg,cx,by-26*k,half+60*k,44*k,.45*intro)
+        Kit.Band(vg,cx,by-42*k,half+60*k,62*k,.55*intro)
         Kit.Text(vg,name,cx,by-15*k,(isTouch and 15 or 18)*k,K.ivory,NVG_ALIGN_CENTER,intro,'serif',2,3*k)
-        Kit.Text(vg,'RUIN GUARDIAN',cx,by-29*k,7.5*k,K.gold,NVG_ALIGN_CENTER,.8*intro,'latin',0,2.5*k)
+        Kit.Text(vg,'RUIN GUARDIAN',cx,by-32*k,9*k,K.gold,NVG_ALIGN_CENTER,.9*intro,'latin',1,2.5*k)
         local nameHalf=Kit.TextWidth(vg,name,(isTouch and 15 or 18)*k,'serif',3*k)*.5
         Kit.Ornament(vg,cx,by-15*k,nameHalf+70*k*intro,.85*intro,K.gold,nameHalf+10*k)
         local barH=9*k
@@ -245,8 +245,8 @@ function H.Render(vg,w,h,s,objective)
         local trail=(trails[boss] and trails[boss].shown or boss.hp)/boss.maxHP
         Kit.SlantBar(vg,x0,by,half*2,barH,boss.hp/boss.maxHP,trail,K.boss,K.bossDeep,intro,0)
         -- 端头菱形
-        Kit.Gem(vg,x0-6*k,by+barH*.5,5*k,K.boss,intro)
-        Kit.Gem(vg,x0+half*2+6*k,by+barH*.5,5*k,K.boss,intro)
+        Kit.Gem(vg,x0-7*k,by+barH*.5,4.5*k,K.boss,intro)
+        Kit.Gem(vg,x0+half*2+7*k,by+barH*.5,4.5*k,K.boss,intro)
         -- 25% 分段
         nvgBeginPath(vg)
         for i=1,3 do local sx=x0+half*2*i/4;nvgMoveTo(vg,sx,by+1);nvgLineTo(vg,sx,by+barH-1) end
@@ -254,7 +254,7 @@ function H.Render(vg,w,h,s,objective)
         local pr=(boss.poise or 0)/(boss.maxPoise or 100)
         Kit.SlantBar(vg,x0+half*.25,by+barH+4*k,half*1.5,3.5*k,pr,nil,K.poise,K.poiseDeep,.95*intro,0)
         local pct=string.format('%d%%',math.max(0,math.ceil(boss.hp/boss.maxHP*100)))
-        Kit.Text(vg,pct,x0+half*2+16*k,by+barH*.5,10*k,K.ivory,NVG_ALIGN_LEFT,.9*intro,'latin',1)
+        Kit.Text(vg,pct,x0+half*2+18*k,by+barH*.5+1,10.5*k,K.ivory,NVG_ALIGN_LEFT,.95*intro,'latin',1.5)
         break
     end end
     local partNotice=moves.partNotice --[[@as {part:string,untilTime:number}|nil]]

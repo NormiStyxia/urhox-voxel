@@ -36,8 +36,8 @@ end
 function K.Finish(vg) Draw.Finish(vg) end
 --- PC 以 1280×720 为 1，按短边等比；触屏以 844×390 为 1。
 function K.Scale(w,h,touch)
-    if touch then return math.max(.9,math.min(1.25,math.min(w/844,h/390))) end
-    return math.max(.75,math.min(1.4,math.min(w/1280,h/720)))
+    if touch then return math.max(.95,math.min(1.3,math.min(w/844,h/390))) end
+    return math.max(.9,math.min(1.6,math.min(w/1280,h/720)*1.18))
 end
 
 -- ---------------------------------------------------------------- 字体
@@ -338,7 +338,8 @@ K.IsKey=IsKey
 --- 把紧贴中文的键名（左键碎时 / 按E冻结）拆出空格，便于渲染成键帽。
 function K.SpaceKeys(text)
     if not text or text=='' then return '' end
-    text=text:gsub('([左右中]键)',' %1 ')
+    -- 注意：Lua 模式的 [] 是字节集，中文要逐个替换。
+    text=text:gsub('左键',' 左键 '):gsub('右键',' 右键 '):gsub('中键',' 中键 ')
     return (text:gsub('%s+',' '):gsub('^ ',''):gsub(' $',''))
 end
 --- 把「点击画面锁定鼠标 · Esc 释放 · M 地图」这类提示拆成文字段与键帽段（按空白分词，
@@ -395,6 +396,8 @@ end
 --- 按真实字宽断行（逐字累加，CJK 友好；显式 \n 保留）。结果按参数缓存。
 local wrapCache={}
 local wrapCount=0
+local NO_START={}
+for _,c in utf8.codes('，。、：；！？」』】）》〉…—·,.;:!?)%') do NO_START[utf8.char(c)]=true end
 function K.Wrap(vg,text,size,family,maxW)
     text=text or ''
     local key=text..'\0'..size..(family or 'sans')..'\0'..math.floor(maxW)
@@ -409,7 +412,12 @@ function K.Wrap(vg,text,size,family,maxW)
             local ch=utf8.char(code)
             local cw=K.TextWidth(vg,ch,size,family)
             if line~='' and lineW+cw>maxW then
-                r[#r+1]=line;line,lineW=ch,cw
+                -- 避头：收尾标点不放行首，把上一字一起带到下一行（标点允许略超宽）。
+                if NO_START[ch] then
+                    line,lineW=line..ch,lineW+cw
+                else
+                    r[#r+1]=line;line,lineW=ch,cw
+                end
             else line,lineW=line..ch,lineW+cw end
         end
         r[#r+1]=line

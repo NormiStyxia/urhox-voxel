@@ -40,6 +40,10 @@ local function Status(vg,S,x,y,k,touch)
     local hurt=math.max(0,1-(now-anim.hurtAt)/.45)
     local shake=hurt>0 and math.sin(now*70)*2.2*hurt or 0
     cx=cx+shake
+    local bx=cx+r+10*k
+    local bw=math.floor((touch and 150 or 190)*k)
+    -- 状态底板：左实右虚的暗色渐变，保证亮天空下的可读性
+    K.Scrim(vg,cx,cy-r-2,bw+r+70*k,(r+2)*2+4,.58)
     -- 头像：外环时钟刻度 + 宝石
     K.Glow(vg,cx,cy,r*1.7,C.ink,.5)
     K.Circle(vg,cx,cy,r+3,C.ink,.75)
@@ -57,8 +61,6 @@ local function Status(vg,S,x,y,k,touch)
     nvgStrokeColor(vg,K.Color(C.gold,.8));nvgStrokeWidth(vg,1);nvgStroke(vg)
     K.Gem(vg,cx,cy+r+5,3.2*k,C.freeze,1)
     -- 名字 + 数值
-    local bx=cx+r+10*k
-    local bw=math.floor((touch and 150 or 190)*k)
     local nameY=cy-r*.42
     K.Text(vg,'诺米',bx+2,nameY,13*k,C.ivory,NVG_ALIGN_LEFT,1,'serif',1.5)
     local nameW=K.TextWidth(vg,'诺米',13*k,'serif')
@@ -121,7 +123,7 @@ local function Objective(vg,S,x,y,maxW,k,touch)
     local lineH=subSize*1.5
     local h=siteSize*1.6+#titleLines*titleSize*1.35+#lines*lineH+10*k
     local bx=x+slide
-    K.Scrim(vg,bx,y-4*k,maxW+40*k,h+8*k,.55*a)
+    K.Scrim(vg,bx,y-6*k,maxW+60*k,h+12*k,.72*a)
     -- 金色竖线 + 菱形
     nvgBeginPath(vg);nvgRect(vg,bx,y,1.5,h)
     nvgFillColor(vg,K.Color(C.gold,.8*a));nvgFill(vg)
@@ -209,7 +211,7 @@ local function SkillBar(vg,S,w,h,s,k)
         local kw=K.Keycap(vg,b.key,0,0,kh,1,nil,true)
         local ky=cy+rr+12*k
         K.Keycap(vg,b.key,cx-kw*.5,ky,kh,.95,b.main and C.gold or nil)
-        K.Text(vg,b.label,cx,cy-rr-9*k,10*k,b.main and C.goldHi or C.muted,NVG_ALIGN_CENTER,.9,'sans',1.5)
+        K.Text(vg,b.label,cx,cy-rr-(b.main and 13 or 9)*k,10*k,b.main and C.goldHi or C.muted,NVG_ALIGN_CENTER,.95,'sans',2)
     end
     return cy-r*1.12-22*k
 end
@@ -221,13 +223,13 @@ local function Crosshair(vg,w,h,S)
     local aimed=combat and CombatHUD.Aimed() or S.targetGold
     local col=aimed and C.goldHi or C.ivory
     local gap=combat and (CombatHUD.CrossGap()+3) or 7
-    local len=6
+    local len=7
     -- 暗描边
     nvgBeginPath(vg)
     nvgMoveTo(vg,x,y-gap);nvgLineTo(vg,x,y-gap-len);nvgMoveTo(vg,x,y+gap);nvgLineTo(vg,x,y+gap+len)
     nvgMoveTo(vg,x-gap,y);nvgLineTo(vg,x-gap-len,y);nvgMoveTo(vg,x+gap,y);nvgLineTo(vg,x+gap+len,y)
-    nvgStrokeColor(vg,K.Color(C.ink,.55));nvgStrokeWidth(vg,3.2);nvgStroke(vg)
-    nvgStrokeColor(vg,K.Color(col,.95));nvgStrokeWidth(vg,1.4);nvgStroke(vg)
+    nvgStrokeColor(vg,K.Color(C.ink,.7));nvgStrokeWidth(vg,3.6);nvgStroke(vg)
+    nvgStrokeColor(vg,K.Color(col,1));nvgStrokeWidth(vg,1.8);nvgStroke(vg)
     K.Circle(vg,x,y,2.2,C.ink,.55);K.Circle(vg,x,y,1.2,col,1)
     if aimed then
         -- 选中：四角括号外扩
@@ -340,17 +342,17 @@ function L.Render(vg,S)
         S.layout.clockLeft=rx-cw
     end
     if S.crossVisible and not selecting then Crosshair(vg,w,h,S) end
-    local hintY=h*.5+70*k
+    local hintY=h-s.bottom-150*k
     if not selecting and not preview and not touch then
         local barTop=SkillBar(vg,S,w,h,s,k)
-        hintY=math.min(hintY,barTop-40*k)
+        hintY=barTop-38*k
     end
     if not selecting and not preview then
         local shown=S.hint
         if touch then
             HintBar(vg,shown,w*.5,s.top+(CombatHUD.HasBoss() and 92 or 46)*k,k,true,1)
         else
-            HintBar(vg,shown,w*.5,math.max(h*.5+56*k,hintY),k,false,1)
+            HintBar(vg,shown,w*.5,hintY,k,false,1)
         end
         Banner(vg,S.message,anim.messageAt,anim.hideAt,w,touch and h*.2 or h*.2,k,touch)
     end

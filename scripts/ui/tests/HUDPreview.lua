@@ -1,6 +1,18 @@
 -- HUD 快速预览入口（不跑玩法）：以实机截图作背景，依次摆出关卡 HUD 的各状态并截图。
 -- 运行：UrhoXRuntime ui/tests/HUDPreview.lua -tapcode_dir=<项目根> -hud-bg=<目录> -hud-out=<前缀> [-hud-touch=1]
 -- 背景目录需含 bg.png（从 screenshots/hud 复制），用 AddResourceDir 挂载，不进构建包。
+-- -hud-dpr=2：用代理 graphics 模拟手机像素比（物理分辨率不变，逻辑尺寸 = 物理 / DPR）。
+for _,a in ipairs(GetArguments()) do
+    local d=tonumber(a:match('^%-hud%-dpr=([%d%.]+)$') or '')
+    if d then
+        local real=graphics
+        graphics=setmetatable({GetDPR=function() return d end},{__index=function(_,key)
+            local value=real[key]
+            if type(value)=='function' then return function(_,...) return value(real,...) end end
+            return value
+        end})
+    end
+end
 local HUD=require('ruins.RuinsHUD')
 local CombatHUD=require('ui.CombatHUD')
 local CombatState=require('combat.CombatState')
