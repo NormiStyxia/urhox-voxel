@@ -7,6 +7,18 @@ for _, a in ipairs(GetArguments()) do
     local o = a:match("^%-hud%-out=(.+)$"); if o then out = o end
     if a == "-hud-touch=1" then touch = true end
 end
+-- 仓库当前的 ui/LongnuPanel.lua 引用了尚未入库的 ui.HudVisibility；仅在截图测试里注入替身，
+-- 不改协作者的文件。模块入库后这里自动让位。
+if not package.loaded["ui.HudVisibility"] then
+    local ok = pcall(require, "ui.HudVisibility")
+    if not ok then
+        package.loaded["ui.HudVisibility"] = {
+            ForgeHidden = function() return rawget(_G, "FORGE_HUD_HIDDEN") == true end,
+            CompanionOwnsHUD = function() return false end,
+        }
+        print("HUDShots: ui.HudVisibility missing, test stub installed")
+    end
+end
 local HUD = require("ruins.RuinsHUD")
 local CombatHUD = require("ui.CombatHUD")
 local CombatState = require("combat.CombatState")
