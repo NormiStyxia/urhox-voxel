@@ -177,6 +177,8 @@ function world:CreateVolume(nx,ny,nz,s,pos,rot)
     local v={grid=g,cellSize=s,pos=pos,rot=rot,drawable=drawable,node={position=pos,GetComponents=function(_,kind)
         return kind=="StaticModel" and {drawable} or {}
     end}}
+    local id=self.allocations
+    function v:GetVolumeId() return id end
     function v:SetCollisionBox(size,offset,rot) self.box=size; self.orientation=rot end
     function v:GetGrid() return g end
     function v:GetNode() return self.node end
@@ -193,7 +195,26 @@ function surfaces.BuildSash(b,parent,name,mat)
     return buildSash(b,parent,name,mat)
 end
 local Island=require("ruins.TreeIsland")
-local ctx=Island.Build(world,sceneNode())
+-- Exercise the same geometry/physics assertions on either public entry point.
+-- Set TreeIslandStepped=true in an isolated VM to replay the frame scheduler.
+local function buildIsland()
+    if not TreeIslandStepped then return Island.Build(world,sceneNode()) end
+    Time={GetSystemTime=function() return 0 end} -- deterministic checkpoint budget
+    local job=Island.BeginBuild(world,sceneNode())
+    local frames=0
+    while true do
+        local done,err,result=job:Step()
+        assert(not err,err)
+        frames=frames+1
+        if done then
+            assert(frames>1 and result.buildIds==nil)
+            print(('PASS staged island build in %d checkpoint slices'):format(frames))
+            return result
+        end
+        assert(not result and frames<100000,'unexpected partial island or exhausted step budget')
+    end
+end
+local ctx=buildIsland()
 assert(meshes.TreeSpiralTreads.vertices>160*4*6 and meshes.TreeSpiralTreads.material.params.tree_surface)
 assert(meshes.TreeSpring.vertices>0 and meshes.TreeSpring.viewMask==0x10000000 and meshes.TreeSpring.material==ctx.water.spring and not ctx.water.spring.params.stream_frame)
 local chunks=ctx.chunks
