@@ -207,6 +207,41 @@ end
 local Motes = {}
 Motes.__index = Motes
 
+-- 临时调试：_G.FXTRACE 打开后按池统计生成次数与起始颜色，供验证脚本 FXTOP/FXBOT 调用。
+local trace = {}
+---@type { n: integer, cols: table<string, integer> }[]
+---@param name string
+---@param p VoxelFXMoteItem
+function M.TraceSpawn(name, p)
+    local t = trace[name]
+    if t == nil then
+        t = { n = 0, cols = {} }
+        trace[name] = t
+    end
+    t.n = t.n + 1
+    local c = p.colors and p.colors[1]
+    if c ~= nil then
+        local k = string.format('%.2f/%.2f/%.2f', c.r, c.g, c.b)
+        t.cols[k] = (t.cols[k] or 0) + 1
+    end
+end
+
+---@param tag string
+function M.TraceDump(tag)
+    local names = {}
+    for k in pairs(trace) do names[#names + 1] = k end
+    table.sort(names)
+    print('FXTRACE ' .. tag)
+    for _, k in ipairs(names) do
+        local t = trace[k]
+        local list = {}
+        for c, n in pairs(t.cols) do list[#list + 1] = string.format('%s=%d', c, n) end
+        table.sort(list)
+        print(string.format('FXTRACE %-24s n=%d %s', k, t.n, table.concat(list, ' ')))
+        trace[k] = nil
+    end
+end
+
 ---@param parent Node
 function M.Motes(parent, name, n, kind, additive)
     local self = setmetatable({}, Motes)
@@ -220,6 +255,7 @@ function M.Motes(parent, name, n, kind, additive)
     for i = 0, n - 1 do bb:GetBillboard(i).enabled = false end
     bb:Commit()
     self.node, self.bb, self.n, self.list, self.free = node, bb, n, {}, {}
+    self.name = name
     for i = n, 1, -1 do self.free[#self.free + 1] = i - 1 end
     return self
 end
@@ -240,6 +276,7 @@ function M.WorldMotes(parent, name, n, kind, additive, camera)
     self.geometry, self.node, self.camera = geometry, node, camera
     self.deferDraw = camera ~= nil
     self.n, self.list, self.free = n, {}, {}
+    self.name = name
     for i = n, 1, -1 do self.free[#self.free + 1] = i - 1 end
     print("VoxelFX: " .. name .. " uses world-space quads, capacity=" .. n)
     return self
@@ -279,6 +316,7 @@ function Motes:Spawn(p)
     local idx = table.remove(self.free)
     if idx == nil then return nil end
     p.idx, p.age = idx, 0.0
+    if _G.FXTRACE and self.name ~= nil then M.TraceSpawn(self.name, p) end
     p.vel = p.vel or Vector3(0, 0, 0)
     p.size = p.size or 0.1
     self.list[#self.list + 1] = p
