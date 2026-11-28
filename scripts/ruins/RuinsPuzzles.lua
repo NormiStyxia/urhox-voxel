@@ -634,6 +634,7 @@ local GATE_RESCAN_DT = 1.0 -- 无伤害时低频复查，兼容手改 grid 与�
 local GATE_HEIGHTS, GATE_OFFSETS = { 0.4, 1.0, 1.6 }, { -0.5, 0, 0.5 }
 local gateClock, gateNextCheck, gateNextRescan = 0, 0, 0
 local gateDirty = true
+local gateReleased = false
 
 local function InvalidateGate(volume, position)
     if M.steps.gate then return end
@@ -683,12 +684,12 @@ local function Severed(eventType, eventData)
 end
 
 function M.CheckGate()
-    if M.steps.gate or M.gateRubble == nil or gateClock < gateNextCheck then return end
+    if M.steps.gate or (M.gateRubble == nil and not gateReleased) or gateClock < gateNextCheck then return end
     if not gateDirty and gateClock < gateNextRescan then return end
     gateNextCheck = gateClock + GATE_CHECK_DT
     gateNextRescan = gateClock + GATE_RESCAN_DT
     gateDirty = false
-    local now = M.gateRubble:GetSolidCount()
+    local now = M.gateRubble and M.gateRubble:GetSolidCount() or 0
     if now >= M.gateRubbleSolid0 * 0.78 then return end
     -- 保持原低占用率兜底规则，避免已足够破坏后还做九次射线。
     if now < M.gateRubbleSolid0 * 0.45 then
@@ -712,6 +713,7 @@ end
 -- The parent scene owns all other static scenery.
 function M.Stop()
     StructuralSupport.Reset()
+    gateReleased = false
     require("ruins.StairAssist").Unregister("restoredBridge")
     require("ruins.StairAssist").Unregister("towerWall")
     if M.world then
@@ -799,7 +801,9 @@ local function UpdateStairStones(dt)
 end
 
 function M.UpdateStructuralSupport()
-    for _, record in ipairs(StructuralSupport.Update(M.world)) do
+    local record, retired = StructuralSupport.Update(M.world)
+    if record then
+        if retired == M.gateRubble then M.gateRubble, gateReleased = nil, true end
         M.severed[#M.severed + 1] = record
         if #M.severed > 32 then table.remove(M.severed, 1) end
         M.lastSevered = record

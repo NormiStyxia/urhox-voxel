@@ -144,6 +144,7 @@ function Membrane.Build(rig, opts)
     local x0, x1 = math.min(-0.3 * u, B[1] - 2 * s), 7.2 * u
     local z0, z1 = math.min(-2.9 * u, B[3] - 2 * s), 1.2 * u
     for k = math.floor(z0 / s), math.floor(z1 / s) do
+        if opts.checkpoint then opts.checkpoint() end
         local z = k * s
         for i = math.floor(x0 / s), math.floor(x1 / s) do
             local x = i * s
@@ -184,7 +185,8 @@ function Membrane.Build(rig, opts)
     local NZ, PZ = Vector3(0, 0, -1), Vector3(0, 0, 1)
     local rim = spec.PALETTE[spec.PAL.WING_RIM]
     local rimColor = rim and Color(rim[1], rim[2], rim[3], 0)
-    for _, c in ipairs(list) do
+    for index, c in ipairs(list) do
+        if opts.checkpoint and index % 16 == 0 then opts.checkpoint() end
         local i, k, col = c[1], c[2], c[3]
         local left, right = not cells[(i - 1) * 65536 + k], not cells[(i + 1) * 65536 + k]
         local back, front = not cells[i * 65536 + k - 1], not cells[i * 65536 + k + 1]

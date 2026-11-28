@@ -1,6 +1,5 @@
 -- 体素巨龙动画自动检查（validate-test）：固定 1/60s 步长跑完整演示序列
-local T = nil
-local VARIANT = nil -- 型号：nil/"medium" = 中号，"small" / "large"（run_anim_check.sh 第一个参数）
+local scene
 local WING_STATES = { SPREAD_WINGS = true, TAKEOFF = true, FLY = true, GLIDE = true, LAND = true }
 local Ctrl = require("dragon.DragonAnimationController")
 local DT = 1.0 / 60.0
@@ -27,10 +26,13 @@ local function contactPoint(f)
 end
 
 local function setup()
-    if VARIANT ~= nil and VARIANT ~= T.variant then T.SetVariant(VARIANT) end
-    ctrl, rig = T.ctrl, T.rig
-    print("[DragonCheck] variant " .. tostring(T.variant) .. " size " .. tostring(rig.size))
-    T.externalDrive = true
+    scene=Scene()
+    scene:CreateComponent('Octree')
+    local world=scene:CreateComponent('VoxelPhysicsWorld')
+    rig=require('dragon.DragonRig').Build(scene,world,nil,require('dragon.DragonVariants').Get('medium'))
+    ctrl=Ctrl.New(rig,world)
+    ctrl.queryGround=function() return 0 end  -- deterministic flat test surface
+    ctrl:Teleport(Vector3.ZERO,180)
     for name, node in pairs(rig.bones) do
         local pn = rig.parents[name]
         if pn ~= nil and name:sub(1, 2) ~= "wm" then
@@ -145,8 +147,7 @@ local reported = false
 local report
 function DragonCheck_PostUpdate()
     if ctrl == nil then
-        T = DRAGON_TEST
-        if T ~= nil and T.ctrl ~= nil then setup(); print("[DragonCheck] setup ok") end
+        setup()
         return
     end
     for _ = 1, STEPS_PER_FRAME do

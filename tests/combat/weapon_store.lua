@@ -274,38 +274,165 @@ assert(Materials.Count(rig.config.progress,'crystal_ore')==2)
 assert(rig.config.progress.siteClaims['site:court_vein'] and rig.config.progress.trainingClaims.wood_spirit)
 print('weapon_store: materials migration, inventory and source receipts, retry, and forge integration PASS')
 
-local cloudDisk, readCallback, writeCallback, writeCount
+-- Each Store instance can be stopped with outstanding SDK callbacks. Keep
+-- cloud data, local files and callback delivery independently controllable.
+local cloud,reads,writes={},{},{}
 GetPlatform=function() return 'Web' end
 fileSystem.HasPersistentFS=function() return false end
-clientCloud={userId=1001}
-function clientCloud:Get(key,callbacks) assert(key=='weapons_v1');readCallback=callbacks end
-function clientCloud:Set(key,raw,callbacks)
-    assert(key=='weapons_v1' and not writeCallback)
-    writeCount=(writeCount or 0)+1
-    writeCallback=function(fail)
-        writeCallback=nil
-        if fail then callbacks.error() else cloudDisk=raw;callbacks.ok() end
-    end
+clientCloud={userId='A'}
+function clientCloud:Get(key,cb)
+    assert(key=='weapons_v1')
+    reads[#reads+1]={user=self.userId,cb=cb}
+end
+function clientCloud:Set(key,raw,cb)
+    assert(key=='weapons_v1')
+    writes[#writes+1]={user=self.userId,raw=raw,cb=cb}
+end
+local function read()
+    local r=assert(table.remove(reads,1),'expected a cloud read')
+    r.cb.ok({weapons_v1=cloud[r.user]})
+end
+local function write()
+    local w=assert(table.remove(writes,1),'expected a cloud write')
+    cloud[w.user]=w.raw
+    w.cb.ok()
 end
 local boots=0
-local function Ready() boots=boots+1;rig.config=Store.Load() end
-Store.Prepare(Ready);assert(boots==0)
-readCallback.ok({weapons_v1=cjson.encode(rig.config)})
-assert(boots==1 and rig.config.progress.materials.wood_resin==2)
-assert(Store.AddMaterial(rig,'wood_resin',1))
-Store.Update(0);assert(writeCallback and writeCount==1)
-assert(Store.AddMaterial(rig,'wood_resin',1))
-Store.Update(0);assert(writeCount==1,'wait for the previous cloud write')
-writeCallback(true);Store.Update(1);assert(writeCount==1)
-Store.Update(4);assert(writeCount==2);writeCallback(false)
-Store.Stop();disk={}
-Store.Prepare(Ready);readCallback.ok({weapons_v1=cloudDisk})
-assert(boots==2 and rig.config.progress.materials.wood_resin==4,'reload the most recent count')
-assert(rig.config.progress.trainingClaims.wood_spirit and rig.config.progress.siteClaims['site:court_vein'])
-Store.Stop();Store.Prepare(Ready);Store.Update(4.1)
-assert(boots==3)
-readCallback.ok({weapons_v1=cloudDisk});assert(boots==3,'ignore a late cloud baseline')
-assert(Store.AddMaterial(rig,'timber',1));Store.Update(10)
-assert(writeCount==2,'an unconfirmed baseline must not overwrite saved cloud progress')
-Store.Stop()
-print('weapon_store: Web cloud fallback snapshot, sequential retry, reload and safe timeout PASS (SDK double)')
+local function ready() boots=boots+1;rig.config=Store.Load() end
+local function boot()
+    Store.Stop();Store.Prepare(ready);read()
+end
+local function count() return rig.config.progress.materials.timber or 0 end
+local function pickup() assert(Store.AddMaterial(rig,'timber',1)) end
+
+-- The shared legacy file has no account ID. It remains usable for guests.
+local shared=disk['weapons-v1.json']
+local oldCloud=Store.Default()
+oldCloud.progress.materials.timber=6
+cloud.A=cjson.encode(oldCloud)
+boot();assert(count()==6)
+pickup();Store.Update(0);read()
+local failedUpload=table.remove(writes,1)
+failedUpload.cb.error()
+Store.Update(3);assert(#reads==0,'respect retry delay')
+boot();assert(count()==7,'re-entry lost the successfully saved pickup')
+pickup();assert(count()==8)
+Store.Update(0);read();write()
+assert(cjson.decode(cloud.A).progress.materials.timber==8)
+
+-- A later edit made while Set is in flight descends from either outcome.
+-- Simulate server success with the acknowledgement delayed until after boot.
+pickup();Store.Update(0);read()
+local delayed=table.remove(writes,1)
+pickup()
+cloud.A=delayed.raw
+boot();assert(count()==10)
+Store.Update(0);read()
+delayed.cb.ok();delayed.cb.error();failedUpload.cb.timeout()
+Store.Update(0);assert(#writes==1 and #reads==0)
+write()
+assert(cjson.decode(cloud.A).progress.materials.timber==10)
+
+-- A timeout may also mean the write never reached the service. Retry the
+-- newest local state, then ignore duplicate callbacks from the older attempt.
+pickup();Store.Update(0);read()
+local lost=table.remove(writes,1)
+pickup();lost.cb.timeout()
+Store.Update(2);assert(#reads==0)
+Store.Update(2);read()
+lost.cb.ok();Store.Update(0);assert(#reads==0 and #writes==1)
+write();assert(cjson.decode(cloud.A).progress.materials.timber==12)
+
+-- Separate local files simulate another device for the same account.
+-- Its independent cloud commit wins at the next check.
+local firstDevice=disk
+pickup();Store.Stop();disk={}
+boot();pickup();pickup()
+Store.Update(0);read();write()
+local advanced=cloud.A
+Store.Stop();disk=firstDevice
+boot();assert(count()==14 and Store.Load().progress.materials.timber==14)
+Store.Update(0);assert(#reads==0 and #writes==0)
+pickup()
+local newer=Store.Default();newer.progress.materials.timber=42
+cloud.A=cjson.encode(newer)
+Store.Update(0);read()
+assert(#writes==0,'preflight must reject an independently advanced cloud')
+boot();assert(count()==42 and cloud.A~=advanced)
+
+-- Disconnected startup uses the scoped cache. A late Get after the local
+-- deadline cannot overwrite a pickup or call ready twice.
+Store.Stop();Store.Prepare(ready)
+local lateRead=table.remove(reads,1)
+local previousBoots=boots
+Store.Update(5);assert(boots==previousBoots+1 and count()==42)
+pickup()
+lateRead.cb.ok({weapons_v1=advanced})
+assert(boots==previousBoots+1 and count()==43)
+Store.Update(4)
+local getFailed=table.remove(reads,1);getFailed.cb.error()
+Store.Update(3);assert(#reads==0)
+Store.Update(1);read();write()
+assert(cjson.decode(cloud.A).progress.materials.timber==43)
+
+-- A broken cloud value is not an empty slot. Nor may a request from a
+-- stopped account invoke ready or dispatch a Set under the next identity.
+pickup();Store.Update(0)
+local broken=table.remove(reads,1)
+broken.cb.ok({weapons_v1='broken'})
+assert(#writes==0)
+Store.Update(4)
+local previousUser=table.remove(reads,1)
+clientCloud.userId='B'
+previousUser.cb.ok({weapons_v1=cloud.A})
+assert(#writes==0 and not Store.Save(rig.config))
+boot();assert(count()==0,'B must not inherit A or the unowned shared file')
+Store.Update(0);assert(#reads==0 and #writes==0)
+pickup();Store.Update(0);read();write()
+assert(cjson.decode(cloud.B).progress.materials.timber==1)
+clientCloud.userId='A';boot();assert(count()==44)
+Store.Update(0);read();write()
+
+-- A stale service snapshot can be older than the immediate parent. Restart
+-- with a fresh module and repair from the confirmed account journal alone.
+local confirmed=cloud.A
+assert(cjson.decode(advanced).syncRevision>0)
+-- The previous conflict used an unversioned snapshot, so first build a
+-- revision history from that branch.
+local earlier=confirmed
+for i=1,3 do pickup();Store.Update(0);read();write() end
+local latest=cloud.A
+assert(cjson.decode(latest).syncRevision>cjson.decode(earlier).syncRevision+1)
+cloud.A=earlier
+Store.Stop();package.loaded['combat.WeaponStore']=nil
+Store=require('combat.WeaponStore')
+boot();assert(count()==47)
+Store.Update(0);read();write()
+assert(cloud.A==latest,'repair the rolled-back remote from the confirmed local revision')
+
+-- A local publication failure must leave the previous journal recoverable.
+fault='publish';assert(not Store.AddMaterial(rig,'timber',1));fault=''
+boot();assert(count()==47 and #writes==0)
+-- A pending request stopped before the first callback cannot open a new scene.
+Store.Stop();Store.Prepare(ready)
+local abandoned=table.remove(reads,1)
+local bootCount=boots
+Store.Stop();abandoned.cb.ok({weapons_v1=earlier});abandoned.cb.timeout()
+assert(boots==bootCount)
+
+-- Verify both historical signed-in cloud formats and the shared guest file.
+for version=1,2 do
+    clientCloud.userId='legacy-'..version
+    local legacyCloud=Copy(v2);legacyCloud.version=version
+    cloud[clientCloud.userId]=cjson.encode(legacyCloud)
+    boot()
+    assert(rig.config.version==3 and rig.config.active=='bow')
+    assert(rig.config.progress.slots.sword.weapon=='wing' and rig.config.sword.colors.primary==6)
+    pickup();Store.Update(0);read();write()
+    assert(cjson.decode(cloud[clientCloud.userId]).version==3)
+end
+assert(disk['weapons-v1.json']==shared)
+clientCloud.userId='0';Store.Stop();Store.Prepare(ready)
+assert(count()==5 and #reads==0 and #writes==0)
+assert(opened==closed)
+print('weapon_store: Web offline re-entry, cloud ancestry, cross-account isolation, late callbacks and legacy migration PASS')

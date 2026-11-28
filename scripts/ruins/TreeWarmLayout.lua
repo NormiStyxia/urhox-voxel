@@ -172,6 +172,7 @@ function M.Fireflies(scene, ctx, count)
     if count <= 0 then return nil end
     local spots = Island.MeadowSpots(ctx, count)
     local swarm = { node = nil, material = nil, level = -1, count = #spots, disposed = false }
+    swarm.Update, swarm.Dispose = M.UpdateFireflies, M.DisposeFireflies
     cache:GetResourceAsync('Material', 'Materials/RuinsFireflies.xml', function(source)
         ---@cast source Material|nil
         if swarm.disposed or not source then return end

@@ -1,6 +1,7 @@
 -- 关卡内 HUD：UI.Panel 子类持有渲染事件与生命周期，整棵显示树 pointerEvents="none"。
 -- 本模块保存 HUD 状态（任务/提示/横幅/冷却…）并提供对外 API；绘制在 ui.LevelHUD（矢量玻璃风），
 -- 战斗专属层（敌人血条、首领条、伤害数字）在 ui.CombatHUD。
+local development=require('ruins.Development').trainingGround == true
 local UI=require('urhox-libs/UI')
 local Draw=require('ui.PixelDraw')
 local Touch=require('ui.TouchInput')
@@ -10,20 +11,8 @@ local CombatState=require('combat.CombatState')
 local Level=require('ui.LevelHUD')
 local Kit=require('ui.HudKit')
 local M={}
--- Forge owns the visibility signal; the global survives module-cache key differences.
-local forgeHiddenLogged=false
-local forgeRead
-function M.SetForgeVisibility(reader) forgeRead=reader end
-local function ForgeHidden()
-    local forge=package.loaded['ui.ForgePanel']
-    local hidden=rawget(_G,'FORGE_HUD_HIDDEN')==true
-        or (forgeRead and forgeRead()==true)
-        or (type(forge)=='table' and forge.HudHidden and forge.HudHidden()==true)
-    if hidden then
-        if not forgeHiddenLogged then print('HUD: hidden by forge (layer=RuinsHUD)');forgeHiddenLogged=true end
-    elseif not (type(forge)=='table' and forge.IsOpen and forge.IsOpen()) then forgeHiddenLogged=false end
-    return hidden
-end
+local Visibility=require('ui.HudVisibility')
+M.SetForgeVisibility=Visibility.SetForgeVisibility
 local ready=false
 local EMPTY={}
 local combatObjective={x=0,y=0,h=0}
@@ -69,14 +58,14 @@ local function HealthTrail(moves)
 end
 function Layer:Update(dt)
     Level.Tick(dt)
-    if input:GetKeyPress(KEY_H) and not Touch.IsEnabled() then help=not help end
+    if not Visibility.CompanionOwnsHUD() and input:GetKeyPress(KEY_H) and not Touch.IsEnabled() then help=not help end
 end
 local function HelpMode()
     return CombatHUD.Active() and 'combat' or (CombatHUD.Mounted() and 'mounted'
         or (site=='家园小岛' and 'home' or site=='苍翠神木' and 'tree' or 'explore'))
 end
 local function RenderHUD(self,vg)
-    if ForgeHidden() or (M.house and M.house.open) then return end
+    if M.house and M.house.open then return end
     local touch=Touch.IsEnabled()
     local wheel=package.loaded['ui.WeaponWheel']
     S.touch=touch
@@ -108,7 +97,7 @@ local function RenderHUD(self,vg)
     Draw.Finish(vg)
 end
 function Layer:Render(vg)
-    if (M.companionPanel and M.companionPanel.open) or ForgeHidden() then return end
+    if Visibility.Hidden('RuinsHUD') then return end
     local depth=Draw.Depth(vg)
     CombatState.Isolated('HUD.Render',CombatState.PerfCall,'hudRebuild',RenderHUD,self,vg)
     Draw.Unwind(vg,depth)
@@ -214,7 +203,10 @@ end
 function M.Build(spells)
     if not ready then UI.Init({theme='default-dark',scale=UI.Scale.DEFAULT,
         fonts={{family='sans',weights={normal='Fonts/ArkPixel-12px-zh_hans.ttf',bold='Fonts/ArkPixel-12px-zh_hans.ttf'}}}})
-        if UI.Inspector and UI.Inspector.Init then UI.Inspector.Init(UI,{hotkey=KEY_F4}) end
+        if UI.Inspector then
+            if development then UI.Inspector.Init(UI,{hotkey=KEY_F4})
+            else UI.Inspector.Shutdown() end
+        end
         ready=true
     end
     cd={}
@@ -232,12 +224,18 @@ end
 function M.HelpLines(mode)
     if M.helpLines then return M.helpLines[mode] or M.helpLines.explore end
     M.helpLines={
-    combat= {'WASD 移动 · Space 跳跃','左键五连/蓄力','剑 Q 重击 · 弓右键强射 · Shift 冲刺','Tab 切武器 / 长按轮盘 · 1/2/3 直选','E 冻结 · R 回溯 · Q 武技','G 锻造（脱战后）· F7 动画预览','F5 伤害数字 · F6 辅助瞄准','F8 传送 · F9 木桩 · F4 UI检查','Shift+F9 触屏开关 · H 隐藏说明'},
+    combat= {'WASD 移动 · Space 跳跃','左键五连/蓄力','剑 Q 重击 · 弓右键强射 · Shift 冲刺','Tab 切武器 / 长按轮盘 · 1/2/3 直选','E 冻结 · R 回溯 · Q 武技','G 锻造（脱战后）· H 隐藏说明'},
     home= {'WASD 移动 · Space 跳跃','U 摆放家具 · R 旋转 · ← → 选家具','J 家园房屋 · G 锻造 · M 地图','Esc 释放鼠标 · H 隐藏说明'},
     tree= {'WASD 移动 · Space 跳跃','走到水车旁按 F 乘吊篮','吊篮可前往水榭 / 客房 / 茶楼','M 地图 · Esc 释放鼠标 · H 隐藏说明'},
     mounted= {'WASD 移动 · 左键/1 持续吐息','Space 起飞/上升 · C 下降','Shift 冲刺 · G 滑翔 · L 降落','B 大招 · F 下龙（着陆后）','Z 远景 · Esc 释放鼠标','H 隐藏说明'},
-    explore= {'WASD 移动 · Space 跳跃','按住 Shift 冲刺（耗体力）','左键蓄力碎时 · E 冻结 · R 回溯','Tab 切换 / 长按轮盘 · Q 武技 · G 锻造 · B 背包 · F 上龙','F7 动画预览 · F8 传送 · F9 木桩','F4 UI检查 · Shift+F9 触屏开关','Z 远景 · 按住 T 快进时间','Esc 释放鼠标 · H 隐藏说明'}
+    explore= {'WASD 移动 · Space 跳跃','按住 Shift 冲刺（耗体力）','左键蓄力碎时 · E 冻结 · R 回溯','Tab 切换 / 长按轮盘 · Q 武技 · G 锻造 · B 背包 · F 上龙','Z 远景 · 按住 T 快进时间','Esc 释放鼠标 · H 隐藏说明'}
     }
+    if development then
+        for _,lines in ipairs({M.helpLines.combat,M.helpLines.explore}) do
+            lines[#lines+1]='F7 动画预览 · F4 UI检查 · Shift+F9 触屏开关'
+        end
+        table.insert(M.helpLines.combat,'F5 伤害数字 · F6 辅助瞄准')
+    end
     return M.helpLines[mode] or M.helpLines.explore
 end
 function M.SetClock(t) clockText=t or '' end

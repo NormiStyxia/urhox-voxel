@@ -308,13 +308,13 @@ function M.VoxelizePart(prims, bone, s, origin, opts)
     local border = direct and 1 or 0
     local slice, row = {}, {}
     for k = k0 + border, k1 - border do
-        if opts.checkpoint then opts.checkpoint() end
         local z = oz + (k + 0.5) * s
         for n = #slice, 1, -1 do slice[n] = nil end
         for _, p in ipairs(cands) do
             if z >= p.bmin[3] and z <= p.bmax[3] then slice[#slice+1] = p end
         end
         for j = j0 + border, j1 - border do
+            if opts.checkpoint and (j-j0-border) % 4 == 0 then opts.checkpoint() end
             local y = oy + (j + 0.5) * s
             for n = #row, 1, -1 do row[n] = nil end
             for _, p in ipairs(slice) do
@@ -342,9 +342,9 @@ function M.VoxelizePart(prims, bone, s, origin, opts)
     end
     if direct then return out end
     for k = k0 + 1, k1 - 1 do
-        if opts.checkpoint then opts.checkpoint() end
         local z = oz + (k + 0.5) * s
         for j = j0 + 1, j1 - 1 do
+            if opts.checkpoint and (j-j0-1) % 8 == 0 then opts.checkpoint() end
             local y = oy + (j + 0.5) * s
             for i = i0 + 1, i1 - 1 do
                 local n = idx(i, j, k)

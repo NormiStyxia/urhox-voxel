@@ -18,7 +18,7 @@ local W={IsOpen=function()return false end};local F={IsOpen=W.IsOpen};local S={I
 local M={region='home',ride={mode='free'}};local env=setmetatable({HUD=HUD,HomeIsland=home,M=M,WorldMap=W,TouchControls=Controls,TouchInput=Touch,PixelDraw=draws,
     ForgePanel=F,WeaponWheel=wheel,SettingsMenu=S,animPreview_={index=0},combatMoves_={Cancel=noop},drag={buttons=0},pointer=pointer},{__index=_G})
 env.OnFoot=function() return not M.ride or M.ride.mode=='free' end
-env.Follower={open=function()return false end,close=noop}
+env.Follower={visibility=require("ui.HudVisibility"),ownsPresentation=function()return false end,open=function()return false end,close=noop}
 env.Training={blocked=function()return false end}
 env.Resources={prompt={Clear=noop}}
 local f=assert(io.open('scripts/ruins/RuinsScene.lua'));local src=f:read('*a');f:close()
@@ -56,6 +56,33 @@ key(KEY_J);M.region='ruins';tick();assert(not p.open);assert(not p:Down(1,50,252
 for _,gate in ipairs({{W,'IsOpen'},{F,'IsOpen'},{S,'IsBlocked'},{wheel,'IsBlocked'}}) do
     local obj,k=table.unpack(gate);local prior=obj[k];obj[k]=function()return true end;assert(not p:Down(1,50,255));obj[k]=prior
 end
+-- A contact started on the launcher has no authority once the fold-out menu covers it.
+assert(p:Down(11,50,252))
+Controls.menuOpen=true
+p:Up(11,50,252);assert(not p.open and frame('menu')=='')
+Controls.menuOpen=false
+env.Follower.ownsPresentation=function()return true end
+mouse('Down',50,252);mouse('Up',50,252);key(KEY_J)
+assert(not p.open and frame('conversation')=='')
+env.Follower.ownsPresentation=function()return false end
 M.ride.mode='ground';assert(not p:Down(1,50,252));M.ride.mode='free';key(KEY_J)
 env.Ruins_HandleInputFocus(nil,event{Focus=false});assert(not p.open and not pointer.active);key(KEY_J);stop();assert(not p.open and not M.housePanel and not Controls.housePanel)
 print('PASS region exit, riding, map, forge, settings, wheel, focus loss and scene teardown')
+
+local visibility=require('ui.HudVisibility')
+local companionHUD,forgeGetter,forgeCached=false,false,false
+visibility.SetCompanionVisibility(function()return companionHUD end)
+visibility.SetForgeVisibility(function()return forgeGetter end)
+package.loaded['ui.ForgePanel']={HudHidden=function()return forgeCached end}
+for mask=0,15 do
+    companionHUD=(mask & 1)~=0
+    forgeGetter=(mask & 2)~=0
+    forgeCached=(mask & 4)~=0
+    rawset(_G,'FORGE_HUD_HIDDEN',(mask & 8)~=0)
+    assert((visibility.Hidden('RuinsHUD')==true)==(mask~=0))
+    assert((visibility.ForgeHidden('RuinsHUD')==true)==(mask>=2))
+end
+visibility.SetCompanionVisibility(nil);visibility.SetForgeVisibility(nil)
+package.loaded['ui.ForgePanel']=nil;rawset(_G,'FORGE_HUD_HIDDEN',nil)
+assert(not visibility.Hidden('RuinsHUD'))
+print('PASS all 16 overlapping companion/global/direct getter/cached forge HUD combinations')

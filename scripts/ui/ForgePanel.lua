@@ -1,8 +1,7 @@
 -- Weapon preparation overlay. UI owns the NanoVG frame and pointer dispatch.
 local UI = require('urhox-libs/UI')
 local Draw = require('ui.PixelDraw')
-local View = require('ui.ForgeLayout')
-local Preview = require('ui.ForgePreview')
+local View
 local Catalog = require('combat.WeaponCatalog')
 local Store = require('combat.WeaponStore')
 local CombatState = require('combat.CombatState')
@@ -165,6 +164,8 @@ function M.Open(rigOrCallbacks)
     if callbacks.ApplyAppearance then callbacks={rig=callbacks} end
     local root=UI.GetRoot()
     if not root or not Safe(callbacks) then return false end
+    View=View or require('ui.ForgeLayout')
+    local Preview=require('ui.ForgePreview')
     local rig=callbacks.rig
     local config=Store.Normalize((rig and rig.config) or callbacks.config or Store.Load(),true) or Store.Default()
     local class=callbacks.class or CombatState.GetSelection() or config.active

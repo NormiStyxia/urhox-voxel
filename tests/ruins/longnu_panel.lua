@@ -42,7 +42,7 @@ input={numTouches=0,focus=true,GetKeyDown=function(_,k)return inputKeys[k]==true
 require('ruins.GameSettings').TouchDetected=noop
 local pointer=require('ruins.PointerCapture').New({web=false,focused=function()return input.focus end,release=noop,changed=noop,now=function()return now end})
 local engaged=false
-local env=setmetatable({M=M,Follower={},OnFoot=on,TouchInput=T,TouchControls=Controls,PixelDraw=Draw,HUD={root=root},
+local env=setmetatable({M=M,Follower={visibility=require("ui.HudVisibility")},OnFoot=on,TouchInput=T,TouchControls=Controls,PixelDraw=Draw,HUD={root=root},
     nomi_={cc={onGround=true},Position=function()return at end},combatMoves_={Cancel=noop},animPreview_={index=0},
     CombatState={Engaged=function()return engaged end,OnEnemyAggro=function()engaged=true end},VoidRewind={IsActive=off},
     WorldMap={IsOpen=off},ForgePanel={IsOpen=off},SettingsMenu={IsBlocked=off,IsOpen=off,IsBagOpen=off},
@@ -52,7 +52,7 @@ local f=assert(io.open('scripts/ruins/RuinsScene.lua'))
 local src=f:read('*a');f:close()
 local function run(code) return assert(load(assert(code),'scene routes','t',env))() end
 run(src:match('(function Follower.open%(%) .- end)\n'))
-run(src:match('(function Follower.available%(%) .-)function Training.openChanged') or src:match('(function Follower.available.-)function Training.openChanged'))
+run(src:match('(function Follower.available.-)local trainingPorts'))
 for _,name in ipairs({'KeyDown','MouseDown','MouseUp','MouseMove','InputFocus'}) do run(src:match('(function Ruins_Handle'..name..'.-\nend)')) end
 local damage=run('return '..src:match('DamagePlayer=(function%(info%).-\n        end),'))
 local aggro=run('return '..src:match('OnEnemyAggro=(function%(id%).-\n        end),'))
@@ -135,11 +135,11 @@ assert(panel.port.config().summary=='已排除普通石料')
 assert(panel.port.config().groupSummary.basic=='mixed' and panel.port.config().groupSummary.monster=='allow')
 local l,t,k=panel:Metrics()
 local dx,dy,dw,dh=panel:DrawerBounds()
-assert(dx==l and dy==t and dw==252 and dh==448 and dx+dw<w)
+assert(dx==l and dy==t and dw==350 and dh==448 and dx+dw<=w-48)
 w,h=1280,720
 panel:SyncLayout()
 dx,dy,dw,dh=panel:DrawerBounds()
-assert(dx==872 and dy==24 and dw==378 and dh==672)
+assert(dx==653 and dy==24 and dw==525 and dh==672)
 w,h=896,504
 panel:SyncLayout()
 local sx,sy=l/2,t+90*k
@@ -240,3 +240,18 @@ now=now+.125;assert(panel:Progress()==0)
 assert(panel:Open() and panel:Progress()==0);now=now+.125
 assert(math.abs(panel:Progress()-.5)<.001);now=now+.125;assert(panel:Progress()==1)
 print('PASS live status, world pointer isolation, right-aligned bounds and reversible quarter-second drawer transition')
+
+-- The clock card owns the selecting finger through release, even off the card.
+now=now+.3
+panel:Close()
+M.companion.position=nil
+w,h=844,390
+Controls.Sync()
+Controls.menuOpen=true
+touch('Begin',52,300,208);assert(T.Down('fastTime') and not Controls.menuOpen)
+touch('End',53,2,2);assert(T.Down('fastTime'))
+touch('End',52,2,2);assert(not T.Down('fastTime'))
+Controls.menuOpen=true
+touch('Begin',54,300,208);assert(T.Down('fastTime'))
+Controls.Cancel();assert(not T.Down('fastTime') and not T.Press('fastTime'))
+print('PASS fast-time card holds only the owning finger until release or cancellation')

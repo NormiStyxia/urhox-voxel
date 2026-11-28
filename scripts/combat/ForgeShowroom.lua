@@ -1,3 +1,4 @@
+local development=require('ruins.Development').trainingGround == true
 -- Sky showroom in the EXISTING scene; never creates a Scene, RTT or voxel world.
 -- Binding evidence: .emmylua/Drawable.d.lua exposes viewMask/lightMask/zoneMask;
 -- Light and Zone inherit Drawable. Camera.d.lua exposes viewMask/projectionOffset.
@@ -22,7 +23,7 @@
 -- forward may have none. Three feathered additive shafts ALWAYS remain as
 -- fallback. No compute-only local fog or unsupported area lights are required.
 local Builder=require('combat.WeaponBuilder')
-local Dressing=require('combat.ForgeShowroomScene')
+local Dressing
 local Blades=require('combat.ForgeShowroomBlades')
 local Catalyst=require('combat.TimeCatalystVisual')
 local WingSword=require('combat.WingSwordVisual')
@@ -374,6 +375,7 @@ local function EnterImpl(s,scene,opts)
     zone.depthFogEnable=false;zone.heightFogEnable=false;zone.volumetricFogEnabled=false
     zone.autoExposureEnabled=false;zone.fogColor=Color(.72,.79,.88,1)
     Lighting(s);PostEffects(s);s.haze=true
+    Dressing=Dressing or require('combat.ForgeShowroomScene')
     s.dressing=Dressing.Begin(s.root,MASK,opts)
     s.spin=Call(s,'geometry',s.root,'CreateChild','Node:CreateChild','WeaponTurntable');s.rotation=Quaternion(0,HOME_YAW,0);s.spin.rotation=s.rotation
     s.cameraNode=Call(s,'camera',s.root,'CreateChild','Node:CreateChild','ForgeCamera');s.cameraNode.position=Vector3(0,1,-3)
@@ -530,7 +532,7 @@ end
 local function UpdateImpl(s,dt)
     dt=Clamp(Finite(dt,0),0,1)
     -- Desktop debug entry. Mobile/UI buttons may call the same public methods.
-    if s.selection and s.selection.weapon=='sword' and input and input.GetKeyPress then
+    if development and s.selection and s.selection.weapon=='sword' and input and input.GetKeyPress then
         if KEY_F7 and input:GetKeyPress(KEY_F7) then M.SetFlowStrength(flowStrength>0 and 0 or .7) end
     end
     local compiling=s.pending~=nil

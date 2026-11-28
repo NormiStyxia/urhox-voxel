@@ -65,6 +65,41 @@ function M.New(host,world,nomi,puzzles,terrain)
     self.rideMode=host.ride.mode
     return self
 end
+-- The skeleton, sockets, ride and companion exist from the first frame. Only
+-- requests that need the visible dragon advance its scene-owned geometry job.
+function D:StepVisuals()
+    local job = self.visualJob
+    if not job then return true end
+    local scheduler = self.host.startup.scheduler
+    if not job.error then
+        scheduler.Step(job)
+        if job.error then print("RuinsDragon: " .. job.error) end
+    end
+    if job.done then self.visualJob = nil end
+    return job.done, job.error
+end
+
+function D:CancelVisuals()
+    if self.visualJob then
+        self.host.startup.scheduler.Cancel(self.visualJob)
+        self.visualJob = nil
+    end
+    self.docking = false
+end
+
+function D:Dock(nest, yaw)
+    local companion = self.host.companion
+    -- Direct travel to an already available region can finish before geometry.
+    -- Keep the human at the new berth until the complete dragon can take over.
+    if self.visualJob then
+        companion:Appear(nest, yaw)
+        self.docking = true
+    else
+        if companion.pending then self.host.rig.root:ResetDeepEnabled() end
+        companion:Withdraw()
+    end
+end
+
 -- Keep absolute altitude as the terrain underneath changes. Relative alt still
 -- drives flight/landing, but a new floor reference cannot lift the root for free.
 function D:PrepareMotion(c)
@@ -267,6 +302,13 @@ function D:BindCompanion(scene,ports)
     local companion=require('dragon.DragonCompanion').New(ports)
     host.ride.groundCompanion=companion
     local morph=require('dragon.DragonMorphFX').New(scene)
+    if self.visualJob then
+        morph.prepare = function()
+            local ready,err = self:StepVisuals()
+            if err then host.ride.onNotice('龙形生成失败') end
+            return ready,err
+        end
+    end
     companion.morph=morph
     local ride,ctrl=host.ride,host.ctrl
 
@@ -291,6 +333,7 @@ function D:BindCompanion(scene,ports)
 
     companion.GetForm=function() return companion.position and 'human' or 'dragon' end
     companion.RequestForm=function(target,mount)
+        if companion.pending or self.docking or (self.visualJob and self.visualJob.error) then return false end
         if target~='dragon' and target~='human' then return false end
         if morph.active or ride.locked or ride.mode~='free' or ctrl.loco.airborne then return false end
         local current=companion.GetForm()
@@ -308,6 +351,7 @@ function D:BindCompanion(scene,ports)
             host.rig.root.scale=scale
             if root then root.scale=scale end
         end
+        if self.visualJob then ride.onNotice('正在唤出龙形…') end
         return morph:Start(origin,target,function()
             if ride.mode~='free' or ride.locked or ctrl.loco.airborne then return end
             if mount and (not self.nomi.cc.onGround or (ports.player()-origin):Length()>4.2) then return end
@@ -439,6 +483,14 @@ function D:Hit(info)
     end
 end
 function D:Update(dt)
+    if self.docking then
+        local ready,err=self:StepVisuals()
+        if ready then
+            self.host.ctrl:Update(0)
+            self.host.companion:Withdraw()
+        end
+        if ready or err then self.docking=false end
+    end
     self.time=self.time+dt
     for i=#self.patches,1,-1 do
         local p=self.patches[i]; p.age=p.age+dt

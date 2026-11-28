@@ -7,7 +7,9 @@
 ## 1. 接手时的当前状态
 
 - 项目是 TapTap Maker / UrhoX 的 Lua 游戏，长度单位为米，Y 向上、Z 向前。
-- `scripts/main.lua` 通过 `scripts/config.lua` 的 `START_SCENE` 选择入口；当前值为 `"dragon"`。`scripts/dragon_main.lua` 可直接启动龙测试场景。`"town"` 返回体素小镇。
+> 当前统一入口为 `scripts/ruins_main.lua`，训练开关见项目 README。以下记录对应 2026-11-10 的历史版本。
+
+- 当时的 `scripts/main.lua` 通过 `scripts/config.lua` 的 `START_SCENE` 选择入口；当前值为 `"dragon"`。`scripts/dragon_main.lua` 可直接启动龙测试场景。`"town"` 返回体素小镇。
 - 玩家是诺米（Nomi，聊天里也写作“糯米”），只保留修长版。Q 版和 M 键切换已经弃用。
 - 龙具有独立头颈、下颚、四肢、双翼与尾链，支持九种动画状态、骑乘、飞行、滑翔、降落和空中冲刺。
 - 人物与龙采用不同的几何生产路径。人物是离线体素雕刻后导出的顶点色网格；龙身体是启动时创建的原生体素部件，翼膜则是 GPU 变形的连续网格。
@@ -212,7 +214,7 @@ Web Maker 接手先打开 `docs/README.md`，以代码基线和本次文档提�
 | --- | --- | --- |
 | `art/nomi_voxel/check_mesh.py` | 头部/面部 RGB、保留的服装几何与颜色、发束和骨骼表符合基准 | 动画自然、服装碰撞正确 |
 | `art/nomi_voxel/rig_validate.lua` | 在 Runtime 加载人物并调用待机/走跑/跳跃/下蹲 | 腿缝与骑乘逐帧视觉正确 |
-| `tests/dragon/anim_check.lua` | 固定 1/60s 演示序列，检查 IK、滑步、骨长、反关节、突跳、穿地、对称和状态覆盖 | 所有可玩输入组合和视觉观感 |
+| `scripts/ruins/tests/DragonAnimationTest.lua` | 固定 1/60s 演示序列，检查 IK、滑步、骨长、反关节、突跳、穿地、对称和状态覆盖 | 所有可玩输入组合和视觉观感 |
 | `tests/dragon_controls.py` | 生产 Lua 的按键优先级与尾姿态数值 | 真实引擎渲染和碰撞；它使用测试替身 |
 | `tests/dragon_sprint.py` | 冲刺加减速、航向滞后、边界制动、不同帧率稳定性 | 玩家主观手感 |
 | `tests/dragon_wind.py`、`tests/dragon_charge.py` | 迎风延迟与冲刺姿态的数值约束 | 成片视觉效果 |

@@ -1,3 +1,4 @@
+local development=require('ruins.Development').trainingGround == true
 -- Raw Touch events own fingers; UI.Panel owns rendering/lifetime. HUD never
 -- participates in hit testing and mouse emulation is deliberately ignored.
 local UI = require('urhox-libs/UI')
@@ -10,20 +11,8 @@ local SettingsMenu = require('ui.SettingsMenu')
 local Settings = require('ruins.GameSettings')
 local CombatState=require('combat.CombatState')
 local M = { menuOpen=false }
--- Forge owns the visibility signal; the global survives module-cache key differences.
-local forgeHiddenLogged=false
-local forgeRead
-function M.SetForgeVisibility(reader) forgeRead=reader end
-local function ForgeHidden()
-    local forge=package.loaded['ui.ForgePanel']
-    local hidden=rawget(_G,'FORGE_HUD_HIDDEN')==true
-        or (forgeRead and forgeRead()==true)
-        or (type(forge)=='table' and forge.HudHidden and forge.HudHidden()==true)
-    if hidden then
-        if not forgeHiddenLogged then print('HUD: hidden by forge (layer=TouchControls)');forgeHiddenLogged=true end
-    elseif not (type(forge)=='table' and forge.IsOpen and forge.IsOpen()) then forgeHiddenLogged=false end
-    return hidden
-end
+local Visibility=require('ui.HudVisibility')
+M.SetForgeVisibility=Visibility.SetForgeVisibility
 local provider, onModeChanged, onCancel
 local owners, buttons = {}, {}
 local joy, lookID
@@ -118,7 +107,7 @@ function M.CancelActions()
     Input.CancelActions()
     if onCancel then onCancel() end
 end
-function M.IsBlocked() return SettingsMenu.IsBlocked() or M.menuOpen or state.blocked == true end
+function M.IsBlocked() return Visibility.CompanionOwnsHUD() or SettingsMenu.IsBlocked() or M.menuOpen or state.blocked == true end
 function M.Hint()
     if current=='combat' then return state.weapon=='bow' and '按住拉弓 · 松手射击 · 按住冲键冲刺' or '点按五连 · 空中下劈 · 按住冲键冲刺' end
     if state.charging then return '松手释放碎时' end
@@ -219,9 +208,17 @@ function M.BeginTouch(id,x,y)
     end
     if SettingsMenu.IsOpen() then SettingsMenu.Click(x,y); return end
     if SettingsMenu.IsBlocked() then return end
-    if M.longnuPanel and M.longnuPanel:Down(id,x,y) then owners[id]={kind='longnu',x=x,y=y};return end
-    if M.housePanel and M.housePanel:Down(id,x,y) then owners[id]={kind='house',x=x,y=y};return end
-    if not Input.IsEnabled() or state.blocked or owners[id] then return end
+    if not Input.IsEnabled() or owners[id] or Visibility.ForgeHidden('TouchControls') then return end
+    if not M.menuOpen then
+        if M.longnuPanel and (M.longnuPanel.open or not state.blocked) and M.longnuPanel:Down(id,x,y) then
+            owners[id]={kind='longnu',x=x,y=y};return
+        end
+        if Visibility.CompanionOwnsHUD() then return end
+        if M.housePanel and (M.housePanel.open or not state.blocked) and M.housePanel:Down(id,x,y) then
+            owners[id]={kind='house',x=x,y=y};return
+        end
+    end
+    if state.blocked then return end
     idle=0
     -- 原神式 ESC 综合折叠菜单打开时的触控消费与卡片点击响应
     if M.menuOpen then
@@ -244,6 +241,7 @@ function M.BeginTouch(id,x,y)
         elseif hitCard=='bag' then
             SettingsMenu.Open('bag')
         elseif hitCard=='clock' then
+            buttons.fastTime=id;owners[id]={kind='button',name='fastTime'}
             Input.Set('fastTime',true)
         elseif hitCard=='farview' then
             Input.Set('farview',true)
@@ -485,7 +483,7 @@ local function RenderControls(self,vg)
     Draw.Finish(vg)
 end
 function Layer:Render(vg)
-    if ForgeHidden() then return end
+    if Visibility.Hidden('TouchControls') then return end
     local wheel=package.loaded['ui.WeaponWheel']
     if wheel and wheel.IsOpen and wheel.IsOpen() then return end
     local depth=Draw.Depth(vg)
@@ -549,7 +547,7 @@ end
 ---@param data KeyDownEventData
 function RuinsTouch_Key(_,data)
     -- Plain F9 belongs to the PC training dummy; preserve touch emulation on a chord.
-    if provider and data:GetInt('Key')==KEY_F9 and input:GetKeyDown(KEY_SHIFT) and not data:GetBool('Repeat') then Input.Toggle(); M.Sync() end
+    if development and provider and data:GetInt('Key')==KEY_F9 and input:GetKeyDown(KEY_SHIFT) and not data:GetBool('Repeat') then Input.Toggle(); M.Sync() end
 end
 function RuinsTouch_EndFrame() Input.EndFrame() end
 return M

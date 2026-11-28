@@ -56,3 +56,27 @@ assert(fx:Start(origin,'dragon',commit));fx:Update(2);assert(count==3 and not fx
 local root,material=fx.root,fx.rune.mat
 fx:Destroy();fx:Destroy();assert(root.removed and material.disposed)
 print('PASS both morph clocks, 96 pixels, 18 glints, 10 paired butterflies, single handover, cancellation, long frame, pool cleanup')
+
+-- First use advances the build once per update, including a long frame at
+-- handover. A cancelled request keeps its source and can resume the same build.
+local pending=require('dragon.DragonMorphFX').New(node)
+local steps,commits=0,0
+pending.prepare=function()
+    steps=steps+1
+    return steps>=4
+end
+local function countCommit() commits=commits+1 end
+assert(pending:Start(origin,'dragon',countCommit) and steps==0)
+pending:Update(2)
+assert(pending.active and pending.time==.25 and commits==0)
+pending:Cancel()
+assert(pending:Start(origin,'dragon',countCommit))
+pending:Update(2); pending:Update(2)
+assert(commits==0 and steps==3)
+pending:Update(2)
+assert(commits==1 and steps==4 and not pending.active)
+assert(pending:Start(origin,'human',countCommit))
+pending:Update(2)
+assert(commits==2 and steps==4)
+pending:Destroy()
+print('PASS deferred first morph, cancellation, resumption and warm reverse morph')

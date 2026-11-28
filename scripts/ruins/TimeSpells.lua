@@ -215,6 +215,8 @@ function C:Cast(id, aim)
     -- Enforce equipment/lifecycle permission before damage, cooldown or any
     -- casting presentation. Input routing is not the authority for a spell.
     if self.ctx.canCast and not self.ctx.canCast(id) then return false end
+    -- Resolve the input ray only for an accepted cast, before its callbacks mutate the world.
+    if type(aim) == "function" then aim = aim(false) end
     self.castSerial=self.castSerial+1
     self.ctx.castSerial=self.castSerial
     if self.ctx.prepareCast then self.ctx.prepareCast(aim) end

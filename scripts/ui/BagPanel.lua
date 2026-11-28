@@ -66,9 +66,13 @@ local function GetLayout(scale)
     }
 end
 
+local materialCatalog
 local function GetMaterialCatalog()
-    local ok, mod = pcall(require, 'combat.MaterialCatalog')
-    return ok and type(mod) == 'table' and mod or nil
+    if materialCatalog == nil then
+        local ok, mod = pcall(require, 'combat.MaterialCatalog')
+        materialCatalog = ok and type(mod) == 'table' and mod or false
+    end
+    return materialCatalog
 end
 
 local function Round(n) return math.floor(n + .5) end
@@ -364,6 +368,7 @@ local state = {
 }
 
 function M.Reset(initialCategory)
+    if materialCatalog == false then materialCatalog = nil end -- retry on reopening the bag
     state.categoryIndex = 1
     if initialCategory then
         for i, cat in ipairs(categories) do if cat.id == initialCategory then state.categoryIndex = i; break end end

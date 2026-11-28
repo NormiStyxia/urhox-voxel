@@ -2,6 +2,7 @@ local UI = require('urhox-libs/UI')
 local Draw = require('ui.PixelDraw')
 local Touch = require('ui.TouchInput')
 local Kit = require('ui.HudKit')
+local Visibility=require('ui.HudVisibility')
 local M = {}
 
 local active, item, caption, point, action
@@ -58,14 +59,14 @@ local function Layout()
 end
 
 function M.Hit(x,y)
-    if not active or not Touch.IsEnabled() then return nil end
+    if not active or not Touch.IsEnabled() or Visibility.Hidden('MaterialPrompt') then return nil end
     local b=Layout()
     if x>=b.x and x<b.x+b.w and y>=b.y and y<b.y+b.h then return active end
 end
 
 local Layer=UI.Panel:Extend('RuinsMaterialPrompt')
 function Layer:Render(vg)
-    if not (active or treePoint) or not self.available() then return end
+    if not (active or treePoint) or Visibility.Hidden('MaterialPrompt') or not self.available() then return end
     local b=active and Layout()
     Kit.Begin(vg)
     local touch=Touch.IsEnabled()

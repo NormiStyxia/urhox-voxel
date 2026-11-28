@@ -2,20 +2,8 @@
 local Draw=require('ui.PixelDraw')
 local TouchInput=require('ui.TouchInput')
 local H={}
--- Forge owns the visibility signal; the global survives module-cache key differences.
-local forgeHiddenLogged=false
-local forgeRead
-function H.SetForgeVisibility(reader) forgeRead=reader end
-local function ForgeHidden()
-    local forge=package.loaded['ui.ForgePanel']
-    local hidden=rawget(_G,'FORGE_HUD_HIDDEN')==true
-        or (forgeRead and forgeRead()==true)
-        or (type(forge)=='table' and forge.HudHidden and forge.HudHidden()==true)
-    if hidden then
-        if not forgeHiddenLogged then print('HUD: hidden by forge (layer=CombatHUD)');forgeHiddenLogged=true end
-    elseif not (type(forge)=='table' and forge.IsOpen and forge.IsOpen()) then forgeHiddenLogged=false end
-    return hidden
-end
+local Visibility=require('ui.HudVisibility')
+H.SetForgeVisibility=Visibility.SetForgeVisibility
 H.BOW_PREDICTION=true -- independently switchable; never changes actual shot direction
 local bowPoint={visible=false,x=0,y=0}
 local Moves=require('combat.CombatMoves')
@@ -129,7 +117,7 @@ function H.HitPulse(moves)
     return age<.04 and 10 or 8,moves.lastHitWeak==true
 end
 function H.RenderHit(vg,x,y)
-    if ForgeHidden() then return end
+    if Visibility.Hidden('CombatHUD') then return end
     local distance,weak=H.HitPulse(data.moves)
     if not distance then return end
     -- 命中确认：四条斜向短线（X 形）外扩。
@@ -173,7 +161,7 @@ local Kit=require('ui.HudKit')
 local K=Kit.C
 local bossIntro={enemy=nil,at=-10}
 function H.Render(vg,w,h,s,objective)
-    if ForgeHidden() then return end
+    if Visibility.Hidden('CombatHUD') then return end
     if not data.moves then return end
     local moves=data.moves
     local isTouch=TouchInput.IsEnabled()

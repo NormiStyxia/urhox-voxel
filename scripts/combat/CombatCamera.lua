@@ -1,5 +1,6 @@
 -- Additive action camera, evaluated once per real-time PostUpdate. The ordinary
 -- camera owns framing/collision; these offsets never feed its follow accumulator.
+local Data=require('combat.AnimClips')
 local A={}; A.__index=A
 local function clamp(v,a,b) return math.max(a,math.min(b,v)) end
 local function ease(t) t=clamp(t,0,1);return t*t*(3-2*t) end
@@ -41,7 +42,7 @@ function A:Update(dt,moves,enabled,shakeEnabled,impactEnabled)
     out.fov=-8.25*self.bow
     local id=moves.clip
     if impactEnabled~=false and id and (id:find('sword_light_',1,true) or id=='sword_heavy_release') then
-        local clip=require('combat.AnimClips').Clips[id]
+        local clip=Data.Clips[id]
         local t=moves.whooshTime or 0 -- existing action clock, frozen by hitstop
         local start=clip.phases.active[1]
         if t<start and t>=start-.06 then

@@ -22,6 +22,8 @@
       "../scripts"
     ],
     "asset_ignores": [
+      "../scripts/ruins/tests",
+      "../scripts/ui/tests",
       "../assets/image",
       "../assets/video",
       "../assets/model/c8d2cfd2bc29455abb72b044deb16d5d"

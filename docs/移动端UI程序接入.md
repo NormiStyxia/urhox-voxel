@@ -10,7 +10,7 @@
 - scripts/ruins/RuinsHUD.lua：保留原调用接口；像素目标、时钟、提示条、卷轴、准星、目标名与 PC 法术槽。HUD 树保持 pointerEvents=none；提示条按内容换行，并避让右侧按钮与目标名。
 - RuinsScene.lua：局部接入 Down/Press、移动轴、碎时按住/释放、触屏视角与鼠标锁定旁路；AttachTouchControls 提供实际骑乘状态；M.readStreamInput() 提供普通吐息 held/allowed。
 - DragonRide.lua：虚拟键接入、模拟量移动/转向、刹车优先、触屏滑翔切换。普通 breath 只提供 held，B 映射 breathSpecial 单次大招，不再映射普通吐息。
-- DragonTest.lua：dragon_main 复用触屏控件和像素 HUD，并自行持有普通吐息（不重复调用 RuinsDragon）；特效/龙型号切换时销毁重建。PC 默认仍为原调试界面。
+- 历史接入（独立龙测试入口已退休）：dragon_main 复用触屏控件和像素 HUD，并自行持有普通吐息（不重复调用 RuinsDragon）；特效/龙型号切换时销毁重建。PC 默认仍为原调试界面。
 - NomiController.lua：速度保留输入幅度；键盘单位输入和对角线行为保持。
 
 ## 输入与生命周期

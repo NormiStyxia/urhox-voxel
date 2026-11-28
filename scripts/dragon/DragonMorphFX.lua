@@ -104,6 +104,16 @@ end
 
 function FX:Update(dt)
     if not self.active then return end
+    if self.prepare and dt>0 then
+        local ready,err=self.prepare()
+        if err then self:Cancel(); return end
+        if ready then self.prepare=nil
+        else
+            -- Keep the source fully visible and the seal open until the target exists.
+            if self.time>=.25 then return end
+            dt=math.min(dt,.25-self.time)
+        end
+    end
     local old=self.time
     local t=math.min(span,old+dt)
     self.time=t

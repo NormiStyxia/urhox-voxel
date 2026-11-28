@@ -3,8 +3,6 @@ local Catalog = require("combat.WeaponCatalog")
 local Materials = require("combat.MaterialCatalog")
 local Store = {}
 local SAVE_PATH = "weapons-v1.json"
-local PENDING_PATH = SAVE_PATH..'.tmp'
-local BACKUP_PATH = SAVE_PATH..'.bak'
 local MAX_SAVE_BYTES = 16384
 local MAX_COUNT = 999999
 local REWARD_ORE, REWARD_SAND = 3, 2
@@ -379,39 +377,169 @@ local function Close(file)
     if file then pcall(function() file:Close() end) end
 end
 
--- Some Web hosts implement permanent savedata. Use the documented player cloud
--- on other Web hosts with a signed-in player. Guest previews still have File
--- for the current run. Wait for a confirmed cloud read before mirroring any
--- write, so a connection problem can never replace a player's old cloud save.
+local function Read(path,limit,decode)
+    local file
+    local ok,result=pcall(function()
+        if not fileSystem:FileExists(path) then return end
+        file=File(path,FILE_READ)
+        if not file or not file:IsOpen() or file:GetSize()>limit then return end
+        local raw=file:ReadString()
+        if type(raw)=='string' and #raw<=limit then return decode(raw) end
+    end)
+    Close(file)
+    if ok then return result end
+end
+
+local function ReadLocal(path,limit,decode)
+    return Read(path,limit,decode) or Read(path..'.bak',limit,decode)
+end
+
+local function Publish(path,raw)
+    local tmp,backup=path..'.tmp',path..'.bak'
+    local file
+    local ok,result=pcall(function()
+        file=File(tmp,FILE_WRITE)
+        if not file or not file:IsOpen() or not file:WriteString(raw) then return false end
+        file:Close();file=nil
+        if fileSystem:FileExists(path) then
+            if fileSystem:FileExists(backup) and not fileSystem:Delete(backup) then return false end
+            if not fileSystem:Rename(path,backup) then return false end
+        end
+        return fileSystem:Rename(tmp,path)
+    end)
+    Close(file)
+    return ok and result==true
+end
+
+-- cjson numbers round-trip exactly in this range on Web and native Lua.
+local MAX_REVISION=999999999999
+local function Decode(raw)
+    if type(raw)~='string' or #raw>MAX_SAVE_BYTES then return end
+    local ok,config=pcall(function()
+        local data=cjson.decode(raw)
+        if type(data)~='table' then return end
+        if data.syncRevision~=nil and not Integer(data.syncRevision,1,MAX_REVISION) then return end
+        return Store.Normalize(data,true)
+    end)
+    if ok then return config end
+end
+
+-- Only the local journal has this wrapper. Cloud data stays compatible with
+-- the shipped v1/v2/v3 readers. Compare the exact bytes read from the service:
+-- clocks, inventory counts and the number of offline edits cannot order forks.
+local JOURNAL_LIMIT=MAX_SAVE_BYTES*6+256
+local function DecodeJournal(raw)
+    local record=cjson.decode(raw)
+    if type(record)~='table' or not Decode(record.raw) then return end
+    for _,key in ipairs({'base','sending'}) do
+        if record[key]~=nil and not Decode(record[key]) then return end
+    end
+    return record
+end
+
+local function SaveJournal(path,record)
+    local ok,raw=pcall(cjson.encode,record)
+    return ok and #raw<=JOURNAL_LIMIT and Publish(path,raw)
+end
+
+local function Confirm(state,raw)
+    local record=state.record
+    if record.base~=raw or record.sending then
+        record.base,record.sending=raw,nil
+        SaveJournal(state.path,record)
+    end
+    state.pending=record.raw~=raw
+end
+
+local function UserId()
+    local ok,id=pcall(function() return clientCloud.userId end)
+    if ok and id and tostring(id)~='' and tostring(id)~='0' then return tostring(id) end
+end
+
+local function Revision(raw)
+    if not raw then return 0 end
+    local value=cjson.decode(raw)
+    return value.syncRevision or 0
+end
+
+local function CanPublish(record,remote)
+    if not remote or record.base==remote or record.sending==remote then return true end
+    -- An older, revisioned cloud snapshot can also be behind the last
+    -- confirmed base by several uploads. Unversioned writers are unordered.
+    local revision=Revision(remote)
+    return revision>0 and revision<Revision(record.base)
+end
+
+-- The token belongs to one SDK operation. A timeout can be followed by a late
+-- callback, even after the next attempt or an entirely new game has started.
+local function Request(state,method,value,success,failure)
+    local ticket={}
+    state.ticket=ticket
+    local function complete(fn,...)
+        if webSave~=state or state.ticket~=ticket then return end
+        state.ticket=nil
+        if UserId()~=state.user then failure();return end
+        fn(...)
+    end
+    local callbacks={
+        ok=function(...) complete(success,...) end,
+        error=function() complete(failure) end,
+        timeout=function() complete(failure) end,
+    }
+    local ok
+    if method=='Get' then ok=pcall(clientCloud.Get,clientCloud,CLOUD_KEY,callbacks)
+    else ok=pcall(clientCloud.Set,clientCloud,CLOUD_KEY,value,callbacks) end
+    if not ok then complete(failure) end
+end
+
+local function StartOffline(state)
+    state.ticket=nil
+    state.pending=state.record.raw~=nil
+    state.retry=4
+    local ready=state.ready
+    state.ready=nil
+    ready()
+end
+
+local function GetRemote(state,success,failure)
+    Request(state,'Get',nil,function(values)
+        if type(values)~='table' then failure();return end
+        local raw=values[CLOUD_KEY]
+        if raw~=nil and not Decode(raw) then failure();return end
+        success(raw)
+    end,failure)
+end
+
 function Store.Prepare(onReady)
     webSave=nil
     if not GetPlatform or GetPlatform()~='Web' or not clientCloud then onReady();return end
     local hasFS,persistent=pcall(function() return fileSystem:HasPersistentFS() end)
     if hasFS and persistent then onReady();return end
-    local hasUser,user=pcall(function() return clientCloud.userId end)
-    if not hasUser or not user or tostring(user)=='' or tostring(user)=='0' then onReady();return end
-    local state={ready=onReady,readLeft=4,retry=0}
+    local user=UserId()
+    if not user then onReady();return end
+    -- Hex encodes arbitrary SDK ids without filename collisions or separators.
+    local suffix=user:gsub('.',function(c) return ('%02x'):format(c:byte()) end)
+    local path='weapons-v1-user-'..suffix..'.json'
+    local state={user=user,path=path,record=ReadLocal(path,JOURNAL_LIMIT,DecodeJournal) or {},
+        ready=onReady,readLeft=4,retry=0}
     webSave=state
-    local function finish(enabled,snapshot)
-        if webSave~=state or not state.ready then return end
-        local ready=state.ready
-        state.ready,state.enabled,state.snapshot=nil,enabled,snapshot
-        ready()
-    end
-    state.timeout=function() finish(false) end
-    local ok=pcall(clientCloud.Get,clientCloud,CLOUD_KEY,{
-        ok=function(values)
-            local raw=values and values[CLOUD_KEY]
-            if raw==nil then finish(true);return end
-            if type(raw)~='string' or #raw>MAX_SAVE_BYTES then finish(false);return end
-            local decoded,value=pcall(cjson.decode,raw)
-            local config=decoded and Store.Normalize(value,true) or nil
-            finish(config~=nil,config)
-        end,
-        error=function() finish(false) end,
-        timeout=function() finish(false) end,
-    })
-    if not ok then finish(false) end
+    GetRemote(state,function(remote)
+        local record=state.record
+        if remote and (not record.raw or (remote~=record.raw and not CanPublish(record,remote))) then
+            -- Another device advanced independently. Cache its confirmed save
+            -- so an offline re-entry sees the same equipment.
+            state.record={raw=remote,base=remote}
+            SaveJournal(path,state.record)
+        elseif record.raw and record.raw~=remote then
+            state.pending=true
+        else
+            Confirm(state,remote)
+        end
+        state.ready=nil
+        onReady()
+    end,function()
+        StartOffline(state)
+    end)
 end
 
 function Store.Update(dt)
@@ -419,78 +547,67 @@ function Store.Update(dt)
     if not state then return end
     if state.ready then
         state.readLeft=state.readLeft-dt
-        if state.readLeft<=0 then state.timeout() end
+        if state.readLeft<=0 then
+            StartOffline(state)
+        end
         return
     end
-    if not state.pending or state.writing then return end
+    if not state.pending or state.ticket or state.conflict then return end
     state.retry=state.retry-dt
-    if state.retry>0 then return end
-    local raw=state.pending
-    state.pending,state.writing=nil,true
+    if state.retry>0 or UserId()~=state.user then return end
     local function failed()
-        if webSave~=state then return end
-        state.writing,state.pending,state.retry=false,state.pending or raw,4
+        state.retry=4
     end
-    local ok=pcall(clientCloud.Set,clientCloud,CLOUD_KEY,raw,{
-        ok=function() if webSave==state then state.writing=false end end,
-        error=failed,timeout=failed,
-    })
-    if not ok then failed() end
+    GetRemote(state,function(remote)
+        local record=state.record
+        if remote==record.raw then
+            Confirm(state,remote)
+        elseif CanPublish(record,remote) then
+            -- A later local edit journals both possible outcomes of this Set.
+            local raw=record.raw
+            record.base,record.sending=remote,raw
+            Request(state,'Set',raw,function()
+                Confirm(state,raw)
+            end,failed)
+        else
+            -- Gameplay already holds the local copy. Never publish this fork
+            -- over another device. Prepare will load the cloud on re-entry.
+            state.conflict=true
+        end
+    end,failed)
 end
 
 function Store.Stop()
     webSave=nil
 end
 
----@return table
 function Store.Load()
-    if webSave and webSave.snapshot then
-        local config=webSave.snapshot
-        webSave.snapshot=nil
-        return config
+    if webSave then
+        if UserId()==webSave.user then return Decode(webSave.record.raw) or Store.Default() end
+        return Store.Default()
     end
-    local function Read(path)
-        local file
-        local ok, result = pcall(function()
-            if not fileSystem:FileExists(path) then return nil end
-            file = File(path, FILE_READ)
-            if not file or not file:IsOpen() or file:GetSize()>MAX_SAVE_BYTES then return nil end
-            local raw = file:ReadString()
-            if type(raw)~="string" or #raw>MAX_SAVE_BYTES then return nil end
-            return Store.Normalize(cjson.decode(raw),true)
-        end)
-        Close(file)
-        if ok then return result end
-    end
-    return Read(SAVE_PATH) or Read(BACKUP_PATH) or Store.Default()
+    return ReadLocal(SAVE_PATH,MAX_SAVE_BYTES,Decode) or Store.Default()
 end
 
----@param config table
----@return boolean saved
 function Store.Save(config)
-    ---@type File?
-    local file = nil
-    local ok, result = pcall(function()
-        local normalized = Store.Normalize(config)
-        if not normalized then return false end
-        -- Encode before opening: an invalid config must not truncate a valid save.
-        local raw = cjson.encode(normalized)
-        if #raw>MAX_SAVE_BYTES then return false end
-        file = File(PENDING_PATH, FILE_WRITE)
-        if not file or not file:IsOpen() then return false end
-        if not file:WriteString(raw) then return false end
-        file:Close();file=nil
-        -- Rename only to vacant destinations, including on Windows. Load can
-        -- restore the previous inventory if interrupted between the two moves.
-        if fileSystem:FileExists(SAVE_PATH) then
-            if fileSystem:FileExists(BACKUP_PATH) and not fileSystem:Delete(BACKUP_PATH) then return false end
-            if not fileSystem:Rename(SAVE_PATH,BACKUP_PATH) then return false end
-        end
-        if not fileSystem:Rename(PENDING_PATH,SAVE_PATH) then return false end
-        if webSave and webSave.enabled then webSave.pending=raw;webSave.retry=0 end
-        return true
-    end)
-    Close(file)
-    return ok and result==true
+    local valid,normalized=pcall(Store.Normalize,config)
+    if not valid or not normalized then return false end
+    local state=webSave
+    if state then
+        if state.ready or UserId()~=state.user then return false end
+        local record=state.record
+        -- Offline edits share their publication generation. Local activity
+        -- alone never outranks another device's confirmed divergent commit.
+        normalized.syncRevision=math.max(Revision(record.raw),
+            Revision(record.base)+1,Revision(record.sending)+1)
+        if normalized.syncRevision>MAX_REVISION then return false end
+    end
+    local ok,raw=pcall(cjson.encode,normalized)
+    if not ok or #raw>MAX_SAVE_BYTES then return false end
+    if not state then return Publish(SAVE_PATH,raw) end
+    local record={raw=raw,base=state.record.base,sending=state.record.sending}
+    if not SaveJournal(state.path,record) then return false end
+    state.record,state.pending=record,true
+    return true
 end
 return Store

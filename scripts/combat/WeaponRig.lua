@@ -41,6 +41,7 @@ local Store=require("combat.WeaponStore")
 ---@field entries table<string, WeaponRigEntry>
 ---@field config table
 ---@field active string
+---@field coveredPose string? Latest gameplay request while the companion shot owns presentation.
 ---@field pose string requested pose
 ---@field attached string current visual socket
 ---@field transition table?
@@ -539,7 +540,7 @@ end
 ---@param strong boolean
 ---@param skill boolean|nil
 function Rig:BowShot(tip,dir,strong,skill)
-    if self.disposed or not self.bowVfx or not self.trailEnabled then return false end
+    if self.coveredPose or self.disposed or not self.bowVfx or not self.trailEnabled then return false end
     self.bowVfx:Release(tip,dir,strong or skill)
     if skill then
         self.bowVfx:Begin('thrust',dir)
@@ -672,6 +673,7 @@ end
 --- Borrowed synchronous HitEvent; only scalar state is retained.
 ---@param dir Vector3|nil Thrust direction (flat); unused by ordinary slashes.
 function Rig:BeginSlash(combo,heavy,dir)
+    if self.coveredPose then return end
     if self.trailEnabled and self.swordVfx then
         self.swordVfx:Begin(heavy and "thrust" or (combo==5 and "moon" or (combo==4 and "heavy" or "light")),dir)
     end
@@ -702,7 +704,7 @@ end
 --- Rock breach: burst at the struck face, rubble blown out along the dash.
 ---@param b {pos: Vector3, normal: Vector3, dir: Vector3, exit: Vector3, radius: number}
 function Rig:ThrustBreach(b)
-    if self.disposed then return false end
+    if self.coveredPose or self.disposed then return false end
     if self.swordVfx and self.trailEnabled then self.swordVfx:Contact(b.pos,true,b.dir) end
     ImpactFX.Play(self.scene,'thrustBreach',b.pos,b.dir)
     ImpactFX.Play(self.scene,'thrustBreachFace',b.pos,b.normal,b.radius)
@@ -977,7 +979,7 @@ function Rig:SetActive(weapon)
     self:UpdateTrailColor()
     self:HideWeapon(weapon)
     -- Swapping stows the new weapon; the combat owner may then request hand.
-    local nextPose=self.pose=="hidden" and "hidden" or "back"
+    local nextPose=(self.coveredPose or self.pose)=="hidden" and "hidden" or "back"
     self.pose="hidden"
     self:SetPose(nextPose)
     return true
@@ -987,6 +989,7 @@ end
 ---@return boolean
 function Rig:SetPose(pose)
     if self.disposed or (pose~="hidden" and pose~="back" and pose~="hand") then return false end
+    if self.coveredPose then self.coveredPose=pose;return true end
     if pose=='hidden' then self:CancelRetiring() end
     if self.pose==pose then
         -- Reasserting hidden is a teardown boundary, even during a dissolve.
@@ -1863,7 +1866,37 @@ function Rig:SyncEquipmentModels()
     end
 end
 
+-- Flights and retiring weapons may be parented to the scene. Withdraw their
+-- presentation at the source and keep accepting the combat owner's pose requests.
+function Rig:SetPresentationHidden(hidden)
+    if self.disposed or hidden==(self.coveredPose~=nil) then return end
+    if hidden then
+        self.coveredPose,self.pose=self.pose,'hidden'
+        self:CancelRetiring()
+        self.transition,self.visualState,self.attached=nil,'hidden','hidden'
+        self:StopCombatVisual()
+        if self.swordVfx then self.swordVfx:Clear() end
+        if self.bowVfx then self.bowVfx:Clear() end
+        self:CancelBow()
+        self:HideWeapon('sword')
+        self:HideWeapon('bow')
+        self:SyncWing(0)
+        self:SyncThorn(0)
+        self:PopEvents()
+    else
+        self.pose,self.coveredPose=self.coveredPose,nil
+        self.hangReady,self.hangMotionReady,self.recoil=false,false,0
+        if self.pose~='hidden' then
+            self:Attach(self.pose)
+            self.visualState=self.pose=='back' and 'hang' or 'hand'
+            MainAlpha(self,self.entries[self.active].mesh,1)
+        end
+        self:Update(0)
+    end
+end
+
 function Rig:Update(dt)
+    if self.coveredPose then return end
     self:SyncEquipmentModels()
     self:UpdateCore(dt)
     self:SyncWing(dt)
