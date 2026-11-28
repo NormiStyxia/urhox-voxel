@@ -183,6 +183,11 @@ function V.Update(visual,dt,ctx)
     dt=math.min(math.max(dt or 0,0),.1)
     visual.clock=visual.clock+dt
     -- materialise / dissolve
+    if ctx.presentationHidden then
+        visual.fade,visual.initialised=0,false
+        SetShown(visual,false)
+        return
+    end
     local wantFade=ctx.active and 1 or 0
     local rate=wantFade>visual.fade and 5 or 9
     visual.fade=Smooth(visual.fade,wantFade,rate,dt)

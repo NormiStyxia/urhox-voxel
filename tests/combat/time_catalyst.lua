@@ -134,6 +134,14 @@ assert(v.fx.spark:Count()==0 and v.fx.sparkAcc==0,'turning FX off clears stars a
 for _=1,60 do Visual.Update(v,1/60,Ctx()) end
 assert(v.fx.spark:Count()>0)
 Visual.Update(v,1/60,Ctx{active=false});assert(v.fx.spark:Count()==0 and v.fx.sparkAcc==0)
+Visual.Update(v,1/60,Ctx{aiming=true,casting=true})
+Visual.Update(v,1/60,Ctx{presentationHidden=true})
+assert(not Visual.Visible(v) and not grains.enabled and v.fx.spark:Count()==0 and v.fx.burst:Count()==0)
+for _,pivot in pairs(v.pivots) do assert(not pivot.enabled) end
+Visual.Update(v,1/60,Ctx{active=false})
+assert(not Visual.Visible(v),'mount owns the orb after conversation')
+Visual.Update(v,1/60,Ctx())
+assert(Visual.Visible(v) and grains.enabled)
 local sparkNode=v.fx.spark.node
 Visual.Dispose(v);assert(grains.removed and sparkNode.removed)
 

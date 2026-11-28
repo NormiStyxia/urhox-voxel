@@ -7,20 +7,8 @@ local Controls=require('ui.TouchControls')
 local CombatHUD=require('ui.CombatHUD')
 local CombatState=require('combat.CombatState')
 local M={}
--- Forge owns the visibility signal; the global survives module-cache key differences.
-local forgeHiddenLogged=false
-local forgeRead
-function M.SetForgeVisibility(reader) forgeRead=reader end
-local function ForgeHidden()
-    local forge=package.loaded['ui.ForgePanel']
-    local hidden=rawget(_G,'FORGE_HUD_HIDDEN')==true
-        or (forgeRead and forgeRead()==true)
-        or (type(forge)=='table' and forge.HudHidden and forge.HudHidden()==true)
-    if hidden then
-        if not forgeHiddenLogged then print('HUD: hidden by forge (layer=RuinsHUD)');forgeHiddenLogged=true end
-    elseif not (type(forge)=='table' and forge.IsOpen and forge.IsOpen()) then forgeHiddenLogged=false end
-    return hidden
-end
+local Visibility=require('ui.HudVisibility')
+M.SetForgeVisibility=Visibility.SetForgeVisibility
 local ready=false
 local EMPTY={}
 local SPELL_BUTTONS={{name='shatter',key='左键',main=true},{name='freeze',key='E'},{name='rewind',key='R'}}
@@ -162,10 +150,10 @@ end
 function Layer:Update(dt)
     messageFrame=math.min(3,messageFrame+1)
     if message=='' and hideFrame>0 then hideFrame=hideFrame-1 end
-    if input:GetKeyPress(KEY_H) and not Touch.IsEnabled() then help=not help end
+    if not Visibility.CompanionOwnsHUD() and input:GetKeyPress(KEY_H) and not Touch.IsEnabled() then help=not help end
 end
 local function RenderHUD(self,vg)
-    if ForgeHidden() or (M.house and M.house.open) then return end
+    if M.house and M.house.open then return end
     Draw.Begin(vg,true) -- 全屏准星不继承父 UI 动画的局部变换。
     local w,h,s=Draw.Metrics()
     local touch=Touch.IsEnabled()
@@ -274,7 +262,7 @@ local function RenderHUD(self,vg)
     Draw.Finish(vg)
 end
 function Layer:Render(vg)
-    if (M.companionPanel and M.companionPanel.open) or ForgeHidden() then return end
+    if Visibility.Hidden('RuinsHUD') then return end
     local depth=Draw.Depth(vg)
     CombatState.Isolated('HUD.Render',CombatState.PerfCall,'hudRebuild',RenderHUD,self,vg)
     Draw.Unwind(vg,depth)

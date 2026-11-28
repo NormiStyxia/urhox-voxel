@@ -36,6 +36,7 @@ end
 
 ---@class NomiController
 ---@field node Node
+---@field bodyMeshes CustomGeometry[]
 ---@field nomi table
 ---@field cc VoxelCharacterController
 ---@field cam ThirdPersonCameraInstance
@@ -63,10 +64,12 @@ function M.New(scene, world, spawn, spawnYaw)
     self.node = scene:CreateChild("Nomi")
     self.node.worldPosition = spawn
     self.nomi = USE_YSM_TRIAL and BlockCharacter.Create(self.node, NomiYSMData) or BlockCharacter.CreateVoxel(self.node, NomiVoxelData, BlockCharacter.SLENDER)
+    -- Captured before weapon sockets are attached. The camera owns only these drawables.
+    self.bodyMeshes=self.nomi.root:GetComponents('CustomGeometry',true)
     -- 眼睑、瞳孔、衣摆流苏等小件（半径 < 12cm）在 0.06m/纹素的近级联阴影里不到 2 个纹素，
     -- 影子看不出来，却每个单独占一次阴影批次（约 57 个，−104 批次/帧）。躯干、四肢、头发照常投影。
     local smallCasters = 0
-    for _, geom in ipairs(self.node:GetComponents("CustomGeometry", true)) do
+    for _, geom in ipairs(self.bodyMeshes) do
         local d = geom --[[@as Drawable]]
         if d.castShadows and d.worldBoundingBox.size:Length() * 0.5 < 0.12 then
             d.castShadows = false
@@ -682,7 +685,13 @@ function N:UpdateCompanionCamera(dt,companion,worldFraction)
         if not shot then
             shot={blend=0}
             self.companionShot=shot
-            self.nomi.root:SetDeepEnabled(false)
+            shot.hiddenMeshes={}
+            for _,mesh in ipairs(self.bodyMeshes) do
+                if mesh.enabled then
+                    shot.hiddenMeshes[#shot.hiddenMeshes+1]=mesh
+                    mesh.enabled=false
+                end
+            end
         end
         shot.center=companion.position+Vector3(0,1.04,0)
         shot.heading=companion.heading or 0
@@ -691,7 +700,7 @@ function N:UpdateCompanionCamera(dt,companion,worldFraction)
     elseif shot then
         shot.blend=math.max(0,shot.blend-dt/.25)
         if shot.blend<=0 then
-            self.nomi.root:ResetDeepEnabled()
+            for _,mesh in ipairs(shot.hiddenMeshes) do mesh.enabled=true end
             self.companionShot=nil
             return
         end

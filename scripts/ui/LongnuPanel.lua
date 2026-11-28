@@ -1,6 +1,7 @@
 local UI=require('urhox-libs/UI')
 local Draw=require('ui.PixelDraw')
 local Touch=require('ui.TouchInput')
+local Visibility=require('ui.HudVisibility')
 local Catalog=require('combat.MaterialCatalog')
 local Panel={}
 Panel.__index=Panel
@@ -593,10 +594,11 @@ end
 
 local Layer=UI.Panel:Extend('CompanionDrawer')
 function Layer:Render(vg)
+    if Visibility.ForgeHidden('CompanionDrawer') then return end
     local p=self.panel
     if not p.open and p:Progress()<=0 then
         p.closing=nil
-        if not p.port.near() then return end
+        if Visibility.CompanionOwnsHUD() or not p.port.near() then return end
         local b=entry()
         Draw.Begin(vg,true)
         frame(vg,b.x,b.y,b.w,b.h,GOLD,PAPER)
