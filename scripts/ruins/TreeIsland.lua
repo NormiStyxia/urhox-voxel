@@ -2642,6 +2642,12 @@ function M.UpdateLight(ctx,dn)
     if ctx.day==day and ctx.night==night and ctx.dusk==dusk then return end
     ctx.day,ctx.night,ctx.dusk=day,night,dusk
     ctx.leaves:SetShaderParameter("crown_night",Variant(night))
+    -- 叶冠月光光泽：月光颜色 × 亮度（线性）与「指向月亮」的方向，随昼夜同步写入。
+    local sun=dn.sun
+    local c,b=sun.color,sun.brightness
+    ctx.leaves:SetShaderParameter("moon_tint",Variant(Vector3(c.r*c.r*b,c.g*c.g*b,c.b*c.b*b)))
+    local d=dn.lightDir or dn.sunNode.direction
+    ctx.leaves:SetShaderParameter("moon_dir",Variant(Vector3(-d.x,-d.y,-d.z)))
     if not ctx.lobesSent and ctx.lobes then
         ctx.lobesSent=true
         local centers,radii=VectorBuffer(),VectorBuffer()

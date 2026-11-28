@@ -23,6 +23,10 @@ uniform float cluster_normal = 0.7;
 uniform float leaf_translucency = 0.9;
 // 夜间月光光泽与冠顶高光的总强度（0 = 关闭）。
 uniform float moon_sheen = 1.0;
+// 月光色（线性 RGB × 强度），由 TreeIsland 按 DayNight 的月光写入；不依赖 MAIN_LIGHT_COLOR（实测在部分通道读不到）。
+uniform vec3 moon_tint = vec3(0.0);
+// 从表面指向月亮的世界空间方向。
+uniform vec3 moon_dir = vec3(0.0, 1.0, 0.0);
 varying vec3 leaf_local;
 
 vec3 srgb_to_linear(vec3 c) {
@@ -112,14 +116,14 @@ void fragment() {
         vec3 leafLin = srgb_to_linear(albedoColor);
         float leafY = dot(leafLin, vec3(0.2126, 0.7152, 0.0722));
         vec3 moonLeaf = mix(leafLin, vec3(leafY) * vec3(0.70, 0.96, 1.32), 0.38);
-        float facing = max(dot(bn, MAIN_LIGHT_DIRECTION), 0.0);
+        float facing = max(dot(bn, moon_dir), 0.0);
         float crownTop = smoothstep(0.25, 0.95, bn.y);
         float patchy = 0.55 + 0.45 * crown_noise(VERTEX * 0.18 + 3.7);
         // 月光光泽：受光面叠冷调叶色（本色仍在下面），冠顶多、侧面少。
-        crownEmission += moonLeaf * MAIN_LIGHT_COLOR * (0.35 * facing + 0.25 * crownTop) * patchy * 0.30 * moon_sheen * crown_night;
+        crownEmission += moonLeaf * moon_tint * (0.35 * facing + 0.25 * crownTop) * patchy * 0.30 * moon_sheen * crown_night;
         // 冠顶月光高光：一圈柔和的冷白蓝，只在最上沿、团块断续出现。
         crownEmission += mix(leafLin, vec3(0.60, 0.80, 1.00) * max(leafY, 0.14), 0.55)
-            * MAIN_LIGHT_COLOR * crownTop * crownTop * crownTop * patchy * 0.30 * moon_sheen * crown_night;
+            * moon_tint * crownTop * crownTop * crownTop * patchy * 0.30 * moon_sheen * crown_night;
         // 金叶夜里留一点极弱的琥珀底（原有设计），只作氛围，不承担照明。
         crownEmission += srgb_to_linear(albedoColor) * vec3(.05,.03,.008) * g * crown_night;
     }
