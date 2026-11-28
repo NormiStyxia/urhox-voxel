@@ -2537,6 +2537,7 @@ end
 local function prepareLift(ctx)
     local o=ctx.origin
     local lift={y=floors[1],stop=1,angle=0,stations=floors}
+    lift.x,lift.z=o.x+liftX,o.z+liftZ
     for _,c in ipairs(ctx.chunks) do
         if c.name=="lift_cage" or c.name=="waterwheel" or c.name=="winch_gear" or c.name=="lift_rope" then
             local n=c.volume:GetNode()
@@ -2566,6 +2567,18 @@ local function prepareLift(ctx)
         return v
     end
     ctx.windowCollision={}
+    -- 吊篮笼体是 visual 体素（SetCollidable(false)），只有地板代理盒随升降移动，
+    -- 栏杆完全没有物理体，玩家会直接穿过栏杆掉出吊篮。三面实体栏杆各补一个
+    -- 隐形碰撞盒，随吊篮高度平移；+X 面是上下客开口，保持贯通。
+    lift.walls={}
+    local wallH=2.6
+    local function railWall(x,z,w,d)
+        local v=staticBox(x,floors[1]+wallH*.5,z,w,wallH,d)
+        lift.walls[#lift.walls+1]={volume=v,size=Vector3(w,wallH,d)}
+    end
+    railWall(liftX-1.3125,liftZ,.19,2.875) -- -X 面
+    railWall(liftX,liftZ-1.3125,2.875,.19) -- -Z 面
+    railWall(liftX,liftZ+1.3125,2.875,.19) -- +Z 面
     for _,box in ipairs(ctx.sashBoxes) do
         local p,size=box[1],box[2]
         ctx.windowCollision[#ctx.windowCollision+1]=staticBox(p.x,p.y,p.z,size.x,size.y,size.z)
@@ -2631,10 +2644,16 @@ function M.UpdateLift(ctx,dt,player)
     l.lift_rope.node.position=l.lift_rope.base+Vector3(0,travel,0)
     l.lift_rope.node.scale=Vector3(1,(29.5-l.y-2.75)/(29.5-floors[1]-2.75),1)
     l.floor:SetCollisionBox(l.size,Vector3(0,travel,0))
+    for _,w in ipairs(l.walls) do w.volume:SetCollisionBox(w.size,Vector3(0,travel,0)) end
     if player then
         local p=player:Position()
-        if abs(p.x-ctx.origin.x-liftX)<1.48 and abs(p.z-ctx.origin.z-liftZ)<1.48 and abs(p.y-ctx.origin.y-old)<.4 then
-            player.cc:Teleport(Vector3(p.x,ctx.origin.y+l.y+.015,p.z))
+        local cx,cz=l.x,l.z
+        local dx,dz=p.x-cx,p.z-cz
+        if abs(dx)<1.48 and abs(dz)<1.48 and abs(p.y-ctx.origin.y-old)<.4 then
+            -- 行驶中把乘客收进栏杆内侧：+X 面是上下客开口，没有栏杆挡，
+            -- 不夹住的话玩家会直接从开口走出去掉下吊篮。
+            dx=max(-1.34,min(1.34,dx)); dz=max(-1.34,min(1.34,dz))
+            player.cc:Teleport(Vector3(cx+dx,ctx.origin.y+l.y+.015,cz+dz))
             local v=player.cc:GetLinearVelocity()
             player.cc:SetLinearVelocity(Vector3(v.x,0,v.z))
         end
