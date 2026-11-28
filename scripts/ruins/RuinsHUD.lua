@@ -29,7 +29,7 @@ local MESSAGE_STEPS={-4,0,4,0}
 local MESSAGE_ALPHA={.34,.67,1,1}
 local combatObjective={x=0,y=0,h=0}
 local mobileLast,mobileResult
-local title,sub,hint,message,target,clockText='','','','','',''
+local site,title,sub,hint,message,target,clockText='时之遗迹','','','','','',''
 local displayMessage=''
 local messageFrame,hideFrame=3,0
 local cool,cd={},{}
@@ -109,7 +109,7 @@ local OBJECTIVE_PAD_X,OBJECTIVE_PAD_Y,OBJECTIVE_ACCENT,OBJECTIVE_LINE=12,10,2,16
 local objectiveLayout={}
 local function ObjectiveSize(vg,width,touch)
     local contentWidth=math.max(12,width-2*OBJECTIVE_PAD_X-OBJECTIVE_ACCENT)
-    Lines(vg,headingCache,'时之遗迹',contentWidth,12,touch,false)
+    Lines(vg,headingCache,site,contentWidth,12,touch,false)
     Lines(vg,titleCache,title,contentWidth,12,touch,true)
     Lines(vg,objectiveCache,sub,contentWidth,12,touch,true)
     local y0=math.min(headingCache.top,titleCache.top,objectiveCache.top)
@@ -135,13 +135,13 @@ local function Objective(vg,w,h,s,touch)
     local scale=graphics:GetDPR()*Draw.Zoom()
     local c=objectiveLayout
     if not c.valid or c.vg~=vg or c.width~=baseWidth or c.available~=available or c.height~=height
-        or c.title~=title or c.sub~=sub or c.touch~=touch or c.scale~=scale then
+        or c.site~=site or c.title~=title or c.sub~=sub or c.touch~=touch or c.scale~=scale then
         local oh,step,mid=ObjectiveSize(vg,baseWidth,touch)
         local ow=baseWidth
         -- 矮屏优先增加横向空间，再自适应高度。
         -- 不限制高度或行数，不允许静默丢弃任务末尾。
         if oh>height and ow<available then ow=available; oh,step,mid=ObjectiveSize(vg,ow,touch) end
-        c.vg,c.width,c.available,c.height,c.title,c.sub,c.touch,c.scale=vg,baseWidth,available,height,title,sub,touch,scale
+        c.vg,c.width,c.available,c.height,c.site,c.title,c.sub,c.touch,c.scale=vg,baseWidth,available,height,site,title,sub,touch,scale
         c.ow,c.oh,c.step,c.mid=ow,oh,step,mid
         c.valid=headingCache.valid and titleCache.valid and objectiveCache.valid
     end
@@ -398,6 +398,7 @@ function M.Build(spells)
     M.root=UI.Panel{width='100%',height='100%',pointerEvents='none',children={Layer{width='100%',height='100%',pointerEvents='none'}}}
     UI.SetRoot(M.root,true)
 end
+function M.SetSite(name) site=name or '时之遗迹' end
 function M.SetObjective(t,s) title,sub=t or '',s or '' end
 function M.SelectHint(action,aim,pointerHint)
     if action and action~='' then return action end

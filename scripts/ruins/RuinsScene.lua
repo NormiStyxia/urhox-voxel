@@ -245,9 +245,16 @@ local OBJECTIVES = {
 
 local function RefreshObjective()
     if M.region=="home" then
-        HUD.SetObjective("家园小岛", "U 摆家具　 J 家园房屋　 G 锻造　 M 地图")
+        HUD.SetSite("家园小岛")
+        HUD.SetObjective("布置家园", "U 摆家具　 J 家园房屋　 G 锻造　 M 地图")
         return
     end
+    if M.region=="tree" then
+        HUD.SetSite("苍翠神木")
+        HUD.SetObjective("探访神木客栈", "走到水车旁乘吊篮，前往水榭、客房与茶楼　 M 地图")
+        return
+    end
+    HUD.SetSite("时之遗迹")
     if M.trainingMode and (stage_=='gate' or stage_=='awake') then
         HUD.SetObjective(stage_=='awake' and '四座时之碑已复原' or '遗迹训练场', '靠近中央木桩选择训练对手，或前往南门探索遗迹。')
         return
