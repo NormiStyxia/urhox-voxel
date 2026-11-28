@@ -135,11 +135,11 @@ assert(panel.port.config().summary=='已排除普通石料')
 assert(panel.port.config().groupSummary.basic=='mixed' and panel.port.config().groupSummary.monster=='allow')
 local l,t,k=panel:Metrics()
 local dx,dy,dw,dh=panel:DrawerBounds()
-assert(dx==l and dy==t and dw==252 and dh==448 and dx+dw<w)
+assert(dx==l and dy==t and dw==350 and dh==448 and dx+dw<=w-48)
 w,h=1280,720
 panel:SyncLayout()
 dx,dy,dw,dh=panel:DrawerBounds()
-assert(dx==872 and dy==24 and dw==378 and dh==672)
+assert(dx==653 and dy==24 and dw==525 and dh==672)
 w,h=896,504
 panel:SyncLayout()
 local sx,sy=l/2,t+90*k
