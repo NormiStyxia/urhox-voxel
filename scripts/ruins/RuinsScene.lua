@@ -968,6 +968,7 @@ local function StartCombat()
             pointer.attackArmed,pointer.skipLook=false,true
             if input.focus and not input.minimized then pointer:Resume() end
         end})
+    M.weaponGesture=weaponGesture_
     local tailMaterial=Material:new()
     arrowTailMaterial_=tailMaterial
     tailMaterial:SetTechnique(0,cache:GetResource('Technique','Techniques/NoTextureUnlit.xml'))
