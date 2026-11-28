@@ -145,4 +145,129 @@ function M.Build(grid, parent, name, palette, material)
     mesh.castShadows = true
     return quads, covered
 end
+-- Every sash operation is an axis-aligned box on the 1/32 m lattice.
+-- Remember its snapped boundaries; between consecutive cuts the material is
+-- constant. Island intersection trimming adds cuts for any individual removals.
+function M.TrackSash(brush)
+    local cuts = {{[0]=true, [brush.nx]=true}, {[0]=true, [brush.ny]=true}, {[0]=true, [brush.nz]=true}}
+    brush.sashCuts = cuts
+    local box = brush.Box
+    function brush:Box(x0, y0, z0, x1, y1, z1, slot)
+        local i, ii = self:Range(x0, x1, 1)
+        local j, jj = self:Range(y0, y1, 2)
+        local k, kk = self:Range(z0, z1, 3)
+        if i <= ii and j <= jj and k <= kk then
+            cuts[1][i], cuts[1][ii+1] = true, true
+            cuts[2][j], cuts[2][jj+1] = true, true
+            cuts[3][k], cuts[3][kk+1] = true, true
+        end
+        box(self, x0, y0, z0, x1, y1, z1, slot)
+    end
+end
+
+-- Fine joinery has a wafer-thin paper core and solid bars on both sides.
+-- A rectangle may cross a buried face between two solid cells, but never
+-- a hole, a different exposed swatch, or an already drawn exposed face.
+function M.BuildSash(brush, parent, name, material)
+    local grid, size = brush.grid, brush.s
+    local cuts, dims = {}, {}
+    for axis, boundaries in ipairs(brush.sashCuts) do
+        local sorted = {}
+        for position in pairs(boundaries) do sorted[#sorted+1] = position end
+        table.sort(sorted)
+        cuts[axis], dims[axis] = sorted, #sorted-1
+    end
+    local nx, ny = dims[1], dims[2]
+    local stride = {1, nx, nx * ny}
+    local cells = {}
+    for z = 0, dims[3] - 1 do
+        for y = 0, ny - 1 do
+            if y % 16 == 0 then Checkpoint() end
+            for x = 0, nx - 1 do
+                local i, j, k = cuts[1][x+1], cuts[2][y+1], cuts[3][z+1]
+                if grid:IsSolid(i, j, k) then
+                    cells[1 + x + nx * (y + ny * z)] = grid:GetVoxelMaterial(i, j, k)
+                end
+            end
+        end
+    end
+    local node = parent:CreateChild(name)
+    node.position, node.rotation = brush.volume:GetNode().position, brush.rot
+    local mesh = node:CreateComponent("CustomGeometry")
+    mesh:BeginGeometry(0, TRIANGLE_LIST)
+    local colors = {}
+    for axis = 1, 3 do
+        local u, v = axis % 3 + 1, (axis + 1) % 3 + 1
+        local width, height = dims[u], dims[v]
+        local function point(at, col, row)
+            at, col, row = cuts[axis][at+1], cuts[u][col+1], cuts[v][row+1]
+            if axis == 1 then return Vector3(at * size, col * size, row * size) end
+            if axis == 2 then return Vector3(row * size, at * size, col * size) end
+            return Vector3(col * size, row * size, at * size)
+        end
+        for _, sign in ipairs({-1, 1}) do
+            local normal = axis == 1 and Vector3(sign,0,0) or axis == 2 and Vector3(0,sign,0) or Vector3(0,0,sign)
+            for plane = 0, dims[axis] - 1 do
+                local mask = {}
+                local neighbor = plane + sign
+                local inside = neighbor >= 0 and neighbor < dims[axis]
+                for row = 0, height - 1 do
+                    local source = 1 + plane * stride[axis] + row * stride[v]
+                    for col = 0, width - 1 do
+                        local i = source + col * stride[u]
+                        if cells[i] then
+                            mask[row * width + col] = inside and cells[i + sign * stride[axis]] and -1 or cells[i]
+                        end
+                    end
+                    if row % 8 == 0 then Checkpoint() end
+                end
+                for row = 0, height - 1 do
+                    if row % 8 == 0 then Checkpoint() end
+                    for col = 0, width - 1 do
+                        local start = row * width + col
+                        local slot = mask[start]
+                        if slot and slot > 0 then
+                            local lastCol, lastRow = col, row
+                            for x = col + 1, width - 1 do
+                                local nextSlot = mask[row * width + x]
+                                if nextSlot == slot then lastCol = x
+                                elseif nextSlot ~= -1 then break end
+                            end
+                            for y = row + 1, height - 1 do
+                                local fits, exposed = true, false
+                                for x = col, lastCol do
+                                    local nextSlot = mask[y * width + x]
+                                    if nextSlot == slot then exposed = true
+                                    elseif nextSlot ~= -1 then fits = false; break end
+                                end
+                                if not fits then break end
+                                if exposed then lastRow = y end
+                            end
+                            for y = row, lastRow do
+                                for x = col, lastCol do
+                                    local i = y * width + x
+                                    if mask[i] == slot then mask[i] = nil end
+                                end
+                            end
+                            local at = plane + (sign > 0 and 1 or 0)
+                            local a, b = point(at, col, row), point(at, lastCol + 1, row)
+                            local c, d = point(at, lastCol + 1, lastRow + 1), point(at, col, lastRow + 1)
+                            if sign < 0 then b, d = d, b end
+                            colors[slot] = colors[slot] or Color(slot / 255, 0, 0, 1)
+                            for _, corner in ipairs({a, b, c, a, c, d}) do
+                                mesh:DefineVertex(corner)
+                                mesh:DefineNormal(normal)
+                                mesh:DefineColor(colors[slot])
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    mesh:Commit()
+    mesh:SetMaterial(material)
+    mesh.castShadows = true
+    return mesh
+end
 return M

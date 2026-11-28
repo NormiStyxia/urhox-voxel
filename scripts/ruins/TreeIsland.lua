@@ -2,6 +2,7 @@
 -- Build(world, scene [, origin]) returns the physical & decorative volume manifest.
 -- Scene owns the volumes via its VoxelPhysicsWorld. The standalone prototype is centred at zero.
 local Brush = require("ruins.VoxelBrush")
+local TreeSurface = require("ruins.TreeSurfaceMesh")
 local Terrain = require("ruins.RuinsTerrain")
 local Meadow = require("ruins.TreeMeadow")
 local GroundContact = require("ruins.GroundContact")
@@ -176,13 +177,22 @@ local function trimIntersection(c,owner)
             local w=floor(((x-owner.x)*owner.si+(z-owner.z)*owner.co)/owner.size)
             for y=y0+pitch*.5,y1,pitch do
                 local j=floor((y-c.y)/c.size)
-                if a:IsSolid(i,j,k) and b:IsSolid(u,floor((y-owner.y)/owner.size),w) then a:SetSolid(i,j,k,false) end
+                if a:IsSolid(i,j,k) and b:IsSolid(u,floor((y-owner.y)/owner.size),w) then
+                    a:SetSolid(i,j,k,false)
+                    local cuts=c.brush.sashCuts
+                    if cuts then
+                        cuts[1][i],cuts[1][i+1]=true,true
+                        cuts[2][j],cuts[2][j+1]=true,true
+                        cuts[3][k],cuts[3][k+1]=true,true
+                    end
+                end
             end
         end
     end
 end
 
-local function finishChunks(ctx)
+local function finishChunks(ctx,scene)
+    local sashGrids={}
     local chunks=ctx.pending
     table.sort(chunks,function(a,b)
         if a.visual~=b.visual then return not a.visual end
@@ -200,17 +210,27 @@ local function finishChunks(ctx)
             mat,shader=surfaceFor(ctx,c.name,c.size,c.yaw)
         end
         if roomSurfaces[c.name] then ctx.roomMaterials[c.name]=mat end
-        local proxy=c.name:match("^stair_collision") or c.name:match("^cascade_")
-        -- The collision treads and stream survey grids have an authored surface.
-        -- HiddenVoxel is the shared terrain collision material.
-        local v=b:Finish({visual=c.visual,material=proxy and Terrain.HiddenMaterial() or mat})
-        if v then
-            local node=v:GetNode()
-            node.name="TreeIsland/"..c.group.."/"..c.name
-            ctx.chunks[#ctx.chunks+1]={volume=v,group=c.group,name=c.name,size=c.size,visual=c.visual,
-                shader=shader,room=ctx.detailRooms[c.name],proxy=proxy and true or false,nx=b.nx,ny=b.ny,nz=b.nz,solids=n}
+        if b.sashCuts then
+            -- Keep the painted grid until every later chunk has resolved ownership.
+            -- The room owns the palette-bound material; its wicks update it in place.
+            if n>0 then
+                ctx.sashes[c.name]=TreeSurface.BuildSash(b,scene,c.name,mat)
+            end
+            sashGrids[#sashGrids+1]=b.volume
+        else
+            local proxy=c.name:match("^stair_collision") or c.name:match("^cascade_")
+            -- The collision treads and stream survey grids have an authored surface.
+            -- HiddenVoxel is the shared terrain collision material.
+            local v=b:Finish({visual=c.visual,material=proxy and Terrain.HiddenMaterial() or mat})
+            if v then
+                local node=v:GetNode()
+                node.name="TreeIsland/"..c.group.."/"..c.name
+                ctx.chunks[#ctx.chunks+1]={volume=v,group=c.group,name=c.name,size=c.size,visual=c.visual,
+                    shader=shader,room=ctx.detailRooms[c.name],proxy=proxy and true or false,nx=b.nx,ny=b.ny,nz=b.nz,solids=n}
+            end
         end
     end
+    for _,volume in ipairs(sashGrids) do ctx.world:RemoveVolume(volume) end
     ctx.pending=nil
 end
 
@@ -1269,6 +1289,7 @@ local function fineJoinery(ctx)
     local function sash(name,room,o,yaw,w,h,bays,door)
         ctx.detailRooms[name]=room
         chunk(ctx,"walkways",name,q,{0,0,-2*q},{w,h,7*q},true,function(b)
+            TreeSurface.TrackSash(b)
             local function frame(x0,y0,x1,y1,z,d,t,slot)
                 b:Box(x0,y0,z,x1,y0+t,z+d,slot)
                 b:Box(x0,y1-t,z,x1,y1,z+d,slot)
@@ -2781,7 +2802,7 @@ end
 ---@param origin? Vector3 island-local (0,0,0) in the caller's world
 function M.Build(world,scene,origin,buildIds)
     assert(world and scene,"TreeIsland.Build requires the scene and its VoxelPhysicsWorld")
-    local ctx={world=world,buildIds=buildIds,origin=origin or Vector3(0,0,0),chunks={},pending={},materials={},roomMaterials={},detailRooms={},sashBoxes={},bank=setupPalette(world),
+    local ctx={world=world,buildIds=buildIds,origin=origin or Vector3(0,0,0),chunks={},pending={},materials={},roomMaterials={},detailRooms={},sashBoxes={},sashes={},bank=setupPalette(world),
         amber={},canopyHooks={},gardenTrees={}}
     Meadow.Build(ctx,scene,surface,shore,waterCourse,PERCH_Z,PERCH_RADIUS)
     bedrock(ctx)
@@ -2803,7 +2824,7 @@ function M.Build(world,scene,origin,buildIds)
     innFurnishings(ctx)
     arrivalCarpentry(ctx)
     porchTrim(ctx)
-    finishChunks(ctx)
+    finishChunks(ctx,scene)
     prepareLift(ctx)
     stairFinish(ctx,scene)
     corbels(ctx,scene)

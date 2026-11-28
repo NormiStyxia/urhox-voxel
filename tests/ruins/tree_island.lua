@@ -64,6 +64,7 @@ end}
 local grassVertices=0
 local function noop() end
 local meshes={}
+local sashSurvey={}
 local nodeCounts={}
 local function sceneNode(parent,name)
     if name then nodeCounts[name]=(nodeCounts[name] or 0)+1 end
@@ -94,8 +95,10 @@ local function sceneNode(parent,name)
         local function emit()
             if not pos or not records then return end
             local function byte(v) return math.floor(math.min(1,v)*255+.5) end
-            local bin=string.pack("<ffffffffBBBB",pos.x+origin.x,pos.y+origin.y,pos.z+origin.z,
-                normal.x,normal.y,normal.z,uv and uv.x or 0,uv and uv.y or 0,
+            local p,n=pos,normal
+            if node.rotation then p,n=node.rotation*p,node.rotation*n end
+            local bin=string.pack("<ffffffffBBBB",p.x+origin.x,p.y+origin.y,p.z+origin.z,
+                n.x,n.y,n.z,uv and uv.x or 0,uv and uv.y or 0,
                 byte(color.r),byte(color.g),byte(color.b),byte(color.a))
             records[#records+1]=bin
         end
@@ -105,7 +108,13 @@ local function sceneNode(parent,name)
             self.vertices=self.vertices+1
             if name=="Tufts" then grassVertices=grassVertices+1 end
         end
-        function g:DefineColor(c) color=c end
+        function g:DefineColor(c)
+            color=c
+            if sashSurvey[name] then
+                local record=sashSurvey[name]
+                record.vertices[#record.vertices+1]={pos,normal,c}
+            end
+        end
         function g:DefineNormal(n) normal=n end
         function g:DefineTexCoord(t) uv=t end
         function g:Commit()
@@ -147,6 +156,7 @@ function world:CreateVolume(nx,ny,nz,s,pos,rot)
     function g:GetDimensions() return {x=nx,y=ny,z=nz} end
     function g:IsSolid(i,j,k) return cells[address(i,j,k)]~=nil end
     function g:GetSolidCount() return count end
+    function g:GetVoxelMaterial(i,j,k) return cells[address(i,j,k)] end
     function g:SetSolid(i,j,k,on)
         local p=address(i,j,k)
         if on and not cells[p] then cells[p]=0; count=count+1
@@ -174,6 +184,13 @@ function world:CreateVolume(nx,ny,nz,s,pos,rot)
     function v:SetCollidable(on) self.collidable=on end
     function v:RebuildGeometry() assert(not self.rebuilt); self.rebuilt=true end
     return v
+end
+-- Retain the temporary survey grids here so probes can check the emitted screens.
+local surfaces=require("ruins.TreeSurfaceMesh")
+local buildSash=surfaces.BuildSash
+function surfaces.BuildSash(b,parent,name,mat)
+    sashSurvey[name]={vertices={},volume=b.volume,size=b.s,nx=b.nx,ny=b.ny,nz=b.nz}
+    return buildSash(b,parent,name,mat)
 end
 local Island=require("ruins.TreeIsland")
 local ctx=Island.Build(world,sceneNode())
@@ -254,7 +271,7 @@ for _,r in ipairs(ctx.stairRamps) do
     local d=r.grid:GetDimensions()
     assert(d.x==1 and d.y==1 and d.z==1 and r.finalized and r.box.x>=1.5 and r.box.y>0 and r.box.z>0)
 end
-assert(world.allocations-world.removed==#chunks+#ctx.stairRamps+1+#ctx.gateTrim+#ctx.windowCollision)
+assert(world.allocations-world.removed==#chunks+#ctx.stairRamps+1+#ctx.gateTrim+#ctx.windowCollision+#(ctx.lift.walls or {}))
 print(("PASS %d separate one-cell collision ramps"):format(#ctx.stairRamps))
 local function hit(x,y,z,includeVisual)
     for _,c in ipairs(space[bucket(x,z)] or {}) do
@@ -818,7 +835,7 @@ for _,c in ipairs(chunks) do
 end
 local windows=0
 local function glazed(name,x,y,z)
-    assert(materialIn(byName[name],x,y,z)==19,("missing paper in %s at %.3f %.3f %.3f"):format(name,x,y,z))
+    assert(materialIn(byName[name] or sashSurvey[name],x,y,z)==19,("missing paper in %s at %.3f %.3f %.3f"):format(name,x,y,z))
     windows=windows+1
 end
 -- Sample inside the paper thickness, halfway between two 1/32 m bars.
@@ -834,10 +851,7 @@ local detailCount={sashes=0,shoes=0,capitals=0,furniture=0}
 for _,c in ipairs(chunks) do
     if c.room then
         assert(c.volume.material==ctx.roomMaterials[c.room])
-        if c.size==1/32 then
-            assert(c.visual and c.nx<=240 and c.solids>100)
-            detailCount.sashes=detailCount.sashes+1
-        elseif c.size==1/16 then
+        if c.size==1/16 then
             assert(not c.visual and c.solids>0)
             detailCount.furniture=detailCount.furniture+1
         end
@@ -855,6 +869,18 @@ for _,c in ipairs(chunks) do
     end
     if c.name:match("^leaf_cloud") then assert(c.size==.5 and c.visual) end
 end
+local sashVertices=0
+for name,record in pairs(sashSurvey) do
+    dofile("tests/ruins/check_sash_faces.lua")(record)
+    local mesh=assert(ctx.sashes[name])
+    assert(mesh==meshes[name] and mesh.vertices>0 and mesh.castShadows)
+    assert(mesh.material==ctx.roomMaterials[ctx.detailRooms[name]] and not record.volume.rebuilt)
+    assert(not byName[name] and record.nx<=240)
+    sashVertices=sashVertices+mesh.vertices
+    detailCount.sashes=detailCount.sashes+1
+end
+assert(sashVertices<=20000,"sash vertex budget")
+print(("Sash meshes: %d emitted triangle-list vertices (%d triangles)"):format(sashVertices,sashVertices//3))
 assert(detailCount.sashes==12 and detailCount.shoes==24 and detailCount.capitals==24 and detailCount.furniture==4)
 for _,side in ipairs({-1,1}) do
     local base=Vector3(side*5.5,14,-8.625)
