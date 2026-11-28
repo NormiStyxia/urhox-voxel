@@ -33,14 +33,12 @@ function Panel:Metrics()
     local k=pixel*math.max(1,math.floor(1/pixel+.5))
     local room=math.floor(aw/k)
     local height=math.floor(ah/k)
-    local scale=math.max(2,math.floor(math.min((height-24)/224,room*.72/175)))
-    -- 横向拉宽至 340~360dp，内部空间充裕大气
-    local baseW=math.min(175,math.floor(room*.48/scale))
-    local width=baseW*scale
+    local scale=math.max(2,math.floor(math.min((height-24)/224,room*.72/126)))
+    -- 严格使用原生卷轴 126x224 的整数倍率，确保每一个像素点绝对对齐！
+    local width=126*scale
     local h=math.min(224*scale,2*math.floor((height-16)/2))
-    -- 往左移：留出舒适的右侧安全呼吸边距 (至少 48dp)，绝不贴在屏幕最右边缘！
-    local rightMargin=math.max(48,math.floor(room*.08))
-    local left=math.floor((sw-safe.right-(width+rightMargin)*k)/pixel+.5)*pixel
+    local right=math.min(10*scale,math.max(4,math.floor((room-width)/2)))
+    local left=math.floor((sw-safe.right-(width+right)*k)/pixel+.5)*pixel
     local top=math.floor((safe.top+(ah-h*k)/2)/pixel+.5)*pixel
     local target=Touch.IsEnabled() and math.ceil(48/(Draw.Zoom()*k)) or 28
     return left,top,k,width,h,sw,sh,target,width<230 or h<200
@@ -73,9 +71,9 @@ function Panel:Layout()
     self.buttons={}
     local _,_,_,w,h,_,_,q,tiny=self:Metrics()
     self.width,self.height,self.target,self.tiny=w,h,q,tiny
-    self.paperScale=math.max(2,math.ceil(w/175))
-    local rim=self.paperScale*14+6
-    local PAD=w>=320 and 42 or 30
+    self.paperScale=math.max(2,math.floor(w/126))
+    local rim=self.paperScale*12+6
+    local PAD=w>=300 and 38 or 22
     self.padding=PAD
     local inner=w-2*PAD
     local half=snap((inner-8)/2)
@@ -402,37 +400,6 @@ local function stamp(vg,id,x,y,scale,tint)
     end
 end
 
-local function drawSpiderLilyCorner(vg,cx,cy,dirX,dirY)
-    Draw.Save(vg)
-    -- 小金菱形角点
-    Draw.Rect(vg,cx-1,cy-1,3,3,GOLD)
-    
-    -- 纤细向内舒展的绯红彼岸花蕊花瓣 (曼珠沙华)
-    nvgStrokeColor(vg,nvgRGBA(CRIMSON[1],CRIMSON[2],CRIMSON[3],220))
-    nvgStrokeWidth(vg,1)
-    
-    -- 主花瓣弧线
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgQuadTo(vg,cx+dirX*14,cy+dirY*2,cx+dirX*16,cy+dirY*8)
-    nvgStroke(vg)
-    
-    -- 副花瓣弧线
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgQuadTo(vg,cx+dirX*2,cy+dirY*14,cx+dirX*8,cy+dirY*16)
-    nvgStroke(vg)
-    
-    -- 金色纤长花丝流苏
-    nvgStrokeColor(vg,nvgRGBA(GOLD[1],GOLD[2],GOLD[3],180))
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgLineTo(vg,cx+dirX*18,cy+dirY*18)
-    nvgStroke(vg)
-    Draw.Rect(vg,cx+dirX*18-1,cy+dirY*18-1,2,2,GOLD)
-    Draw.Restore(vg)
-end
-
 local function scroll(vg,w,h,scale)
     local path='ui/touch/scroll_vertical.png'
     local rollerH=math.floor(13*scale)
@@ -483,26 +450,17 @@ local function scroll(vg,w,h,scale)
         curX=curX+spanX
     end
     
-    -- 6. 纸面角落优雅点缀彼岸花赤金微纹角饰 (避开右上角关闭按钮)
-    local bx=edgeW+6
-    local by=rollerH+6
-    local bw=w-2*bx
-    local bh=h-2*by
-    
-    drawSpiderLilyCorner(vg,bx,by,1,1)
-    -- 右上角留给关闭按钮，不绘制角饰避免与关闭按钮重叠
-    drawSpiderLilyCorner(vg,bx,by+bh,1,-1)
-    drawSpiderLilyCorner(vg,bx+bw,by+bh,-1,-1)
 end
 
 local settings={pickup='拾取附近的地面掉落物',assist='遇敌时释放灵蝶协助牵制'}
 local chipNames={'木料','矿物','石料','兽材'}
 local function chip(vg,x,y,w,label,decision)
     local ink=decision=='deny' and CRIMSON or decision=='mixed' and GOLD or GREEN
-    frame(vg,x,y,w,20,ink,PAPER)
-    local left=x+math.floor((w-35)/2)
-    stamp(vg,decision=='deny' and 'cross' or decision=='mixed' and 'partial' or 'tick',left,y+8,1,ink)
-    text(vg,label,left+11,y+10,12,ink)
+    frame(vg,x,y,w,22,ink,PAPER)
+    local cy=y+11
+    local left=x+math.floor((w-36)/2)
+    stamp(vg,decision=='deny' and 'cross' or decision=='mixed' and 'partial' or 'tick',left,cy-3,1,ink)
+    text(vg,label,left+12,cy,12,ink)
 end
 
 local function drawButton(vg,self,b,cfg,i)
@@ -510,7 +468,7 @@ local function drawButton(vg,self,b,cfg,i)
     local cx,cy=x+math.floor(w/2),y+math.floor(h/2)
     local compact=self.width<300
     if kind=='close' then
-        frame(vg,cx-8,cy-8,17,17,INK)
+        frame(vg,cx-9,cy-9,18,18,INK)
         stamp(vg,'cross',cx-6,cy-5,2,INK)
     elseif kind=='back' then
         text(vg,'<',x+2,cy,12,INK)
@@ -529,16 +487,16 @@ local function drawButton(vg,self,b,cfg,i)
         text(vg,'切换',x+w-6,cy,12,CREAM,NVG_ALIGN_RIGHT)
     elseif kind=='toggle' or kind=='filters' then
         local rowMid=kind=='filters' and y+22 or cy
-        stamp(vg,id or kind,x+4,rowMid-12,2)
+        stamp(vg,id or kind,x+6,rowMid-12,2)
         local disabled=kind=='toggle' and cfg.stay
-        text(vg,b.title,x+36,rowMid-7,compact and 12 or 16,disabled and MUTED or INK)
+        text(vg,b.title,x+38,rowMid-7,compact and 12 or 16,disabled and MUTED or INK)
         if kind=='toggle' then
-            text(vg,settings[id],x+36,rowMid+10,12,MUTED)
+            text(vg,settings[id],x+38,rowMid+10,12,MUTED)
             local color=disabled and MUTED or CRIMSON
-            frame(vg,x+w-23,cy-9,19,19,color,cfg[id] and color or PAPER)
-            if cfg[id] then stamp(vg,'tick',x+w-20,cy-5,2,CREAM) end
+            frame(vg,x+w-26,cy-10,20,20,color,cfg[id] and color or PAPER)
+            if cfg[id] then stamp(vg,'tick',x+w-21,cy-7,2,CREAM) end
         else
-            text(vg,'当前：'..cfg.summary,x+36,rowMid+10,12,CRIMSON)
+            text(vg,'当前：'..cfg.summary,x+38,rowMid+10,12,CRIMSON)
             text(vg,'>',x+w-7,rowMid,16,INK,NVG_ALIGN_RIGHT)
             local chipW=math.floor((w-9)/4)
             for n,name in ipairs(chipNames) do
@@ -547,7 +505,7 @@ local function drawButton(vg,self,b,cfg,i)
                 elseif n==2 then decision=cfg.groupSummary.rare
                 elseif n==3 then decision=cfg.stoneAllowed and 'allow' or 'deny'
                 else decision=cfg.groupSummary.monster end
-                chip(vg,x+(n-1)*(chipW+3),y+h-25,chipW,name,decision)
+                chip(vg,x+(n-1)*(chipW+3),y+h-26,chipW,name,decision)
             end
         end
     elseif kind=='item' then
@@ -560,7 +518,7 @@ local function drawButton(vg,self,b,cfg,i)
         local label=kind=='recall' and clock()<self.recallFailedUntil and '无安全落点' or b.title
         if kind=='recall' or kind=='morph' then
             local left=cx-38
-            stamp(vg,kind,left,cy-9,compact and 1 or 2)
+            stamp(vg,kind,left,cy-12,compact and 1 or 2)
             text(vg,label,left+(compact and 18 or 30),cy,12,active and CREAM or INK)
         else
             if compact and kind=='category' and id=='monster' then label='怪物素材' end
