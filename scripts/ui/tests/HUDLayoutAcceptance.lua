@@ -10,6 +10,9 @@ local oldGraphics,oldSafeArea=graphics,UI.GetSafeAreaInsets
 local oldTouch=Touch.IsEnabled()
 local bounds={}
 local capture={}
+-- 只统计任务卡布局（Objective/ObjectiveSize）产生的测量。
+-- 按键标签等固定控件会在每帧测量自身文字（PixelDraw.KeyBadge），
+-- 它们不参与任务卡的换行缓存，不能混进这条断言。
 local measureCount=0
 local dpr=oldGraphics:GetDPR()
 local safe=false
@@ -31,6 +34,9 @@ function Draw.Frame(vg,x,y,w,h,border,alpha,accent)
     capture.panels=capture.panels+1
     if capture.panels==1 then
         capture.x,capture.y,capture.w,capture.h=x,y,w,h
+        -- 任务卡在 Draw.Frame 之前完成 ObjectiveSize；此刻的计数只包含
+        -- 任务卡自身的文本测量，后续时钟/按键/提示的测量不计入。
+        capture.objectiveMeasures=measureCount
     elseif capture.panels==2 then
         capture.clock={x=x,y=y,w=w,h=h}
     end
@@ -76,7 +82,7 @@ function Draw.Finish(vg)
         local clock=capture.clock
         V.assert(clock.x>=capture.x+capture.w+8 or clock.y>=capture.y+capture.h+6,key..' 时钟避开任务卡')
         V.assert(clock.x>=s.left and clock.x+clock.w<=w-s.right+.01,key..' 时钟宽度位于安全区内')
-        V.assert(measureCount==0,key..' 稳定帧直接复用文本布局，不重新测量')
+        V.assert(capture.objectiveMeasures==0,key..' 稳定帧直接复用任务卡文本布局，不重新测量')
         verified=verified+1
     end
 end
