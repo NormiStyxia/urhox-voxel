@@ -111,13 +111,15 @@ void fragment() {
         //    冠顶再加一圈柔和的月光高光，按团块断续，读出树冠上沿接住月光（望舒客栈实拍的冠顶）。
         vec3 leafLin = srgb_to_linear(albedoColor);
         float leafY = dot(leafLin, vec3(0.2126, 0.7152, 0.0722));
-        vec3 moonLeaf = mix(leafLin, vec3(leafY) * vec3(0.72, 0.95, 1.30), 0.32);
+        vec3 moonLeaf = mix(leafLin, vec3(leafY) * vec3(0.70, 0.96, 1.32), 0.38);
         float facing = max(dot(bn, MAIN_LIGHT_DIRECTION), 0.0);
-        float crownTop = smoothstep(0.35, 0.95, bn.y);
+        float crownTop = smoothstep(0.25, 0.95, bn.y);
         float patchy = 0.55 + 0.45 * crown_noise(VERTEX * 0.18 + 3.7);
-        crownEmission += moonLeaf * MAIN_LIGHT_COLOR * facing * (0.10 + 0.22 * crownTop) * moon_sheen * crown_night;
-        crownEmission += mix(leafLin, vec3(0.62, 0.80, 1.00) * max(leafY, 0.12), 0.45)
-            * MAIN_LIGHT_COLOR * crownTop * crownTop * facing * patchy * 0.16 * moon_sheen * crown_night;
+        // 月光光泽：受光面叠冷调叶色（本色仍在下面），冠顶多、侧面少。
+        crownEmission += moonLeaf * MAIN_LIGHT_COLOR * (0.35 * facing + 0.25 * crownTop) * patchy * 0.30 * moon_sheen * crown_night;
+        // 冠顶月光高光：一圈柔和的冷白蓝，只在最上沿、团块断续出现。
+        crownEmission += mix(leafLin, vec3(0.60, 0.80, 1.00) * max(leafY, 0.14), 0.55)
+            * MAIN_LIGHT_COLOR * crownTop * crownTop * crownTop * patchy * 0.30 * moon_sheen * crown_night;
         // 金叶夜里留一点极弱的琥珀底（原有设计），只作氛围，不承担照明。
         crownEmission += srgb_to_linear(albedoColor) * vec3(.05,.03,.008) * g * crown_night;
     }
