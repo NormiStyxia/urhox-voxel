@@ -65,6 +65,7 @@ function Panel:Actions()
     elseif self.section=='场景' then
         local loaded,commands=pcall(require,'debug.SceneCommands')
         if not loaded then return {},'场景指令模块未就绪' end
+        if game and game.BindSceneCommands then game.BindSceneCommands(commands) end
         return commands.Actions(game),'场景指令'
     end
     local settings=require('ruins.GameSettings')

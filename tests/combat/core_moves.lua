@@ -138,29 +138,7 @@ C.UpdateHandFX(fx,motes,.1,Vector3(5,6,7),{},0)
 assert(not fx.handLight.enabled and fx.handL.brightness==0 and fx.handGlow==0 and #motes.list==0 and motes.handAcc==0,'combat removes light and pending hand motes in one update')
 print('PASS debug active-frame seek/backstep, real-anchor safety rejection, dummy reset/numbers, hand FX atomic off')
 
--- Execute the actual Scene preview-clock branch. Apply must not fall back to
--- the still-running exploration base clock while a screenshot frame is paused.
-local sceneFile=assert(io.open('scripts/ruins/RuinsScene.lua'))
-local sceneSource=sceneFile:read('*a');sceneFile:close()
-local previewBranch=assert(sceneSource:match('(        if step~=0 or changed then.-)\n        animPreview_.text='))
-local character=S.anim.character()
----@type table Animation port uses mock bones rather than native Node userdata.
-local pausedAnim=A.New(character,nil)
-C.SeekPreview(pausedAnim,'sword_light_1',.1,0)
-local pe=setmetatable({step=0,dt=.2,combatAllowed=true,
- animPreview_={t=.1,paused=true},combatAnim_=pausedAnim,CombatMoves=C,
- clip=require('combat.AnimClips').Clips.sword_light_1},{__index=_G})
-local frame=assert(load(previewBranch,'actual Scene preview clock','t',pe))
-for i=1,3 do
- frame();character.time=i*.2;S.anim.reset(character);pausedAnim:Apply()
- S.near(pausedAnim.tracks[1].t,.1);S.near(pe.animPreview_.t,.1)
-end
-pe.animPreview_.paused=false;pe.combatAllowed=false
-frame();character.time=1;S.anim.reset(character);pausedAnim:Apply()
-S.near(pausedAnim.tracks[1].t,.1)
-pe.combatAllowed=true;pe.animPreview_.t=1.14
-frame();S.near(pe.animPreview_.t,0);S.near(pausedAnim.tracks[1].t,0)
-print('PASS actual Scene F7 pause/focus frames suppress Apply fallback; loop display clock matches pose')
+-- Scene command pause/step/focus/loop ownership is exercised in core_preview_route.
 
 -- §19: one immutable-in-consumption event and max-only group envelopes.
 m=New()

@@ -166,13 +166,14 @@ V.atFrame(5, function()
         V.assert(scene.nomiCtl.camYaw == yaw, "真正失焦事件取消拖动")
         mock.focus = true
 
-        scene.ToggleDebugPanel()
+        Key(KEY_F10)
         scene.caster.cool.freeze = 0
         scene.caster.lastCast = "shatter"
         Key(KEY_E)
         Tick()
         V.assert(scene.caster.lastCast == "shatter", "F10 面板内 E 不误施法")
-        scene.ToggleDebugPanel()
+        Key(KEY_F10)
+        Tick()
         Key(KEY_E)
         Tick()
         V.assert(scene.caster.lastCast == "freeze", "关闭面板后 E 可直接恢复施法")

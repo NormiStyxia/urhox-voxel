@@ -31,6 +31,7 @@ function M.OnTouch()
     end
     M.Detect()
 end
+function M.ResetOverride() override=nil; M.Detect() end
 function M.Toggle() override = not M.enabled; M.SetEnabled(override) end
 ---@param name string
 ---@param down boolean

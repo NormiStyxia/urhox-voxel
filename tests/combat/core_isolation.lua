@@ -29,7 +29,7 @@ local env=setmetatable({nomi_={BeginQueryScope=function()end,EndQueryScope=funct
  combatAnim_={Apply=bad},combatMoves_={AfterPose=function()tick('hit')end},animPreview_={index=0},
  UpdateCombatPreviewText=function()tick('debug')end,UpdateCombatRig=bad,dt=.016},{__index=_G})
 local tail=assert(load(src:sub(a0,b0-1),'actual Scene combat tail','t',env))
-tail();tail();assert(count.hit==2 and count.debug==2,'Apply/Rig failure cannot abort later stages')
+tail();tail();assert(count.hit==2 and count.debug==nil,'Apply/Rig failure cannot abort later stages')
 -- Actual PostUpdate: base camera failure, sigil failure and combat camera failure
 -- must still update HUD and independent FX consumers in that same frame.
 local post=assert(src:match('(function Ruins_HandlePostUpdate.-)\nfunction M.Stop'))
@@ -40,6 +40,7 @@ local function record(name)order[#order+1]=name end
 local isolated=env.Safe
 local perf=require('combat.SwingPerf')
 env.Safe=function(name,fn,...)record(name);return isolated(name,fn,...)end
+env.Commands={Draw=function()end}
 env.SwingPerf={Invalidate=function()record('invalidate');perf.Invalidate()end}
 env.UpdateBaseCamera=bad;env.UpdateCombatCamera=bad
 local presentedAim

@@ -63,8 +63,8 @@ for _,data in ipairs({oldData,(require('game.NomiVoxelDataElbow'))}) do
         near(self:HandPos(),self.nomi:HandSocket('right').worldPosition)
     end
     -- F7 uses the actual accessor (left too), not a single-bone reference vector.
-    local scene=read('scripts/ruins/RuinsScene.lua')
-    local code=assert(scene:match('(local function AppendHandDebug.-)\nlocal function DebugTransfer'))..'\nreturn AppendHandDebug'
+    local scene=read('scripts/debug/SceneCommands.lua')
+    local code=assert(scene:match('(local function AppendHandDebug.-)\nfunction M.UpdateText'))..'\nreturn AppendHandDebug'
     local append=assert(load(code,'actual F7 palm diagnostics','t',_G))()
     local lines={};append(lines,self.nomi,{},false)
     local text=table.concat(lines,'\n')

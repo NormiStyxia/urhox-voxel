@@ -77,34 +77,6 @@ fields.Event='attack_active';fields.Phase='active';env.Ruins_HandleEnemyAttackCu
 assert(env.M.combat.enemyCue==snapshot and snapshot.phase=='active','sound event reuses one bounded event snapshot')
 assert(#sounds==1,'active visual cue does not replay windup audio')
 env.CombatState=dofile('scripts/combat/CombatState.lua')
-local notices={};env.CombatHUD={Say=function(text) notices[#notices+1]=text end}
-env.KEY_F2,env.KEY_F3=102,103
-env.KEY_F5,env.KEY_F6=105,106
-env.KEY_F8,env.KEY_F9,env.KEY_SHIFT,env.KEY_F11=108,109,110,111
-env.StartCombatTest=function() end
-local transfers,dummies=0,0
-env.DebugTransfer=function() transfers=transfers+1 end
-env.ToggleTrainingDummy=function() dummies=dummies+1 end
-local mobile=false;env.PlatformUtils={IsMobilePlatform=function() return mobile end}
-local debugKeys=assert(source:match('(local function HandleCombatDebugKeys.-)\nend'))..'\nend\nreturn HandleCombatDebugKeys'
-local debug=assert(load(debugKeys,'Scene.PC combat debug keys','t',env))()
-assert(env.CombatState.GetSetting('aimAssist') and not env.CombatState.GetSetting('damageNumbers'))
-touch=true;press[105],press[106]=true,true;debug(true)
-assert(#notices==0 and env.CombatState.GetSetting('aimAssist'),'touch mode ignores debug keys')
-touch=false;debug(false);assert(#notices==0,'modal/focus gate blocks debug keys')
-mobile=true;debug(true);assert(#notices==0,'native mobile cannot toggle even with touch forced off');mobile=false
-debug(true)
-assert(not env.CombatState.GetSetting('aimAssist') and env.CombatState.GetSetting('damageNumbers') and #notices==2)
-debug(true);assert(#notices==2,'debug switches only on a key press edge')
-press[105],press[106]=true,true;debug(true)
-assert(env.CombatState.GetSetting('aimAssist') and not env.CombatState.GetSetting('damageNumbers'))
-press[108],press[109]=true,true;touch=true;debug(true)
-assert(transfers==0 and dummies==0,'touch mode blocks debug teleport and dummy')
-touch=false;debug(true);assert(transfers==1 and dummies==1)
-debug(true);assert(transfers==1 and dummies==1,'debug actions trigger once per edge')
-keys[110]=true;press[109]=true;debug(true)
-assert(dummies==1,'Shift+F9 remains touch emulation, not dummy')
-keys[110]=nil
 local stopped=0
 env.ForgePanel={Close=function(keep) assert(keep);stopped=stopped+1 end}
 local stop='function M.Stop()\n'..assert(source:match('function M.Stop%(%).-(ForgePanel.Close%(true%).-)%s+if M.atmosphere'))..'\nend'
@@ -113,12 +85,6 @@ env.M.Stop();assert(stopped==1,'forced close works without optional ForceClose A
 env.ForgePanel.ForceClose=function() stopped=stopped+10 end
 env.M.Stop();assert(stopped==12,'Scene also invokes optional ForceClose')
 print('PASS core_routing: Scene exploration charge/tap/freeze/rewind, combat+exit gates, mounted breath, pointer gate, special exclusivity')
-
-press[102]=true;debug(true)
-assert(not env.CombatState.GetSetting('cameraShake') and env.CombatState.GetSetting('cameraFov'))
-press[103]=true;debug(true)
-assert(not env.CombatState.GetSetting('cameraFov'),'F2/F3 independent effect toggles')
-print('PASS enemy authored sound cue routing, no active duplicate, independent camera debug switches')
 
 -- Particle integration borrows the Spawner pool; never emits a second enemy hit.
 local feedbackBody=assert(source:match('(local function CombatFeedback.-)\nend'))..'\nend\nreturn CombatFeedback'
@@ -153,21 +119,10 @@ for _,volume in ipairs(volumes) do assert(excludes(volume)) end
 assert(not excludes({}),'new bow images and flashes cannot occlude aim even with incorrect native layers')
 print('PASS independent ray exclusion for main weapon/trail/sword+bow images/charge particles/blade+socket flashes')
 
--- F11 interruption must leave the original key available to its normal handler.
-local keyBody=assert(source:match('(function Ruins_HandleKeyDown.-)\nend'))..'\nend'
-local stoppedTest,resumed=0,0
-local keyEnv=setmetatable({Follower={ownsPresentation=function()return false end},WorldMap={IsOpen=function()return false end},Safe=function(_,fn,...)return pcall(fn,...)end,combatTest_={active=true,Stop=function()stoppedTest=stoppedTest+1 end},
- KEY_F11=111,KEY_W=119,KEY_F10=110,KEY_ESCAPE=27,KEY_E=101,KEY_Q=113,KEY_A=97,KEY_S=115,KEY_D=100,
- ForgePanel={IsOpen=function()return false end},SettingsMenu={IsOpen=function()return false end,IsBlocked=function()return false end},
- TouchInput={IsEnabled=function()return false end},pointer={Resume=function()resumed=resumed+1 end},M={}}, {__index=_G})
-assert(load(keyBody,'Scene F11 abort key preservation','t',keyEnv))()
-local eventKey=111
-local event={GetInt=function()return eventKey end,GetBool=function()return false end}
-keyEnv.Ruins_HandleKeyDown(nil,event);assert(stoppedTest==0)
-eventKey=119;keyEnv.Ruins_HandleKeyDown(nil,event);assert(stoppedTest==1 and resumed==1)
-local touchCallbacks=assert(source:match('(local function AttachTouchControls.-)\nend'))
-assert(not touchCallbacks:find('combatTest_:Stop',1,true),'selftest own per-step TouchControls.Cancel must not abort runner')
-print('PASS F11 original key preserved and own cleanup cannot recursively abort')
+-- The exploration scene has no synthetic opponent or keyboard runner.
+for _,token in ipairs({'StartCombatTest','ToggleTrainingDummy','KEY_F11','KEY_F9','KEY_F7','KEY_F3'}) do
+    assert(not source:find(token,1,true),token)
+end
 
 -- Execute the Scene warmup hook against W5's real incremental loader.
 local Audio=require('combat.CombatAudio')
@@ -199,7 +154,8 @@ audioEnv.combatAudioWarmup_=nil;warmup(.5);assert(queued==1,'cleared/finished ti
 audioEnv.combatAudioWarmup_=0;warmup(2);assert(queued==2,'new scene can warm up again')
 assert(source:find('CombatAudio.New(scene_)\n    combatAudioWarmup_ = 0',1,true))
 assert(source:find('CombatAudio.Dispose()\n    combatAudioWarmup_ = nil',1,true))
-assert(source:find('音频预加载 %d/%d',1,true))
+local commandsFile=assert(io.open('scripts/debug/SceneCommands.lua'))
+assert(commandsFile:read('*a'):find('音频预加载 %d/%d',1,true));commandsFile:close()
 exploring=false;warmup(.5)
 Audio.Dispose()
 print('PASS Scene 2s warmup, real-time single-frame budget, idempotent enter preload, progress and lifecycle reset')

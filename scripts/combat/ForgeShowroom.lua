@@ -1,4 +1,3 @@
-local development=require('ruins.Development').enabled == true
 -- Sky showroom in the EXISTING scene; never creates a Scene, RTT or voxel world.
 -- Binding evidence: .emmylua/Drawable.d.lua exposes viewMask/lightMask/zoneMask;
 -- Light and Zone inherit Drawable. Camera.d.lua exposes viewMask/projectionOffset.
@@ -425,6 +424,13 @@ function M.SetFlowStrength(strength)
         if s.bladeJob and s.bladeJob.wingSword then Blades.SetFlowStrength(s.bladeJob,flowStrength) end
     end)
 end
+function M.CanSetFlowStrength(nextSword)
+    -- The settings panel and showroom are separate modals. The selected wing
+    -- sword can take this setting into the next showroom build via Blades.Begin.
+    if not session then return nextSword=='wing' and WingSword.ENABLED==true end
+    return session.selection and session.selection.weapon=='sword' and session.selection.modelId=='wing'
+        and ((session.mesh and session.mesh.wingSword) or (session.bladeJob and session.bladeJob.wingSword)) and true or false
+end
 function M.GetFlowStrength() return flowStrength end
 
 local function PublishWeapon(s,mesh)
@@ -531,10 +537,6 @@ local function BuildStep(s,dt)
 end
 local function UpdateImpl(s,dt)
     dt=Clamp(Finite(dt,0),0,1)
-    -- Desktop debug entry. Mobile/UI buttons may call the same public methods.
-    if development and s.selection and s.selection.weapon=='sword' and input and input.GetKeyPress then
-        if KEY_F7 and input:GetKeyPress(KEY_F7) then M.SetFlowStrength(flowStrength>0 and 0 or .7) end
-    end
     local compiling=s.pending~=nil
     BuildStep(s,dt)
     if s.dressing and not compiling then

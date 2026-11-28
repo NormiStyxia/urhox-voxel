@@ -1,4 +1,3 @@
-local development=require('ruins.Development').enabled == true
 -- Raw Touch events own fingers; UI.Panel owns rendering/lifetime. HUD never
 -- participates in hit testing and mouse emulation is deliberately ignored.
 local UI = require('urhox-libs/UI')
@@ -488,7 +487,6 @@ function M.Attach(parent,getState,changed,cancelled)
         -- Optional host cancellation signal; unlike TouchEnd this must not cast.
         eventObject:SubscribeToEvent('TouchCancel',function() Cancel() end)
         eventObject:SubscribeToEvent('InputFocus',function(_,t,d) RuinsTouch_Focus(t,d --[[@as InputFocusEventData]]) end)
-        eventObject:SubscribeToEvent('KeyDown',function(_,t,d) RuinsTouch_Key(t,d --[[@as KeyDownEventData]]) end)
         eventObject:SubscribeToEvent('EndFrame',function() Input.EndFrame() end)
         started=true
     end
@@ -528,11 +526,6 @@ end
 ---@param data InputFocusEventData
 function RuinsTouch_Focus(_,data)
     if not data:GetBool('Focus') or data:GetBool('Minimized') then Cancel() end
-end
----@param data KeyDownEventData
-function RuinsTouch_Key(_,data)
-    -- Plain F9 belongs to the PC training dummy; preserve touch emulation on a chord.
-    if development and provider and data:GetInt('Key')==KEY_F9 and input:GetKeyDown(KEY_SHIFT) and not data:GetBool('Repeat') then Input.Toggle(); M.Sync() end
 end
 function RuinsTouch_EndFrame() Input.EndFrame() end
 return M

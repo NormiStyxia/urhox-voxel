@@ -107,12 +107,10 @@ local combatCamera_,combatCameraFrame_
 local arrowNodes_={}
 local arrowTailMaterial_
 local emptyAfterimages_={}
-local animPreview_={index=0,t=0,params={moveX=0,moveZ=-1,bow=0,p=.5,weaponInHand=1},direction='后'}
+local Commands
+local animPreview_={index=0}
 local development=require('ruins.Development').enabled == true
-local combatTest_
-local trainingDummy_,handMotes_
-local debugDestination_=0
-local combatDebugText_,combatDebugUntil_=nil,0
+local handMotes_
 local handWasOn_
 ---@type table|nil
 local combatRig_ = nil
@@ -343,7 +341,7 @@ local function SetupLighting()
 end
 
 local function GameplayInputAllowed()
-    return not (M.placement and M.placement.active) and not Follower.ownsPresentation() and not (Training and Training.blocked()) and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked() and not voidInputBlocked and not M.debugOn
+    return not (M.placement and M.placement.active) and not Follower.ownsPresentation() and not (Training and Training.blocked()) and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked() and not voidInputBlocked
         and not TouchControls.IsBlocked() and input.focus and not input.minimized
         and (TouchInput.IsEnabled() or pointer:IsEnabled() or M.fake~=nil)
 end
@@ -419,7 +417,7 @@ end
 local sleepBase = { valid = false, position = Vector3.ZERO, neck = {} }
 local function UpdateDragonPose(dt)
     local ctrl, rig = M.ctrl, M.rig
-    local sleeping = M.ride.locked and not M.dragonAwake and not M.debugOn and ctrl.state == "IDLE"
+    local sleeping = M.ride.locked and not M.dragonAwake and ctrl.state == "IDLE"
         and not ctrl.jointTest.enabled and not ctrl.loco.airborne
     if not sleeping then
         sleepBase.valid = false
@@ -489,15 +487,9 @@ local function OnPuzzle(name, data)
 end
 
 -- Touch state is sampled from the actual gameplay state, never inferred from UI.
-local combatEnemyView,emptyEnemies={},{}
+local emptyEnemies={}
 local function CombatEnemies()
-    local list=combatEnemies_ and combatEnemies_:GetEnemies() or emptyEnemies
-    if not trainingDummy_ then return list end
-    local count=#list
-    for i,enemy in ipairs(list) do combatEnemyView[i]=enemy end
-    combatEnemyView[count+1]=trainingDummy_
-    for i=#combatEnemyView,count+2,-1 do combatEnemyView[i]=nil end
-    return combatEnemyView
+    return combatEnemies_ and combatEnemies_:GetEnemies() or emptyEnemies
 end
 
 -- Query only active enemy-owned fields.  The returned value is consumed by the
@@ -626,21 +618,21 @@ local function OpenForge()
             caster_.charging,caster_.charge=false,0
         end,
         onClose=function()
-            TouchControls.Cancel(); pointer:SetBlocked(M.debugOn or SettingsMenu.IsBlocked())
+            TouchControls.Cancel(); pointer:SetBlocked(SettingsMenu.IsBlocked())
             pointer:Release('forge-close')
         end})
 end
 function Resources.available()
     return Resources.live and M.region=='ruins' and OnFoot() and nomi_.cc.onGround and not combatMoves_.dead
         and input.focus and not input.minimized and not voidInputBlocked and not VoidRewind.IsActive()
-        and not Follower.ownsPresentation() and not (Training and Training.blocked()) and not M.debugOn and animPreview_.index==0
+        and not Follower.ownsPresentation() and not (Training and Training.blocked()) and animPreview_.index==0
         and not WorldMap.IsOpen() and not ForgePanel.IsOpen() and not WeaponWheel.IsBlocked()
         and not SettingsMenu.IsBlocked() and not TouchControls.menuOpen
 end
 
 function Resources.liftAction()
     if M.region~='tree' or not M.treeIsland or not OnFoot() or not nomi_.cc.onGround
-        or not input.focus or input.minimized or voidInputBlocked or M.debugOn or combatMoves_.dead
+        or not input.focus or input.minimized or voidInputBlocked or combatMoves_.dead
         or WorldMap.IsOpen() or ForgePanel.IsOpen() or SettingsMenu.IsBlocked() or WeaponWheel.IsBlocked()
         or Follower.ownsPresentation() or (Training and Training.blocked()) or TouchControls.menuOpen or animPreview_.index~=0 then return end
     return Terrain.tree.LiftAction(M.treeIsland,nomi_:Position())
@@ -711,7 +703,7 @@ end
 function Follower.available()
     return M.companion and M.companion.position and not (M.companion.morph and M.companion.morph.active) and input.focus and not input.minimized
         and OnFoot() and nomi_.cc.onGround and not combatMoves_.dead and not CombatState.Engaged()
-        and not voidInputBlocked and not VoidRewind.IsActive() and not M.debugOn and animPreview_.index==0
+        and not voidInputBlocked and not VoidRewind.IsActive() and animPreview_.index==0
         and not WorldMap.IsOpen() and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen()
         and not WeaponWheel.IsBlocked() and not (Training and Training.blocked()) and not TouchControls.menuOpen
         and not Follower.visibility.ForgeHidden('CompanionDrawer')
@@ -730,7 +722,7 @@ end
 function Follower.syncPresentation()
     local covered=Follower.ownsPresentation()
     if combatRig_ then combatRig_:SetPresentationHidden(covered) end
-    pointer:SetBlocked(covered or voidInputBlocked or M.debugOn or WorldMap.IsOpen() or SettingsMenu.IsBlocked()
+    pointer:SetBlocked(covered or voidInputBlocked or WorldMap.IsOpen() or SettingsMenu.IsBlocked()
         or ForgePanel.IsOpen() or WeaponWheel.IsBlocked() or (Training and Training.blocked()))
     if covered and not TouchInput.IsEnabled() then input:SetMouseMode(MM_ABSOLUTE)
     elseif not covered and not pointer.blocked then
@@ -868,12 +860,8 @@ local function StartCombat()
                 shotStats={}; for key,value in pairs(stats) do shotStats[key]=value end
                 shotStats.crystalRadius=.8; shotStats.crystalDamageMultiplier=.25
             end
-            if combatTest_ and combatTest_.active and trainingDummy_ then
-                target=trainingDummy_:GetHurtShapes()[1].center -- synthetic aim, real swept projectile collision
-            end
             local tip=combatRig_:GetBowArrowTip()
             local fired,shot=combatArrows_:Fire(hit.origin,(target-tip):Normalized(),charge,shotStats,tip,combatRig_:GetBowModelId())
-            if fired and combatTest_ and combatTest_.active then combatTest_:Arrow(shot) end
             if fired and shot then
                 combatRig_:BowShot(tip,shot.vel,shot.full,shot.skill)
                 if shot.skill then bowBolt_,bowBoltSerial_=shot,shot.serial end
@@ -921,7 +909,7 @@ local function StartCombat()
             if Follower.ownsPresentation() or (Training and Training.blocked()) then return false end
             local clip=combatMoves_.clip
             return OnFoot() and not combatMoves_.dead
-                and not voidInputBlocked and not M.debugOn and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked()
+                and not voidInputBlocked and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked()
                 and input.focus and not input.minimized and animPreview_.index==0
                 and clip~='getup' and clip~='knockdown' and clip~='death'
                 and not (clip and clip:find('hit_',1,true))
@@ -936,7 +924,7 @@ local function StartCombat()
         releaseInput=function()
             combatInputBlocked=true; drag.buttons=0
             TouchControls.Cancel()
-            pointer:SetBlocked(M.debugOn==true or SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or voidInputBlocked)
+            pointer:SetBlocked(SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or voidInputBlocked)
             pointer.attackArmed,pointer.skipLook=false,true
             if input.focus and not input.minimized then pointer:Resume() end
         end})
@@ -1135,7 +1123,7 @@ local function TravelToRegion(region)
             M.placement=require('ruins.HomePlacement').New(world_,scene_,HomeIsland,{
                 available=function()
                     return M.region=='home' and OnFoot() and not combatMoves_.dead and not CombatState.Engaged()
-                        and not voidInputBlocked and input.focus and not input.minimized and not M.debugOn
+                        and not voidInputBlocked and input.focus and not input.minimized
                         and not WorldMap.IsOpen() and not Follower.ownsPresentation() and not ForgePanel.IsOpen()
                         and not SettingsMenu.IsBlocked() and not WeaponWheel.IsBlocked()
                 end,
@@ -1196,7 +1184,7 @@ end
 M.TravelToRegion=TravelToRegion -- 验证脚本直达区域
 local function OpenWorldMap()
     if Follower.ownsPresentation() or (Training and Training.blocked()) then return end
-    if M.debugOn or voidInputBlocked or combatMoves_.dead or SettingsMenu.IsBlocked() or ForgePanel.IsOpen()
+    if voidInputBlocked or combatMoves_.dead or SettingsMenu.IsBlocked() or ForgePanel.IsOpen()
         or WeaponWheel.IsBlocked() or animPreview_.index>0 then return end
     if weaponGesture_ then weaponGesture_:ForceClose('map') end
     TouchControls.Cancel();pointer:SetBlocked(true);drag.buttons=0
@@ -1208,7 +1196,7 @@ end
 local function CanOpenWeaponBag()
     return OnFoot() and not Follower.ownsPresentation() and not (Training and Training.blocked()) and nomi_.cc.onGround and not combatMoves_.dead
         and input.focus and not input.minimized
-        and not CombatState.Engaged() and not voidInputBlocked and not M.debugOn
+        and not CombatState.Engaged() and not voidInputBlocked
         and not WorldMap.IsOpen() and not ForgePanel.IsOpen() and not WeaponWheel.IsBlocked()
         and animPreview_.index==0
 end
@@ -1220,7 +1208,7 @@ local function AttachTouchControls()
         local ride,ctrl=M.ride,M.ctrl
         touchState.mounted,touchState.mounting=not OnFoot(),ride and ride.mode=="mounting"
         touchState.airborne,touchState.gliding=ctrl and ctrl.loco.airborne,ctrl and ctrl.state=="GLIDE"
-        touchState.blocked=Follower.ownsPresentation() or (Training and Training.blocked()) or M.debugOn or voidInputBlocked or ForgePanel.IsOpen() or WeaponWheel.IsBlocked() or WorldMap.IsOpen()
+        touchState.blocked=Follower.ownsPresentation() or (Training and Training.blocked()) or voidInputBlocked or ForgePanel.IsOpen() or WeaponWheel.IsBlocked() or WorldMap.IsOpen()
         touchState.breathActive=M.stream and M.stream.active
         touchState.skillLeft=math.max(0,(M.weaponSkillReadyAt or 0)-time_)
         touchState.noSpells=not CombatState.CanUseTime()
@@ -1304,7 +1292,7 @@ local function StartSceneNow(onReady)
     M.gateHover,M.gateHoverTarget,M.lastGateHover=0,0,nil
     M.runeK,M.runeTarget,M.lastRuneQ=0,0,nil
     M.aim,M.lastAimSignature,M.nextAimLog=nil,nil,nil
-    M.debugOn,M.fake,M.fakePress,M.forceCamMode=false,nil,nil,nil
+    M.fake,M.fakePress,M.forceCamMode=nil,nil,nil
     hudClockMinute,hudClockPhase=nil,nil
     CombatState.ResetIsolation()
     Safe('GC.Start',StartSceneGC)
@@ -1498,7 +1486,7 @@ local function StartSceneNow(onReady)
             position=function() return nomi_:Position() end,
             available=function()
                 return M.region=='ruins' and input.focus and not input.minimized and OnFoot()
-                    and not voidInputBlocked and not M.debugOn and not combatMoves_.dead and animPreview_.index==0
+                    and not voidInputBlocked and not combatMoves_.dead and animPreview_.index==0
                     and not WorldMap.IsOpen() and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked() and not WeaponWheel.IsBlocked()
             end,
             followerHasPriority=function() return Follower.ownsPresentation() or Follower.near() end,
@@ -1508,6 +1496,28 @@ local function StartSceneNow(onReady)
     end
     SetStage("gate")
     HUD.SetHint(resumeHint .. "  ·  M 地图 · F10 设置 · H 隐藏说明")
+    if development then
+        M.BindSceneCommands=function(module)
+            if Commands then return end
+            Commands=module
+            animPreview_=Commands.NewPreview()
+            Commands.Bind(M,{
+                preview=animPreview_,rig=combatRig_,catalyst=timeCatalyst_,cast=CombatCast,
+                available=function()
+                    return OnFoot() and not voidInputBlocked and not travelJob and not VoidRewind.IsActive()
+                        and not combatMoves_.dead and not CombatState.Engaged() and not Follower.ownsPresentation()
+                        and not ForgePanel.IsOpen() and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked()
+                        and not (M.placement and M.placement.active)
+                        and not (Training and Training.blocked())
+                end,
+                blockInput=function(transfer)
+                    drag.buttons=0
+                    combatInputBlocked=true
+                    if transfer then voidInputBlocked=true end
+                end,
+            })
+        end
+    end
 
     SubscribeToEvent("BeginFrame", "Ruins_HandleGCBeginFrame")
     SubscribeToEvent("EndFrame", "Ruins_HandleGCEndFrame")
@@ -1588,7 +1598,6 @@ function Ruins_HandleMouseDown(eventType, eventData)
     local button = eventData:GetInt("Button")
     if button ~= MOUSEB_LEFT and button ~= MOUSEB_RIGHT and button ~= MOUSEB_MIDDLE then return end
     -- 正常 HUD 全部是展示层；只有打开调试面板时才禁止玩法拖动。
-    if M.debugOn then return end
     if not mouseLocked then
         drag.buttons = drag.buttons | (1 << button)
         drag.x, drag.y = eventData:GetInt("X"), eventData:GetInt("Y")
@@ -1618,7 +1627,7 @@ function Ruins_HandleMouseMove(eventType, eventData)
         return
     end
     if (weaponGesture_ and WeaponWheel.IsBlocked()) or voidInputBlocked or SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or TouchInput.IsEnabled() then return end
-    if mouseLocked or M.debugOn or nomi_ == nil or drag.buttons == 0 then return end
+    if mouseLocked or nomi_ == nil or drag.buttons == 0 then return end
     local x, y = eventData:GetInt("X"), eventData:GetInt("Y")
     local dx, dy = x - drag.x, y - drag.y
     drag.x, drag.y = x, y
@@ -1659,7 +1668,7 @@ function Ruins_HandleMouseUp(eventType, eventData)
     drag.buttons = drag.buttons & (~bit)
     if DebugLog.enabled then DebugLog.Log("Ruins","RuinsInput: drag end samples=%d distance=%d", drag.samples, drag.distance) end
     -- 纯点击才申请锁定；拖动途中不切换模式，否则失败请求会破坏绝对坐标输入。
-    if button == MOUSEB_LEFT and drag.distance < 4 and not M.debugOn then pointer:Click(false) end
+    if button == MOUSEB_LEFT and drag.distance < 4 then pointer:Click(false) end
 end
 
 ---@param eventType string
@@ -1686,13 +1695,6 @@ function Ruins_HandleKeyDown(eventType, eventData)
         return
     end
     if M.placement and M.placement:Key(mapKey,repeated) then return end
-    if development and mapKey==KEY_F3 and input:GetKeyDown(KEY_SHIFT) then
-        if not repeated then
-            CombatSettings.Set('debugLog',not CombatSettings.Get('debugLog'))
-            CombatHUD.Say('性能诊断 · '..(CombatSettings.Get('debugLog') and '开' or '关'),1.2)
-        end
-        return
-    end
     local station=M.trainingStation
     if station then
         if station:HandleKey(mapKey,repeated) or Training.blocked() then return end
@@ -1713,9 +1715,6 @@ function Ruins_HandleKeyDown(eventType, eventData)
             if not repeated then station:SetNear(true);station:Interact() end
             return
         end
-    end
-    if combatTest_ and combatTest_.active and eventData:GetInt('Key')~=KEY_F11 then
-        Safe('Debug.F11Stop',combatTest_.Stop,combatTest_,'key') -- deliberately continue dispatching the original key
     end
     if WorldMap.IsOpen() then
         if not eventData:GetBool('Repeat') then WorldMap.Key(mapKey) end
@@ -1758,7 +1757,6 @@ function Ruins_HandleInputFocus(eventType, eventData)
         if M.trainingStation then M.trainingStation:SetNear(false) end
         Resources.prompt.Clear()
         if WorldMap.IsOpen() then WorldMap.CancelPointers() end
-        if combatTest_ and combatTest_.active then Safe('Debug.F11Stop',combatTest_.Stop,combatTest_,'focus') end
         combatInputBlocked=true
         if weaponGesture_ then weaponGesture_:ForceClose('focus') end
         if combatMoves_ and not combatMoves_.dead and combatMoves_.clip~='getup' then combatMoves_:Cancel('focus') end
@@ -1779,155 +1777,6 @@ local function Press(k)
     return input:GetKeyPress(k) or TouchInput.KeyPress(k)
 end
 -- Temporary PC-only controls; the settings task owns future menu entries.
-local function DebugPointClear(pos)
-    for _,height in ipairs({.4,1.0,1.7}) do
-        local center=pos+Vector3(0,height,0)
-        for _,axis in ipairs({Vector3(1,0,0),Vector3(0,0,1)}) do
-            if CombatCast(center-axis*.4,center+axis*.4) then return false end
-        end
-    end
-    return true
-end
--- Debug-only measurements use character-owned sockets, never an assumed
--- shoulder-to-hand vector. Gameplay and shared socket transforms are untouched.
-local function AppendHandDebug(lines,character,sample,legacy)
-    local body=character.bones.body
-    local targets=0
-    for _,side in ipairs({'right','left'}) do
-        local name='arm_'..side
-        local result=sample and sample[name]
-        local label=side=='right' and '右' or '左'
-        if not legacy and result and result.target then
-            local target=result.target
-            targets=targets+1
-            lines[#lines+1]=string.format('%s握点目标 (%.3f, %.3f, %.3f)m',label,target.x or target[1],target.y or target[2],target.z or target[3])
-        end
-        local palm=character:HandSocket(side)
-        if body and palm then
-            local actual=body:WorldToLocal(palm.worldPosition)
-            lines[#lines+1]=string.format('%s握点实际 (%.3f, %.3f, %.3f)m',label,actual.x,actual.y,actual.z)
-            local shoulder=character.bones[name]
-            local elbow=character.bones['forearm_'..side]
-            if shoulder and elbow then
-                local at=body:WorldToLocal(elbow.worldPosition)
-                local upper=(elbow.worldPosition-shoulder.worldPosition):Length()
-                local lower=(palm.worldPosition-elbow.worldPosition):Length()
-                lines[#lines+1]=string.format('%s肘 (%.3f, %.3f, %.3f)m',label,at.x,at.y,at.z)
-                lines[#lines+1]=string.format('%s骨长 上臂%.3fm / 前臂%.3fm',label,upper,lower)
-            elseif shoulder then
-                lines[#lines+1]=string.format('%s单段臂长 %.3fm',label,(palm.worldPosition-shoulder.worldPosition):Length())
-            end
-        end
-    end
-    if targets==0 then lines[#lines+1]=legacy and '旧轨道对比：不显示残留IK目标' or '此片段未提供握点轨迹' end
-end
-local function DebugTransfer()
-    if animPreview_.index>0 then CombatHUD.Say('先退出 F7 动画预览'); return end
-    local index=debugDestination_%3+1
-    local pos,anchor,label=CombatMoves.DebugDestination(combatEnemies_:GetEnemies(),Terrain,index,DebugPointClear)
-    if not pos then CombatHUD.Say('没有找到安全传送点：'..label); return end
-    combatMoves_:Cancel('debug-transfer'); combatArrows_:Clear(); TouchControls.Cancel()
-    caster_.charging,caster_.charge,caster_.castAnim=false,0,0
-    drag.buttons=0; combatInputBlocked,voidInputBlocked=true,true
-    local yaw=math.deg(math.atan(anchor.x-pos.x,anchor.z-pos.z))
-    if not nomi_:TeleportForCombatDebug(pos,yaw) then return end
-    M.ride.pos=pos; M.ride.vy,M.ride.speed=0,0
-    combatMoves_.invuln=math.max(combatMoves_.invuln,1)
-    debugDestination_=index
-    combatDebugText_,combatDebugUntil_='传送：'..label,time_+4
-    print(string.format('Combat: debug teleport %s pos=(%.2f,%.2f,%.2f)',label,pos.x,pos.y,pos.z))
-end
-local function ToggleTrainingDummy()
-    if trainingDummy_ then
-        trainingDummy_:Destroy(); trainingDummy_=nil
-        combatMoves_.target=nil
-        CombatHUD.Say('训练木桩已移除'); return
-    end
-    local forward=nomi_.node.worldDirection
-    local at=nomi_:Position()+Vector3(forward.x,0,forward.z):Normalized()*3
-    local y=Terrain.GroundHeight(at.x,at.z)
-    if not y or not Terrain.IsSafeGround(at.x,y,at.z) or not DebugPointClear(Vector3(at.x,y+.1,at.z)) then
-        CombatHUD.Say('前方3米没有安全空地'); return
-    end
-    local pos=Vector3(at.x,y,at.z)
-    local node=scene_:CreateChild('CombatTrainingDummy')
-    node.position=pos+Vector3(0,.9,0); node.scale=Vector3(.75,1.8,.5)
-    local model=node:CreateComponent('StaticModel')
-    model:SetModel(cache:GetResource('Model','Models/Box.mdl'))
-    local material=Material:new()
-    material:SetTechnique(0,cache:GetResource('Technique','Techniques/PBR/PBRNoTexture.xml'))
-    material:SetShaderParameter('MatDiffColor',Variant(Color(.45,.27,.12,1)))
-    material:SetShaderParameter('Roughness',Variant(.95))
-    model:SetMaterial(material); model.castShadows=true
-    trainingDummy_=CombatMoves.NewTrainingDummy(pos,node)
-    CombatHUD.Say('训练木桩 · 点按 Tab 切换 / 长按 Tab 选择')
-end
-local function StartCombatTest()
-    if combatTest_ and combatTest_.active then return end
-    if animPreview_.index>0 or CombatState.HasAggro() or not nomi_:CanSlide() then
-        print('CombatTest: BEGIN FAIL leave F7/aggro and stand on safe ground'); return
-    end
-    local owned=trainingDummy_==nil
-    if owned then Safe('Debug.F9',ToggleTrainingDummy) end
-    if not trainingDummy_ then print('CombatTest: BEGIN FAIL no safe dummy location'); return end
-    local origin=nomi_:Position()
-    local safe,yaw,pitch=nomi_.safePos,nomi_.camYaw,nomi_.camPitch
-    local weapon,wasCombat=CombatState.GetWeapon(),CombatState.InCombat()
-    local forward=Vector3(nomi_.node.worldDirection.x,0,nomi_.node.worldDirection.z):Normalized()
-    local rotation=Quaternion(math.deg(math.atan(forward.x,forward.z)),Vector3.UP)
-    combatTest_=require('combat.CombatTest').New({moves=combatMoves_,dummy=trainingDummy_,position=function() return nomi_:Position() end,
-        direction=function(axis) return rotation*axis end,
-        prepare=function(step)
-            combatArrows_:Clear(); TouchControls.Cancel()
-            local point=step.axis and origin or trainingDummy_.position-forward*(step.weapon=='bow' and 3 or 1.35)
-            local y=Terrain.GroundHeight(point.x,point.z)
-            if not y then return false end
-            point=Vector3(point.x,y+.1,point.z)
-            if not Terrain.IsSafeGround(point.x,point.y,point.z) or not DebugPointClear(point) then return false end
-            if not nomi_:TeleportForCombatDebug(point,math.deg(math.atan(forward.x,forward.z))) then return false end
-            CombatState.Enter('selftest'); CombatState.SetBusy(false); CombatState.FinishTransition()
-            CombatState.SetWeapon(step.weapon); CombatState.FinishTransition(); CombatState.Activity(true)
-            combatRig_:SetActive(step.weapon); combatRig_:SetPose('hand')
-            combatMoves_.hitstop=0
-            combatInputBlocked=false
-            return true
-        end,
-        cleanup=function(reason)
-            combatArrows_:Clear(); TouchControls.Cancel()
-            if owned and trainingDummy_ then trainingDummy_:Destroy(); trainingDummy_=nil end
-            combatMoves_.target=nil
-            CombatState.SetBusy(false); CombatState.FinishTransition(); CombatState.SetWeapon(weapon); CombatState.FinishTransition()
-            if not wasCombat and not CombatState.HasAggro() then CombatState.Exit('selftest-end') end
-            if reason=='complete' and not CombatState.HasAggro() then nomi_:TeleportForCombatDebug(origin,yaw); nomi_.camPitch=pitch end
-            nomi_.safePos=safe
-            combatInputBlocked=true
-        end})
-end
-local function HandleCombatDebugKeys(allowed)
-    if not allowed or TouchInput.IsEnabled() or PlatformUtils.IsMobilePlatform() then return end
-    if Press(KEY_F2) then
-        local on=not CombatState.GetSetting('cameraShake')
-        CombatState.SetSetting('cameraShake',on); CombatHUD.Say('镜头震动 · '..(on and '开' or '关'))
-    end
-    if Press(KEY_F3) and not Down(KEY_SHIFT) then
-        local on=not CombatState.GetSetting('cameraFov')
-        CombatState.SetSetting('cameraFov',on); CombatHUD.Say('动作镜头 / FOV · '..(on and '开' or '关'))
-    end
-    if Press(KEY_F5) then
-        local on=not CombatState.GetSetting('damageNumbers')
-        CombatState.SetSetting('damageNumbers',on)
-        CombatHUD.Say('伤害数字 · '..(on and '开' or '关'),1.2)
-    end
-    if Press(KEY_F6) then
-        local on=not CombatState.GetSetting('aimAssist')
-        CombatState.SetSetting('aimAssist',on)
-        CombatHUD.Say('辅助瞄准 · '..(on and '开' or '关'),1.2)
-    end
-    if M.trainingStation then return end
-    if Press(KEY_F11) then Safe('Debug.F11',StartCombatTest) end
-    if Press(KEY_F8) then Safe('Debug.F8',DebugTransfer) end
-    if Press(KEY_F9) and not Down(KEY_SHIFT) then Safe('Debug.F9',ToggleTrainingDummy) end
-end
 
 -- Ordinary breath: the right-hand breath button is held input. Keyboard B
 -- remains the separate special breath in DragonRide; simulated touch mouse is ignored.
@@ -1935,7 +1784,7 @@ function M.readStreamInput()
     local touch=TouchInput.IsEnabled()
     local mounted=M.ride and M.ride.mode=="mounted"
     local allowed=mounted and M.ctrl.state~="BREATH"
-        and not M.debugOn and not TouchControls.IsBlocked()
+        and not TouchControls.IsBlocked()
         and input.focus and not input.minimized
         and (touch or pointer:CanAttack() or M.fake~=nil)
     local held=mounted and (TouchInput.Down("breath") or Down(KEY_1)
@@ -2019,7 +1868,7 @@ local function HandleSpells(dt, aim)
         TouchInput.CancelAction('shatter')
         return
     end
-    -- F7 owns number keys and pointer input; do not emit rejected-spell banners.
+    -- Animation preview owns player input; do not emit rejected-spell banners.
     if animPreview_.index>0 or M.mounted or voidInputBlocked then caster_.charging,caster_.charge=false,0; return end
     if not CombatState.CanUseTime() then
         caster_.charging,caster_.charge=false,0
@@ -2028,7 +1877,7 @@ local function HandleSpells(dt, aim)
     if combatInputBlocked then caster_.charging,caster_.charge=false,0; return end
     local testInput = M.fake ~= nil or M.fakePress ~= nil
     if not input.focus or input.minimized or WeaponWheel.IsBlocked() or ForgePanel.IsOpen() or SettingsMenu.IsBlocked()
-        or M.debugOn or TouchControls.IsBlocked() or (not TouchInput.IsEnabled() and not pointer:IsEnabled() and not testInput) then
+        or TouchControls.IsBlocked() or (not TouchInput.IsEnabled() and not pointer:IsEnabled() and not testInput) then
         caster_.charging,caster_.charge=false,0; return
     end
     if Press(KEY_E) then caster_:Cast('freeze',aim) end
@@ -2091,13 +1940,10 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
             controls.attackTap,controls.heavyTap=TouchInput.Press('attack') and not attack,TouchInput.Press('heavy') and not heavy
             local keyHeld=M.fake and M.fake[KEY_SHIFT]
             if keyHeld==nil then keyHeld=input:GetKeyDown(KEY_SHIFT) end
-            local keyPress=input:GetKeyPress(KEY_SHIFT)
-            if M.fakePress and M.fakePress[KEY_SHIFT] then keyPress=true;M.fakePress[KEY_SHIFT]=nil end
             TouchInput.SampleRun(controls,keyHeld)
             -- SampleRun 恒给 runIntent=true，起步即触发 foot_ start 端口清零法器蓄力：
             -- 蓄力中只允许真正的冲刺(Shift/冲键)打断，普通走动不进入奔跑态。
             if caster_.charging and not controls.sprintIntent then controls.runIntent=false end
-            controls.cancelled=development and (keyHeld or keyPress) and input:GetKeyDown(KEY_F9) -- debug chord consumes gesture first
             controls.axis=axis
             controls.jump=allowed and not combatInputBlocked and Press(KEY_SPACE)
             controls.onGround,controls.actualSpeed=nomi_.cc.onGround,nomi_.actualSpeed
@@ -2105,18 +1951,6 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
             controls.actualForwardSpeed=foot_ and foot_.direction and nomi_.actualVelocity:DotProduct(foot_.direction) or nil
             controls.normalSpeed=CombatState.Engaged() and 5 or 4.2
             controls.playerTimeScale=playerTimeScale
-            if combatTest_ and combatTest_.active then
-                local testOK,synthetic=Safe('Debug.F11Input',combatTest_.Input,combatTest_,dt,allowed and not CombatState.HasAggro() and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked())
-                if synthetic then
-                    synthetic.inputRevision,synthetic.onGround=controls.inputRevision,controls.onGround
-                    synthetic.normalSpeed=controls.normalSpeed
-                    controls=synthetic; f,r=0,0
-                end
-                if not testOK then
-                    Safe('Debug.F11Stop',combatTest_.Stop,combatTest_,'input-error')
-                    combatTest_.active=false;controls.allowed=false
-                end
-            end
             if not Safe('Combat.Moves',combatMoves_.Update,combatMoves_,dt,controls) then
                 -- Do not repeat a stale lunge/hit window while moves are disabled.
                 combatMoves_.motion=Vector3.ZERO
@@ -2148,85 +1982,6 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
         {playerTimeScale=playerTimeScale})
 end
 
-local function UpdateCombatPreview(dt,combatAllowed)
-    local previewAllowed=combatAllowed and not TouchInput.IsEnabled() and not PlatformUtils.IsMobilePlatform()
-    local previewNext=previewAllowed and
-        (Press(KEY_RIGHTBRACKET) or Press(KEY_RIGHT))
-    local previewPrevious=previewAllowed and
-        (Press(KEY_LEFTBRACKET) or Press(KEY_LEFT))
-    local previewCycle=previewAllowed and Press(KEY_F7)
-    if previewCycle or (animPreview_.index>0 and (previewNext or previewPrevious)) then
-        local list=CombatAnim.DebugList()
-        if previewCycle then animPreview_.index=(animPreview_.index+1)%(#list+1)
-        else animPreview_.index=(animPreview_.index-1+(previewNext and 1 or -1))%#list+1 end
-        animPreview_.view=animPreview_.view or 4; animPreview_.orbit=0
-        animPreview_.t=0; animPreview_.text=nil; animPreview_.paused=false; animPreview_.events='—'
-        combatMoves_:Cancel('animation-preview'); TouchControls.Cancel()
-        combatArrows_:Clear()
-        if animPreview_.index>0 then
-            CombatState.Enter('preview')
-            local clip=list[animPreview_.index]
-            combatRig_:SetActive(clip.weaponType or CombatState.GetWeapon()); combatRig_:SetPose(animPreview_.params.weaponInHand==0 and 'back' or 'hand')
-            combatAnim_:Play(clip.id,{fadeIn=0,params=animPreview_.params})
-        else
-            CombatState.Exit('preview-end'); combatRig_:SetActive(CombatState.GetWeapon())
-            combatInputBlocked=true -- wait for held preview keys to release
-        end
-    end
-    if animPreview_.index>0 then
-        local clip=CombatAnim.DebugList()[animPreview_.index]
-        if previewAllowed and Press(KEY_SPACE) then animPreview_.paused=not animPreview_.paused end
-        CombatState.SetBusy(true)
-        local params=animPreview_.params
-        if params.weaponInHand==nil then params.weaponInHand=1 end
-        params.aimPitch=Clamp(nomi_.camPitch,-35,35)
-        if previewAllowed then
-            for i,key in ipairs({KEY_1,KEY_2,KEY_3,KEY_4}) do
-                if Press(key) then animPreview_.view,animPreview_.orbit=i,0 end
-            end
-        end
-        local changed=false
-        if previewAllowed and Press(KEY_O) then
-            params.weaponInHand=params.weaponInHand==1 and 0 or 1;changed=true
-        end
-        combatRig_:SetPose(params.weaponInHand==1 and 'hand' or 'back')
-        combatAnim_:SetParam('weaponInHand',params.weaponInHand)
-        if previewAllowed and Press(KEY_P) then
-            params.legacyPose=params.legacyPose==1 and 0 or 1; changed=true
-        end
-        if previewAllowed and clip.id=='bow_hold' then
-            if Press(KEY_EQUALS) or Press(KEY_PLUS) or Press(KEY_KP_PLUS) then params.p=math.min(1,params.p+.1); changed=true end
-            if Press(KEY_MINUS) or Press(KEY_KP_MINUS) then params.p=math.max(0,params.p-.1); changed=true end
-        end
-        local step=0
-        if animPreview_.paused and previewAllowed then
-            if Press(KEY_COMMA) then step=-1/30 elseif Press(KEY_PERIOD) then step=1/30 end
-        end
-        if step~=0 or changed then
-            animPreview_.t,animPreview_.events=CombatMoves.SeekPreview(combatAnim_,clip.id,animPreview_.t+step,animPreview_.t,params)
-        elseif not animPreview_.paused and combatAllowed then
-            local previewDt=dt
-            animPreview_.t=animPreview_.t+dt
-            if animPreview_.t>=clip.dur+.35 then
-                combatAnim_:Stop(nil,0); combatAnim_:Poll()
-                combatAnim_:Play(clip.id,{fadeIn=0,params=params}); animPreview_.t=0
-                previewDt=0
-            end
-            combatAnim_:SetParam('p',(clip.id=='bow_hold' or clip.id=='bow_release' or clip.id=='bow_cancel') and params.p or math.min(1,animPreview_.t/math.max(.01,clip.dur)))
-            combatAnim_:Update(previewDt,previewDt)
-            animPreview_.events=CombatMoves.PreviewEvents(combatAnim_:Poll(),-1,math.huge)
-        else
-            -- Apply has a base-animation-clock fallback. Explicit zero advance
-            -- is required every paused/unfocused frame to keep the pose frozen.
-            combatAnim_:Update(0,0)
-        end
-        animPreview_.text=string.format('F7 %s / %.3f / %s%s\n事件：%s\n空格 暂停 · , / . 逐帧 · 左右 切片段',clip.id,animPreview_.t,
-            CombatMoves.PreviewPhase(clip.id,animPreview_.t),animPreview_.paused and ' · 暂停' or '',animPreview_.events or '—')
-        animPreview_.text=animPreview_.text..string.format('\nIJKL 方向:%s · B:%s · +/- 拉弓:%.1f',animPreview_.direction,params.bow==1 and '弓' or '剑',params.p)..(params.weaponInHand==1 and ' · O 持手' or ' · O 背挂')
-        animPreview_.text=animPreview_.text..'\nP 对比：'..(params.legacyPose==1 and '旧骨骼轨道 / IK关闭' or '路径驱动 / IK开启')
-    end
-end
-
 local function UpdateCombatActions(combatAllowed,dt)
     -- External interruptions are independent of the wheel's own blocker.
     if weaponGesture_ and weaponGesture_:IsOpen() then
@@ -2240,10 +1995,6 @@ local function UpdateCombatActions(combatAllowed,dt)
     end
     if combatAllowed and animPreview_.index==0 and not combatMoves_.dead then
         if Press(KEY_G) or TouchInput.Press('forge') then OpenForge();return end
-        if development and timeCatalyst_ and Press(KEY_5) then
-            local mode=TimeCatalyst.SetFxMode(timeCatalyst_)
-            CombatHUD.Say('法器特效 · '..(({pixel='像素粒子',off='关闭'})[mode] or tostring(mode))..'（5 切换）',1.4)
-        end
         if not combatInputBlocked and Press(KEY_C) then
             combatMoves_:SelectLoadout(CombatState.InCombat() and 'time' or CombatState.GetWeapon())
         end
@@ -2255,30 +2006,6 @@ local function UpdateCombatActions(combatAllowed,dt)
             elseif Press(KEY_2) then combatMoves_:SelectLoadout('bow')
             elseif Press(KEY_3) then combatMoves_:SelectLoadout('time') end
         end
-    end
-end
-
-local function UpdateCombatPreviewText()
-    if animPreview_.index>0 then
-        local clip=CombatAnim.DebugList()[animPreview_.index]
-        local legacy=animPreview_.params.legacyPose==1
-        local sample=not legacy and combatAnim_.GetIKDebug and combatAnim_:GetIKDebug(clip.id) or nil
-        if not sample and not legacy then
-            local sampled=CombatAnim.DebugSample(clip.id,clip.id=='bow_hold' and animPreview_.params.p or animPreview_.t,animPreview_.params)
-            sample=sampled and sampled._ik
-        end
-        local lines={animPreview_.text or '', '1 前 / 2 侧 / 3 背 / 4 斜 · 距离2.6m · 鼠标微调'}
-        local audioLoaded,audioTotal=CombatAudio.PreloadProgress()
-        lines[#lines+1]=string.format('音频预加载 %d/%d',audioLoaded,audioTotal)
-        AppendHandDebug(lines,nomi_.nomi,sample,legacy)
-        if foot_ and clip.id=='sprint_loop' and foot_.soles then
-            local hip=nomi_.nomi.bones.body.worldPosition
-            lines[#lines+1]=string.format('髋Y %.3f · root修正 %+.3fm · 支撑 %s',hip.y,foot_.groundDelta or 0,foot_.phase<.5 and '右' or '左')
-            for i,sole in ipairs(foot_.soles) do
-                lines[#lines+1]=string.format('%s%d 脚Y %.3f / 地Y %.3f',i<=4 and '右' or '左',(i-1)%4+1,sole.world.y,sole.ground or 0)
-            end
-        end
-        animPreview_.text=table.concat(lines,'\n')
     end
 end
 
@@ -2301,10 +2028,6 @@ local function UpdateCombatAnimationParams()
         combatAnim_:SetParam('sprintAccel',1)
         combatAnim_:SetParam('bow',CombatState.GetWeapon()=='bow' and 1 or 0)
         combatAnim_:SetParam('airborne',nomi_.cc and not nomi_.cc.onGround and 1 or 0)
-    elseif animPreview_.index>0 then
-        combatAnim_:SetParam('sprintWeight',1)
-        combatAnim_:SetParam('gaitPhase',animPreview_.t/.38)
-        combatAnim_:SetParam('sprintAccel',1)
     end
 end
 
@@ -2314,7 +2037,7 @@ local function UpdateCombatRig(dt)
             local p=(combatMoves_.clip=='bow_draw' or combatMoves_.clip=='bow_hold') and combatMoves_.charge or 0
             if combatMoves_.pendingFire then p=combatMoves_.pendingFire.u end
             if animPreview_.index>0 then
-                local id=CombatAnim.DebugList()[animPreview_.index].id
+                local id=animPreview_.clip.id
                 p=(id=='bow_hold' or id=='bow_draw') and animPreview_.params.p or 0
             end
             combatRig_:SetBowDraw(p)
@@ -2377,7 +2100,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     if not TouchInput.IsEnabled() then pointer:Update(input:GetMouseButtonDown(MOUSEB_LEFT)) end
     local tx,ty=TouchInput.ConsumeLook()
-    if TouchInput.IsEnabled() and not WeaponWheel.IsBlocked() and not voidInputBlocked and not M.debugOn and not TouchControls.IsBlocked() then
+    if TouchInput.IsEnabled() and not WeaponWheel.IsBlocked() and not voidInputBlocked and not TouchControls.IsBlocked() then
         local sens = CombatSettings.GetSensitivityScale() or 0.22
         nomi_:Look(tx*sens,ty*(sens*0.85),combatLookScale_)
     end
@@ -2401,16 +2124,11 @@ function Ruins_HandleUpdate(eventType, eventData)
     Safe('Combat.State',CombatState.Update,dt)
     Safe('Audio.Listener',CombatAudio.SetListenerPosition,nomi_:Position()); Safe('Audio.Update',UpdateCombatAudio,dt)
     local combatAllowed=OnFoot() and GameplayInputAllowed()
-    if combatTest_ and combatTest_.active and (not combatAllowed or ForgePanel.IsOpen() or SettingsMenu.IsBlocked()) then Safe('Debug.F11Stop',combatTest_.Stop,combatTest_,'blocked/menu') end
-    if development then Safe('Debug.Keys',HandleCombatDebugKeys,combatAllowed and not combatMoves_.dead) end
-    if development and not Safe('Debug.F7',UpdateCombatPreview,dt,combatAllowed) and animPreview_.index>0 then
-        animPreview_.index,animPreview_.text=0,nil
-        CombatState.SetBusy(false)
-        Safe('Combat.Cancel',combatMoves_.Cancel,combatMoves_,'preview-error')
+    if animPreview_.index>0 and not Safe('Debug.Preview',Commands.Update,M,dt,combatAllowed) then
+        Commands.StopPreview(M)
     end
     Safe('Combat.Actions',UpdateCombatActions,combatAllowed,dt)
     if combatEnemies_ and not voidInputBlocked and animPreview_.index==0 then Safe('Enemies.Update',combatEnemies_.Update,combatEnemies_,dt,nomi_:Position()) end
-    if trainingDummy_ then Safe('Debug.Dummy',trainingDummy_.Update,trainingDummy_) end
     if M.companion then
         local p=nomi_:Position()
         local morph=M.companion.morph
@@ -2423,7 +2141,7 @@ function Ruins_HandleUpdate(eventType, eventData)
         local grounded=nomi_.cc.onGround
         if M.companion.pending then grounded=grounded and Terrain.IsSafeGround(p.x,p.y,p.z) end
         Safe('Dragon.Companion',M.companion.Update,M.companion,dt,grounded,
-            M.dragonWorld.docking or morph.active or not OnFoot() or combatMoves_.dead or voidInputBlocked or VoidRewind.IsActive() or M.debugOn
+            M.dragonWorld.docking or morph.active or not OnFoot() or combatMoves_.dead or voidInputBlocked or VoidRewind.IsActive()
                 or not input.focus or input.minimized or animPreview_.index>0 or WorldMap.IsOpen()
                 or Follower.ownsPresentation() or SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or (Training and Training.blocked()) or WeaponWheel.IsBlocked(),
             CombatHasAggro())
@@ -2487,13 +2205,13 @@ function Ruins_HandleUpdate(eventType, eventData)
         and combatMoves_.clip and combatMoves_.clip:match('^sword_light_[1-4]$')
     if footPlant_ and OnFoot() and animPreview_.index==0 and not airborneLight then Safe('Animation.FootPlant',footPlant_.Apply,footPlant_,dt) end
     if foot_ and OnFoot() then
-        local preview=animPreview_.index>0 and CombatAnim.DebugList()[animPreview_.index].id
+        local preview=animPreview_.index>0 and animPreview_.clip.id
         Safe('Locomotion.Ground',nomi_.GroundFeet,nomi_,foot_,dt,
             foot_.weight>0 or preview=='sprint_loop')
     end
     if weaponGesture_ then Safe('WeaponSelect.Pose',weaponGesture_.Apply,weaponGesture_,dt) end
     if clothInertia_ and OnFoot() then Safe('Animation.Cloth',clothInertia_.Apply,clothInertia_,dt) end
-    Safe('Debug.F7HUD',UpdateCombatPreviewText)
+    if animPreview_.index>0 then Safe('Debug.PreviewHUD',Commands.UpdateText,M) end
     Safe('Rig.Visuals',UpdateCombatRig,dt)
     if animPreview_.index==0 then
         nomi_:BeginQueryScope()
@@ -2615,9 +2333,7 @@ function Ruins_HandleUpdate(eventType, eventData)
         HUD.SetHint(h)
     end
     Safe('Touch.Sync',TouchControls.Sync)
-    -- 准星常驻，方便平时选中目标；调试面板打开时隐藏。
-    HUD.SetCrossVisible(not M.debugOn)
-
+    HUD.SetCrossVisible(true)
 end
 
 local function UpdateBaseCamera(dt)
@@ -2772,7 +2488,7 @@ local function UpdateCombatHUD(cn,dt)
         hud.aimed,hud.enemies,hud.camera,hud.cameraNode=aimed,enemies,nomi_:Camera(),cn
         hud.bowCameraCharge=combatCameraFrame_ and combatCameraFrame_.cross or 0
         hud.bowPrediction=bowPrediction
-        hud.debug=animPreview_.text or (time_<combatDebugUntil_ and combatDebugText_ or nil)
+        hud.debug=animPreview_.text
         if hud.debug then
             hud.audioReady=CombatAudio.IsReady()
             hud.hitKernels=combatParticles_ and combatParticles_.kernels or 0
@@ -2789,6 +2505,7 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     Safe('Camera.Base',UpdateBaseCamera,dt)
     nomi_:EndQueryScope()
     local cn=nomi_:CameraNode()
+    if Commands then Commands.Draw(M) end
     if combatMoves_ then SwingPerf.Invalidate() end
     if combatMoves_ then Safe('Camera.Combat',UpdateCombatCamera,dt,cn) end
     Follower.updateCamera(dt)
@@ -2809,7 +2526,7 @@ function Ruins_HandlePostUpdate(eventType, eventData)
         end
     end
     Safe('Puzzles.Presentation',Puzzles.UpdatePresentation,dt)
-    Safe('FX.Sigils',M.sigils.Update,M.sigils,dt,aim,nomi_:HandPos(),nomi_:CameraNode(),caster_,Spells.ShatterRadius(caster_.charge),not M.mounted and not M.debugOn and not Follower.ownsPresentation() and CombatState.CanUseTime(),CombatState.GetSelection()=='time')
+    Safe('FX.Sigils',M.sigils.Update,M.sigils,dt,aim,nomi_:HandPos(),nomi_:CameraNode(),caster_,Spells.ShatterRadius(caster_.charge),not M.mounted and not Follower.ownsPresentation() and CombatState.CanUseTime(),CombatState.GetSelection()=='time')
     if combatMoves_ then
         -- Placement and tree visibility can change the world since the camera read.
         nomi_:BeginQueryScope()
@@ -2824,6 +2541,8 @@ function Ruins_HandlePostUpdate(eventType, eventData)
 end
 
 function M.Stop()
+    M.BindSceneCommands=nil
+    if Commands then Commands.Unbind(M); Commands=nil end
     if M.placement then M.placement:Destroy(); M.placement=nil end
     Follower.close()
     Follower.visibility.SetCompanionVisibility(nil)
@@ -2838,8 +2557,6 @@ function M.Stop()
     if Resources.live then Resources.live:Destroy();Resources.live=nil end
     TouchControls.onGatherHit,TouchControls.onGather=nil,nil
     if weaponGesture_ then weaponGesture_:ForceClose('stop'); weaponGesture_=nil end
-    if combatTest_ and combatTest_.active then combatTest_:Stop('stop') end
-    combatTest_=nil
     ForgePanel.Close(true)
     local forceClose=rawget(ForgePanel,'ForceClose')
     if type(forceClose)=='function' then forceClose() end
@@ -2866,11 +2583,9 @@ function M.Stop()
     combatAudioWarmup_ = nil
     combatCamera_,combatCameraFrame_=nil,nil
     for key in pairs(aimTextCache) do aimTextCache[key]=nil end
-    for i=#combatEnemyView,1,-1 do combatEnemyView[i]=nil end
     for key in pairs(combatHUDData) do combatHUDData[key]=nil end
-    if trainingDummy_ then trainingDummy_:Destroy(); trainingDummy_=nil end
     if handMotes_ then handMotes_:Clear(); handMotes_=nil end
-    handWasOn_,combatDebugText_,combatDebugUntil_,debugDestination_=nil,nil,0,0
+    handWasOn_=nil
     if combatArrows_ then combatArrows_:Clear() end
     if bowArrowTrailFx_ then BowArrowTrailFx.Dispose(bowArrowTrailFx_);bowArrowTrailFx_=nil end
     if combatParticles_ then combatParticles_:ClearOwner(hitParticleOwner_); combatParticles_=nil end
@@ -2882,7 +2597,7 @@ function M.Stop()
     combatEnvironment_=nil
     for _,entry in pairs(arrowNodes_) do entry.node:Remove() end
     if arrowTailMaterial_ then arrowTailMaterial_:Dispose();arrowTailMaterial_=nil end
-    arrowNodes_={}; animPreview_={index=0,t=0,params={moveX=0,moveZ=-1,bow=0,p=.5,weaponInHand=1},direction='后'}; CombatHUD.Set(nil)
+    arrowNodes_={}; animPreview_={index=0}; CombatHUD.Set(nil)
     if combatRig_ and combatRig_.Dispose then combatRig_:Dispose() end
     combatRig_=nil
     if timeCatalyst_ then TimeCatalyst.Dispose(timeCatalyst_);timeCatalyst_=nil end

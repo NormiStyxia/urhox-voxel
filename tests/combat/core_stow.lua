@@ -80,7 +80,7 @@ end
 local f=assert(io.open('scripts/ruins/RuinsScene.lua'));local src=f:read('*a');f:close()
 assert(not src:find("pose=function(p,previous)",1,true),'no Scene back callback that resurrects hand')
 assert(src:find("'weaponInHand',combatMoves_:WeaponInHand() and 1 or 0",1,true))
-assert(src:find("params.weaponInHand=params.weaponInHand==1 and 0 or 1",1,true),'F7 explicit hand/back preview control')
+-- The panel's hand/back toggle is exercised in core_preview_route.lua.
 local cam=Camera.New();S.near(cam:Update(.1,{},true,true).focus:Length(),0)
 local base
 for line in src:gmatch('[^\n]+')do if line:find("Safe('Animation.Base'",1,true)then base=line;break end end

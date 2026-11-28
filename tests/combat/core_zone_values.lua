@@ -22,7 +22,6 @@ local env=setmetatable({N=N,Terrain=terrain,Quaternion=yawRotation},{__index=_G}
 for _,name in ipairs({'ResetJump','TeleportForCombatDebug','AssistMelee'})do
  assert(load(assert(ns:match('(function N:'..name..'.-)\nend'))..'\nend',name,'t',env))()
 end
-local startCode=assert(scene:match('(local function StartCombatTest%(%).-)\nlocal function HandleCombatDebugKeys'))
 local tests=0
 for _,yaw in ipairs({0,45,90,180,270})do
  for _,opposite in ipairs({false,true})do
@@ -50,13 +49,8 @@ for _,yaw in ipairs({0,45,90,180,270})do
      enemies=function()return {dummy}end,cast=cast}
     -- Both persistent cached zone fields have native-value semantics.
     m.strikeZone,m.slamZone=freshZone(),freshZone()
-    local opts
     if fixture then
-     local e=setmetatable({nomi_=n,combatMoves_=m,combatRig_=rig,CombatState=State,trainingDummy_=dummy,animPreview_={index=0},
-      Terrain=terrain,Quaternion=yawRotation,DebugPointClear=function()return true end,
-      combatArrows_={Clear=function()end},TouchControls={Cancel=function()end},require=function(name) assert(name=='combat.CombatTest');return {New=function(o)opts=o;return {}end} end}, {__index=_G})
-     assert(load(startCode..'\nreturn StartCombatTest','actual F11 setup','t',e))()()
-     assert(opts.prepare{weapon='sword'})
+     assert(n:TeleportForCombatDebug(dummy.position-dir*1.35,yaw))
      S.near(n.camYaw,n.yaw);S.near((n:Position()-(dummy.position-dir*1.35)):Length(),0)
     end
     local hits={}
@@ -119,4 +113,4 @@ assert(projected==8,'range budget verifies eight points / sixteen rays at most')
 local visible=0
 for i=1,25 do if points[i].visible then visible=visible+1 end end
 assert(visible==8)
-print('PASS native Vector3 boundary: '..tests..' real Action->animation->zone->LOS->Apply matrices; actual F11 prepare aligns body/camera; all light/heavy damages; translated range samples')
+print('PASS native Vector3 boundary: '..tests..' real Action->animation->zone->LOS->Apply matrices; isolated fixture teleport aligns body/camera; all light/heavy damages; translated range samples')
