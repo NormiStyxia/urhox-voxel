@@ -616,7 +616,7 @@ void fragment() {
         float upper = smoothstep(22.0, 28.0, qb.y) * (1.0 - smoothstep(38.0, 46.0, qb.y));
         float warmK = exp(-max(rb - 7.0, 0.0) / 9.0) * band + 0.55 * exp(-max(rb - 9.0, 0.0) / 12.0) * upper;
         float down = 0.55 + 0.45 * smoothstep(0.3, -0.9, n.y);
-        EMISSION += ALBEDO * vec3(1.0, 0.50, 0.20) * 0.11 * warmK * down * inn_bounce.w;
+        EMISSION += ALBEDO * vec3(1.0, 0.60, 0.28) * 0.19 * warmK * down * inn_bounce.w;
     }
     vec4 charred = ruins_scorch(VERTEX, NORMAL);
     if (charred.a > 0.0) {
