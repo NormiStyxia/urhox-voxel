@@ -4,6 +4,7 @@ local Model=require('ui.WorldMapModel')
 local Map={}
 local layer,root,onTravel,onClose,view
 local current,selected,notice,touchMode,opened,closing,closeFrom,pointed
+local ruinsProgress
 local pointers={}
 local touchCount,touchPan=0,nil
 local ink={49,62,68}; local muted={86,100,98};local edge={137,151,143}
@@ -159,6 +160,7 @@ function Layer:Render(vg)
     chartBorder(vg,W,H)
     compass(vg,23,21)
     Draw.Text(vg,'群岛航图',35,21,mapFontSize,ink)
+    if selected=='ruins' and ruinsProgress then Draw.Text(vg,ruinsProgress,W*.5,21,mapFontSize,muted,NVG_ALIGN_CENTER) end
     Draw.Text(vg,'关闭 ×',W-19,21,mapFontSize,ink,NVG_ALIGN_RIGHT)
     Draw.Save(vg);nvgIntersectScissor(vg,13,top,W-26,bottom-top)
     islands(vg,ox,oy,step)
@@ -232,9 +234,10 @@ function Map.Close()
     local f=onClose;onClose,onTravel=nil,nil
     if f then f() end
 end
-function Map.Open(parent,area,travel,close,touch)
+function Map.Open(parent,area,travel,close,touch,exploration)
     if layer then return end
     current,selected,notice,touchMode=area,area,nil,touch==true
+    ruinsProgress=exploration
     opened,closing=clock(),nil
     root,onTravel,onClose=parent,travel,close
     view=Model.New()

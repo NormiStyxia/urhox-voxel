@@ -6,6 +6,7 @@
 -- the inventory grant commits. Pass target.trainingKind to WeaponStore.AddMaterial.
 -- A site receipt can optionally be restored via wasClaimed on a later visit.
 local Catalog=require('combat.MaterialCatalog')
+local Weapons=require('combat.WeaponCatalog')
 local Terrain=require('ruins.RuinsTerrain')
 local Models=require('ruins.RuinsResourceModels')
 local R={}
@@ -98,10 +99,11 @@ end
 
 -- Short voxel cores keep the controller outside the resource. After harvest
 -- the remaining base still supports feet, while the upper collider goes away.
-local function collider(world,pos,w,h,bottom)
+local function collider(world,pos,w,h,bottom,depth)
     local size=.25
-    local v=world:CreateVolume(w,h,w,size,Vector3(pos.x-w*size*.5,pos.y+bottom,pos.z-w*size*.5))
-    v:GetGrid():FillBox(0,0,0,w-1,h-1,w-1,true)
+    depth=depth or w
+    local v=world:CreateVolume(w,h,depth,size,Vector3(pos.x-w*size*.5,pos.y+bottom,pos.z-depth*size*.5))
+    v:GetGrid():FillBox(0,0,0,w-1,h-1,depth-1,true)
     v.destructible,v.evictable=false,false
     v.material=Terrain.HiddenMaterial()
     world:FinalizeVolume(v)
@@ -145,6 +147,25 @@ local function addSite(self,def)
     registerSite(self,site,itemId,count,pos,fdx,fdz)
 end
 
+local function addCache(self,key,def)
+    local pos=landing(self,Vector3(def.x,0,def.z),island(def.x,def.z),.65,.85)
+    if not pos then
+        print('RuinsResources: no walkable ground for imprint cache '..key)
+        return
+    end
+    local seal=assert(Weapons.Find(Weapons.Imprints[def.class],def.id))
+    local node=self.root:CreateChild('ImprintCache_'..key)
+    node.position=pos
+    local lid=Models.ImprintCache(node,self.materials,seal.rarity)
+    local open,available=self.cacheState(key)
+    if open then lid.rotation=Quaternion(105,Vector3.RIGHT) end
+    node.enabled=open or available
+    local id='cache:'..key
+    self.entries[id]={id=id,cacheKey=key,source='cache',itemId=seal.id,seal=seal,count=1,
+        node=node,lid=lid,position=pos,spent=open,locked=not available}
+    if open or available then self.entries[id].baseCollider=collider(self.world,pos,5,2,0,3) end
+end
+
 local function treeDrop(self,tree,count,pos,impact)
     local drop=self.entries[tree.dropId]
     if not drop then
@@ -177,6 +198,10 @@ function R.New(scene,world,options)
     self.fx=options.fx
     self.treeState,self.cutTree=options.treeState,options.cutTree
     for _,def in ipairs(Catalog.Sites) do addSite(self,def) end
+    self.cacheState=options.cacheState
+    if self.cacheState then
+        for key,def in pairs(Weapons.ImprintCaches) do addCache(self,key,def) end
+    end
     if self.treeState and self.cutTree then
         for _,tree in ipairs(options.trees or {}) do
             local key='site:'..tree.id
@@ -284,6 +309,10 @@ local function visible(self,feet,item)
 end
 
 local function target(item,dist)
+    if item.source=='cache' then
+        return {id=item.id,cacheKey=item.cacheKey,itemId=item.itemId,count=1,source='cache',seal=item.seal,
+            name=Weapons.Tiers[item.seal.rarity]..'宝箱',verb='开启',position=item.position,distance=math.sqrt(dist)}
+    end
     local name=Catalog.ById[item.itemId].name
     local verb=item.source=='site' and verbs[item.itemId] or '拾取'
     return {id=item.id,key=item.key,treeKey=item.treeKey,itemId=item.itemId,count=item.count,source=item.source,trainingKind=item.trainingKind,
@@ -291,7 +320,7 @@ local function target(item,dist)
 end
 
 local function inRange(item,feet)
-    if item.spent or item.busy or item.flight or math.abs(feet.y-item.position.y)>1.25 then return end
+    if item.spent or item.locked or item.busy or item.flight or math.abs(feet.y-item.position.y)>1.25 then return end
     local dist=squareDistance(item.position,feet)
     local radius=item.source=='site' and (item.itemId=='crystal_ore' and 3.5 or 2.55) or 2.25
     if dist<=radius*radius then return dist end
@@ -368,7 +397,10 @@ function R:Claim(id,feet,grant)
     if not ok then error(accepted,0) end
     if accepted~=true then return false,message end
     if item.key then self.receipts[item.key]=true end
-    if item.source=='drop' then
+    if item.source=='cache' then
+        item.spent=true
+        item.lid.rotation=Quaternion(105,Vector3.RIGHT)
+    elseif item.source=='drop' then
         self.entries[id]=nil
         item.node:Remove()
     else
@@ -392,10 +424,20 @@ function R:Refresh()
     if ruins and ruins.world==self.world and ruins.dayNight then
         Models.SetNight(self.materials,ruins.dayNight.nightK)
     end
-    if not self.wasClaimed then return 0 end
     local restored=0
     for _,item in pairs(self.entries) do
-        if item.source=='site' and item.spent and not self.wasClaimed(item.key,nil) then
+        if item.source=='cache' and not item.spent then
+            local open,available=self.cacheState(item.cacheKey)
+            if open then
+                item.spent=true
+                item.lid.rotation=Quaternion(105,Vector3.RIGHT)
+            end
+            item.locked=not available
+            item.node.enabled=open or available
+            if (open or available) and not item.baseCollider then
+                item.baseCollider=collider(self.world,item.position,5,2,0,3)
+            end
+        elseif item.source=='site' and item.spent and self.wasClaimed and not self.wasClaimed(item.key,nil) then
             self.receipts[item.key]=nil
             item.spent=false
             item.stock,item.pulse=Models.Restock(item.node,item.itemId,self.materials)

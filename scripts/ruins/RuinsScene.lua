@@ -141,7 +141,7 @@ M.WEAPON_SKILL_COOLDOWN=4
 ---@field scheduler table
 ---@field loading table
 M.startup = {scheduler=require("ruins.BuildScheduler"), loading=require("ruins.BuildLoading")} --[[@as RuinsStartupState]]
-local Resources={world=require('ruins.RuinsResources'),prompt=require('ui.MaterialPrompt'),catalog=require('combat.MaterialCatalog')}
+local Resources={world=require('ruins.RuinsResources'),prompt=require('ui.MaterialPrompt'),catalog=require('combat.MaterialCatalog'),weapons=require('combat.WeaponCatalog'),cachePrompts={}}
 local Follower={visibility=require('ui.HudVisibility')}
 function Follower.open() return M.longnuPanel and M.longnuPanel.open end
 local function OnFoot() return not M.ride or M.ride.mode=='free' end
@@ -457,6 +457,11 @@ end
 
 -- ---------------------------------------------------------------- 谜题事件
 local function OnPuzzle(name, data)
+    if combatRig_ then
+        local ok=WeaponStore.RecordDiscoveries(combatRig_,Puzzles.steps)
+        Resources.discoverySavePending=not ok
+        if not ok then CombatHUD.Say('探索进度保存失败，稍后重试',2) end
+    end
     if name == "gate" then
         Banner("城门已打通", 2.5)
         SetStage("bridge")
@@ -636,7 +641,17 @@ function Resources.nearest()
     if Resources.available() then return Resources.live:Nearest(nomi_:Position()) end
 end
 
+function Resources.cacheState(key)
+    local progress=combatRig_.config.progress
+    return progress.imprintCaches[key]==true,WeaponStore.CacheReady(progress,key)
+end
+
 function Resources.grant(item)
+    if item.cacheKey then
+        local _,available=Resources.cacheState(item.cacheKey)
+        if not available then return false,'宝箱尚未解锁' end
+        return WeaponStore.OpenImprintCache(combatRig_,item.cacheKey)
+    end
     if item.treeKey then return WeaponStore.CollectTree(combatRig_,item.treeKey,item.count) end
     return WeaponStore.AddMaterial(combatRig_,item.itemId,item.count,nil,
         item.source=='site' and item.key or nil)
@@ -656,7 +671,12 @@ function Resources.interact(target)
     local ok,message=Resources.live:Claim(target.id,nomi_:Position(),Resources.grant)
     if ok then
         Resources.prompt.Clear()
-        CombatHUD.Say(('%s +%d'):format(target.name,target.count),1.6)
+        if target.seal then
+            local seal=target.seal
+            CombatHUD.Say(('获得 %s · %s'):format(Resources.weapons.Tiers[seal.rarity],seal.name),2.5,seal.rarity)
+        else
+            CombatHUD.Say(('%s +%d'):format(target.name,target.count),1.6)
+        end
         DebugLog.Log('Ruins','Material pickup %s x%d from %s',target.itemId,target.count,target.id)
     elseif message then CombatHUD.Say(message,1.7) end
 end
@@ -664,6 +684,9 @@ end
 function Resources.present(cameraNode,dt)
     if Resources.live and time_>=(Resources.nextRefreshAt or 0) then
         Resources.nextRefreshAt=time_+1
+        if Resources.discoverySavePending then
+            Resources.discoverySavePending=not WeaponStore.RecordDiscoveries(combatRig_,Puzzles.steps)
+        end
         Resources.live:Refresh()
     end
     local target=Resources.nearest()
@@ -674,7 +697,15 @@ function Resources.present(cameraNode,dt)
     end
     if target then
         local offset=target.source=='drop' and .45 or 1.15
-        Resources.prompt.Set(target,Resources.catalog.ById[target.itemId],target.verb,
+        local material=Resources.catalog.ById[target.itemId]
+        if target.seal then
+            material=Resources.cachePrompts[target.itemId]
+            if not material then
+                material={name=target.name,icon='ui/forge/imprints/'..require('ui.ForgePreview').Icon(target.itemId)..'_20.png'}
+                Resources.cachePrompts[target.itemId]=material
+            end
+        end
+        Resources.prompt.Set(target,material,target.verb,
             target.position+Vector3(0,offset,0),nomi_:Camera(),cameraNode)
     else
         Resources.prompt.Clear()
@@ -1136,10 +1167,11 @@ local function OpenWorldMap()
         or WeaponWheel.IsBlocked() or animPreview_.index>0 then return end
     if weaponGesture_ then weaponGesture_:ForceClose('map') end
     TouchControls.Cancel();pointer:SetBlocked(true);drag.buttons=0
+    local done,total=WeaponStore.RuinsExploration(combatRig_.config.progress)
     WorldMap.Open(HUD.root,M.region,TravelToRegion,function()
         if travelJob then travelJob:Cancel();travelJob=nil end
         TouchControls.Cancel();combatInputBlocked=true;pointer:SetBlocked(false);pointer:Release('map-close');pointer:Resume()
-    end,TouchInput.IsEnabled())
+    end,TouchInput.IsEnabled(),('遗迹探索 %d/%d'):format(done,total))
 end
 local function CanOpenWeaponBag()
     if M.leaveArena then return false end
@@ -1330,7 +1362,7 @@ local function StartSceneNow(onReady)
         prepareCast = function(aim) nomi_:PrepareCast(aim) end }) -- 同帧转身与抬手
     combatRig_=WeaponRig.New(scene_,world_,nomi_)
     Resources.live=Resources.world.New(scene_,world_,{cast=CombatCast,trees=Build.trees,
-        fx=require('ruins.RuinsResourceFX').New(scene_),
+        fx=require('ruins.RuinsResourceFX').New(scene_),cacheState=Resources.cacheState,
         treeState=function(key) return WeaponStore.TreeStock(combatRig_.config.progress,key) end,
         cutTree=function(key) return WeaponStore.CutTree(combatRig_,key) end,
         wasClaimed=function(key)
@@ -2520,7 +2552,7 @@ function M.Stop()
     if scene_ then scene_.updateEnabled = false end
     M.CancelStartup()
     if M.startup.loading.IsActive() then M.startup.loading.Stop() end
-    Resources.prompt.Clear();Resources.consumed=false;Resources.nextRefreshAt=nil
+    Resources.prompt.Clear();Resources.consumed=false;Resources.nextRefreshAt=nil;Resources.discoverySavePending=nil
     if Resources.live then Resources.live:Destroy();Resources.live=nil end
     TouchControls.onGatherHit,TouchControls.onGather=nil,nil
     if weaponGesture_ then weaponGesture_:ForceClose('stop'); weaponGesture_=nil end

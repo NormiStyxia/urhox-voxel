@@ -422,6 +422,29 @@ function M.Restock(root,id,mats)
     return buildStock(root,id,mats)
 end
 
+-- Four corners at 45 degrees give the coffer a rectangular footprint.
+function M.ImprintCache(root,mats,rarity)
+    local function plank(g,x,z,width,depth,low,high,tone)
+        local radiusX,radiusZ=width/math.sqrt(2),depth/math.sqrt(2)
+        solid(g,4,x,z,math.pi/4,{{low,radiusX,radiusZ},{high,radiusX,radiusZ}},tone)
+    end
+    local body=mesh(root,'Coffer',mats.matte,true)
+    plank(body,0,0,1.20,.74,.03,.12,C.iron)
+    plank(body,0,0,1.16,.70,.12,.49,C.grain)
+    plank(body,0,0,1.18,.72,.46,.51,C.iron)
+    plank(body,0,0,1.08,.62,.51,.52,C.slateDark)
+    body:Commit()
+    local lid=root:CreateChild('HingedLid')
+    lid.position=Vector3(0,.52,.35)
+    local g=mesh(lid,'BandedLid',mats.matte,true)
+    plank(g,0,-.35,1.22,.75,0,.18,C.bark)
+    for _,x in ipairs({-.40,.40}) do plank(g,x,-.35,.08,.77,.01,.20,C.copper) end
+    local clasp=({C.iron,C.violet,C.amber})[rarity]
+    plank(g,0,-.73,.17,.045,-.09,.11,clasp)
+    g:Commit()
+    return lid
+end
+
 local drops={}
 function drops.timber(g)
     log(g,0,0,0,.42,.10,.35,C.bark,C.cut)
