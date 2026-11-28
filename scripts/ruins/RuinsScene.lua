@@ -2558,8 +2558,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     if M.dragonWorld then Safe('Dragon.World',M.dragonWorld.Update,M.dragonWorld,dt) end
     -- 谜题 / 法术
-    local aim = (not M.mounted) and UpdateAim(false) or { hit = false, dir = Vector3.FORWARD, far = Vector3.ZERO }
-    Safe('Spells.Input',HandleSpells,dt,aim)
+    Safe('Spells.Input',HandleSpells,dt,UpdateAim)
     Safe('Spells.Update',caster_.Update,caster_,dt)
     -- 法阵、手光读取本帧骨骼；不再先画特效再更新手臂。
     if OnFoot() then Safe('Animation.Base',nomi_.Animate,nomi_,combatMoves_.hitstop>0 and 0 or dt,caster_.charging or caster_.castAnim > 0 or combatMoves_:BaseArmed()) end
@@ -2880,7 +2879,6 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     nomi_:EndQueryScope()
     local cn=nomi_:CameraNode()
     if combatMoves_ then SwingPerf.Invalidate() end
-    nomi_:BeginQueryScope()
     if combatMoves_ then Safe('Camera.Combat',UpdateCombatCamera,dt,cn) end
     Follower.updateCamera(dt)
     HomeTrees.UpdateView(cn.worldPosition,nomi_:Position()+Vector3(0,1.25,0),
@@ -2891,7 +2889,7 @@ function Ruins_HandlePostUpdate(eventType, eventData)
         HomeIsland.UpdateReflection(dt,scene_,nomi_:Camera(),CombatSettings.GetProfile().quality,M.dayNight.sky.skybox,water)
     end
     -- 展示准星必须读取最终相机；不能把上一帧射线的结果画在当前帧视角。
-    -- Update 的 aim 仍用于本帧技能输入，PostUpdate 再校准选中反馈与悬停材质。
+    -- 施法输入按需独立取样；此处读取物理、回溯和最终相机更新后的世界。
     local aim=not M.mounted and UpdateAim() or {hit=false,far=nomi_:HandPos()+nomi_.node.worldDirection*60}
     if M.region=='home' and M.placement then
         M.placement:Update(dt)
@@ -2901,9 +2899,13 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     end
     Safe('Puzzles.Presentation',Puzzles.UpdatePresentation,dt)
     Safe('FX.Sigils',M.sigils.Update,M.sigils,dt,aim,nomi_:HandPos(),nomi_:CameraNode(),caster_,Spells.ShatterRadius(caster_.charge),not M.mounted and not M.debugOn and not Follower.ownsPresentation() and CombatState.CanUseTime(),CombatState.GetSelection()=='time')
-    if combatMoves_ then Safe('HUD.Update',UpdateCombatHUD,cn,dt) end
+    if combatMoves_ then
+        -- Placement and tree visibility can change the world since the camera read.
+        nomi_:BeginQueryScope()
+        Safe('HUD.Update',UpdateCombatHUD,cn,dt)
+        nomi_:EndQueryScope()
+    end
     Safe('HUD.Material',Resources.present,cn,dt)
-    nomi_:EndQueryScope()
     if combatMoves_ and weaponGesture_ then Safe('WeaponSelect.Anchor',weaponGesture_.Update,weaponGesture_,dt,nomi_:Camera()) end
     Safe('FX.MotesB',fx_.motesB.Draw,fx_.motesB); Safe('FX.MotesG',fx_.motesG.Draw,fx_.motesG)
     Safe('FX.HandMotes',handMotes_.Draw,handMotes_)

@@ -734,7 +734,6 @@ function N:UpdateCompanionCamera(dt,companion,worldFraction)
 end
 
 -- 粗筛只排除射线不可能碰到的包围球；最终仍逐格检测，不能把球当可选表面。
-local aimBounds=setmetatable({}, {__mode="k"})
 -- 相机 -> [空气 | 实心格]；高坐标面负向进入时属于 n-1，不属于网格外的 n。
 -- 入口/步进用 Lua 标量保留精度；不靠微小世界位移选格，也不把越界格强行夹回网格。
 -- 整数边界按方向归属，棱角同时跨轴；空洞及旋转体积仍按当前 Grid。
@@ -818,25 +817,25 @@ end
 local function MayIntersect(volume,ray,maxDist)
     local node=volume:GetNode()
     if node==nil or not volume:IsEnabledEffective() or not node:IsEnabled() then return false end
-    local bound=aimBounds[volume]
-    if bound==nil then
-        local grid=volume:GetGrid()
-        if grid==nil then return false end
-        local d=grid:GetDimensions()
-        -- 遗迹体积创建后不改 dimensions；缓存局部中心/半对角线，不缓存移动后的世界位置。
-        bound={x=d.x*.5,y=d.y*.5,z=d.z*.5,r2=(d.x*d.x+d.y*d.y+d.z*d.z)*.25}
-        aimBounds[volume]=bound
-    end
-    local scale=node.worldScale
-    local size=volume.voxelSize
-    local s=math.max(math.abs(scale.x),math.abs(scale.y),math.abs(scale.z))*size
+    local grid=volume:GetGrid()
+    if grid==nil then return false end
+    local dims=grid:GetDimensions()
+    local scale,size=node.worldScale,volume.voxelSize
+    local hx,hy,hz=dims.x*scale.x*size*.5,dims.y*scale.y*size*.5,dims.z*scale.z*size*.5
+    local extent=math.max(math.abs(scale.x),math.abs(scale.y),math.abs(scale.z))*size*.5
+    local radius2=(dims.x*dims.x+dims.y*dims.y+dims.z*dims.z)*extent*extent
     local p=node.worldPosition
-    local offset=node.worldRotation*Vector3(bound.x*scale.x*size,bound.y*scale.y*size,bound.z*scale.z*size)
-    local x,y,z=p.x+offset.x-ray.origin.x,p.y+offset.y-ray.origin.y,p.z+offset.z-ray.origin.z
+    local x,y,z=p.x-ray.origin.x,p.y-ray.origin.y,p.z-ray.origin.z
+    -- All corners are within two half-diagonals of the grid origin. Reject
+    -- distant islands without retrieving a rotation or constructing a vector.
+    local reach=maxDist+2*math.sqrt(radius2)+.01
+    if x*x+y*y+z*z>reach*reach then return false end
+    local offset=node.worldRotation*Vector3(hx,hy,hz)
+    x,y,z=x+offset.x,y+offset.y,z+offset.z
     local dir=ray.direction
     local t=math.max(0,math.min(maxDist,x*dir.x+y*dir.y+z*dir.z))
     local dx,dy,dz=x-dir.x*t,y-dir.y*t,z-dir.z*t
-    return dx*dx+dy*dy+dz*dz<=bound.r2*s*s+.0001
+    return dx*dx+dy*dy+dz*dz<=radius2+.0001
 end
 
 -- Cache is opt-in for synchronous read-only batches. World mutation has no

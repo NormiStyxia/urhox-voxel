@@ -35,7 +35,7 @@ V.atFrame(5, function()
             local center = case == 3 and Vector3(x + .125, 4, 200.125)
                 or Vector3(x + 1, case == 1 and 1.5 or 1.0, 201)
             Damage.Volume(world, pillar, center, case == 1 and .8 or (case == 2 and 2.05 or .3), 100)
-            Puzzles.UpdateStructuralSupport() -- 与正式玩法使用同一个伤害后支撑检查。
+            for _ = 1, 64 do Puzzles.UpdateStructuralSupport() end -- drain bounded slices with the solver paused
             local pieces = {}
             for i = 0, world:GetVolumeCount() - 1 do
                 local volume = world:GetVolume(i)
@@ -74,11 +74,17 @@ V.atFrame(5, function()
         end
         V.assert(Puzzles.lastSevered ~= nil, "谜题接收到结构断裂事件")
     end)
-    for _, volume in ipairs(created) do
-        local node = volume:GetNode()
-        world:RemoveVolume(volume)
-        volume:Dispose()
-        if node then node:Dispose() end
+    -- Native severing or the support replacement may already have retired a source.
+    local owned = {}
+    for _, volume in ipairs(created) do owned[volume] = true end
+    for i = world:GetVolumeCount() - 1, 0, -1 do
+        local volume = world:GetVolume(i)
+        if owned[volume] then
+            local node = volume:GetNode()
+            world:RemoveVolume(volume)
+            volume:Dispose()
+            if node then node:Dispose() end
+        end
     end
     world.damageNoise, world.spallChunkVoxels = oldNoise, oldSpall
     world:SetUpdateEnabled(automatic)
