@@ -13,6 +13,17 @@ for _,a in ipairs(GetArguments()) do
         end})
     end
 end
+-- 无窗口渲染时 input.focus 恒为 false，武器轮会按 focus-lost 立即关闭：预览里代理成有焦点。
+do
+    local real=input
+    input=setmetatable({},{__index=function(_,key)
+        if key=='focus' then return true end
+        if key=='minimized' then return false end
+        local value=real[key]
+        if type(value)=='function' then return function(_,...) return value(real,...) end end
+        return value
+    end,__newindex=function(_,key,value) real[key]=value end})
+end
 local HUD=require('ruins.RuinsHUD')
 local CombatHUD=require('ui.CombatHUD')
 local CombatState=require('combat.CombatState')
@@ -20,13 +31,23 @@ local Controls=require('ui.TouchControls')
 local Input=require('ui.TouchInput')
 local UI=require('urhox-libs/UI')
 local Draw=require('ui.PixelDraw')
+local Wheel=require('ui.WeaponWheel')
+local WHEEL_ITEMS={{id='sword',name='长剑',tag='近距离 / 削切'},{id='bow',name='长弓',tag='远距离 / 单点'},
+    {id='time',name='时间法器',tag='中距离 / 碎时 · 冻结 · 回溯'}}
+local wheelPick
+local function OpenWheel(i)
+    if not Wheel.IsOpen() then Wheel.Open({items=WHEEL_ITEMS,weapon='sword',touch=touch,anchorX=.6,anchorY=.56}) end
+    wheelPick=i
+end
 ---@type Scene
 local scene
 local out,touch,bgDir='screenshots/hud/pv_',false,nil
+local wheelOnly=false
 for _,a in ipairs(GetArguments()) do
     local o=a:match('^%-hud%-out=(.+)$'); if o then out=o end
     local b=a:match('^%-hud%-bg=(.+)$'); if b then bgDir=b end
     if a=='-hud-touch=1' then touch=true end
+    if a=='-hud-wheel=1' then wheelOnly=true end
 end
 local touchState={cool={},cooldown={shatter=.35,freeze=5,rewind=3},canMount=false,weapon='sword'}
 local moves={hp=100,maxHP=100,age=0,invuln=0,numbers={},
@@ -43,6 +64,10 @@ local function Combat(on,weapon)
     touchState.combat=on;touchState.weapon=weapon or 'sword'
 end
 STEPS={
+    {name='wheel_sword',wheel=true,fn=function() OpenWheel(1) end},
+    {name='wheel_bow',wheel=true,fn=function() OpenWheel(2) end},
+    {name='wheel_time',wheel=true,fn=function() OpenWheel(3) end},
+    {name='wheel_end',wheel=true,fn=function() wheelPick=nil;Wheel.ForceClose('preview') end},
     {name='explore',fn=function()
         HUD.SetObjective('打通被封的城门','南门被碎石堵住了。准星对准碎石，按左键施放「碎时」把它打碎。')
         HUD.SetHint('点击画面锁定鼠标 · Esc 释放  ·  M 地图 · F10 设置 · H 隐藏说明')
@@ -139,6 +164,8 @@ function HUDPreview_Update(_,data)
     if hud.combat then CombatState.Enter('preview') else CombatState.Exit('stop') end
     CombatHUD.Set(hud)
     Controls.Update(dt)
+    Wheel.Update(dt)
+    if wheelPick then Wheel.DebugSelect(wheelPick) end
     if frame%WAIT==WAIT-1 and step>0 then
         local image=Image()
         if graphics:TakeScreenShot(image) then image:SavePNG(out..STEPS[step].name..'.png') end
@@ -146,7 +173,7 @@ function HUDPreview_Update(_,data)
     end
     if frame%WAIT==0 then
         step=step+1
-        while STEPS[step] and ((STEPS[step].touchOnly and not touch) or (STEPS[step].pcOnly and touch)) do step=step+1 end
+        while STEPS[step] and ((STEPS[step].touchOnly and not touch) or (STEPS[step].pcOnly and touch) or (wheelOnly~=(STEPS[step].wheel==true))) do step=step+1 end
         if not STEPS[step] then print('HUDPreview: done');engine:Exit();return end
         STEPS[step].fn()
     end

@@ -19,12 +19,27 @@ for _, a in ipairs(GetArguments()) do
         end })
     end
 end
+-- 无窗口渲染时 input.focus 恒为 false，武器轮/手势会立即按 focus-lost 关闭：测试里代理成有焦点。
+do
+    local real = input
+    input = setmetatable({}, {
+        __index = function(_, key)
+            if key == "focus" then return true end
+            if key == "minimized" then return false end
+            local value = real[key]
+            if type(value) == "function" then return function(_, ...) return value(real, ...) end end
+            return value
+        end,
+        __newindex = function(_, key, value) real[key] = value end,
+    })
+end
 local HUD = require("ruins.RuinsHUD")
 local Wheel = require("ui.WeaponWheel")
 local CombatHUD = require("ui.CombatHUD")
 local CombatState = require("combat.CombatState")
 local Touch = require("ui.TouchInput")
 local Controls = require("ui.TouchControls")
+---@type table
 local game
 local fakeBoss, fakeEnemy, fakeNumbers = false, false, false
 local touchOverride = nil
@@ -124,7 +139,7 @@ local STEPS = {
         CombatState.FinishTransition()
     end },
     { name = "wheel_sword", setup = function()
-        if only then CombatState.Exit("stop") end
+        if HUD.root then HUD.root:SetVisible(true) end
         fakeBoss, fakeEnemy, fakeNumbers = false, false, false
         CombatState.Exit("stop")
         OpenWheel()
