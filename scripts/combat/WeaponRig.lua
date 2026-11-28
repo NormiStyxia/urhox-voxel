@@ -1,5 +1,6 @@
 -- Nomi's weapon sockets and visual motion. CombatAnim owns attack timing/poses.
 -- All volumes are visual-only. No Finalize, collision or gameplay damage calls.
+local Geometry=require('combat.WeaponRigGeometry')
 local Builder=require("combat.WeaponBuilder")
 local WingVisual=require("combat.WingSwordVisual")
 local Grains=require("combat.WeaponOrbitGrains")
@@ -122,8 +123,8 @@ local TRAIL_SEGMENTS=8
 local TRAIL_SPACING=.09 -- metres, not frames: eight 3-voxel-wide strips
 local TRAIL_TAIL=.06
 local FLASH_TIME=.08
-local WHITE_PALETTE=174 -- reserved weapon bank, adjacent to accent slot 175
-local SWORD_LENGTH,SWORD_WIDTH=1.25,1.3 -- visual only: pivot/GetHit remain unscaled
+local WHITE_PALETTE=Geometry.WHITE_PALETTE
+local SWORD_LENGTH,SWORD_WIDTH=Geometry.SWORD_LENGTH,Geometry.SWORD_WIDTH
 local REVEAL_TIME,HIDE_TIME,SWAP_HALF=.16,.12,.08
 local HOLO_OUT,HOLO_IN=.30,.40 -- wing sword projection: slower dissolve / back-socket reform
 local BACK_DEPTH=-.50 -- legacy voxel character; imported model is fitted below
@@ -162,10 +163,6 @@ local function BlendRot(out,a,b,t)
     local n=math.sqrt(w*w+x*x+y*y+z*z)
     out.w=w/n;out.x=x/n;out.y=y/n;out.z=z/n
 end
-local function ScaleSword(node,minimum)
-    node.scale=Vector3(SWORD_WIDTH,SWORD_LENGTH,1)
-    node.position=Vector3(minimum.x*SWORD_WIDTH,minimum.y*SWORD_LENGTH,minimum.z)
-end
 local function Distance(a,b) local x,y,z=a.x-b.x,a.y-b.y,a.z-b.z;return math.sqrt(x*x+y*y+z*z) end
 local function Single(config,weapon)
     return {weapon=weapon,appearance=config[weapon].appearance,modelId=config[weapon].modelId,colors=config[weapon].colors}
@@ -182,7 +179,7 @@ local function BuildFallback(self,entry)
     state.node:Remove()
     entry.mesh=mesh
     if weapon=='sword' then
-        ScaleSword(mesh.node,Vec(mesh.blueprint.bounds.min))
+        Geometry.ScaleSword(mesh.node,Vec(mesh.blueprint.bounds.min))
     else
         for stage=0,2 do
             local shape=Builder.BowVisual(mesh.blueprint,stage)
@@ -321,72 +318,24 @@ function Rig:Init(scene,world,controller)
     self:UpdateTrailColor()
 end
 
-local function Effect(self,w,h,name,kind)
-    local vol=self.world:CreateVolume(w,h,1,Catalog.VOXEL_SIZE,Vector3.ZERO,Quaternion())
-    local grid=vol:GetGrid()
-    for y=0,h-1 do for x=0,w-1 do
-        if kind~='socket' or x==1 or y==1 then
-            grid:SetSolid(x,y,0,true)
-            local white=kind=='blade' or (kind=='band' and x>=1 and x<w-1) or (kind=='socket' and x==1 and y==1)
-            grid:SetVoxelMaterial(x,y,0,white and WHITE_PALETTE or Builder.TRAIL_PALETTE)
-        end
-    end end
-    vol.destructible=false;vol.evictable=false;vol.collisionMask=0;vol.collisionLayer=0
-    -- Solid pixel ribbons/charge grains do not accumulate alpha where the blade
-    -- fans around its root. Only silhouettes and the event flash are translucent.
-    local opaque=kind=='band' or kind=='particle'
-    local material=opaque and self.world:GetPaletteMaterial():Clone(name) or Builder.FadeMaterial(self.world,name)
-    if opaque then
-        local technique=material:GetTechnique(0):Clone(name..'Technique')
-        technique:RemovePass('shadow')
-        material:SetTechnique(0,technique)
-        material:SetShaderParameter('VoxelJitter',Variant(0.0))
-        material:SetShaderParameter('MatDiffColor',self.fxAlpha[17])
-    end
-    vol.material=material;vol:RebuildGeometry()
-    local node=vol:GetNode();node.enabled=false;node.temporary=true;node.name=name
-    return {volume=vol,node=node,material=material,position=Vector3(),rotation=Quaternion(),
-        xAxis=Vector3(),yAxis=Vector3(),zAxis=Vector3(),offset=Vector3()}
-end
-
 function Rig:CreateTrail()
     -- All nodes/materials and alpha Variants are allocated once, outside combat.
     if not self.pixelSwordFx then
         for i=1,6 do
-            local particle=Effect(self,1,1,'WeaponCharge_'..i,'particle')
+            local particle=Geometry.Effect(self.world,1,1,'WeaponCharge_'..i,'particle',self.fxAlpha[17])
             local angle=(i-1)*math.pi/3
             particle.direction=Vector3(math.cos(angle),.35*math.sin(angle*2),math.sin(angle))
             self.particles[i]=particle
         end
     end
-    self.flashes.socket=Effect(self,3,3,'WeaponSocketFlash','socket')
-end
-
-local function BuildSilhouettes(self,weapon,blueprint,pool)
-    for _,image in ipairs(pool) do self.world:RemoveVolume(image.volume);image.material:Dispose() end
-    local b=blueprint.bounds
-    for i=1,2 do
-        local d=b.dimensions
-        local volume=self.world:CreateVolume(d[1],d[2],d[3],Catalog.VOXEL_SIZE,Vector3.ZERO,Quaternion())
-        local grid=volume:GetGrid()
-        for _,cell in ipairs(blueprint.geometry.cells) do
-            local x,y,z=cell.x-b.gridMin[1],cell.y-b.gridMin[2],cell.z-b.gridMin[3]
-            grid:SetSolid(x,y,z,true);grid:SetVoxelMaterial(x,y,z,Builder.TRAIL_PALETTE)
-        end
-        volume.destructible=false;volume.evictable=false;volume.collisionMask=0;volume.collisionLayer=0
-        local material=Builder.FadeMaterial(self.world,'WeaponAfterimage_'..weapon..'_'..i)
-        volume.material=material;volume:RebuildGeometry()
-        local node=volume:GetNode();node.enabled=false;node.temporary=true
-        pool[i]={volume=volume,node=node,material=material}
-        if weapon=='sword' then node.scale=Vector3(SWORD_WIDTH,SWORD_LENGTH,1) end
-    end
+    self.flashes.socket=Geometry.Effect(self.world,3,3,'WeaponSocketFlash','socket')
 end
 
 function Rig:BuildBowImages()
     local blueprint=self.entries.bow.mesh.blueprint
     if self.bowImageKey==blueprint.geometry.key then return end
     self.bowImageKey=blueprint.geometry.key;self.bowImageMin=Vec(blueprint.bounds.min)
-    BuildSilhouettes(self,'bow',blueprint,self.bowImages)
+    Geometry.BuildSilhouettes(self.world,'bow',blueprint,self.bowImages)
 end
 
 function Rig:BuildSwordImages()
@@ -402,27 +351,23 @@ function Rig:BuildSwordImages()
     self.bladeRoot=Vector3(0,(root-.5)*Catalog.VOXEL_SIZE*SWORD_LENGTH,0)
     self.bladeTip=Vector3(0,(tip+.5)*Catalog.VOXEL_SIZE*SWORD_LENGTH,0)
     self.bladeFlashX=(edge+.5)*Catalog.VOXEL_SIZE*SWORD_WIDTH
-    for _,trail in ipairs(self.trails) do self.world:RemoveVolume(trail.volume);trail.material:Dispose() end
+    Geometry.DisposePool(self.world,self.trails)
     if not self.pixelSwordFx then
         for i=1,TRAIL_SEGMENTS do
-            self.trails[i]=Effect(self,5,tip-root+1,'WeaponBand_'..i,'band') -- fallback only
+            self.trails[i]=Geometry.Effect(self.world,5,tip-root+1,'WeaponBand_'..i,'band',self.fxAlpha[17]) -- fallback only
             self.trails[i].node.scale=Vector3(1,SWORD_LENGTH,1)
         end
     end
     local oldFlash=self.flashes.blade
-    if oldFlash then self.world:RemoveVolume(oldFlash.volume);oldFlash.material:Dispose() end
+    Geometry.Dispose(self.world,oldFlash)
     if not self.pixelSwordFx then
-        self.flashes.blade=Effect(self,1,tip-root+1,'WeaponFullChargeFlash','blade')
+        self.flashes.blade=Geometry.Effect(self.world,1,tip-root+1,'WeaponFullChargeFlash','blade')
         self.flashes.blade.node.scale=Vector3(1,SWORD_LENGTH,1)
-        BuildSilhouettes(self,'sword',blueprint,self.images)
+        Geometry.BuildSilhouettes(self.world,'sword',blueprint,self.images)
     else
         self.flashes.blade=nil
         self.images={}
     end
-end
-
-local function DisposeEffect(self,effect)
-    if effect then self.world:RemoveVolume(effect.volume);effect.material:Dispose() end
 end
 
 -- A late resource failure can leave a pose-only node. Keep the voxel body
@@ -435,7 +380,7 @@ local function SyncFallback(self,entry,ready)
         entry.mesh={node=node,blueprint=mesh.blueprint,alpha=mesh.alpha}
         Builder.Dispose(mesh)
         if entry==self.entries.bow then
-            for _,draw in ipairs(self.bowDrawMeshes) do DisposeEffect(self,draw) end
+            Geometry.DisposePool(self.world,self.bowDrawMeshes)
             self.bowDrawMeshes={}
         end
     elseif not (entry.authored or entry.wing or entry.thorn or mesh.volume) then
@@ -450,44 +395,19 @@ function Rig:BuildVisualPools(weapon)
     local bp=entry.mesh.blueprint
     if self.visualKeys[weapon]==bp.geometry.key then return end
     self.visualKeys[weapon]=bp.geometry.key
-    for _,layer in ipairs(self.layers[weapon] or {}) do DisposeEffect(self,layer) end
-    ---@type table[][]
-    local groups={{},{},{},{},{},{}}
-    local b=bp.bounds
-    for _,cell in ipairs(bp.geometry.cells) do
-        local index=math.min(6,math.floor((cell.y-b.gridMin[2])/b.dimensions[2]*6)+1)
-        groups[index][#groups[index]+1]=cell
-    end
-    local layers={}
-    for i=1,6 do
-        local layer=Builder.VisualVolume(self.world,entry.pivot,bp,groups[i],'WeaponReveal_'..weapon..i)
-        if weapon=='sword' then ScaleSword(layer.node,layer.minimum) end
-        layers[i]=layer
-    end
-    self.layers[weapon]=layers
+    Geometry.DisposePool(self.world,self.layers[weapon])
+    self.layers[weapon]=Geometry.BuildRevealLayers(self.world,entry.pivot,bp,weapon)
     if weapon=='bow' then
-        DisposeEffect(self,self.bowArrow)
-        local arrow=Builder.NockedArrow(bp)
-        self.bowArrow=Builder.VisualVolume(self.world,entry.pivot,bp,arrow,'BowNockedArrow')
-        self.arrowTip=0
-        for _,cell in ipairs(arrow) do self.arrowTip=math.max(self.arrowTip,(cell.z+.5)*.03) end
-        for _,mesh in ipairs(self.bowStrings or {}) do DisposeEffect(self,mesh) end
+        Geometry.Dispose(self.world,self.bowArrow)
+        self.bowArrow=nil
+        local arrow
+        self.bowArrow,self.arrowTip,arrow=Geometry.BuildNockedArrow(self.world,entry.pivot,bp)
+        Geometry.DisposePool(self.world,self.bowStrings)
         self.bowStrings={}
-        for i=1,2 do
-            local mesh=Builder.VisualVolume(self.world,entry.pivot,bp,{{x=0,y=0,z=0,channel='accent'}},'BowString_'..i)
-            self.bowStrings[i]=mesh
-        end
-        -- Twelve complete arrows are rebuilt only on idle equipment geometry change.
-        for _,mesh in ipairs(self.flightArrows or {}) do DisposeEffect(self,mesh);mesh.root:Remove() end
+        Geometry.BuildBowStrings(self.world,entry.pivot,bp,self.bowStrings)
+        Geometry.DisposeFlights(self.world,self.flightArrows)
         self.flightArrows={}
-        for i=1,12 do
-            local root=self.scene:CreateChild('BowFlight_'..i)
-            local mesh=Builder.VisualVolume(self.world,root,bp,arrow,'BowFlightGeometry_'..i)
-            mesh.root,mesh.tip=root,self.arrowTip
-            mesh.node.position=mesh.minimum-Vector3(0,0,self.arrowTip)
-            root.enabled=false;mesh.node.enabled=true
-            self.flightArrows[i]=mesh
-        end
+        Geometry.BuildFlightArrows(self.scene,self.world,bp,arrow,self.arrowTip,self.flightArrows)
     end
 end
 
@@ -1941,17 +1861,17 @@ function Rig:Dispose()
     self.disposed=true
     if self.swordVfx then self.swordVfx:Dispose() end
     if self.bowVfx then self.bowVfx:Dispose() end
-    for _,layers in pairs(self.layers) do for _,layer in ipairs(layers) do DisposeEffect(self,layer) end end
-    for _,mesh in ipairs(self.bowDrawMeshes) do DisposeEffect(self,mesh) end
-    DisposeEffect(self,self.bowArrow)
-    for _,mesh in ipairs(self.bowStrings or {}) do DisposeEffect(self,mesh) end
-    for _,mesh in ipairs(self.flightArrows or {}) do DisposeEffect(self,mesh);mesh.root:Remove() end
-    for _,trail in ipairs(self.trails) do self.world:RemoveVolume(trail.volume); trail.material:Dispose() end
-    for _,image in ipairs(self.images) do self.world:RemoveVolume(image.volume);image.material:Dispose() end
-    for _,image in ipairs(self.bowImages) do self.world:RemoveVolume(image.volume);image.material:Dispose() end
-    for _,particle in ipairs(self.particles) do self.world:RemoveVolume(particle.volume);particle.material:Dispose() end
+    for _,layers in pairs(self.layers) do Geometry.DisposePool(self.world,layers) end
+    Geometry.DisposePool(self.world,self.bowDrawMeshes)
+    Geometry.Dispose(self.world,self.bowArrow)
+    Geometry.DisposePool(self.world,self.bowStrings)
+    Geometry.DisposeFlights(self.world,self.flightArrows)
+    Geometry.DisposePool(self.world,self.trails)
+    Geometry.DisposePool(self.world,self.images)
+    Geometry.DisposePool(self.world,self.bowImages)
+    Geometry.DisposePool(self.world,self.particles)
     BowChargeFx.Dispose(self.bowChargeFx);self.bowChargeFx=nil
-    for _,flash in pairs(self.flashes) do self.world:RemoveVolume(flash.volume);flash.material:Dispose() end
+    for _,flash in pairs(self.flashes) do Geometry.Dispose(self.world,flash) end
     for _,entry in pairs(self.entries) do
         WingVisual.Dispose(entry.wing);entry.wing=nil;ThornVisual.Dispose(entry.thorn);entry.thorn=nil
         if entry.authored and entry.authoredVisual then entry.authored.Dispose(entry.authoredVisual);entry.authoredVisual=nil end
