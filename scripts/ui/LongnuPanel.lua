@@ -1,6 +1,7 @@
 local UI=require('urhox-libs/UI')
 local Draw=require('ui.PixelDraw')
 local Touch=require('ui.TouchInput')
+local Visibility=require('ui.HudVisibility')
 local Catalog=require('combat.MaterialCatalog')
 local Panel={}
 Panel.__index=Panel
@@ -403,113 +404,95 @@ end
 
 local function drawSpiderLilyCorner(vg,cx,cy,dirX,dirY)
     Draw.Save(vg)
-    -- 花蕊核心
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgLineTo(vg,cx+dirX*8,cy)
-    nvgLineTo(vg,cx,cy+dirY*8)
-    nvgClosePath(vg)
-    nvgFillColor(vg,nvgRGBA(GOLD[1],GOLD[2],GOLD[3],230))
-    nvgFill(vg)
+    -- 小金菱形角点
+    Draw.Rect(vg,cx-1,cy-1,3,3,GOLD)
     
-    -- 3条反卷舒展彼岸花瓣 (暗绯红)
-    nvgStrokeColor(vg,nvgRGBA(CRIMSON[1],CRIMSON[2],CRIMSON[3],230))
-    nvgStrokeWidth(vg,1.5)
-    
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgQuadTo(vg,cx+dirX*24,cy-dirY*2,cx+dirX*28,cy+dirY*5)
-    nvgStroke(vg)
-    
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgQuadTo(vg,cx+dirX*18,cy+dirY*18,cx+dirX*24,cy+dirY*16)
-    nvgStroke(vg)
-    
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgQuadTo(vg,cx-dirX*2,cy+dirY*24,cx+dirX*5,cy+dirY*28)
-    nvgStroke(vg)
-    
-    -- 金色纤长花丝
-    nvgStrokeColor(vg,nvgRGBA(GOLD[1],GOLD[2],GOLD[3],200))
+    -- 纤细向内舒展的绯红彼岸花蕊花瓣 (曼珠沙华)
+    nvgStrokeColor(vg,nvgRGBA(CRIMSON[1],CRIMSON[2],CRIMSON[3],220))
     nvgStrokeWidth(vg,1)
+    
+    -- 主花瓣弧线
     nvgBeginPath(vg)
     nvgMoveTo(vg,cx,cy)
-    nvgLineTo(vg,cx+dirX*32,cy+dirY*10)
-    nvgStroke(vg)
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgLineTo(vg,cx+dirX*10,cy+dirY*32)
+    nvgQuadTo(vg,cx+dirX*14,cy+dirY*2,cx+dirX*16,cy+dirY*8)
     nvgStroke(vg)
     
-    Draw.Rect(vg,cx+dirX*32-1,cy+dirY*10-1,2,2,GOLD)
-    Draw.Rect(vg,cx+dirX*10-1,cy+dirY*32-1,2,2,GOLD)
+    -- 副花瓣弧线
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,cx,cy)
+    nvgQuadTo(vg,cx+dirX*2,cy+dirY*14,cx+dirX*8,cy+dirY*16)
+    nvgStroke(vg)
+    
+    -- 金色纤长花丝流苏
+    nvgStrokeColor(vg,nvgRGBA(GOLD[1],GOLD[2],GOLD[3],180))
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,cx,cy)
+    nvgLineTo(vg,cx+dirX*18,cy+dirY*18)
+    nvgStroke(vg)
+    Draw.Rect(vg,cx+dirX*18-1,cy+dirY*18-1,2,2,GOLD)
     Draw.Restore(vg)
 end
 
 local function scroll(vg,w,h,scale)
-    -- 1. 绘制带自然残破撕边与上下轴木的竖向拉宽卷轴底板
-    local path='ui/touch/longnu_scroll.png'
-    local edgeW=math.floor(22*scale)
-    local ready=Draw.ImagePixels(vg,path,0,0,0,0,edgeW,h)
-    if ready then
-        -- 右侧撕边与轴头
-        Draw.ImagePixels(vg,path,w-edgeW,0,175-22,0,edgeW,h)
-        -- 中间纸面与轴身平铺
-        Draw.ImagePixels(vg,path,edgeW,0,30,0,w-2*edgeW,h)
-    else
-        frame(vg,0,0,w,h,INK,PAPER)
+    local path='ui/touch/scroll_vertical.png'
+    local rollerH=math.floor(13*scale)
+    local rollerCap=math.floor(18*scale)
+    local edgeW=math.floor(16*scale)
+    local srcW,srcH=126,224
+    local bodyH=211-13 -- 198
+    local midW=srcW-2*18 -- 90
+    
+    -- 1. 中间羊皮纸底板 (无缝填满整个内部，绝不穿帮，绝无断层)
+    rect(vg,edgeW-1,rollerH-1,w-2*edgeW+2,h-2*rollerH+2,PAPER)
+    
+    -- 2. 左侧残破撕边：纵向平铺，从 y = rollerH 到 y = h - rollerH
+    local curY=rollerH
+    while curY<h-rollerH do
+        local spanY=math.min(bodyH,h-rollerH-curY)
+        Draw.ImagePixels(vg,path,0,curY,0,13,edgeW,spanY)
+        curY=curY+spanY
     end
     
-    -- 2. 彻底抛弃原先粗暴涂白的整块大矩形 rect(PAPER) 和生硬的金铜大方块！
-    -- 3. 在残破边缘内侧的安全区，绘制高贵的赤金彼岸花（曼珠沙华）细线内框
-    local padX=math.floor(20*scale)
-    local padY=math.floor(14*scale)
-    local bx,by,bw,bh = padX, padY, w - 2*padX, h - 2*padY
+    -- 3. 右侧残破撕边：纵向平铺，从 y = rollerH 到 y = h - rollerH
+    curY=rollerH
+    while curY<h-rollerH do
+        local spanY=math.min(bodyH,h-rollerH-curY)
+        Draw.ImagePixels(vg,path,w-edgeW,curY,srcW-edgeW,13,edgeW,spanY)
+        curY=curY+spanY
+    end
     
-    -- 赤金双层细线边框 (严格收缩在残破边缘内侧，绝不溢出)
-    rect(vg,bx,by,bw,1,CRIMSON)
-    rect(vg,bx,by+bh-1,bw,1,CRIMSON)
-    rect(vg,bx,by,1,bh,CRIMSON)
-    rect(vg,bx+bw-1,by,1,bh,CRIMSON)
+    -- 4. 顶部轴木 (y = 0)
+    Draw.ImagePixels(vg,path,0,0,0,0,rollerCap,rollerH)
+    Draw.ImagePixels(vg,path,w-rollerCap,0,srcW-rollerCap,0,rollerCap,rollerH)
+    local curX=rollerCap
+    while curX<w-rollerCap do
+        local spanX=math.min(midW,w-rollerCap-curX)
+        Draw.ImagePixels(vg,path,curX,0,18,0,spanX,rollerH)
+        curX=curX+spanX
+    end
     
-    rect(vg,bx+3,by+3,bw-6,1,GOLD)
-    rect(vg,bx+3,by+bh-4,bw-6,1,GOLD)
-    rect(vg,bx+3,by+3,1,bh-6,GOLD)
-    rect(vg,bx+bw-4,by+3,1,bh-6,GOLD)
+    -- 5. 底部轴木 (牢牢固定在 y = h - rollerH，绝不卡在中间，绝无黑垂线)
+    local botY=h-rollerH
+    local srcBotY=srcH-rollerH
+    Draw.ImagePixels(vg,path,0,botY,0,srcBotY,rollerCap,rollerH)
+    Draw.ImagePixels(vg,path,w-rollerCap,botY,srcW-rollerCap,srcBotY,rollerCap,rollerH)
+    curX=rollerCap
+    while curX<w-rollerCap do
+        local spanX=math.min(midW,w-rollerCap-curX)
+        Draw.ImagePixels(vg,path,curX,botY,18,srcBotY,spanX,rollerH)
+        curX=curX+spanX
+    end
     
-    -- 4. 四角彼岸花饰 (曼珠沙华反卷花瓣 + 花丝流苏)
-    drawSpiderLilyCorner(vg,bx+3,by+3,1,1)
-    drawSpiderLilyCorner(vg,bx+bw-3,by+3,-1,1)
-    drawSpiderLilyCorner(vg,bx+3,by+bh-3,1,-1)
-    drawSpiderLilyCorner(vg,bx+bw-3,by+bh-3,-1,-1)
+    -- 6. 纸面角落优雅点缀彼岸花赤金微纹角饰 (避开右上角关闭按钮)
+    local bx=edgeW+6
+    local by=rollerH+6
+    local bw=w-2*bx
+    local bh=h-2*by
     
-    -- 5. 标题下方彼岸花赤金微晶分割线
-    local midX=bx+math.floor(bw/2)
-    local sepY=by+38
-    rect(vg,bx+16,sepY,midX-24-(bx+16),1,CRIMSON)
-    rect(vg,midX+24,sepY,bx+bw-16-(midX+24),1,CRIMSON)
-    Draw.Save(vg)
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,midX,sepY-4)
-    nvgLineTo(vg,midX+6,sepY)
-    nvgLineTo(vg,midX,sepY+4)
-    nvgLineTo(vg,midX-6,sepY)
-    nvgClosePath(vg)
-    nvgFillColor(vg,nvgRGBA(GOLD[1],GOLD[2],GOLD[3],255))
-    nvgFill(vg)
-    nvgStrokeColor(vg,nvgRGBA(CRIMSON[1],CRIMSON[2],CRIMSON[3],230))
-    nvgStrokeWidth(vg,1)
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,midX-8,sepY)
-    nvgQuadTo(vg,midX-16,sepY-3,midX-22,sepY)
-    nvgStroke(vg)
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,midX+8,sepY)
-    nvgQuadTo(vg,midX+16,sepY-3,midX+22,sepY)
-    nvgStroke(vg)
-    Draw.Restore(vg)
+    drawSpiderLilyCorner(vg,bx,by,1,1)
+    -- 右上角留给关闭按钮，不绘制角饰避免与关闭按钮重叠
+    drawSpiderLilyCorner(vg,bx,by+bh,1,-1)
+    drawSpiderLilyCorner(vg,bx+bw,by+bh,-1,-1)
 end
 
 local settings={pickup='拾取附近的地面掉落物',assist='遇敌时释放灵蝶协助牵制'}
@@ -593,10 +576,11 @@ end
 
 local Layer=UI.Panel:Extend('CompanionDrawer')
 function Layer:Render(vg)
+    if Visibility.ForgeHidden('CompanionDrawer') then return end
     local p=self.panel
     if not p.open and p:Progress()<=0 then
         p.closing=nil
-        if not p.port.near() then return end
+        if Visibility.CompanionOwnsHUD() or not p.port.near() then return end
         local b=entry()
         Draw.Begin(vg,true)
         frame(vg,b.x,b.y,b.w,b.h,GOLD,PAPER)
@@ -617,7 +601,11 @@ function Layer:Render(vg)
         local PAD=p.padding
         local rim=p.paperScale*12+6
         local hy=rim+math.floor((p.listTop-rim-6)/2)
-        rect(vg,PAD,p.listTop-2,w-2*PAD,1,BRASS)
+        local sepY=p.listTop-2
+        local midX=math.floor(w/2)
+        rect(vg,PAD,sepY,w-2*PAD,1,CRIMSON)
+        rect(vg,midX-4,sepY-2,8,5,GOLD)
+        rect(vg,midX-2,sepY-1,4,3,CRIMSON)
         if p.page=='main' then
             local compact=w<300
             text(vg,'伙伴设置 · 龙娘',PAD+4,hy,compact and 16 or 18,INK)
