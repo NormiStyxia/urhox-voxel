@@ -412,6 +412,9 @@ local function scroll(vg,w,h,scale)
     if ready then Draw.ImagePixels(vg,path,first,0,224-(length-first),0,length-first,126) end
     Draw.Restore(vg)
     if not ready then frame(vg,0,0,w,h,INK,PAPER) end
+    local rimX=scale*3
+    local rimY=scale*8
+    rect(vg,rimX,rimY,w-2*rimX,h-2*rimY,PAPER)
     local inset=scale*6
     frame(vg,inset,scale*12,w-2*inset,h-scale*24,GOLD)
     frame(vg,inset+2,scale*12+2,w-2*inset-4,h-scale*24-4,BRASS)
