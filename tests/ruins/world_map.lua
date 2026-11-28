@@ -155,15 +155,21 @@ local function checkEdge()
     enemy=false;print('PASS island selection is separate from travel button',right,y)
 end
 checkEdge()
+local resting=view.groups
 local old=view.yaw;mouse('Down',1,160,180);mouse('Move',1,510,180)
-getDisplay();assert(view.cellSize==1);local dragGroups=view.groups;local dragX,dragY,dragScale=tx,ty,sc
+getDisplay();assert(view.cellSize==1 and view.groups~=resting);local dragGroups=view.groups;local dragX,dragY,dragScale=tx,ty,sc
 mouse('Up',1,510,180);getDisplay()
 assert(view.cellSize==1 and view.groups==dragGroups and tx==dragX and ty==dragY and sc==dragScale,'mouse release changed the camera transform')
 assert(math.abs(view.yaw-old)>2.9 and builds==0);shot('02-back');assert(model.Anchor(view,'home')<model.Anchor(view,'ruins'))
+for i=1,120 do
+    root.layer:Render(1)
+    assert(view.groups==dragGroups,'stationary map rerasterized')
+end
 print('PASS mouse orbit exposes back; island order reverses')
 local oldX,oldY=view.panX,view.panY
 mouse('Down',4,420,180);mouse('Move',4,484,204);mouse('Up',4,484,204);assert(view.panX>oldX and view.panY>oldY and builds==0);shot('03-pan')
-print('PASS right-button pan without travel');checkEdge()
+assert(view.groups==dragGroups,'panning at a fixed angle rerasterized the islands')
+print('PASS 120 stationary frames, orbit release and right-button pan reuse the raster');checkEdge()
 x,y=location('home');enemy=true;click(x,y);assert(map.IsOpen() and builds==0);shot('04-gate');enemy=false
 local tx,ty=travelPoint();mouse('Down',1,tx,ty);assert(builds==0);mouse('Up',1,tx,ty);assert(map.IsOpen() and builds==1);env.step()
 assert(M.region=='home' and restores==1 and not map.IsOpen() and not held and pin.x==home.x+12);print('PASS rotated model click upon release, combat gate and asynchronous home arrival')

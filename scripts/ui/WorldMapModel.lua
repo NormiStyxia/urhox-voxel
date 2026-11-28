@@ -586,7 +586,7 @@ function Model.New()
         island,offsetX,offsetZ='ruins',centers.ruins[1],centers.ruins[2];ruins()
         island,offsetX,offsetZ='home',centers.home[1],centers.home[2];home()
     end
-    return {yaw=-.12,targetYaw=nil,pitch=.46,panX=0,panY=0,groups={},ids={},depth={},screen={}}
+    return {yaw=-.12,targetYaw=nil,pitch=.46,panX=0,panY=0,groups={},surface={},depth={},screen={}}
 end
 local function project(v,x,y,z)
     local side=x*v.cy-z*v.sy
@@ -598,23 +598,24 @@ function Model.Anchor(v,id)
     local a=anchors[id]
     return project(v,c[1]+a[1],a[2],c[2]+a[3])
 end
-function Model.Update(v,limitW,limitH,cellSize,targetIsland)
-    cellSize=cellSize or 1
-    if v.lastYaw==v.yaw and v.lastPitch==v.pitch and v.limitW==limitW and v.limitH==limitH and v.cellSize==cellSize and v.lastIsland==targetIsland then return end
-    v.cellSize=cellSize
-    v.lastIsland=targetIsland
-    local cols,rows=width//cellSize,height//cellSize
-    v.scale,v.limitW,v.limitH=scale,limitW,limitH
-    v.lastYaw,v.lastPitch=v.yaw,v.pitch
+local function fitMesh(v,limitW,limitH,cellSize,cols,rows)
     v.cy,v.sy,v.cp,v.sp=cos(v.yaw),sin(v.yaw),cos(v.pitch),sin(v.pitch)
-    local points,depth,ids=v.screen,v.depth,v.ids
-    local pixels=v.pixels or {};v.pixels=pixels
-    for k in pairs(depth) do depth[k],ids[k],pixels[k]=nil,nil,nil end
+    local points=v.screen
+    local cy,sy,cp,sp=v.cy,v.sy,v.cp,v.sp
     local x0,x1,y0,y1=width,0,height,0
-    for i,p in ipairs(vertices) do
-        local pt=points[i] or {};points[i]=pt
-        pt[1],pt[2],pt[3]=project(v,p[1],p[2],p[3])
-        x0,x1=min(x0,pt[1]),max(x1,pt[1]);y0,y1=min(y0,pt[2]),max(y1,pt[2])
+    for i=1,#vertices do
+        local p=vertices[i]
+        local x,y,z=p[1],p[2],p[3]
+        local forward=x*sy+z*cy
+        local screenX=width*.5+(x*cy-z*sy)*scale
+        local screenY=height*.5-(y*cp+forward*sp)*scale
+        local pt=points[i]
+        if not pt then pt={};points[i]=pt end
+        pt[1],pt[2],pt[3]=screenX,screenY,y*sp-forward*cp
+        if screenX<x0 then x0=screenX end
+        if screenX>x1 then x1=screenX end
+        if screenY<y0 then y0=screenY end
+        if screenY>y1 then y1=screenY end
     end
     local zoom=limitW and min(1,limitW/(x1-x0),limitH/(y1-y0)) or 1
     v.scale=scale*zoom
@@ -627,80 +628,142 @@ function Model.Update(v,limitW,limitH,cellSize,targetIsland)
             p[2]=(height*.5+(p[2]-height*.5)*zoom)/cellSize
         end
     end
-    local loX,hiX,loY,hiY=cols,0,rows,0
-    for _,f in ipairs(faces) do
+    -- The post-processing passes only need the projection's clipped bounds.
+    local loX=max(0,ceil((width*.5+(x0-width*.5)*zoom)/cellSize-.5))
+    local hiX=min(cols-1,floor((width*.5+(x1-width*.5)*zoom)/cellSize-.5))
+    local loY=max(0,ceil((height*.5+(y0-height*.5)*zoom)/cellSize-.5))
+    local hiY=min(rows-1,floor((height*.5+(y1-height*.5)*zoom)/cellSize-.5))
+    v.loX,v.hiX,v.loY,v.hiY=loX,hiX,loY,hiY
+end
+
+local empty=-math.huge
+local function rasterize(v,cols,rows,targetIsland)
+    local points,depth,surface=v.screen,v.depth,v.surface
+    local loX,hiX,loY,hiY=v.loX,v.hiX,v.loY,v.hiY
+    -- A one-texel empty border makes all four neighbour reads valid. Packing
+    -- the fitted region also keeps the depth buffer in Lua's dense array part.
+    local stride=hiX-loX+3
+    local offset=(1-loY)*stride+2-loX
+    v.stride,v.offset=stride,offset
+    for k=1,(hiY-loY+3)*stride do depth[k]=empty end
+
+    for i=1,#faces do
+        local f=faces[i]
+        local owner=f[5]
+        if targetIsland and owner~=targetIsland then goto nextFace end
         local a,b,c=points[f[1]],points[f[2]],points[f[3]]
-        local dx,dy,bx,by=b[1]-a[1],b[2]-a[2],c[1]-a[1],c[2]-a[2]
+        local ax,ay=a[1],a[2]
+        local dx,dy,bx,by=b[1]-ax,b[2]-ay,c[1]-ax,c[2]-ay
         local det=dx*by-dy*bx
-        if det>.00001 then
-            local left=max(0,ceil(min(a[1],b[1],c[1])-.5));local right=min(cols-1,floor(max(a[1],b[1],c[1])-.5))
-            local top=max(0,ceil(min(a[2],b[2],c[2])-.5));local bottom=min(rows-1,floor(max(a[2],b[2],c[2])-.5))
-            loX,hiX,loY,hiY=min(loX,left),max(hiX,right),min(loY,top),max(hiY,bottom)
-            local dz,ez=b[3]-a[3],c[3]-a[3]
-            local dzdx=(dz*by-ez*dy)/det
-            local dzdy=(ez*dx-dz*bx)/det
-            -- Walk only the covered interval of each row. Long, thin branches
-            -- and cliff facets otherwise test most of their bounding box twice.
-            local high,mid,low=a,b,c
-            if high[2]>mid[2] then high,mid=mid,high end
-            if mid[2]>low[2] then mid,low=low,mid end
-            if high[2]>mid[2] then high,mid=mid,high end
-            local long=(low[1]-high[1])/(low[2]-high[2])
-            local upper=mid[2]>high[2] and (mid[1]-high[1])/(mid[2]-high[2]) or 0
-            local lower=low[2]>mid[2] and (low[1]-mid[1])/(low[2]-mid[2]) or 0
-            local colour,owner=f[4],f[5]
-            if not targetIsland or owner==targetIsland then
-            for y=top,bottom do
-                local sample=y+.5
-                local xA=high[1]+(sample-high[2])*long
-                local xB=sample<mid[2] and high[1]+(sample-high[2])*upper or mid[1]+(sample-mid[2])*lower
-                if xA>xB then xA,xB=xB,xA end
-                local first=max(left,ceil(xA-.5000001));local last=min(right,floor(xB-.4999999))
-                local z=a[3]+(first+.5-a[1])*dzdx+(sample-a[2])*dzdy
-                for key=y*cols+first,y*cols+last do
-                    if not depth[key] or z>depth[key] then depth[key],pixels[key],ids[key]=z,colour,owner end
+        if det<=.00001 then goto nextFace end
+
+        local high,mid,low=a,b,c
+        if high[2]>mid[2] then high,mid=mid,high end
+        if mid[2]>low[2] then mid,low=low,mid end
+        if high[2]>mid[2] then high,mid=mid,high end
+        local hx,hy,mx,my,lx,ly=high[1],high[2],mid[1],mid[2],low[1],low[2]
+        local top,bottom=ceil(hy-.5),floor(ly-.5)
+        if top<0 then top=0 end
+        if bottom>=rows then bottom=rows-1 end
+        if top>bottom then goto nextFace end
+        local left,right=ceil(min(hx,mx,lx)-.5),floor(max(hx,mx,lx)-.5)
+        if left<0 then left=0 end
+        if right>=cols then right=cols-1 end
+        if left>right then goto nextFace end
+
+        local long=(lx-hx)/(ly-hy)
+        local upper=my>hy and (mx-hx)/(my-hy) or 0
+        local lower=ly>my and (lx-mx)/(ly-my) or 0
+        local az=a[3]
+        local dz,ez=b[3]-az,c[3]-az
+        local dzdx=(dz*by-ez*dy)/det
+        local dzdy=(ez*dx-dz*bx)/det
+        for y=top,bottom do
+            local sample=y+.5
+            local xA=hx+(sample-hy)*long
+            local xB=sample<my and hx+(sample-hy)*upper or mx+(sample-my)*lower
+            if xA>xB then xA,xB=xB,xA end
+            local first,last=ceil(xA-.5000001),floor(xB-.4999999)
+            if first<left then first=left end
+            if last>right then last=right end
+            if first<=last then
+                local z=az+(first+.5-ax)*dzdx+(sample-ay)*dzdy
+                local row=y*stride+offset
+                for key=row+first,row+last do
+                    if z>depth[key] then depth[key],surface[key]=z,f end
                     z=z+dzdx
                 end
             end
-            end
         end
+        ::nextFace::
     end
-    -- Apply ink inside the silhouette: every outlined pixel still picks its owner.
+end
+
+local function groupSpans(v,cellSize)
+    local depth,surface=v.depth,v.surface
+    local stride,offset=v.stride,v.offset
+    local loX,hiX=v.loX,v.hiX
+    -- Ink and picking read the same winning face. Merge runs as soon as
+    -- their final (outlined) colour is known, tracking vertical joins by x.
     local gap=1.35*cellSize
-    for y=loY,hiY do
-        local first=y*cols+loX
-        for k=first,first+hiX-loX do
+    local groups,previousRect,previousInk={},{},{}
+    for y=v.loY,v.hiY do
+        local row=y*stride+offset
+        local top=y*cellSize
+        local start,active=loX,nil
+        for x=loX,hiX+1 do
+            local k=row+x
             local z=depth[k]
-            if z and (not depth[k-1] or not depth[k-cols] or not depth[k+1] or not depth[k+cols]
-                or z-depth[k+1]>gap or z-depth[k+cols]>gap) then
-                pixels[k]=outline
-            end
-        end
-    end
-    -- Merge equal horizontal spans vertically. Static views reuse these paths.
-    local groups,last={},{}
-    for y=loY,hiY do
-        local nextRow={};local x=loX
-        while x<=hiX do
-            local ink=pixels[y*cols+x];local a=x
-            repeat x=x+1 until x>hiX or pixels[y*cols+x]~=ink
-            if ink then
-                local key=(a*cols+x)*128+ink;local rect=last[key]
-                if rect then rect[4]=rect[4]+cellSize else
-                    local g=groups[ink] or {};groups[ink]=g
-                    rect={a*cellSize,y*cellSize,(x-a)*cellSize,cellSize};g[#g+1]=rect
+            local ink
+            if z~=empty then
+                local right,below=depth[k+1],depth[k+stride]
+                if depth[k-1]==empty or depth[k-stride]==empty or z-right>gap or z-below>gap then
+                    ink=outline
+                else
+                    ink=surface[k][4]
                 end
-                nextRow[key]=rect
+            end
+            if ink~=active then
+                if active then
+                    local w=(x-start)*cellSize
+                    local rect=previousRect[start]
+                    if previousInk[start]==active and rect[3]==w and rect[2]+rect[4]==top then
+                        rect[4]=rect[4]+cellSize
+                    else
+                        rect={start*cellSize,top,w,cellSize}
+                        local group=groups[active]
+                        if not group then group={};groups[active]=group end
+                        group[#group+1]=rect
+                        previousRect[start],previousInk[start]=rect,active
+                    end
+                end
+                start,active=x,ink
             end
         end
-        last=nextRow
     end
     v.groups=groups
+end
+
+function Model.Update(v,limitW,limitH,cellSize,targetIsland)
+    cellSize=cellSize or 1
+    if v.lastYaw==v.yaw and v.lastPitch==v.pitch and v.limitW==limitW and v.limitH==limitH and v.cellSize==cellSize and v.lastIsland==targetIsland then return end
+    v.cellSize=cellSize
+    v.lastIsland=targetIsland
+    local cols,rows=width//cellSize,height//cellSize
+    v.limitW,v.limitH=limitW,limitH
+    v.lastYaw,v.lastPitch=v.yaw,v.pitch
+    fitMesh(v,limitW,limitH,cellSize,cols,rows)
+    rasterize(v,cols,rows,targetIsland)
+    groupSpans(v,cellSize)
 end
 function Model.Pick(v,x,y)
     x,y=floor(x),floor(y)
     if x>=0 and x<width and y>=0 and y<height and v.cellSize then
-        return v.ids[(y//v.cellSize)*(width//v.cellSize)+x//v.cellSize]
+        local col,row=x//v.cellSize,y//v.cellSize
+        if col>=v.loX and col<=v.hiX and row>=v.loY and row<=v.hiY then
+            local k=row*v.stride+v.offset+col
+            if v.depth[k]~=empty then return v.surface[k][5] end
+        end
     end
 end
 return Model
