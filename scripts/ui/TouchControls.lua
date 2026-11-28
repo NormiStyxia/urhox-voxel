@@ -125,8 +125,12 @@ function M.Hint()
     if state.canMount then return '靠近龙，点【上龙】' end
     return '左摇杆移动 · 右侧拖动看四周'
 end
+-- 仅供截图/验收脚本覆盖骑乘等状态；正常游戏为 nil。
+local stateFilter
+function M.SetStateFilter(fn) stateFilter=fn end
 function M.Sync()
     if provider then state=provider() or EMPTY end
+    if stateFilter and state~=EMPTY then state=stateFilter(state) or state end
     width,height,safe=Draw.Metrics()
     local nextMode=state.mounted and (state.airborne and 'air' or 'ground') or (state.combat and 'combat' or 'foot')
     if nextMode~=current then
