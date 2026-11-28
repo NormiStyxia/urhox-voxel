@@ -79,10 +79,11 @@ void fragment() {
         // 神木叶冠：叶子固有色昼夜不变（夜晚由光决定，不改材质）。
         // 1) 去西瓜纹：同族色与调色板各半，高度条带变成柔和颗粒；高饱和、高明度（望舒客栈白天的金绿树冠）。
         float g = step(31.5, voxel_palette_index(COLOR));
-        vec3 fam = mix(vec3(0.42, 0.64, 0.20), vec3(0.96, 0.72, 0.22), g);
+        //    叶色压深一档（队友反馈「颜色得深一点、饱和度高了」）：基色更沉，去掉额外提饱和/提亮。
+        vec3 fam = mix(vec3(0.30, 0.50, 0.17), vec3(0.86, 0.60, 0.18), g);
         vec3 calm = mix(fam, leafColor, 0.5) * (1.0 + 0.08 * (crown_noise(VERTEX * 1.7) - 0.5));
         float l = dot(calm, vec3(0.2126, 0.7152, 0.0722));
-        albedoColor = clamp(mix(vec3(l), calm, 1.22) * 1.06, 0.0, 1.0);
+        albedoColor = clamp(mix(vec3(l), calm, 1.02) * 0.88, 0.0, 1.0);
 
         // 2) 叶簇法线（DreamWorks 聚合法线）：最近叶团椭球的梯度方向，与方块面法线混合后直接写入 NORMAL，
         //    让月光、天光、灯笼都按「一整团树冠」受光，明暗来自真实光照而不是查色表。
