@@ -12,6 +12,10 @@ local M = {}
 
 ---@type Panel|nil
 local root
+-- 过场会临时占用 UI 根节点。传送/展开小岛时 HUD 已经在运行，
+-- 这里必须先暂存原根，Stop 时挂回去；否则整棵 HUD 会随过场一起被销毁。
+---@type Widget|nil
+local previousRoot
 local progressValue = 0.0
 local displayProgress = 0.0
 local targetRegion = "ruins"
@@ -336,7 +340,11 @@ function M.Start(region)
     startTime = GetTime() and GetTime():GetElapsedTime() or 0.0
     M.SetRegion(region or "ruins")
 
-    UI.Init({ theme = "default-dark", scale = UI.Scale.DEFAULT })
+    -- 首次启动时 UI 尚未初始化；传送时 HUD 已初始化，直接复用它的 NanoVG 上下文。
+    previousRoot = UI.GetRoot()
+    if not previousRoot then
+        UI.Init({ theme = "default-dark", scale = UI.Scale.DEFAULT })
+    end
 
     local layer = LoadingLayer {
         position = "absolute",
@@ -355,7 +363,8 @@ function M.Start(region)
         children = { layer },
     }
 
-    UI.SetRoot(root, true)
+    -- 有原根（HUD）时只接过根节点，不能销毁它；Stop 会原样还回去。
+    UI.SetRoot(root, previousRoot == nil)
 end
 
 ---更新加载进度与阶段描述（注意：绝不在这里重新随机诗句，杜绝跳动）
@@ -388,7 +397,15 @@ function M.Stop()
     root = nil
     mapView = nil
     activeQuote = ""
-    UI.Shutdown()
+    if previousRoot then
+        -- 传送结束：销毁过场根，把 HUD 根挂回并保留 UI 上下文与所有子面板。
+        local prev = previousRoot
+        previousRoot = nil
+        UI.SetRoot(prev, true)
+    else
+        -- 首次启动：HUD 还没建，交给 RuinsHUD.Build 重新初始化。
+        UI.Shutdown()
+    end
 end
 
 ---是否正在显示
