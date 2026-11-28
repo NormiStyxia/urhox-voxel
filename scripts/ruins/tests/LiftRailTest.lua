@@ -78,7 +78,7 @@ local function Run()
         host.world:Update(1 / 60, 1)
     end
     local p = node.worldPosition
-    local outside = math.max(math.abs(p.x - (o.x + liftX)), math.abs(p.z - (o.z + liftZ)))
+    local outside = math.max(math.abs(p.x - lift.x), math.abs(p.z - lift.z))
     print(string.format("LiftRailTest: ride y=%.2f startY=%.2f outside=%.2f liftY=%.2f",
         p.y - o.y, startY - o.y, outside, lift.y))
     Check(p.y - startY > 3, "吊篮把乘客带到了上层站点")
