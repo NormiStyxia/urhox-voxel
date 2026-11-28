@@ -19,55 +19,7 @@ end
 H.BOW_PREDICTION=true -- independently switchable; never changes actual shot direction
 local bowPoint={visible=false,x=0,y=0}
 local Moves=require('combat.CombatMoves')
-local Perf=require('combat.SwingPerf')
 local EMPTY={}
-local rangePoints={}
-for i=1,50 do rangePoints[i]={world=Vector3(0,0,0),visible=false,x=0,y=0} end
-local rangeCount,rangeActive=0,false
--- Projection is outside Render; all point records and world vectors are reused.
-function H.UpdateRange(value)
-    rangeCount=0
-    local moves=value and value.moves
-    if not moves or not moves.StrikeZones or not value.combat or not value.camera or not value.rangeVisible then return end
-    local zone,slam,active=moves:StrikeZones()
-    rangeActive=active==true
-    if not zone then return end
-    local start=Perf.Begin()
-    local total=(zone.angle==360 and 17 or 25)+(slam and (slam.angle==360 and 17 or 25) or 0)
-    local budget=active and 8 or 4 -- two LOS rays per verified point, <=16/frame
-    local phase=Perf.frame%total
-    for pass=1,slam and 2 or 1 do
-        local z=pass==1 and zone or slam
-        local last=z.angle==360 and 16 or 24
-        for i=0,last do
-            rangeCount=rangeCount+1
-            local point=rangePoints[rangeCount]
-            if point.angle~=z.angle or point.radius~=z.radius or point.index~=i then
-                local half=math.rad(z.angle*.5)
-                local angle,radius
-                if i<=16 then angle=-half+2*half*i/16;radius=z.radius
-                else angle=i<=20 and -half or half;radius=z.radius*((i-17)%4)/4 end
-                point.lx,point.lz=math.sin(angle)*radius,math.cos(angle)*radius
-                point.angle,point.radius,point.index=z.angle,z.radius,i
-            end
-            local f=z.forward
-            local w=point.world
-            w.x,w.y,w.z=z.origin.x+point.lx*f.z+point.lz*f.x,z.origin.y+.04,z.origin.z+point.lz*f.z-point.lx*f.x
-            point.world=w -- native value type: assign back
-            point.visible=false -- never retain a prior frame's unverified point
-            local slot=(rangeCount-1+phase)%total
-            if math.floor(slot*budget/total)~=math.floor((slot+1)*budget/total) and Perf.rangeUsed<8 then
-                Perf.rangeUsed=Perf.rangeUsed+1
-                if value.rangeVisible(z.source,point.world) then
-                    local sp=value.camera:WorldToScreenPoint(point.world)
-                    point.x,point.y=sp.x,sp.y
-                    point.visible=sp.x>=0 and sp.x<=1 and sp.y>=0 and sp.y<=1
-                end
-            end
-        end
-    end
-    Perf.Finish('range',start)
-end
 local data=EMPTY
 local debugLines={}
 local debugText
@@ -108,7 +60,6 @@ end
 function H.Set(value)
     data=value or EMPTY
     bowPoint.visible=false
-    H.UpdateRange(value)
     if not value then trails=setmetatable({}, {__mode="k"}); enemyScreen.visible=false;enemyScreen.enemy=nil;debugText=nil;for i=#debugLines,1,-1 do debugLines[i]=nil end;return end
     if debugText~=data.debug then
         debugText=data.debug
@@ -218,13 +169,6 @@ function H.Render(vg,w,h,s,objective)
     if ForgeHidden() then return end
     if not data.moves then return end
     local moves=data.moves
-    for i=1,rangeCount do
-        local point=rangePoints[i]
-        if point.visible then
-            local size=rangeActive and 4 or 2
-            Draw.Rect(vg,Draw.Snap(point.x*w)-size/2,Draw.Snap(point.y*h)-size/2,size,size,C.gold,rangeActive and 1 or .55)
-        end
-    end
     local isTouch = TouchInput.IsEnabled()
     if isTouch then
         -- 移动端现代紧凑设计：左上角头像 + 细致生命值条，彻底消除红心阵列的巨大占位
