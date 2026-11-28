@@ -131,6 +131,8 @@ function M.HelpLines(mode)
 end
 function M.SetClock(t) clockText=t or '' end
 function M.SetHelpVisible(v) help=v==true end
+--- 本帧布局快照（验收测试读取）：statusRight/statusBottom/questBottom/clockLeft，及 questLines。
+function M.Layout() return S.layout end
 --- 骑乘状态读取器（PC 底栏切换为骑龙技能）：返回 {mounted,airborne,gliding,breath}。
 function M.SetRideState(reader) M.rideState=reader end
 function M.SetHint(t) hint=t or '' end
