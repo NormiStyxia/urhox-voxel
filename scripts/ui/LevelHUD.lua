@@ -206,8 +206,9 @@ local function SkillBar(vg,S,w,h,s,k)
     local cy=h-s.bottom-r-34*k
     local total=(n-1)*gap
     local x0=w*.5-total*.5
-    -- 底部饰线
-    K.Ornament(vg,w*.5,cy+r+20*k,total*.5+r+60*k,.55,C.gold,0)
+    -- 底栏衬底：中央实、两侧淡出，亮地面上也能看清标签与键帽
+    K.Band(vg,w*.5,cy-r-24*k,total*.5+r+70*k,r*2+60*k,.42)
+    K.Ornament(vg,w*.5,cy+r+22*k,total*.5+r+60*k,.55,C.gold,0)
     for i,b in ipairs(list) do
         local cx=x0+(i-1)*gap
         local o={main=b.main,accent=b.accent}
@@ -229,7 +230,7 @@ local function SkillBar(vg,S,w,h,s,k)
         local kw=K.Keycap(vg,b.key,0,0,kh,1,nil,true)
         local ky=cy+rr+12*k
         K.Keycap(vg,b.key,cx-kw*.5,ky,kh,.95,b.main and C.gold or nil)
-        K.Text(vg,b.label,cx,cy-rr-(b.main and 13 or 9)*k,10*k,b.main and C.goldHi or C.muted,NVG_ALIGN_CENTER,.95,'sans',2)
+        K.Text(vg,b.label,cx,cy-rr-(b.main and 13 or 9)*k,10.5*k,b.main and C.goldHi or C.ivory,NVG_ALIGN_CENTER,1,'sans',2.5)
     end
     return cy-r*1.12-22*k
 end
