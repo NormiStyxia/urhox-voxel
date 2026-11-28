@@ -344,6 +344,8 @@ function M.Start(region)
     previousRoot = UI.GetRoot()
     if not previousRoot then
         UI.Init({ theme = "default-dark", scale = UI.Scale.DEFAULT })
+        -- Maker preview can install its F9 inspector automatically during UI.Init.
+        if not require('ruins.Development').trainingGround and UI.Inspector then UI.Inspector.Shutdown() end
     end
 
     local layer = LoadingLayer {

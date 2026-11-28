@@ -257,7 +257,7 @@ do
     env.Resources=resources
     env.Follower.attach=noop
     env.input={focus=true}
-    assert(load(assert(source:match('(function Resources.available%(.-)\nfunction Training.near')),
+    assert(load(assert(source:match('(function Resources.available%(.-)\nfunction Follower.available')),
         'lift input adapters','t',env))()
     resources.attach()
     KEY_F=70

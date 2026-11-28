@@ -1,3 +1,4 @@
+local development=require('ruins.Development').trainingGround == true
 -- Raw Touch events own fingers; UI.Panel owns rendering/lifetime. HUD never
 -- participates in hit testing and mouse emulation is deliberately ignored.
 local UI = require('urhox-libs/UI')
@@ -525,7 +526,7 @@ end
 ---@param data KeyDownEventData
 function RuinsTouch_Key(_,data)
     -- Plain F9 belongs to the PC training dummy; preserve touch emulation on a chord.
-    if provider and data:GetInt('Key')==KEY_F9 and input:GetKeyDown(KEY_SHIFT) and not data:GetBool('Repeat') then Input.Toggle(); M.Sync() end
+    if development and provider and data:GetInt('Key')==KEY_F9 and input:GetKeyDown(KEY_SHIFT) and not data:GetBool('Repeat') then Input.Toggle(); M.Sync() end
 end
 function RuinsTouch_EndFrame() Input.EndFrame() end
 return M

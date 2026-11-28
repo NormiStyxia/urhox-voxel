@@ -1,10 +1,10 @@
 # urhox-voxel — 时之遗迹与体素巨龙
 
-TapTap Maker / **UrhoX** 引擎（Lua 5.4）的体素游戏项目。主场景是**时之遗迹**：诺米（Nomi）用时间系法术（碎时 / 冻结 / 回溯）解开遗迹机关，唤醒沉睡在龙庭中央的遗迹看守者——蓝白体素巨龙，并可以骑乘它。巨龙的动画与骑乘系统保留独立测试场景。
+TapTap Maker / **UrhoX** 引擎（Lua 5.4）的体素游戏项目。主场景是**时之遗迹**：诺米（Nomi）用时间系法术（碎时 / 冻结 / 回溯）解开遗迹机关，唤醒沉睡在龙庭中央的遗迹看守者——红龙，并可以骑乘它。
 
 - 引擎：UrhoX（`stable` tag），坐标 **Y 向上 / Z 向前**，长度单位 **米**
 - 玩法模式：单机（`@runtime.multiplayer.enabled = false`）
-- 入口：`scripts/ruins_main.lua`（`project.json` 的 `entry`）；巨龙测试场景入口 `scripts/dragon_main.lua`
+- 入口：`scripts/ruins_main.lua`（`project.json` 的 `entry`）
 
 > 引擎知识目录 `engine-docs/`、`examples/`、`templates/`、`urhox-libs/`、`AGENTS.md` 由 TapTap Maker 的 ai-dev-kit 注入，**不入库**（见 `.gitignore`）。这些内容随 Maker 版本变化，本仓库只保存用户源码与资产。
 
@@ -29,12 +29,16 @@ taptap-maker preview validate --target-dir . --mode validate \
 UrhoXRuntime ruins_main.lua -tapcode_dir=<项目根>
 ```
 
-### 两个场景
+### 选择开局
 
-| 入口 | 场景 | 说明 |
-| --- | --- | --- |
-| `ruins_main.lua`（默认） | 时之遗迹 | `scripts/ruins/`：地形、建筑、谜题、时间法术、骑龙 |
-| `dragon_main.lua` | 巨龙测试场景 | `scripts/dragon/`：动画调试面板、三种型号 |
+正式入口为 `scripts/ruins_main.lua`。`scripts/ruins/Development.lua` 的 `trainingGround` 在启动时读取，改值后重新启动游戏。
+
+| 开关 | 出生与交互 |
+| --- | --- |
+| `true`（当前开发值） | 诺米出生在中央祭坛，龙娘随行。靠近木桩按 F 或点触选择对手，场上同时保留一名训练敌人。 |
+| `false`（探索 / 上线） | 诺米出生在南门，龙在龙庭沉睡，普通敌人和 Boss 分布在遗迹。拿钥匙并复原四碑后可以骑龙。 |
+
+上线前设为 `false`。两个模式可用同一入口配合 `ruins/tests/PlayModeTest.lua` 做本地回归。`scripts/ruins/tests` 和 `scripts/ui/tests` 已列入 Maker 构建忽略目录。
 
 ---
 
@@ -58,7 +62,7 @@ UrhoXRuntime ruins_main.lua -tapcode_dir=<项目根>
 | `G`（徒步） | 脱战后在安全地面打开锻造库 |
 | `T`（按住） | 时间快进（昼夜循环） |
 | `H` | 隐藏操作说明 |
-| `F10` | 打开调试面板（默认隐藏）：时间滑条、黎明 / 正午 / 黄昏 / 夜晚跳转、「固定白天」「暂停时间」，以及巨龙动画测试 |
+| `F10` | 游戏设置 |
 
 **谜题流程**（目标面板会逐步提示）：
 
@@ -69,7 +73,7 @@ UrhoXRuntime ruins_main.lua -tapcode_dir=<项目根>
 
 龙庭入口两侧的两只石瓮是练习用的时之物件，可以随便碎 / 冻 / 回溯。
 
-### 巨龙场景 · 玩法模式（诺米骑龙）
+### 骑乘
 
 | 按键 | 作用 |
 | --- | --- |
@@ -82,13 +86,6 @@ UrhoXRuntime ruins_main.lua -tapcode_dir=<项目根>
 | 骑乘后 `Space` / `C` | 起飞、上升 / 下降 |
 | 骑乘后 `G` / `L` | 滑翔 / 降落 |
 
-### 巨龙场景 · 调试模式
-
-`W` `S` 加减速，`A` `D` 转向，`Q` `E` 原地转身，`Space` 起飞/爬升，`C` 下降，`G` 滑翔，`L` 降落，`R` 咆哮，`B` 龙息，`T` 展翼/收翼，`P` 暂停，`N` 单步。
-
-相机：右键/左键拖动旋转，滚轮缩放，中键或 `Shift`+左键平移，`1` `2` `3` `4` 正/侧/背/斜视角，`F` 跟随。
-左侧调试面板可切**三种型号**（小号幼龙 / 中号巨龙 / 大号古龙）、开关骨架、命中区、翼膜控制网、落足点，并做单关节 FK 测试。
-
 ---
 
 ## 目录结构
@@ -96,8 +93,9 @@ UrhoXRuntime ruins_main.lua -tapcode_dir=<项目根>
 ```
 scripts/
   ruins_main.lua           时之遗迹入口
-  dragon_main.lua          巨龙测试场景入口
   ruins/
+    Development.lua        开发训练场开关
+    TrainingGround.lua     训练开局、木桩交互及单敌人训练流程
     RuinsScene.lua         场景装配：灯光、诺米、法术、巨龙（沉睡 / 苏醒 / 骑乘）、关卡阶段、输入
     RuinsTerrain.lua       地形：中央龙庭盆地、内环、峡谷、外环、梯田山脊。显示层是平滑 Terrain 网格 + GrassField 草地，
                            碰撞层是隐藏的 0.5m 体素（角色 / 法术 / 碎块只和体素碰撞）
@@ -113,7 +111,6 @@ scripts/
     VoxelBrush.lua         体素笔刷：盒 / 柱 / 球 / 椭球 / 自定义形状
     Noise.lua              整数哈希、值噪声、FBM、可复现随机数
   dragon/
-    DragonTest.lua         场景装配、相机、调试面板接线
     DragonSpec.lua         龙的 SDF 体块描述（带骨骼标签）+ 命中区 + 挂点
     DragonSculpt.lua       SDF → 体素化，按最近体块分配骨骼
     DragonRig.lua          Node 骨骼层级，每骨一个 VoxelVolume

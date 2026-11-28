@@ -1,3 +1,4 @@
+local development=require('ruins.Development').trainingGround == true
 -- Sky showroom in the EXISTING scene; never creates a Scene, RTT or voxel world.
 -- Binding evidence: .emmylua/Drawable.d.lua exposes viewMask/lightMask/zoneMask;
 -- Light and Zone inherit Drawable. Camera.d.lua exposes viewMask/projectionOffset.
@@ -530,7 +531,7 @@ end
 local function UpdateImpl(s,dt)
     dt=Clamp(Finite(dt,0),0,1)
     -- Desktop debug entry. Mobile/UI buttons may call the same public methods.
-    if s.selection and s.selection.weapon=='sword' and input and input.GetKeyPress then
+    if development and s.selection and s.selection.weapon=='sword' and input and input.GetKeyPress then
         if KEY_F7 and input:GetKeyPress(KEY_F7) then M.SetFlowStrength(flowStrength>0 and 0 or .7) end
     end
     local compiling=s.pending~=nil

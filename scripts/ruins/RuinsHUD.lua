@@ -1,3 +1,4 @@
+local development=require('ruins.Development').trainingGround == true
 -- Pixel HUD implemented as a UI.Panel subclass. UI owns the render event and
 -- layout lifecycle; the whole display tree is pointerEvents="none".
 local UI=require('urhox-libs/UI')
@@ -370,7 +371,10 @@ function M.Build(spells)
     objectiveLayout={}
     if not ready then UI.Init({theme='default-dark',scale=UI.Scale.DEFAULT,
         fonts={{family='sans',weights={normal='Fonts/ArkPixel-12px-zh_hans.ttf',bold='Fonts/ArkPixel-12px-zh_hans.ttf'}}}})
-        if UI.Inspector and UI.Inspector.Init then UI.Inspector.Init(UI,{hotkey=KEY_F4}) end
+        if UI.Inspector then
+            if development then UI.Inspector.Init(UI,{hotkey=KEY_F4})
+            else UI.Inspector.Shutdown() end
+        end
         ready=true
     end
     cd={}
@@ -388,12 +392,18 @@ end
 function M.HelpLines(mode)
     if M.helpLines then return M.helpLines[mode] or M.helpLines.explore end
     M.helpLines={
-    combat= {'WASD 移动 · Space 跳跃','左键五连/蓄力','剑 Q 重击 · 弓右键强射 · Shift 冲刺','Tab 切武器 / 长按轮盘 · 1/2/3 直选','E 冻结 · R 回溯 · Q 武技','G 锻造（脱战后）· F7 动画预览','F5 伤害数字 · F6 辅助瞄准','F8 传送 · F9 木桩 · F4 UI检查','Shift+F9 触屏开关 · H 隐藏说明'},
+    combat= {'WASD 移动 · Space 跳跃','左键五连/蓄力','剑 Q 重击 · 弓右键强射 · Shift 冲刺','Tab 切武器 / 长按轮盘 · 1/2/3 直选','E 冻结 · R 回溯 · Q 武技','G 锻造（脱战后）· H 隐藏说明'},
     home= {'WASD 移动 · Space 跳跃','U 摆放家具 · R 旋转 · ← → 选家具','J 家园房屋 · G 锻造 · M 地图','Esc 释放鼠标 · H 隐藏说明'},
     tree= {'WASD 移动 · Space 跳跃','走到水车旁按 F 乘吊篮','吊篮可前往水榭 / 客房 / 茶楼','M 地图 · Esc 释放鼠标 · H 隐藏说明'},
     mounted= {'WASD 移动 · 左键/1 持续吐息','Space 起飞/上升 · C 下降','Shift 冲刺 · G 滑翔 · L 降落','B 大招 · F 下龙（着陆后）','Z 远景 · Esc 释放鼠标','H 隐藏说明'},
-    explore= {'WASD 移动 · Space 跳跃','按住 Shift 冲刺（耗体力）','左键蓄力碎时 · E 冻结 · R 回溯','Tab 切换 / 长按轮盘 · Q 武技 · G 锻造 · B 背包 · F 上龙','F7 动画预览 · F8 传送 · F9 木桩','F4 UI检查 · Shift+F9 触屏开关','Z 远景 · 按住 T 快进时间','Esc 释放鼠标 · H 隐藏说明'}
+    explore= {'WASD 移动 · Space 跳跃','按住 Shift 冲刺（耗体力）','左键蓄力碎时 · E 冻结 · R 回溯','Tab 切换 / 长按轮盘 · Q 武技 · G 锻造 · B 背包 · F 上龙','Z 远景 · 按住 T 快进时间','Esc 释放鼠标 · H 隐藏说明'}
     }
+    if development then
+        for _,lines in ipairs({M.helpLines.combat,M.helpLines.explore}) do
+            lines[#lines+1]='F7 动画预览 · F4 UI检查 · Shift+F9 触屏开关'
+        end
+        table.insert(M.helpLines.combat,'F5 伤害数字 · F6 辅助瞄准')
+    end
     return M.helpLines[mode] or M.helpLines.explore
 end
 function M.SetClock(t) clockText=t or '' end

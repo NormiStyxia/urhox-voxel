@@ -69,6 +69,6 @@ C.Stop()
 print('PASS: '..checks..' touch ownership/layout assertions')
 ''')
 # Parse all touched Lua using the actual Lua 5.4 parser, without executing engine code.
-for f in ['ui/TouchInput.lua','ui/TouchControls.lua','ui/PixelDraw.lua','ruins/RuinsHUD.lua','ruins/RuinsScene.lua','ruins/NomiController.lua','dragon/DragonRide.lua','dragon/DragonTest.lua']:
+for f in ['ui/TouchInput.lua','ui/TouchControls.lua','ui/PixelDraw.lua','ruins/RuinsHUD.lua','ruins/RuinsScene.lua','ruins/NomiController.lua','dragon/DragonRide.lua','ruins/TrainingGround.lua']:
  lua.execute('assert(load(...))',(root/'scripts'/f).read_text())
 print('PASS: 8 Lua 5.4 source files parsed')

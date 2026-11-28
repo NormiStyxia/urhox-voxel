@@ -54,7 +54,7 @@ for _,yaw in ipairs({0,45,90,180,270})do
     if fixture then
      local e=setmetatable({nomi_=n,combatMoves_=m,combatRig_=rig,CombatState=State,trainingDummy_=dummy,animPreview_={index=0},
       Terrain=terrain,Quaternion=yawRotation,DebugPointClear=function()return true end,
-      combatArrows_={Clear=function()end},TouchControls={Cancel=function()end},CombatTest={New=function(o)opts=o;return {}end}}, {__index=_G})
+      combatArrows_={Clear=function()end},TouchControls={Cancel=function()end},require=function(name) assert(name=='combat.CombatTest');return {New=function(o)opts=o;return {}end} end}, {__index=_G})
      assert(load(startCode..'\nreturn StartCombatTest','actual F11 setup','t',e))()()
      assert(opts.prepare{weapon='sword'})
      S.near(n.camYaw,n.yaw);S.near((n:Position()-(dummy.position-dir*1.35)):Length(),0)
