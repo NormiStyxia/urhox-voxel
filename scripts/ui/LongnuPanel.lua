@@ -402,37 +402,6 @@ local function stamp(vg,id,x,y,scale,tint)
     end
 end
 
-local function drawSpiderLilyCorner(vg,cx,cy,dirX,dirY)
-    Draw.Save(vg)
-    -- 小金菱形角点
-    Draw.Rect(vg,cx-1,cy-1,3,3,GOLD)
-    
-    -- 纤细向内舒展的绯红彼岸花蕊花瓣 (曼珠沙华)
-    nvgStrokeColor(vg,nvgRGBA(CRIMSON[1],CRIMSON[2],CRIMSON[3],220))
-    nvgStrokeWidth(vg,1)
-    
-    -- 主花瓣弧线
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgQuadTo(vg,cx+dirX*14,cy+dirY*2,cx+dirX*16,cy+dirY*8)
-    nvgStroke(vg)
-    
-    -- 副花瓣弧线
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgQuadTo(vg,cx+dirX*2,cy+dirY*14,cx+dirX*8,cy+dirY*16)
-    nvgStroke(vg)
-    
-    -- 金色纤长花丝流苏
-    nvgStrokeColor(vg,nvgRGBA(GOLD[1],GOLD[2],GOLD[3],180))
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,cx,cy)
-    nvgLineTo(vg,cx+dirX*18,cy+dirY*18)
-    nvgStroke(vg)
-    Draw.Rect(vg,cx+dirX*18-1,cy+dirY*18-1,2,2,GOLD)
-    Draw.Restore(vg)
-end
-
 local function scroll(vg,w,h,scale)
     local path='ui/touch/scroll_vertical.png'
     local rollerH=math.floor(13*scale)
@@ -483,16 +452,6 @@ local function scroll(vg,w,h,scale)
         curX=curX+spanX
     end
     
-    -- 6. 纸面角落优雅点缀彼岸花赤金微纹角饰 (避开右上角关闭按钮)
-    local bx=edgeW+6
-    local by=rollerH+6
-    local bw=w-2*bx
-    local bh=h-2*by
-    
-    drawSpiderLilyCorner(vg,bx,by,1,1)
-    -- 右上角留给关闭按钮，不绘制角饰避免与关闭按钮重叠
-    drawSpiderLilyCorner(vg,bx,by+bh,1,-1)
-    drawSpiderLilyCorner(vg,bx+bw,by+bh,-1,-1)
 end
 
 local settings={pickup='拾取附近的地面掉落物',assist='遇敌时释放灵蝶协助牵制'}
