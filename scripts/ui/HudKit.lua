@@ -529,8 +529,8 @@ function K.RoundButton(vg,cx,cy,r,icon,alpha,o)
     end
     if (o.cool or 0)>0 then
         local frac=math.max(0,math.min(1,o.cool/math.max(.001,o.total or 1)))
-        K.Circle(vg,cx,cy,inner,C.ink,.3*a)
-        K.Pie(vg,cx,cy,inner,frac,C.ink,.5*a)
+        K.Circle(vg,cx,cy,inner,C.ink,.42*a)
+        K.Pie(vg,cx,cy,inner,frac,C.ink,.45*a)
         K.Ring(vg,cx,cy,r-1,2,C.ink,.4*a)
         K.Arc(vg,cx,cy,r-1,2,1-frac,accent,.9*a)
         local t=o.cool>=10 and string.format('%d',math.ceil(o.cool)) or string.format('%.1f',o.cool)

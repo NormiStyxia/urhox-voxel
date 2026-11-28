@@ -88,6 +88,8 @@ local function RenderHUD(self,vg)
     S.skillCool,S.skillTotal,S.skillFlash=skillCool,skillTotal,skillFlash/SKILL_FLASH
     S.crossVisible,S.targetGold=crossVisible,targetGold
     S.moves=CombatHUD.Moves()
+    local ride=M.rideState and M.rideState() or EMPTY
+    S.mounted,S.airborne,S.gliding,S.breathActive=CombatHUD.Mounted() or ride.mounted==true,ride.airborne==true,ride.gliding==true,ride.breath==true
     S.trail=HealthTrail(S.moves)
     local actionHint=CombatHUD.Hint()
     if not actionHint and charge>0 then actionHint=touch and '碎时蓄力 · 松开【碎时】释放' or '碎时蓄力 · 松开 左键 释放' end
@@ -240,6 +242,8 @@ function M.HelpLines(mode)
 end
 function M.SetClock(t) clockText=t or '' end
 function M.SetHelpVisible(v) help=v==true end
+--- 骑乘状态读取器（PC 底栏切换为骑龙技能）：返回 {mounted,airborne,gliding,breath}。
+function M.SetRideState(reader) M.rideState=reader end
 function M.SetHint(t) hint=t or '' end
 function M.SetMessage(t)
     t=t or ''

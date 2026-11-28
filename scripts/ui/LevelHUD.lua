@@ -19,6 +19,20 @@ local COMBAT_BUTTONS={
     {name='run',icon='sprint',key='Shift',accent=C.freeze,label='冲刺'},
     {name='swap',icon='swap',key='Tab',accent=C.rewind,label='切换'},
 }
+local MOUNT_GROUND={
+    {name='breath',key='左键',main=true,accent={255,150,90},label='龙息'},
+    {name='ascend',key='Space',accent=C.freeze,label='起飞'},
+    {name='breathSpecial',icon='dragon',key='B',accent={255,120,80},label='大招'},
+    {name='dismount',key='F',accent=C.gold,label='下龙'},
+}
+local MOUNT_AIR={
+    {name='breath',key='左键',main=true,accent={255,150,90},label='龙息'},
+    {name='ascend',key='Space',accent=C.freeze,label='上升'},
+    {name='descend',key='C',accent=C.freeze,label='下降'},
+    {name='dash',key='Shift',accent=C.freeze,label='冲刺'},
+    {name='glide',key='G',accent=C.goldHi,label='滑翔'},
+    {name='land',key='L',accent=C.gold,label='降落'},
+}
 local PHASE_ICON={['黎明']='sun',['白昼']='sun',['黄昏']='sun',['夜晚']='moon'}
 local PHASE_TINT={['黎明']={255,196,150},['白昼']={255,226,140},['黄昏']={255,160,100},['夜晚']={190,210,255}}
 
@@ -176,7 +190,9 @@ end
 -- ---------------------------------------------------------------- 底部技能栏（PC）
 local function SkillBar(vg,S,w,h,s,k)
     local list,combat
-    if CombatHUD.Active() then
+    if S.mounted then
+        list=S.airborne and MOUNT_AIR or MOUNT_GROUND
+    elseif CombatHUD.Active() then
         list,combat=COMBAT_BUTTONS,true
         list[1].icon=CombatHUD.Weapon()
         local sword=CombatHUD.Weapon()~='bow'
@@ -195,7 +211,9 @@ local function SkillBar(vg,S,w,h,s,k)
     for i,b in ipairs(list) do
         local cx=x0+(i-1)*gap
         local o={main=b.main,accent=b.accent}
-        if combat then
+        if S.mounted then
+            o.down=(b.name=='breath' and S.breathActive) or (b.name=='glide' and S.gliding)
+        elseif combat then
             local skill=i==2 and CombatHUD.Weapon()~='bow'
             o.cool,o.total=skill and S.skillCool or 0,skill and S.skillTotal or 1
             o.charge=i==1 and CombatHUD.Charge() or 0
@@ -218,19 +236,26 @@ end
 
 -- ---------------------------------------------------------------- 准星
 local function Crosshair(vg,w,h,S)
-    local x,y=math.floor(w*.5)+.5,math.floor(h*.5)+.5
+    local x,y=math.floor(w*.5),math.floor(h*.5)
     local combat=CombatHUD.Active()
     local aimed=combat and CombatHUD.Aimed() or S.targetGold
     local col=aimed and C.goldHi or C.ivory
     local gap=combat and (CombatHUD.CrossGap()+3) or 7
     local len=7
-    -- 暗描边
+    -- 用填充矩形而不是描边：描边在缩放变换下会出现中空的双线。
+    local function Bars(th,color,alpha)
+        local h2=th*.5
+        nvgBeginPath(vg)
+        nvgRect(vg,x-h2,y-gap-len,th,len);nvgRect(vg,x-h2,y+gap,th,len)
+        nvgRect(vg,x-gap-len,y-h2,len,th);nvgRect(vg,x+gap,y-h2,len,th)
+        nvgFillColor(vg,K.Color(color,alpha));nvgFill(vg)
+    end
     nvgBeginPath(vg)
-    nvgMoveTo(vg,x,y-gap);nvgLineTo(vg,x,y-gap-len);nvgMoveTo(vg,x,y+gap);nvgLineTo(vg,x,y+gap+len)
-    nvgMoveTo(vg,x-gap,y);nvgLineTo(vg,x-gap-len,y);nvgMoveTo(vg,x+gap,y);nvgLineTo(vg,x+gap+len,y)
-    nvgStrokeColor(vg,K.Color(C.ink,.7));nvgStrokeWidth(vg,3.6);nvgStroke(vg)
-    nvgStrokeColor(vg,K.Color(col,1));nvgStrokeWidth(vg,1.8);nvgStroke(vg)
-    K.Circle(vg,x,y,2.2,C.ink,.55);K.Circle(vg,x,y,1.2,col,1)
+    nvgRect(vg,x-2,y-gap-len-1,4,len+2);nvgRect(vg,x-2,y+gap-1,4,len+2)
+    nvgRect(vg,x-gap-len-1,y-2,len+2,4);nvgRect(vg,x+gap-1,y-2,len+2,4)
+    nvgFillColor(vg,K.Color(C.ink,.6));nvgFill(vg)
+    Bars(2,col,1)
+    K.Circle(vg,x,y,2.4,C.ink,.6);K.Circle(vg,x,y,1.3,col,1)
     if aimed then
         -- 选中：四角括号外扩
         local b=gap+len+5
@@ -337,7 +362,7 @@ function L.Render(vg,S)
     if not selecting then
         local rx=w-s.right-margin
         local cy=top
-        if touch then rx=w-s.right-14-2*(52+8)-6 end
+        if touch then rx=w-s.right-14-2*(44+10)-4 end
         local cw=Clock(vg,S.clock,rx,cy+(touch and 5 or 0),k*(touch and .92 or 1),1)
         S.layout.clockLeft=rx-cw
     end

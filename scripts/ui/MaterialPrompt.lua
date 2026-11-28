@@ -1,12 +1,12 @@
 local UI = require('urhox-libs/UI')
 local Draw = require('ui.PixelDraw')
 local Touch = require('ui.TouchInput')
+local Kit = require('ui.HudKit')
 local M = {}
 
 local active, item, caption, point, action
 local treePoint,treeCaption
 local bounds={x=0,y=0,w=0,h=0}
-local C=Draw.colors
 
 function M.Clear()
     active,item,caption,point,action=nil,nil,nil,nil,nil
@@ -39,8 +39,8 @@ end
 local function Layout()
     local width,height,safe=Draw.Metrics()
     local touch=Touch.IsEnabled()
-    local w=math.min(touch and 212 or 192,width-safe.left-safe.right-12)
-    local h=touch and 48 or 32
+    local w=math.min(touch and 224 or 212,width-safe.left-safe.right-12)
+    local h=touch and 46 or 34
     local left,right=safe.left+6,width-safe.right-6-w
     local top,bottom=safe.top+6,height-safe.bottom-6-h
     if touch then
@@ -67,32 +67,41 @@ local Layer=UI.Panel:Extend('RuinsMaterialPrompt')
 function Layer:Render(vg)
     if not (active or treePoint) or not self.available() then return end
     local b=active and Layout()
-    Draw.Begin(vg,true)
+    Kit.Begin(vg)
+    local touch=Touch.IsEnabled()
     if b and b.w>=116 then
         local x,y,w,h=b.x,b.y,b.w,b.h
-        Draw.Rect(vg,x+2,y+3,w,h,C.deep,.74)
-        Draw.Rect(vg,x,y,w,h,C.gold,.95)
-        Draw.Rect(vg,x+1,y+1,w-2,h-2,C.ink,.98)
-        Draw.Rect(vg,x+6,y+(h-22)/2,22,22,C.deep)
-        Draw.ImagePixels(vg,item.icon,x+7,y+(h-20)/2)
-        Draw.Text(vg,caption,x+34,y+h*.5,12,C.white)
-        local label=Touch.IsEnabled() and action or 'F '..action
-        Draw.Text(vg,label,x+w-8,y+h*.5,12,C.bright,NVG_ALIGN_RIGHT)
+        -- 交互胶囊：玻璃底 + 左侧物品宝石框 + 右侧动作键帽
+        Kit.Glass(vg,x,y,w,h,h*.5,1,Kit.C.gold,.6)
+        local ir=h*.5-4
+        local icx,icy=x+h*.5,y+h*.5
+        Kit.Circle(vg,icx,icy,ir,Kit.C.ink,.75)
+        Kit.Ring(vg,icx,icy,ir,1.2,Kit.C.gold,.8)
+        Draw.ImagePixels(vg,item.icon,icx-10,icy-10)
+        Kit.Text(vg,caption,x+h+4,y+h*.5,12.5,Kit.C.ivory,NVG_ALIGN_LEFT,1,'sans',1)
+        if touch then
+            Kit.Text(vg,action,x+w-14,y+h*.5,12.5,Kit.C.goldHi,NVG_ALIGN_RIGHT,1,'serif',1)
+        else
+            local kh=17
+            local aw=Kit.TextWidth(vg,action,12,'sans')
+            Kit.Text(vg,action,x+w-12,y+h*.5,12,Kit.C.goldHi,NVG_ALIGN_RIGHT,1,'sans',1)
+            local kw=Kit.Keycap(vg,'F',0,0,kh,1,nil,true)
+            Kit.Keycap(vg,'F',x+w-12-aw-6-kw,y+h*.5,kh,1,Kit.C.gold)
+        end
     end
     if treePoint then
         local width,height,safe=Draw.Metrics()
-        local w,h=148,24
-        local x=Draw.Snap(math.max(safe.left+6,math.min(width-safe.right-w-6,treePoint.x*width-w*.5)))
-        local y=Draw.Snap(math.max(safe.top+6,math.min(height-safe.bottom-h-6,treePoint.y*height-h)))
+        local w,h=150,24
+        local x=math.max(safe.left+6,math.min(width-safe.right-w-6,treePoint.x*width-w*.5))
+        local y=math.max(safe.top+6,math.min(height-safe.bottom-h-6,treePoint.y*height-h))
         if b and x<b.x+b.w and x+w>b.x and y<b.y+b.h and y+h>b.y then
             y=b.y-h-5
             if y<safe.top+6 then y=b.y+b.h+5 end
         end
-        Draw.Rect(vg,x,y,w,h,C.gold,.90)
-        Draw.Rect(vg,x+1,y+1,w-2,h-2,C.ink,.96)
-        Draw.Text(vg,treeCaption,x+w*.5,y+h*.5,12,C.white,NVG_ALIGN_CENTER)
+        Kit.Glass(vg,x,y,w,h,h*.5,.95,Kit.C.gold,.45)
+        Kit.Text(vg,treeCaption,x+w*.5,y+h*.5,11.5,Kit.C.ivory,NVG_ALIGN_CENTER,1,'sans',1)
     end
-    Draw.Finish(vg)
+    Kit.Finish(vg)
 end
 
 function M.Attach(root,available)

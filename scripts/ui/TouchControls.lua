@@ -163,7 +163,7 @@ end
 local function Position(b,top,index)
     if top then
         local total=#TOP
-        local btnW,btnGap=52,8
+        local btnW,btnGap=44,10
         local right=width-safe.right-14
         local x=right-(total-index)*(btnW+btnGap)-btnW*0.5
         local y=safe.top+22
@@ -410,7 +410,7 @@ local function TopNav(vg,b,x,y,alpha,down)
     o.main,o.down,o.label=b.name=='worldMap',down,nil
     o.gem=Kit.C.freeze
     Kit.RoundButton(vg,x,cy,r,b.icon or b.name,alpha,o)
-    Kit.Text(vg,b.label,x,cy+r+8,9.5,Kit.C.ivory,NVG_ALIGN_CENTER,alpha,'sans',1.2)
+    Kit.Text(vg,b.label,x,cy+r+9,9.5,Kit.C.ivory,NVG_ALIGN_CENTER,alpha,'sans',1.6)
 end
 local function RenderControls(self,vg)
     if not Input.IsEnabled() or state.blocked or SettingsMenu.IsBlocked() then return end

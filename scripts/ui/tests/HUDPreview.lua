@@ -35,6 +35,7 @@ local hud={moves=moves,combat=false,weapon='sword',charge=0,enemies={}}
 local boss={boss=true,aggro=true,dead=false,active=true,hp=620,maxHP=1000,poise=64,maxPoise=100,
     config={name='石甲兽'},parts={}}
 local frame=0
+local rideState={mounted=false}
 local step=0
 local STEPS
 local function Combat(on,weapon)
@@ -85,16 +86,20 @@ STEPS={
         Combat(false)
         HUD.SetHelpVisible(true)
     end},
-    {name='mounted_ground',touchOnly=true,fn=function()
+    {name='mounted_ground',fn=function()
+        HUD.SetHelpVisible(false)
         Combat(false)
         touchState.mounted,touchState.airborne=true,false
+        rideState.mounted,rideState.airborne=true,false
         HUD.SetObjective('遗迹看守者已苏醒','巨龙认可了你。走近它按 F 骑乘，Space 起飞。')
     end},
-    {name='mounted_air',touchOnly=true,fn=function()
+    {name='mounted_air',fn=function()
         touchState.airborne,touchState.gliding=true,true
+        rideState.airborne,rideState.gliding,rideState.breath=true,true,true
     end},
     {name='mount_prompt',touchOnly=true,fn=function()
         touchState.mounted,touchState.airborne,touchState.gliding=false,false,false
+        rideState.mounted=false
         touchState.canMount=true
     end},
 }
@@ -117,6 +122,7 @@ function Start()
     renderer:SetViewport(0,Viewport:new(scene,camera))
     HUD.Build({{id='shatter',cooldown=.35},{id='freeze',cooldown=5},{id='rewind',cooldown=3}})
     HUD.root:InsertChild(BgLayer{position='absolute',left=0,top=0,width='100%',height='100%',pointerEvents='none'},1)
+    HUD.SetRideState(function() return rideState end)
     HUD.SetSite('时之遗迹')
     HUD.SetClock('白昼 12:18')
     if touch~=Input.IsEnabled() then Input.Toggle() end

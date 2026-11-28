@@ -1273,6 +1273,15 @@ local function AttachTouchControls()
         if M.stream then M.stream:Stop(true) end
     end)
     TouchControls.onMap=OpenWorldMap
+    local rideHUD={}
+    HUD.SetRideState(function()
+        local ctrl=M.ctrl
+        rideHUD.mounted=not OnFoot()
+        rideHUD.airborne=rideHUD.mounted and ctrl~=nil and ctrl.loco.airborne==true
+        rideHUD.gliding=rideHUD.mounted and ctrl~=nil and ctrl.state=="GLIDE"
+        rideHUD.breath=M.stream~=nil and M.stream.active==true
+        return rideHUD
+    end)
     M.housePanel=HUD.AttachHouse({get=HomeIsland.GetHouseStage,set=HomeIsland.SetHouseStage,
         available=function()
             return M.region=='home' and not Follower.open() and OnFoot() and not combatMoves_.dead and not voidInputBlocked
