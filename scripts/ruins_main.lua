@@ -1,7 +1,7 @@
 -- ====================================================================
 -- ruins_main.lua — 时之遗迹入口（project.json 的 entry）
 -- 运行：UrhoXRuntime ruins_main.lua -tapcode_dir=<项目根>
--- 开局由 ruins/Development.lua 的 trainingGround 选择。
+-- 开发工具通过旅途设置进入。
 -- ====================================================================
 
 local RuinsScene = require("ruins.RuinsScene")

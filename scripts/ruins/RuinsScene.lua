@@ -8,7 +8,6 @@
 --   RuinsHUD      目标 / 法术槽 / 准星 / 提示
 -- 龙：复用 dragon/ 的骨架、动画控制器与骑乘（DragonRide 的步行部分交给 NomiController）。
 -- 两种开局共用龙、骑乘与谜题。开发训练场开关见 ruins/Development.lua。
--- 巨龙动画测试面板（DragonDebugUI）不在本场景加载；需要时把 DEBUG_PANEL 设为 true（F10 切换）。
 -- ====================================================================
 
 local Pal = require("ruins.RuinsPalette")
@@ -109,7 +108,7 @@ local arrowNodes_={}
 local arrowTailMaterial_
 local emptyAfterimages_={}
 local animPreview_={index=0,t=0,params={moveX=0,moveZ=-1,bow=0,p=.5,weaponInHand=1},direction='后'}
-local development=require('ruins.Development').trainingGround == true
+local development=require('ruins.Development').enabled == true
 local combatTest_
 local trainingDummy_,handMotes_
 local debugDestination_=0
@@ -173,7 +172,6 @@ function Ruins_HandleGCEndFrame()
     SwingPerf.EndFrame()
 end
 
-M.DEBUG_PANEL = false   -- 巨龙动画测试面板：默认隐藏（代码保留在 dragon/DragonDebugUI.lua）
 function M.startup.SpawnPoint()
     return Training and Training.spawn or Vector3(0, Terrain.RING_Y + 0.1, -64.0)
 end
@@ -224,7 +222,7 @@ local pointer = PointerCapture.New({
         if reason ~= "fallback" and not locked and caster_ ~= nil then
             caster_.charging, caster_.charge = false, 0
         end
-        local hint = locked and "" or (M.debugOn and "F10 关闭调试面板后，点击画面继续" or resumeHint)
+        local hint = locked and "" or resumeHint
         if reason == "fallback" then hint = "未锁定：按住鼠标拖动视角 · 技能可用 · 点击可重试锁定" end
         if reason == "activate" then hint = "画面已激活：按住拖动视角 · 再点击可请求锁定" end
         HUD.SetHint(hint)
@@ -247,7 +245,7 @@ local OBJECTIVES = {
 local function RefreshObjective()
     if M.region=="home" then
         HUD.SetSite("家园小岛")
-        HUD.SetObjective("布置家园", "U 摆家具　 J 家园房屋　 G 锻造　 M 地图")
+        HUD.SetObjective("布置家园", "U 摆家具　 G 锻造　 M 地图")
         return
     end
     if M.region=="tree" then
@@ -599,7 +597,7 @@ local function CombatHasAggro()
     return false
 end
 local function CanOpenForge()
-    if Follower.ownsPresentation() or (Training and Training.blocked()) or (M.housePanel and M.housePanel.open) then return false end
+    if Follower.ownsPresentation() or (Training and Training.blocked()) then return false end
     if WorldMap.IsOpen() or not nomi_ or not OnFoot() or CombatState.Engaged()
         or combatMoves_.dead or voidInputBlocked or SettingsMenu.IsBlocked() or animPreview_.index>0 then return false end
     local p=nomi_:Position()
@@ -637,7 +635,7 @@ function Resources.available()
         and input.focus and not input.minimized and not voidInputBlocked and not VoidRewind.IsActive()
         and not Follower.ownsPresentation() and not (Training and Training.blocked()) and not M.debugOn and animPreview_.index==0
         and not WorldMap.IsOpen() and not ForgePanel.IsOpen() and not WeaponWheel.IsBlocked()
-        and not SettingsMenu.IsBlocked() and not TouchControls.menuOpen and not (M.housePanel and M.housePanel.open)
+        and not SettingsMenu.IsBlocked() and not TouchControls.menuOpen
 end
 
 function Resources.liftAction()
@@ -717,7 +715,7 @@ function Follower.available()
         and not WorldMap.IsOpen() and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen()
         and not WeaponWheel.IsBlocked() and not (Training and Training.blocked()) and not TouchControls.menuOpen
         and not Follower.visibility.ForgeHidden('CompanionDrawer')
-        and not (M.housePanel and M.housePanel.open) and not (M.placement and M.placement.active)
+        and not (M.placement and M.placement.active)
 end
 function Follower.near()
     if not Follower.available() then return false end
@@ -920,7 +918,7 @@ local function StartCombat()
         selection=CombatState.GetSelection,
         select=function(id) return combatMoves_:SelectLoadout(id) end,
         canOpen=function()
-            if Follower.ownsPresentation() or (Training and Training.blocked()) or (M.housePanel and M.housePanel.open) then return false end
+            if Follower.ownsPresentation() or (Training and Training.blocked()) then return false end
             local clip=combatMoves_.clip
             return OnFoot() and not combatMoves_.dead
                 and not voidInputBlocked and not M.debugOn and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked()
@@ -1139,7 +1137,7 @@ local function TravelToRegion(region)
                     return M.region=='home' and OnFoot() and not combatMoves_.dead and not CombatState.Engaged()
                         and not voidInputBlocked and input.focus and not input.minimized and not M.debugOn
                         and not WorldMap.IsOpen() and not Follower.ownsPresentation() and not ForgePanel.IsOpen()
-                        and not SettingsMenu.IsBlocked() and not WeaponWheel.IsBlocked() and not (M.housePanel and M.housePanel.open)
+                        and not SettingsMenu.IsBlocked() and not WeaponWheel.IsBlocked()
                 end,
                 occupants=function()
                     local player,others=HomeIsland.GetHouseOccupants()
@@ -1197,7 +1195,7 @@ local function AdvanceIslandTravel()
 end
 M.TravelToRegion=TravelToRegion -- 验证脚本直达区域
 local function OpenWorldMap()
-    if Follower.ownsPresentation() or (Training and Training.blocked()) or (M.housePanel and M.housePanel.open) then return end
+    if Follower.ownsPresentation() or (Training and Training.blocked()) then return end
     if M.debugOn or voidInputBlocked or combatMoves_.dead or SettingsMenu.IsBlocked() or ForgePanel.IsOpen()
         or WeaponWheel.IsBlocked() or animPreview_.index>0 then return end
     if weaponGesture_ then weaponGesture_:ForceClose('map') end
@@ -1212,7 +1210,7 @@ local function CanOpenWeaponBag()
         and input.focus and not input.minimized
         and not CombatState.Engaged() and not voidInputBlocked and not M.debugOn
         and not WorldMap.IsOpen() and not ForgePanel.IsOpen() and not WeaponWheel.IsBlocked()
-        and not (M.housePanel and M.housePanel.open) and animPreview_.index==0
+        and animPreview_.index==0
 end
 local function AttachTouchControls()
     local touchState={}
@@ -1223,7 +1221,6 @@ local function AttachTouchControls()
         touchState.mounted,touchState.mounting=not OnFoot(),ride and ride.mode=="mounting"
         touchState.airborne,touchState.gliding=ctrl and ctrl.loco.airborne,ctrl and ctrl.state=="GLIDE"
         touchState.blocked=Follower.ownsPresentation() or (Training and Training.blocked()) or M.debugOn or voidInputBlocked or ForgePanel.IsOpen() or WeaponWheel.IsBlocked() or WorldMap.IsOpen()
-            or (M.housePanel and M.housePanel.open)
         touchState.breathActive=M.stream and M.stream.active
         touchState.skillLeft=math.max(0,(M.weaponSkillReadyAt or 0)-time_)
         touchState.noSpells=not CombatState.CanUseTime()
@@ -1258,20 +1255,6 @@ local function AttachTouchControls()
         rideHUD.breath=M.stream~=nil and M.stream.active==true
         return rideHUD
     end)
-    M.housePanel=HUD.AttachHouse({get=HomeIsland.GetHouseStage,set=HomeIsland.SetHouseStage,
-        available=function()
-            return M.region=='home' and not TouchControls.menuOpen and not Follower.ownsPresentation()
-                and not Follower.visibility.ForgeHidden('RuinsHUD') and not (M.placement and M.placement.active) and OnFoot() and not combatMoves_.dead and not voidInputBlocked
-                and not M.debugOn and not WorldMap.IsOpen() and not SettingsMenu.IsBlocked()
-                and not ForgePanel.IsOpen() and not WeaponWheel.IsBlocked() and animPreview_.index==0
-        end,
-        changed=function(open)
-            TouchControls.Cancel();drag.buttons=0;combatInputBlocked=true
-            if open and weaponGesture_ then weaponGesture_:ForceClose('house') end
-            pointer:SetBlocked(open or voidInputBlocked or M.debugOn or SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or WorldMap.IsOpen() or WeaponWheel.IsBlocked())
-            if not open then pointer:Release('house-close');pointer:Resume() end
-        end})
-    TouchControls.housePanel=M.housePanel
     VoidRewind.Attach(HUD.root)
     DebugLog.RegisterProbe('Ruins',function()
         local pieces=0
@@ -1279,9 +1262,15 @@ local function AttachTouchControls()
         return {volumes=world_:GetVolumeCount(),pieces=pieces,particles=fx_.motesB:Count()+fx_.motesG:Count(),awake=M.dragonAwake}
     end)
     PerformanceHUD.Attach(HUD.root)
+    local resumePointer,restoreLock
     SettingsMenu.Attach(HUD.root,function(blocked)
+        if blocked then resumePointer,restoreLock=pointer:IsEnabled(),mouseLocked end
         if blocked and weaponGesture_ then weaponGesture_:ForceClose('settings') end
-        pointer:SetBlocked(blocked or M.debugOn==true)
+        pointer:SetBlocked(blocked or voidInputBlocked or WorldMap.IsOpen() or ForgePanel.IsOpen() or Follower.ownsPresentation() or WeaponWheel.IsBlocked())
+        if not blocked and resumePointer and not pointer.blocked then
+            pointer:Resume()
+            if restoreLock and pointer:IsEnabled() and not isWeb and not TouchInput.IsEnabled() then input:SetMouseMode(MM_RELATIVE) end
+        end
         TouchControls.Cancel()
         drag.buttons=0
         caster_.charging,caster_.charge=false,0
@@ -1301,7 +1290,7 @@ local function AttachTouchControls()
             local ok,message=WeaponStore.Forge(combatRig_,class,'imprint',id)
             return ok,ok and '已装备' or message
         end,
-    })
+    },M)
 end
 
 -- ---------------------------------------------------------------- 启动
@@ -1389,6 +1378,7 @@ local function StartSceneNow(onReady)
     handMotes_=require('dragon.VoxelFX').WorldMotes(fx_.root,'CombatHandMotes',32,'square',true,nomi_:CameraNode())
     M.sigils=Sigil.New(scene_)
     caster_ = Spells.NewCaster({ world = world_, puzzles = Puzzles, scene = scene_, fx = fx_, sigils = M.sigils,
+        rewindHouse=HomeIsland.RewindHouse,
         canCast=function(id) return CombatState.CanUseTime() and (id~='shatter' or CombatState.GetSelection()=='time') end,
         enemies=function() return CombatEnemies() end,
         catalystStats=function() return combatRig_:GetStats('time') end,
@@ -1518,7 +1508,6 @@ local function StartSceneNow(onReady)
     end
     SetStage("gate")
     HUD.SetHint(resumeHint .. "  ·  M 地图 · F10 设置 · H 隐藏说明")
-    if development and M.DEBUG_PANEL then M.ToggleDebugPanel() end
 
     SubscribeToEvent("BeginFrame", "Ruins_HandleGCBeginFrame")
     SubscribeToEvent("EndFrame", "Ruins_HandleGCEndFrame")
@@ -1574,33 +1563,6 @@ function M.Start(onReady)
 end
 end -- startup closure scope
 
--- 巨龙动画测试面板（隐藏，F10 打开；面板代码在 dragon/DragonDebugUI.lua）
-function M.ToggleDebugPanel()
-    if not development or not M.ctrl or VoidRewind.IsActive() then return end
-    if weaponGesture_ then weaponGesture_:ForceClose('debug') end
-    M.debugOn = not M.debugOn
-    pointer:SetBlocked(M.debugOn)
-    if M.debugOn then
-        local DebugUI = require("dragon.DragonDebugUI")
-        DebugUI.Build(M.ctrl, M)
-    else
-        HUD.Build(Spells.SPELLS)
-        AttachTouchControls()
-        Resources.attach()
-        RefreshObjective()
-        HUD.SetHint(resumeHint)
-    end
-end
--- DragonDebugUI 回调需要的字段 / 方法（面板打开时才用到）
-M.cam = { yaw = 0, pitch = 0, dist = 10, target = Vector3(0, 0, 0), follow = true, pan = Vector3(0, 0, 0) }
-M.showSkeleton, M.showHitZones, M.showStrips, M.showFeet, M.showNomi, M.playMode = false, false, false, false, true, true
-M.breathStyle = "pixel"
-function M.SetPlayMode(on) M.playMode = on end
-function M.SetView() end
-function M.RequestVariant() end
-function M.ToggleBreathStyle() end
-function M.ApplyCamera() end
-
 -- ---------------------------------------------------------------- 输入
 -- 拖动走事件中的绝对坐标差，不依赖未锁定时可能被归零的帧级 mouseMove。
 ---@param eventType string
@@ -1614,11 +1576,6 @@ function Ruins_HandleMouseDown(eventType, eventData)
         return
     end
     if Follower.ownsPresentation() or (Training and Training.blocked()) then return end
-    if M.housePanel and (M.housePanel.open or not mouseLocked) and not TouchInput.IsEnabled() then
-        local k=PixelDraw.PixelToHUD()
-        if eventData:GetInt('Button')==MOUSEB_LEFT and M.housePanel:Down('mouse',eventData:GetInt('X')*k,eventData:GetInt('Y')*k) then return end
-        if M.housePanel.open then return end
-    end
     if WorldMap.IsOpen() then
         local button=eventData:GetInt('Button')
         if not TouchInput.IsEnabled() and (button==MOUSEB_LEFT or button==MOUSEB_RIGHT) then
@@ -1652,9 +1609,6 @@ function Ruins_HandleMouseMove(eventType, eventData)
         return
     end
     if Follower.ownsPresentation() or (Training and Training.blocked()) then return end
-    if M.housePanel and (M.housePanel.open or M.housePanel.contact) then
-        local k=PixelDraw.PixelToHUD();M.housePanel:Move('mouse',eventData:GetInt('X')*k,eventData:GetInt('Y')*k);return
-    end
     if WorldMap.IsOpen() then
         if not TouchInput.IsEnabled() then
             local k=PixelDraw.PixelToHUD()
@@ -1690,11 +1644,6 @@ function Ruins_HandleMouseUp(eventType, eventData)
         return
     end
     if Follower.ownsPresentation() or (Training and Training.blocked()) then return end
-    if M.housePanel and not TouchInput.IsEnabled() then
-        local k=PixelDraw.PixelToHUD()
-        if eventData:GetInt('Button')==MOUSEB_LEFT and M.housePanel:Up('mouse',eventData:GetInt('X')*k,eventData:GetInt('Y')*k) then return end
-        if M.housePanel.open then return end
-    end
     if WorldMap.IsOpen() then
         if not TouchInput.IsEnabled() then
             local k=PixelDraw.PixelToHUD()
@@ -1725,6 +1674,13 @@ end
 function Ruins_HandleKeyDown(eventType, eventData)
     local mapKey=eventData:GetInt('Key')
     local repeated=eventData:GetBool('Repeat')
+    if SettingsMenu.IsBlocked() then
+        if SettingsMenu.IsOpen() then
+            if not repeated and (mapKey==KEY_F10 or (mapKey==KEY_B and SettingsMenu.IsBagOpen())) then SettingsMenu.Close()
+            else SettingsMenu.Key(mapKey,repeated) end
+        end
+        return
+    end
     if Follower.ownsPresentation() then
         if Follower.open() then M.longnuPanel:Key(mapKey,repeated) end
         return
@@ -1761,7 +1717,6 @@ function Ruins_HandleKeyDown(eventType, eventData)
     if combatTest_ and combatTest_.active and eventData:GetInt('Key')~=KEY_F11 then
         Safe('Debug.F11Stop',combatTest_.Stop,combatTest_,'key') -- deliberately continue dispatching the original key
     end
-    if M.housePanel and (M.housePanel.open or mapKey==KEY_J) and M.housePanel:Key(mapKey,eventData:GetBool('Repeat')) then return end
     if WorldMap.IsOpen() then
         if not eventData:GetBool('Repeat') then WorldMap.Key(mapKey) end
         return
@@ -1773,7 +1728,7 @@ function Ruins_HandleKeyDown(eventType, eventData)
     if weaponGesture_ and WeaponWheel.IsBlocked() and eventData:GetInt("Key")~=KEY_F10 then return end
     if ForgePanel.IsOpen() then return end -- ForgePanel owns Escape and its release latch.
     local menuKey=eventData:GetInt("Key")
-    if menuKey==KEY_F10 and not (development and M.DEBUG_PANEL) then
+    if menuKey==KEY_F10 then
         if not eventData:GetBool("Repeat") and not voidInputBlocked then SettingsMenu.Toggle() end
         return
     end
@@ -1785,11 +1740,6 @@ function Ruins_HandleKeyDown(eventType, eventData)
         end
         return
     end
-    if SettingsMenu.IsOpen() then
-        SettingsMenu.Key(menuKey,repeated)
-        return
-    end
-    if SettingsMenu.IsBlocked() then return end
     if TouchInput.IsEnabled() then return end
     local key = eventData:GetInt("Key")
     if key == KEY_ESCAPE then
@@ -1803,10 +1753,10 @@ end
 ---@param eventData InputFocusEventData
 function Ruins_HandleInputFocus(eventType, eventData)
     if not eventData:GetBool("Focus") or eventData:GetBool("Minimized") then
+        if SettingsMenu.IsOpen() then SettingsMenu.Close() end
         Follower.close()
         if M.trainingStation then M.trainingStation:SetNear(false) end
         Resources.prompt.Clear()
-        if M.housePanel then M.housePanel:Close() end
         if WorldMap.IsOpen() then WorldMap.CancelPointers() end
         if combatTest_ and combatTest_.active then Safe('Debug.F11Stop',combatTest_.Stop,combatTest_,'focus') end
         combatInputBlocked=true
@@ -2011,6 +1961,7 @@ local function UpdateAim(presentation)
         end
     end
     if aim.hit then aim.object = aim.object or Puzzles.FindByVolume(aim.volume) end
+    aim.house = M.region=="home" and aim.hit and not aim.enemy and not aim.object and HomeIsland.IsHouseVolume(aim.volume)
     M.aim = aim
     if presentation==false then return aim end
     if CombatState.InCombat() then
@@ -2051,6 +2002,8 @@ local function UpdateAim(presentation)
             c.text=string.format("◆ %s · %s%s",label,st,actions)
         end
         HUD.SetTarget(c.text,obj)
+    elseif aim.house then
+        HUD.SetTarget(HomeIsland.GetHouseStage()<3 and "◇ 家园房屋 · 回溯建造" or "◇ 家园房屋 · 已复原",true)
     elseif aim.hit and aim.breakable then
         HUD.SetTarget(aim.volume == Puzzles.gateRubble and "◇ 碎石堆 · 左键碎时" or "◇ 可破坏 · 左键碎时", true)
     else
@@ -2396,10 +2349,6 @@ function Ruins_HandleUpdate(eventType, eventData)
     Safe('Touch.Update',TouchControls.Update,dt)
     if Follower.open() and not Follower.near() then Follower.close() end
     if Training and Training.update() then return end
-    if M.housePanel and (M.housePanel.open or M.housePanel.contact) then
-        if not M.housePanel.port.available() then M.housePanel:Close()
-        else return end
-    end
     if travelJob and not WorldMap.IsOpen() then AdvanceIslandTravel(); return end
     if WorldMap.IsOpen() then
         if voidInputBlocked or combatMoves_.dead then WorldMap.Close()
@@ -2416,7 +2365,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     if VoidRewind.IsActive() then Safe('FX.VoidRewind',VoidRewind.Update,dt) end
     if voidInputBlocked and not VoidRewind.IsActive() then
         local held=input:GetMouseButtonDown(MOUSEB_LEFT) or input:GetMouseButtonDown(MOUSEB_RIGHT) or input:GetMouseButtonDown(MOUSEB_MIDDLE)
-        for _,key in ipairs({KEY_W,KEY_A,KEY_S,KEY_D,KEY_SHIFT,KEY_SPACE,KEY_1,KEY_2,KEY_3,KEY_E,KEY_R,KEY_Q,KEY_F,KEY_T,KEY_TAB,KEY_F10}) do
+        for _,key in ipairs({KEY_W,KEY_A,KEY_S,KEY_D,KEY_SHIFT,KEY_SPACE,KEY_1,KEY_2,KEY_3,KEY_E,KEY_R,KEY_Q,KEY_F,KEY_TAB,KEY_F10}) do
             held=held or Down(key)
         end
         if not held then voidInputBlocked=false end
@@ -2432,7 +2381,6 @@ function Ruins_HandleUpdate(eventType, eventData)
         local sens = CombatSettings.GetSensitivityScale() or 0.22
         nomi_:Look(tx*sens,ty*(sens*0.85),combatLookScale_)
     end
-    if development and M.DEBUG_PANEL and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen() and Press(KEY_F10) then M.ToggleDebugPanel() end
     if not WeaponWheel.IsBlocked() and not voidInputBlocked and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen() and Press(KEY_Z) then farView = not farView end
     if not WeaponWheel.IsBlocked() and not Down(KEY_TAB)
         and not voidInputBlocked and not TouchInput.IsEnabled() and mouseLocked and pointer:CanLook(false) then
@@ -2564,9 +2512,7 @@ function Ruins_HandleUpdate(eventType, eventData)
         M.lastRuneQ = q
         Pal.SetFloorRune(world_, M.runeK, pulse)
     end
-    -- 昼夜：按住 T 快进
     local dn = M.dayNight
-    dn.fast = not voidInputBlocked and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen() and Down(KEY_T)
     Safe('Sky.DayNight',dn.Update,dn,dt)
     if M.atmosphere.active then
         local ground=M.region=='tree' and M.treeIsland.ground or M.region=='home' and HomeIsland.meadowMaterial or Terrain.groundMaterial
@@ -2891,7 +2837,6 @@ function M.Stop()
     Resources.prompt.Clear();Resources.consumed=false;Resources.nextRefreshAt=nil
     if Resources.live then Resources.live:Destroy();Resources.live=nil end
     TouchControls.onGatherHit,TouchControls.onGather=nil,nil
-    if M.housePanel then M.housePanel:Close();M.housePanel=nil;TouchControls.housePanel=nil end
     if weaponGesture_ then weaponGesture_:ForceClose('stop'); weaponGesture_=nil end
     if combatTest_ and combatTest_.active then combatTest_:Stop('stop') end
     combatTest_=nil

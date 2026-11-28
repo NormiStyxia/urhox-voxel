@@ -1,4 +1,5 @@
 local DebugLog=require('ruins.DebugLog')
+local development=require('ruins.Development').enabled
 local M={}
 -- Budgets centralized here. High preserves the current scene's shadow/grass/capture settings.
 M.PROFILES={
@@ -49,7 +50,10 @@ end
 function M.GetTouchLayout()
     return values.touchLayout or 'standard'
 end
-function M.Get(key) return values[key] end
+function M.Get(key)
+    if not development and (key=='perfHud' or key=='debugLog') then return false end
+    return values[key]
+end
 function M.Resolve()
     local tier=values.quality=='auto' and autoTier or (values.quality or DefaultTier())
     local result={}
@@ -75,7 +79,7 @@ function M.Resolve()
 end
 function M.Apply()
     profile=M.Resolve(); DebugLog.quality=profile.quality
-    DebugLog.SetEnabled(values.debugLog==true)
+    DebugLog.SetEnabled(M.Get('debugLog')==true)
     for _,name in ipairs(order) do
         local fn=callbacks[name]
         if fn then
@@ -154,7 +158,7 @@ function M.Set(key,value)
     if key=='quality' then autoTier=DefaultTier(); autoElapsed,autoSum,autoFrames,slowWindows=0,0,0,0 end
     dirty,pending=true,0
     if key=='quality' or optional[key] then M.Apply()
-    elseif key=='debugLog' then DebugLog.SetEnabled(value) end
+    elseif key=='debugLog' then DebugLog.SetEnabled(M.Get(key)) end
     Notify(key); StartTimer()
     return true
 end

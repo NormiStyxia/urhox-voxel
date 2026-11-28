@@ -241,17 +241,13 @@ assert(panel:Open() and panel:Progress()==0);now=now+.125
 assert(math.abs(panel:Progress()-.5)<.001);now=now+.125;assert(panel:Progress()==1)
 print('PASS live status, world pointer isolation, right-aligned bounds and reversible quarter-second drawer transition')
 
--- The clock card owns the selecting finger through release, even off the card.
+-- The fold-out menu no longer grants a held time action.
 now=now+.3
 panel:Close()
 M.companion.position=nil
 w,h=844,390
 Controls.Sync()
 Controls.menuOpen=true
-touch('Begin',52,300,208);assert(T.Down('fastTime') and not Controls.menuOpen)
-touch('End',53,2,2);assert(T.Down('fastTime'))
-touch('End',52,2,2);assert(not T.Down('fastTime'))
-Controls.menuOpen=true
-touch('Begin',54,300,208);assert(T.Down('fastTime'))
-Controls.Cancel();assert(not T.Down('fastTime') and not T.Press('fastTime'))
-print('PASS fast-time card holds only the owning finger until release or cancellation')
+touch('Begin',52,300,208);touch('End',52,2,2)
+assert(not Controls.menuOpen and not T.Down('fastTime') and not T.Press('fastTime'))
+print('PASS ordinary touch menu has no hold-to-fast-forward action')

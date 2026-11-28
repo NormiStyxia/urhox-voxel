@@ -1,73 +1,156 @@
--- Run production HUD, input handlers and HomeIsland stage API with offline engine ports.
-package.path='scripts/?.lua;'..package.path
-local noop=function()end
-local labels={};local draws=DrawPort or {};draws.Metrics=function()return 896,504,{left=0,right=0,top=0,bottom=0}end
-draws.PixelToHUD=function()return 1 end;draws.Snap=function(v)return math.floor(v/2+.5)*2 end
-draws.colors={deep={18,24,37},paper={238,227,200},gold={224,186,91},brown={67,47,32}}
-local text=draws.Text or noop;draws.Text=function(vg,s,...)labels[#labels+1]=s;text(vg,s,...)end
-package.loaded['ui.PixelDraw']=setmetatable(draws,{__index=function()return noop end})
-package.loaded['urhox-libs/UI']={Panel={Extend=function()return setmetatable({},{__call=function(self,p)return setmetatable(p,{__index=self})end})end}}
-NVG_ALIGN_RIGHT,NVG_ALIGN_CENTER=2,1
-Vector3=function(x,y,z)return {x=x,y=y,z=z} end
-local Touch=require('ui.TouchInput');local Controls=require('ui.TouchControls');local HUD=require('ruins.RuinsHUD')
-local home=require('ruins.HomeIsland');local pointer=require('ruins.PointerCapture').New({web=false,focused=function()return true end,release=noop,changed=noop,now=function()return 0 end})
-HUD.root={AddChild=noop};input={numTouches=0,focus=true};GetPlatform=function()return 'Web' end
-Node=function()return {CreateScriptObject=function()return {SubscribeToEvent=noop}end} end
-require('ruins.GameSettings').TouchDetected=noop
-local W={IsOpen=function()return false end};local F={IsOpen=W.IsOpen};local S={IsBlocked=W.IsOpen};local wheel={IsBlocked=W.IsOpen}
-local M={region='home',ride={mode='free'}};local env=setmetatable({HUD=HUD,HomeIsland=home,M=M,WorldMap=W,TouchControls=Controls,TouchInput=Touch,PixelDraw=draws,
-    ForgePanel=F,WeaponWheel=wheel,SettingsMenu=S,animPreview_={index=0},combatMoves_={Cancel=noop},drag={buttons=0},pointer=pointer},{__index=_G})
-env.OnFoot=function() return not M.ride or M.ride.mode=='free' end
-env.Follower={visibility=require("ui.HudVisibility"),ownsPresentation=function()return false end,open=function()return false end,close=noop}
-env.Training={blocked=function()return false end}
-env.Resources={prompt={Clear=noop}}
-local f=assert(io.open('scripts/ruins/RuinsScene.lua'));local src=f:read('*a');f:close()
-local function exec(s)assert(load(s,'house scene routes','t',env))()end
-exec(assert(src:match('(M.housePanel=HUD.AttachHouse.-TouchControls.housePanel=M.housePanel)')))
-for _,name in ipairs({'KeyDown','MouseDown','MouseUp','MouseMove','InputFocus'}) do exec(assert(src:match('(function Ruins_Handle'..name..'.-\nend)')))end
-local tick=assert(load('return function() '..assert(src:match("function Ruins_HandleUpdate.-(if M.housePanel and %(M.housePanel.open or M.housePanel.contact%) then.-\n    end)"))..' end','house frame','t',env))()
-local stop=assert(load('return function() '..assert(src:match('(if M.housePanel then M.housePanel:Close%(%)%;M.housePanel=nil;TouchControls.housePanel=nil end)'))..' end','house teardown','t',env))()
-KEY_J,KEY_ESCAPE,KEY_0,KEY_1,KEY_2,KEY_3,KEY_M=106,27,48,49,50,51,109;MOUSEB_LEFT=1
-local function event(t)return {GetInt=function(_,k)return t[k]end,GetBool=function(_,k)return t[k]==true end}end
-local function key(k)env.Ruins_HandleKeyDown(nil,event{Key=k})end
-local function mouse(type,x,y)env['Ruins_HandleMouse'..type](nil,event{Button=1,X=x,Y=y})end
-local function touch(type,id,x,y)_G['RuinsTouch_'..type](nil,event{TouchID=id,X=x,Y=y})end
-local p=M.housePanel;Controls.Attach({AddChild=noop},function()return {blocked=p.open==true}end)
-local function frame(name)labels={};p:Render(1);if Screenshot then Screenshot(name)end;return table.concat(labels,'|')end
-assert(frame('entry'):find('家园房屋'));mouse('Down',50,252);mouse('Up',50,252);assert(p.open and pointer.blocked)
-assert(frame('open'):find('当前 · 废墟'));local realSet=p.port.set;local calls=0;p.port.set=function(n)calls=calls+1;return realSet(n)end
-for _,n in ipairs({1,2,3,2,1,0,3})do key(KEY_0+n);assert(home.GetHouseStage()==n and p.open)end
-local prior=calls;key(KEY_3);assert(calls==prior and frame('three'):find('已是三层'));key(KEY_M);assert(p.open)
-key(KEY_ESCAPE);assert(not p.open and not pointer.blocked and pointer.active)
-print('PASS mouse launcher, J/0-3/Esc, 7 consecutive up/down changes, repeat is idempotent and M is consumed')
--- Exercise the production overlap check with an occupied voxel volume.
-local function up(fn,name,value)for i=1,100 do local k,old=debug.getupvalue(fn,i);if k==name then debug.setupvalue(fn,i,value);return i,old end end;error(name)end
-local part={first=3,last=3,on=true,mask=1,brush={s=.125,Range=function()return 0,0 end,grid={IsSolid=function()return true end}}}
-local ready,oldReady=up(realSet,'houseReady',true);local parts,oldParts=up(realSet,'houseParts',{part});home.GetHouseOccupants=function()return {x=home.x,y=home.base,z=home.z}end
-key(KEY_J);key(KEY_1);assert(home.GetHouseStage()==3 and frame('blocked'):find('请先离开'));debug.setupvalue(realSet,ready,oldReady);debug.setupvalue(realSet,parts,oldParts);home.GetHouseOccupants=nil
--- Close with the selecting finger still down, then deliver the stale release.
-touch('Begin',2,650,225);key(KEY_ESCAPE);touch('End',2,650,225);assert(not p.open and home.GetHouseStage()==3)
-touch('Begin',5,50,255);touch('End',5,50,255);assert(p.open)
-touch('Begin',7,805,224);touch('End',7,805,224);assert(home.GetHouseStage()==1)
-touch('Begin',7,805,224);touch('Move',7,850,260);touch('End',7,805,224);assert(home.GetHouseStage()==1)
-touch('Begin',8,850,162);touch('End',8,850,162);assert(not p.open)
-print('PASS refusal from occupied house, native touch selection/return, no delayed stage change after closing during press')
-key(KEY_J);M.region='ruins';tick();assert(not p.open);assert(not p:Down(1,50,252));M.region='home'
-for _,gate in ipairs({{W,'IsOpen'},{F,'IsOpen'},{S,'IsBlocked'},{wheel,'IsBlocked'}}) do
-    local obj,k=table.unpack(gate);local prior=obj[k];obj[k]=function()return true end;assert(not p:Down(1,50,255));obj[k]=prior
+-- Drive the settings layer through its actual mouse receiver / native touch routes.
+package.path='scripts/?.lua;tests/combat/?.lua;'..package.path
+require('weapon_mock')
+local noop=function() end
+local width,height=844,320
+local labels={}
+local root={AddChild=function(self,layer) self.layer=layer end,RemoveChild=noop}
+local events={}
+for _,key in ipairs({'W','A','S','D','SHIFT','SPACE','1','2','3','4','5','E','R','Q','F','ESCAPE','F10','TAB','C','B','G','L'}) do
+    _G['KEY_'..key]=key
 end
--- A contact started on the launcher has no authority once the fold-out menu covers it.
-assert(p:Down(11,50,252))
-Controls.menuOpen=true
-p:Up(11,50,252);assert(not p.open and frame('menu')=='')
-Controls.menuOpen=false
-env.Follower.ownsPresentation=function()return true end
-mouse('Down',50,252);mouse('Up',50,252);key(KEY_J)
-assert(not p.open and frame('conversation')=='')
-env.Follower.ownsPresentation=function()return false end
-M.ride.mode='ground';assert(not p:Down(1,50,252));M.ride.mode='free';key(KEY_J)
-env.Ruins_HandleInputFocus(nil,event{Focus=false});assert(not p.open and not pointer.active);key(KEY_J);stop();assert(not p.open and not M.housePanel and not Controls.housePanel)
-print('PASS region exit, riding, map, forge, settings, wheel, focus loss and scene teardown')
+MOUSEB_LEFT,MOUSEB_RIGHT,MOUSEB_MIDDLE=1,2,3
+local keys={}
+input={focus=true,numTouches=0,GetTouch=function()return {touchID=4}end,GetKeyDown=function(_,k)return keys[k] end,GetMouseButtonDown=function()return false end}
+GetPlatform=function()return 'Web' end
+Node=function()return {Remove=noop,CreateScriptObject=function()
+    return {SubscribeToEvent=function(_,name,fn) events[name]=fn end,UnsubscribeFromAllEvents=noop}
+end} end
+local ui={Panel={Extend=function()return setmetatable({},{__call=function(self,p)return setmetatable(p,{__index=self})end})end}}
+package.loaded['urhox-libs/UI']=ui
+package.loaded['ui.PixelDraw']=setmetatable({
+    Metrics=function()return width,height,{left=0,top=0,right=0,bottom=0}end,
+    PixelToHUD=function()return 1 end,Snap=function(v)return math.floor(v/2+.5)*2 end,
+    colors={},Text=function(_,label,x,y) labels[label]={x,y} end,
+},{__index=function()return noop end})
+local function has(label)
+    labels={};root.layer:Render(1);return labels[label]
+end
+local function event(t)return {GetInt=function(_,k)return t[k]end}end
+local function mouse(label)
+    local p=assert(has(label),label)
+    events.MouseButtonDown(nil,nil,event{Button=1,X=p[1],Y=p[2]})
+end
+local function touch(label,release)
+    local p=assert(has(label),label)
+    local data=event{TouchID=4,X=p[1],Y=p[2]}
+    RuinsTouch_Begin(nil,data)
+    if release~=false then RuinsTouch_End(nil,data) end
+    return data
+end
+local home=require('ruins.HomeIsland')
+local clock=setmetatable({hour=12,speed=.01,fast=false,captureElapsed=0,capture={},Apply=noop},{__index=require('ruins.DayNight')})
+local game={region='home',ride={mode='free'},dayNight=clock}
+local menu=require('ui.SettingsMenu')
+local controls=require('ui.TouchControls')
+local settings=require('ruins.GameSettings')
+settings.Load()
+controls.Attach(root,function()return {}end)
+local blocked={}
+menu.Attach(root,function(on) blocked[#blocked+1]=on end,nil,game)
+assert(menu.Open() and not package.loaded['debug.DebugPanel'])
+menu.Key(KEY_4,false);assert(not package.loaded['debug.DebugPanel'])
+local virtual=require('ui.TouchInput')
+virtual.Toggle();assert(virtual.IsSimulated())
+mouse('开发调试')
+assert(package.loaded['debug.DebugPanel'] and not package.loaded['debug.EnemyArena'] and not package.loaded['debug.SceneCommands'])
+for _,step in ipairs({{'一层',1},{'两层',2},{'三层',3},{'一层',1},{'废墟',0},{'三层',3}}) do
+    mouse(step[1]);assert(home.GetHouseStage()==step[2])
+end
+local function up(fn,name,value)
+    for i=1,100 do
+        local key,old=debug.getupvalue(fn,i)
+        if key==name then debug.setupvalue(fn,i,value);return old end
+    end
+    error(name)
+end
+local volume={}
+local part={first=3,last=3,on=true,mask=1,brush={s=.125,Range=function()return 0,0 end,grid={IsSolid=function()return true end}}}
+up(home.SetHouseStage,'houseReady',true);up(home.SetHouseStage,'houseParts',{part})
+up(home.IsHouseVolume,'houseVolumes',{[volume]=true})
+local occupant={x=home.x,y=home.base,z=home.z}
+home.GetHouseOccupants=function()return occupant end
+mouse('一层');assert(home.GetHouseStage()==3 and has('请先离开即将变化的墙、楼板或屋顶'))
+home.GetHouseOccupants=function()return nil,{{base=occupant,radius=1,height=2}} end
+mouse('废墟');assert(home.GetHouseStage()==3)
+up(home.SetHouseStage,'houseParts',{})
+game.region='ruins';mouse('废墟');assert(home.GetHouseStage()==3)
+mouse('家园');mouse('废墟');assert(home.GetHouseStage()==3)
+game.region='home';mouse('家园');mouse('废墟');assert(home.GetHouseStage()==0)
+print('PASS four home stages, player / dragon overlap refusal, stale and disabled actions')
+
+local function preloadArena()
+    local active=false
+    return {
+        Enter=function(g)assert(g==game);active=true end,Leave=function()active=false end,
+        IsActive=function()return active end,Spawn=function(m)assert(active);game.spawn=m end,
+        Clear=function()assert(active);game.spawn=nil end,
+    }
+end
+package.preload['debug.EnemyArena']=preloadArena
+package.preload['debug.SceneCommands']=function()
+    return {Actions=function(g)
+        assert(g==game)
+        local rows={}
+        for i=1,13 do rows[i]={label='指令 '..i,enabled=i~=1,run=function()game.command=i end} end
+        return rows
+    end}
+end
+mouse('怪物');assert(package.loaded['debug.EnemyArena'] and not package.loaded['debug.SceneCommands'])
+mouse('木灵');assert(not game.spawn);mouse('进入试怪场');mouse('木灵');assert(game.spawn=='WoodSpirit')
+mouse('下一页');mouse('石甲兽');assert(game.spawn=='StoneBeast');mouse('清除怪物');assert(not game.spawn)
+mouse('上一页');mouse('离开试怪场');assert(not package.loaded['debug.EnemyArena'].IsActive())
+mouse('场景');assert(package.loaded['debug.SceneCommands']);mouse('指令 1');assert(not game.command)
+mouse('下一页');mouse('指令 7');assert(game.command==7)
+touch('时钟');touch('18:00');assert(clock.hour==18);touch('快进 ×30');clock:Update(1)
+assert(math.abs(clock.hour-18.3)<1e-9 and has(clock:ClockText()))
+touch('家园');assert(not clock.fast)
+touch('时钟');touch('06:00');touch('快进 ×30')
+input.numTouches=1
+local closing=touch('返回游戏',false)
+assert(not menu.IsOpen() and menu.IsBlocked() and not clock.fast)
+events.Update();assert(menu.IsBlocked() and #blocked==1)
+RuinsTouch_End(nil,closing);input.numTouches=0;keys.W=true;events.Update();assert(menu.IsBlocked())
+keys.W=false;events.Update();assert(not menu.IsBlocked() and blocked[2]==false)
+clock:Update(1);assert(math.abs(clock.hour-6.01)<1e-9)
+print('PASS lazy arena / scene contracts, disabled actions, pagination, touch clock at normal / 30x, release on close')
+menu.Stop();controls.Stop()
+
+-- Reboot the production menu with the master switch off and a previous developer save.
+package.loaded['ruins.Development']={enabled=false}
+for _,mod in ipairs({'ui.SettingsMenu','ruins.GameSettings','debug.DebugPanel','debug.SceneCommands','debug.EnemyArena'}) do package.loaded[mod]=nil end
+File=function()return {IsOpen=function()return true end,ReadString=function()return '{}' end,Close=noop} end
+cjson={decode=function()return {version=1,values={perfHud=true,debugLog=true}} end}
+settings=require('ruins.GameSettings');settings.Load()
+assert(not settings.Get('perfHud') and not require('ruins.DebugLog').enabled)
+menu=require('ui.SettingsMenu');menu.Attach(root,nil,nil,game);menu.Open()
+assert(has('旅途设置') and not has('开发调试'));menu.Key(KEY_4,false)
+assert(not package.loaded['debug.DebugPanel'] and not package.loaded['debug.EnemyArena'] and not package.loaded['debug.SceneCommands'])
+local caster=require('ruins.TimeSpells').NewCaster({rewindHouse=home.RewindHouse,handPos=noop,fx={Beam=noop,Burst=noop}})
+local aim={hit=true,house=true,volume=volume}
+assert(not home.IsHouseVolume({}) and home.IsHouseVolume(volume))
+assert(not home.RewindHouse({}))
+for stage=1,3 do
+    assert(caster:Cast('rewind',aim) and home.GetHouseStage()==stage)
+    assert(not caster:Cast('rewind',aim));caster:Update(1)
+end
+assert(not caster:Cast('rewind',aim) and home.GetHouseStage()==3)
+menu.Stop()
+print('PASS disabled build hides debug entry and saved diagnostics, ordinary rewind restores exactly one storey per accepted cast')
+-- Maker preview registers its inspector during UI.Init. Both first roots must release it.
+local currentRoot,inspecting
+setmetatable(ui.Panel,{__call=function(_,props)return props end})
+ui.Scale={DEFAULT=1};ui.GetRoot=function()return currentRoot end
+ui.SetRoot=function(widget)currentRoot=widget end
+ui.Init=function()inspecting=true end
+ui.Shutdown=function()currentRoot=nil end
+ui.Inspector={Shutdown=function()assert(inspecting);inspecting=false end}
+GetTime=function()return {GetElapsedTime=function()return 1 end}end
+local loading=require('ruins.BuildLoading')
+loading.Start();assert(not inspecting);loading.Stop()
+local hud=require('ruins.RuinsHUD');hud.Build({});assert(not inspecting and currentRoot==hud.root)
+loading.Start('home');loading.Stop();assert(currentRoot==hud.root and not inspecting)
+print('PASS loading / HUD release the automatic Inspector; island travel restores original UI root')
 
 local visibility=require('ui.HudVisibility')
 local companionHUD,forgeGetter,forgeCached=false,false,false

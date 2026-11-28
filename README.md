@@ -60,7 +60,7 @@ UrhoXRuntime ruins_main.lua -tapcode_dir=<项目根>
 | `Tab` / `1`、`2`、`3` | 点按循环或长按打开轮盘，数字键直选剑、弓、法器 |
 | `Z` | 远景相机 |
 | `G`（徒步） | 脱战后在安全地面打开锻造库 |
-| `T`（按住） | 时间快进（昼夜循环） |
+| 旅途设置 → 开发调试 → 时钟 | 跳到指定时刻或快进 ×30，离开时钟页恢复正常流速 |
 | `H` | 隐藏操作说明 |
 | `F10` | 游戏设置 |
 
@@ -149,7 +149,7 @@ tests/                     自动检查脚本
 - **动画**：三层互不覆盖 —— 全局移动（root）/ 身体姿态（body）/ 关节 FK（各状态姿态表按权重交叉淡化）→ 四肢 IK → 翼膜更新。状态：`IDLE WALK TURN SPREAD_WINGS TAKEOFF FLY GLIDE LAND ROAR`。
 - **人物**：离线体素雕刻（Python / NumPy）导出顶点色网格 → `NomiVoxelData.lua` → `BlockCharacter` 每骨骼 `CustomGeometry` → 顶点色 PBR SurfaceShader。只保留修长版。
 - **时间法术**：时之物件保存原始体素快照。碎时用加权 Voronoi 分块再拆成连通块，每块是一个动态 `VoxelVolume`；碎裂后每 1/20s 记录碎块位姿（最多 12s）。冻结把碎块换成静态体并切到冰材质；回溯按录下的轨迹倒放（没有轨迹的开局散落碎块走弧线依次飞回），最后合成回完整体。只有标了「时之印记」的物件能回溯，`TimeVoxel.shader` 用金色纹路 + 蓝色脉冲标出它们。
-- **场景画面**：地面不再是体素色块。高度图 Terrain（0.5m 顶点）+ `RuinsGround.shader` 在世界空间程序化混色，崖面岩层倾斜并带噪声扭曲；草地用 GPU 草叶 `GrassField`（随风摆、诺米和龙走过会压倒），野花另一层。建筑统一 0.25m 体素，石块按错缝砌块取色，`RuinsVoxel.shader` 叠加跨体素连续的风化明暗。光照：4 级 CSM 太阳阴影 + 天空实时捕获的环境光 + 体积雾；昼夜循环（按住 T 快进）。
+- **场景画面**：地面不再是体素色块。高度图 Terrain（0.5m 顶点）+ `RuinsGround.shader` 在世界空间程序化混色，崖面岩层倾斜并带噪声扭曲；草地用 GPU 草叶 `GrassField`（随风摆、诺米和龙走过会压倒），野花另一层。建筑统一 0.25m 体素，石块按错缝砌块取色，`RuinsVoxel.shader` 叠加跨体素连续的风化明暗。光照：4 级 CSM 太阳阴影 + 天空实时捕获的环境光 + 体积雾；昼夜自然循环。
 - **扩展点**：新法术往 `TimeSpells.SPELLS` 加条目；物件行为用 `TimeObject` 的字段与钩子（`canShatter` / `canRewind` / `fixedSeeds` / `shatterAim` / 事件监听）。
 - 未实现：战斗、真实空气动力学（飞行是重力 + 升力指令 + 振翅相位波动的简化模型）。
 

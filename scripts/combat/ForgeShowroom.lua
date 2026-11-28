@@ -1,4 +1,4 @@
-local development=require('ruins.Development').trainingGround == true
+local development=require('ruins.Development').enabled == true
 -- Sky showroom in the EXISTING scene; never creates a Scene, RTT or voxel world.
 -- Binding evidence: .emmylua/Drawable.d.lua exposes viewMask/lightMask/zoneMask;
 -- Light and Zone inherit Drawable. Camera.d.lua exposes viewMask/projectionOffset.

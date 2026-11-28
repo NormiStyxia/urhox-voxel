@@ -7,6 +7,7 @@ local detected, override = false, nil
 local padHeld=false
 
 function M.IsEnabled() return M.enabled end
+function M.IsSimulated() return override==true and not detected end
 function M.Clear()
     held, pressed = {}, {}
     padHeld=false
@@ -86,7 +87,6 @@ local function Actions(key)
     if key == KEY_B then return 'breathSpecial' end
     if key == KEY_Z then return 'farview' end
     if key == KEY_Q then return 'skill' end
-    if key == KEY_T then return 'fastTime' end
 end
 function M.KeyDown(key)
     local a, b = Actions(key)

@@ -10,6 +10,7 @@ from lupa.lua54 import LuaRuntime
 ROOT = Path(__file__).resolve().parents[2]
 DEFERRED = {
     'ruins.TreeIsland', 'ruins.TreeMeadow', 'ui.ForgeLayout', 'ui.ForgePreview',
+    'debug.DebugPanel', 'debug.EnemyArena', 'debug.SceneCommands',
     'ui.BagPanel', 'combat.ForgeShowroomScene', 'game.NomiVoxelDataElbow', 'game.NomiYSMData',
 }
 

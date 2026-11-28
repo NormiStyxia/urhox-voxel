@@ -113,6 +113,7 @@ local outerRampParts,stairRamps={},{}
 local houseStage=0
 local houseParts
 local houseReady=false
+local houseVolumes={}
 local rewindFX
 local function inStage(p,n) return n>=p.first and n<=p.last end
 local function setHouseVisual(p,on)
@@ -144,6 +145,14 @@ local function occupiesPart(p,pos,r,height)
     return false
 end
 function H.GetHouseStage() return houseStage end
+function H.IsHouseVolume(volume)
+    return houseReady and houseVolumes[volume]==true
+end
+function H.RewindHouse(volume)
+    if not H.IsHouseVolume(volume) then return false end
+    if houseStage>=3 then return false,'房屋已完全复原' end
+    return H.SetHouseStage(houseStage+1)
+end
 function H.SetHouseStage(stage)
     if type(stage)~='number' or stage%1~=0 or stage<0 or stage>3 then return false,'无效房屋阶段' end
     if stage==houseStage then return true end
@@ -273,7 +282,7 @@ end
 function H.Stop()
     if landingPerch then landingPerch:Stop(); landingPerch=nil end
     if rewindFX then rewindFX:Stop();rewindFX=nil end
-    houseParts,houseReady=nil,false
+    houseParts,houseReady,houseVolumes=nil,false,{}
     outerRampParts,stairRamps={},{}
     H.ReleaseReflection()
     H.poolBounds=nil
@@ -1258,7 +1267,9 @@ local function house(world,scene)
     arch(old,columns,-18.75,9,2.05,3.25,3.1)
     for _,p in ipairs({{-22.75,4.5,5.25},{2.5,11.5,6},{.75,17,4.5}}) do column(old,columns,p[1],p[2],0,p[3]) end
     trimGround(old)
-    old:Finish({masonry='ashlar'})
+    local ruin=old:Finish({masonry='ashlar'})
+    houseVolumes={}
+    if ruin then houseVolumes[ruin]=true end
     local b=forge(world,old)
     houseParts={}
     houseReady=false
@@ -1310,6 +1321,9 @@ local function house(world,scene)
     end}
     trimColumns(world,old,columns,structure)
     if scene then houseGlass(scene,world) end
+    for _,part in ipairs(houseParts) do
+        if part.volume then houseVolumes[part.volume]=true end
+    end
     houseReady=true
     H.RefreshWindowLights(houseStage)
 end

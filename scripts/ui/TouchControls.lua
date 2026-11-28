@@ -1,4 +1,4 @@
-local development=require('ruins.Development').trainingGround == true
+local development=require('ruins.Development').enabled == true
 -- Raw Touch events own fingers; UI.Panel owns rendering/lifetime. HUD never
 -- participates in hit testing and mouse emulation is deliberately ignored.
 local UI = require('urhox-libs/UI')
@@ -79,7 +79,6 @@ local ESC_MENU_ITEMS = {
     {id='map',icon='map_s',title='世界地图',desc='全岛卷轴与标记'},
     {id='forge',icon='forge_s',title='武器整备',desc='锻造·时印·换装'},
     {id='bag',icon='sheath_s',title='随身行囊',desc='材料道具背包'},
-    {id='clock',icon='clock_s',title='时之表盘',desc='昼夜与流速'},
     {id='farview',icon='farview_s',title='远景广角',desc='风景广角机位'},
     {id='settings',icon='menu_s',title='系统设置',desc='画质·灵敏度·布局'},
 }
@@ -92,7 +91,6 @@ end
 local function Clamp(v,a,b) return math.max(a,math.min(b,v)) end
 local function Cancel()
     if M.longnuPanel then M.longnuPanel.contact=nil end
-    if M.housePanel then M.housePanel.contact=nil end
     if WorldMap.IsOpen() then WorldMap.CancelPointers() end
     owners,buttons={},{}
     joy,lookID=nil,nil
@@ -214,9 +212,6 @@ function M.BeginTouch(id,x,y)
             owners[id]={kind='longnu',x=x,y=y};return
         end
         if Visibility.CompanionOwnsHUD() then return end
-        if M.housePanel and (M.housePanel.open or not state.blocked) and M.housePanel:Down(id,x,y) then
-            owners[id]={kind='house',x=x,y=y};return
-        end
     end
     if state.blocked then return end
     idle=0
@@ -240,9 +235,6 @@ function M.BeginTouch(id,x,y)
             Input.Set('forge',true)
         elseif hitCard=='bag' then
             SettingsMenu.Open('bag')
-        elseif hitCard=='clock' then
-            buttons.fastTime=id;owners[id]={kind='button',name='fastTime'}
-            Input.Set('fastTime',true)
         elseif hitCard=='farview' then
             Input.Set('farview',true)
         elseif hitCard=='settings' then
@@ -288,11 +280,6 @@ function M.MoveTouch(id,x,y)
         if M.longnuPanel then M.longnuPanel:Move(id,x,y) end
         return
     end
-    if o.kind=='house' then
-        o.x,o.y=x,y
-        if M.housePanel then M.housePanel:Move(id,x,y) end
-        return
-    end
     idle=0
     if o.kind=='map' then
         if WorldMap.IsOpen() then WorldMap.Move(id,x,y) end
@@ -320,8 +307,6 @@ function M.EndTouch(id,x,y)
     if not o then return end
     if o.kind=='longnu' then
         if M.longnuPanel then M.longnuPanel:Up(id,x or o.x,y or o.y) end
-    elseif o.kind=='house' then
-        if M.housePanel then M.housePanel:Up(id,x or o.x,y or o.y) end
     elseif o.kind=='gather' then
         local target=x and y and M.onGatherHit and M.onGatherHit(x,y)
         if target and target.id==o.target and M.onGather then M.onGather(target) end

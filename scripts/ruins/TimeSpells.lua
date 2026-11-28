@@ -150,6 +150,7 @@ M.SPELLS = {
         color = M.GOLD, icon = "⏪",
         desc = "Q：让时之物件沿时间倒流，重组为原样",
         cast = function(ctx, aim)
+            if aim.house and ctx.rewindHouse then return ctx.rewindHouse(aim.volume) end
             -- 回溯与准星保持同一个目标，不从前景碎石换射线去寻找后方物件。
             local obj = aim.hit and aim.object or nil
             if obj == nil then

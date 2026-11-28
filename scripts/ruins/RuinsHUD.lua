@@ -1,7 +1,6 @@
 -- 关卡内 HUD：UI.Panel 子类持有渲染事件与生命周期，整棵显示树 pointerEvents="none"。
 -- 本模块保存 HUD 状态（任务/提示/横幅/冷却…）并提供对外 API；绘制在 ui.LevelHUD（矢量玻璃风），
 -- 战斗专属层（敌人血条、首领条、伤害数字）在 ui.CombatHUD。
-local development=require('ruins.Development').trainingGround == true
 local UI=require('urhox-libs/UI')
 local Draw=require('ui.PixelDraw')
 local Touch=require('ui.TouchInput')
@@ -33,7 +32,7 @@ local function MobileText(text)
         :gsub('按 E','点【冻结】'):gsub('按 F 骑乘，Space 起飞','点【上龙】骑乘，再点【起飞】')
         :gsub('%[R 回溯%]','【回溯】'):gsub('按 R','点【回溯】')
         :gsub('%[左键 碎时%]','【碎时】'):gsub('左键碎时','【碎时】')
-        :gsub('U 摆家具　 J 家园房屋　 G 锻造　 M 地图','点右上【菜单】摆家具与家园房屋 · 地图')
+        :gsub('U 摆家具　 G 锻造　 M 地图','点右上【菜单】打开地图')
         :gsub('走到水车旁乘吊篮，前往水榭、客房与茶楼　 M 地图','走到水车旁点吊篮，前往水榭、客房与茶楼')
     mobileLast,mobileResult=text,t
     return t
@@ -65,7 +64,6 @@ local function HelpMode()
         or (site=='家园小岛' and 'home' or site=='苍翠神木' and 'tree' or 'explore'))
 end
 local function RenderHUD(self,vg)
-    if M.house and M.house.open then return end
     local touch=Touch.IsEnabled()
     local wheel=package.loaded['ui.WeaponWheel']
     S.touch=touch
@@ -102,111 +100,10 @@ function Layer:Render(vg)
     CombatState.Isolated('HUD.Render',CombatState.PerfCall,'hudRebuild',RenderHUD,self,vg)
     Draw.Unwind(vg,depth)
 end
--- The panel shares the HUD coordinate system with raw mouse and touch events.
-local HouseLayer=UI.Panel:Extend('HomeHouseControls')
-local stages={[0]='废墟','一层','两层','三层'}
-local panelInk={37,55,56};local panelPaper={236,226,197};local brass={181,148,88}
-local function houseLayout()
-    local w,h,s=Draw.Metrics()
-    local safeW,safeH=w-s.left-s.right,h-s.top-s.bottom
-    local width,height=math.min(264,safeW-20),math.min(222,safeH-12)
-    return s.left+16,Draw.Snap(s.top+safeH*.47),Draw.Snap(w-s.right-width-10),
-        Draw.Snap(s.top+(safeH-height)*.5),width,height
-end
-local function inBox(x,y,l,t,w,h) return x>=l and x<l+w and y>=t and y<t+h end
-local function houseTarget(self,x,y)
-    local lx,ly,l,t,w,h=houseLayout()
-    if not self.open then
-        if inBox(x,y,lx,ly,108,42) then return 'open' end
-        return
-    end
-    if inBox(x,y,l+w-66,t+4,62,40) then return 'close' end
-    local bw=math.floor((w-32)/2);local bh=math.floor((h-99)/2)
-    for n=0,3 do
-        if inBox(x,y,l+12+n%2*(bw+8),t+61+n//2*(bh+6),bw,bh) then return n end
-    end
-end
-function HouseLayer:Close()
-    self.contact=nil
-    if self.open then self.open=false;self.port.changed(false) end
-end
-function HouseLayer:Activate(action)
-    if action=='close' then self:Close();return end
-    if not self.port.available() then self:Close();return end
-    if action=='open' then self.open=true;self.message=nil;self.port.changed(true);return end
-    if stages[action]==nil then return end
-    if self.port.get()==action then self.message='已是'..stages[action];return end
-    local ok,why=self.port.set(action)
-    if ok then
-        self.message='已切换至'..stages[self.port.get()]
-    else
-        -- The HUD font subset contains 将要. Use it for the occupancy response.
-        self.message=type(why)=='string' and why~='' and why:gsub('即将','将要') or '暂不可切换，请稍后再试'
-    end
-end
-function HouseLayer:Key(key,repeatKey)
-    if not self.open and (key~=KEY_J or not self.port.available()) then return false end
-    if repeatKey then return true end
-    if key==KEY_J then self:Activate(self.open and 'close' or 'open')
-    elseif key==KEY_ESCAPE then self:Close()
-    elseif key>=KEY_0 and key<=KEY_3 then self:Activate(key-KEY_0) end
-    return true
-end
-function HouseLayer:Down(id,x,y)
-    if not self.open and not self.port.available() then return false end
-    local action=houseTarget(self,x,y)
-    if not action and not self.open then return false end
-    if not self.contact then self.contact={id=id,x=x,y=y,action=action} end
-    return true
-end
-function HouseLayer:Move(id,x,y)
-    local p=self.contact
-    if p and p.id==id and (x-p.x)^2+(y-p.y)^2>36 then p.action=nil end
-end
-function HouseLayer:Up(id,x,y)
-    local p=self.contact
-    if not p or p.id~=id then return self.open end
-    self.contact=nil
-    if p.action~=nil and (x-p.x)^2+(y-p.y)^2<=36 and p.action==houseTarget(self,x,y) then self:Activate(p.action) end
-    return true
-end
-function HouseLayer:Render(vg)
-    if not self.port.available() then return end
-    local lx,ly,l,t,w,h=houseLayout()
-    Draw.Begin(vg,true)
-    if not self.open then
-        Draw.Rect(vg,lx,ly,108,42,panelInk,.94);Draw.Rect(vg,lx,ly,3,42,brass)
-        Draw.Text(vg,Touch.IsEnabled() and '家园房屋' or '家园房屋  J',lx+54,ly+21,12,C.paper,NVG_ALIGN_CENTER)
-    else
-        local current=self.port.get()
-        Draw.Rect(vg,l+3,t+4,w,h,C.deep,.55);Draw.Rect(vg,l,t,w,h,brass)
-        Draw.Rect(vg,l+2,t+2,w-4,h-4,panelPaper);Draw.Rect(vg,l+2,t+2,w-4,39,panelInk)
-        Draw.Text(vg,'家园房屋',l+14,t+21,24,C.paper);Draw.Text(vg,'返回 ×',l+w-12,t+21,12,C.paper,NVG_ALIGN_RIGHT)
-        Draw.Text(vg,'当前 · '..(stages[current] or '等待中'),l+14,t+50,12,C.brown)
-        local bw=math.floor((w-32)/2);local bh=math.floor((h-99)/2)
-        for n=0,3 do
-            local x,y=l+12+n%2*(bw+8),t+61+n//2*(bh+6)
-            Draw.Rect(vg,x,y,bw,bh,n==current and panelInk or brass)
-            Draw.Rect(vg,x+1,y+1,bw-2,bh-2,n==current and panelInk or panelPaper)
-            Draw.Text(vg,stages[n],x+bw*.5,y+bh*.5,24,n==current and C.paper or C.brown,NVG_ALIGN_CENTER)
-            if not Touch.IsEnabled() then Draw.Text(vg,tostring(n),x+6,y+9,12,n==current and C.gold or C.brown) end
-        end
-        Draw.Text(vg,self.message or (Touch.IsEnabled() and '点选房屋状态' or '按 0-3 切换 · Esc 返回'),l+14,t+h-15,12,C.brown)
-    end
-    Draw.Finish(vg)
-end
-function M.AttachHouse(port)
-    local panel=HouseLayer{position='absolute',left=0,top=0,width='100%',height='100%',pointerEvents='none'}
-    panel.port=port;M.root:AddChild(panel);M.house=panel;return panel
-end
-
 function M.Build(spells)
     if not ready then UI.Init({theme='default-dark',scale=UI.Scale.DEFAULT,
         fonts={{family='sans',weights={normal='Fonts/ArkPixel-12px-zh_hans.ttf',bold='Fonts/ArkPixel-12px-zh_hans.ttf'}}}})
-        if UI.Inspector then
-            if development then UI.Inspector.Init(UI,{hotkey=KEY_F4})
-            else UI.Inspector.Shutdown() end
-        end
+        if UI.Inspector then UI.Inspector.Shutdown() end
         ready=true
     end
     cd={}
@@ -225,17 +122,11 @@ function M.HelpLines(mode)
     if M.helpLines then return M.helpLines[mode] or M.helpLines.explore end
     M.helpLines={
     combat= {'WASD 移动 · Space 跳跃','左键五连/蓄力','剑 Q 重击 · 弓右键强射 · Shift 冲刺','Tab 切武器 / 长按轮盘 · 1/2/3 直选','E 冻结 · R 回溯 · Q 武技','G 锻造（脱战后）· H 隐藏说明'},
-    home= {'WASD 移动 · Space 跳跃','U 摆放家具 · R 旋转 · ← → 选家具','J 家园房屋 · G 锻造 · M 地图','Esc 释放鼠标 · H 隐藏说明'},
+    home= {'WASD 移动 · Space 跳跃','U 摆放家具 · R 旋转 · ← → 选家具','瞄准房屋施放回溯 · 逐层修复','G 锻造 · M 地图','Esc 释放鼠标 · H 隐藏说明'},
     tree= {'WASD 移动 · Space 跳跃','走到水车旁按 F 乘吊篮','吊篮可前往水榭 / 客房 / 茶楼','M 地图 · Esc 释放鼠标 · H 隐藏说明'},
     mounted= {'WASD 移动 · 左键/1 持续吐息','Space 起飞/上升 · C 下降','Shift 冲刺 · G 滑翔 · L 降落','B 大招 · F 下龙（着陆后）','Z 远景 · Esc 释放鼠标','H 隐藏说明'},
-    explore= {'WASD 移动 · Space 跳跃','按住 Shift 冲刺（耗体力）','左键蓄力碎时 · E 冻结 · R 回溯','Tab 切换 / 长按轮盘 · Q 武技 · G 锻造 · B 背包 · F 上龙','Z 远景 · 按住 T 快进时间','Esc 释放鼠标 · H 隐藏说明'}
+    explore= {'WASD 移动 · Space 跳跃','按住 Shift 冲刺（耗体力）','左键蓄力碎时 · E 冻结 · R 回溯','Tab 切换 / 长按轮盘 · Q 武技 · G 锻造 · B 背包 · F 上龙','Z 远景','Esc 释放鼠标 · H 隐藏说明'}
     }
-    if development then
-        for _,lines in ipairs({M.helpLines.combat,M.helpLines.explore}) do
-            lines[#lines+1]='F7 动画预览 · F4 UI检查 · Shift+F9 触屏开关'
-        end
-        table.insert(M.helpLines.combat,'F5 伤害数字 · F6 辅助瞄准')
-    end
     return M.helpLines[mode] or M.helpLines.explore
 end
 function M.SetClock(t) clockText=t or '' end
@@ -261,7 +152,6 @@ function M.SetWeaponSkillCooldown(left,total,dt)
 end
 function M.IsPointerOverUI() return UI.IsPointerOverUI() end
 function M.Stop()
-    M.house=nil
     site,title,sub='时之遗迹','',''
     displayMessage,message='',''
     Draw.Release(); Kit.Release(); UI.Shutdown(); ready=false
