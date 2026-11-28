@@ -4,7 +4,7 @@ local A=require('combat.CombatAnim')
 local State=require('combat.CombatState')
 local Camera=require('combat.CombatCamera')
 local Hit=require('combat.Hit')
-local function enemy(x,z) return C.NewTrainingDummy(Vector3(x,0,z)) end
+local function enemy(x,z) return S.NewTrainingDummy(Vector3(x,0,z)) end
 local a,b,behind,far,dead,off=enemy(0,2.5),enemy(1,1),enemy(0,-1),enemy(0,3.61),enemy(0,1),enemy(0,1)
 dead.dead=true;off.active=false
 local direction,target=C.SelectMeleeTarget(Vector3.ZERO,Vector3.FORWARD,{b,a,behind,far,dead,off})
@@ -115,7 +115,7 @@ print('PASS static Time receiver preserved in isolation clock')
 local f=assert(io.open('scripts/ruins/RuinsScene.lua'));local scene=f:read('*a');f:close()
 local code=assert(scene:match('(local function UpdateCombatCamera.-)\nend'))..'\nend\nreturn UpdateCombatCamera'
 local camera={fov=55};local cm={clip='bow_hold',charge=.01,ShakeOffset=function()return Vector3.ZERO end,FovOffset=function()return 0 end}
-local env=setmetatable({combatCamera_=Camera.New(),combatMoves_=cm,CombatState=State,M={ride={mode='free'}},
+local env=setmetatable({OnFoot=function()return true end,Down=function()return false end,caster_={},foot_={weight=1},combatCamera_=Camera.New(),combatMoves_=cm,CombatState=State,M={ride={mode='free'}},
  animPreview_={index=0},nomi_={ApplyCombatOffset=function()end,Camera=function()return camera end}},{__index=_G})
 local update=assert(load(code,'actual Scene zoom composition','t',env))()
 State.SetSetting('cameraFov',true)

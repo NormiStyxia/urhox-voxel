@@ -45,7 +45,7 @@ assert((hits[1].pos-shapes[2].center):Length()>.19,'contact is on near surface')
 -- may succeed. Integrate W4 root motion, instead of a fabricated always-hit rig.
 local function Run(fps,wall)
     local position=Vector3.ZERO
-    local dummy=C.NewTrainingDummy(Vector3(0,0,1.35))
+    local dummy=S.NewTrainingDummy(Vector3(0,0,1.35))
     local damage,events={},{}
     local rig={SetActive=function()end,SetPose=function()end,
         GetStats=function()return {attack=10,speed=1,reach=1,poise=6}end,
@@ -88,9 +88,9 @@ Run(60,false);Run(30,false);Run(10,false);Run(60,true)
 -- struck), a target the path passes beside is struck on the way, each once.
 for _,fps in ipairs({60,20}) do
     local position=Vector3.ZERO
-    local far=C.NewTrainingDummy(Vector3(0,0,4.5));far.id='far'
-    local side=C.NewTrainingDummy(Vector3(1.3,0,2.0));side.id='side'
-    local behind=C.NewTrainingDummy(Vector3(0,0,-1.5));behind.id='behind'
+    local far=S.NewTrainingDummy(Vector3(0,0,4.5));far.id='far'
+    local side=S.NewTrainingDummy(Vector3(1.3,0,2.0));side.id='side'
+    local behind=S.NewTrainingDummy(Vector3(0,0,-1.5));behind.id='behind'
     local hits={}
     local rig={SetActive=function()end,SetPose=function()end,GetStats=function()return {attack=10,speed=1,reach=1,poise=6}end}
     State.Configure{rig=rig};State.Enter();State.FinishTransition();State.Activity(true)

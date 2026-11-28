@@ -96,3 +96,18 @@ do
     State.Stop()
 end
 print('PASS live enemy aggro: engage with catalyst, persist across loadout, exit on last death/leash/deactivation')
+
+-- A disposable arena session must not replace the explorer's closures or settings.
+local explorer=require('combat.CombatState')
+explorer.Configure({explicitSelection=true})
+local session=explorer.NewSession()
+session.Configure({explicitSelection=true})
+session.Enter('arena')
+session.FinishTransition()
+assert(session.SetWeapon('bow'))
+session.SetSetting('aimAssist',false)
+assert(session.InCombat() and session.GetWeapon()=='bow')
+assert(not explorer.InCombat() and explorer.GetWeapon()=='sword' and explorer.GetSetting('aimAssist'))
+session.Stop()
+assert(not explorer.InCombat() and explorer.GetWeapon()=='sword')
+print('PASS disposable combat session leaves exploration untouched')

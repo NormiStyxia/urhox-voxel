@@ -1,4 +1,5 @@
 -- Weapon presentation and live enemy engagement are independent.
+local function NewSession()
 local M = { EXPLORE='EXPLORE', IDLE='COMBAT_IDLE', ACTIVE='COMBAT_ACTIVE' }
 local DebugLog=require('ruins.DebugLog')
 local state, weapon = M.EXPLORE, 'sword'
@@ -256,3 +257,8 @@ end
 function M.Stop() M.Exit('stop'); options = {} end
 
 return M
+end
+
+local default = NewSession()
+default.NewSession = NewSession
+return default

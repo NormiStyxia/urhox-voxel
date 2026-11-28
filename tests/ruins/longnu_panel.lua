@@ -52,7 +52,7 @@ local f=assert(io.open('scripts/ruins/RuinsScene.lua'))
 local src=f:read('*a');f:close()
 local function run(code) return assert(load(assert(code),'scene routes','t',env))() end
 run(src:match('(function Follower.open%(%) .- end)\n'))
-run(src:match('(function Follower.available.-)local trainingPorts'))
+run(src:match('(function Follower.available.-)local bowPrediction'))
 for _,name in ipairs({'KeyDown','MouseDown','MouseUp','MouseMove','InputFocus'}) do run(src:match('(function Ruins_Handle'..name..'.-\nend)')) end
 local damage=run('return '..src:match('DamagePlayer=(function%(info%).-\n        end),'))
 local aggro=run('return '..src:match('OnEnemyAggro=(function%(id%).-\n        end),'))

@@ -56,9 +56,10 @@ N.__index = N
 
 ---@param scene Scene
 ---@param world VoxelPhysicsWorld
-function M.New(scene, world, spawn, spawnYaw)
+function M.New(scene, world, spawn, spawnYaw, terrain)
     local self = setmetatable({}, N)
     self.scene, self.world = scene, world
+    self.terrain = terrain
     self.node = scene:CreateChild("Nomi")
     self.node.worldPosition = spawn
     self.nomi = USE_YSM_TRIAL and BlockCharacter.Create(self.node, (require("game.NomiYSMData")))
@@ -263,6 +264,7 @@ function N:WedgeBlocked()
 end
 
 function N:Move(dt, f, r, run, jump, aiming, combat)
+    local ground = self.terrain or Terrain
     local requestedScale=combat and combat.playerTimeScale or 1
     if requestedScale~=(self.playerTimeScale or 1) then self:SetPlayerTimeScale(requestedScale,dt) end
     if self:UpdateSafety(dt) then self:ResetJump(); return end
@@ -314,7 +316,7 @@ function N:Move(dt, f, r, run, jump, aiming, combat)
         local steps=combat.motionChecked and 0 or math.ceil(length/.12)
         for i=1,steps do
             local q=p+motion*(i/steps)
-            if not Terrain.HasGround(q.x,q.z,.4) then fraction=(i-1)/steps; break end
+            if not ground.HasGround(q.x,q.z,.4) then fraction=(i-1)/steps; break end
         end
         cc.desiredVelocity=self.vel+motion*(fraction/math.max(dt,.001))
     end
@@ -468,11 +470,12 @@ end
 -- 仅 Scene 的徒步路径调用；骑乘/上下龙过渡不作坠落判定。
 ---@return boolean recovered
 function N:UpdateSafety(dt)
+    local ground = self.terrain or Terrain
     if self.voidReturning then return true end -- transition owns movement until reveal finishes
     local p=self.node.worldPosition
-    local inVoid=not Terrain.HasGround(p.x,p.z)
-    local stranded=inVoid and self.cc.onGround and p.y<Terrain.RING_Y-2
-    local forced=stranded or p.y<Terrain.ISLAND.hardFallY or (p.y<Terrain.ISLAND.fallY and inVoid)
+    local inVoid=not ground.HasGround(p.x,p.z)
+    local stranded=inVoid and self.cc.onGround and p.y<ground.RING_Y-2
+    local forced=stranded or p.y<ground.ISLAND.hardFallY or (p.y<ground.ISLAND.fallY and inVoid)
     if (inVoid or forced) and self.onVoidFall and self.onVoidFall(p,forced) then
         self.voidReturning=true
         self.vel=Vector3.ZERO
@@ -483,7 +486,7 @@ function N:UpdateSafety(dt)
         self:ReturnFromVoid()
         return true
     end
-    if self.cc.onGround and Terrain.IsSafeGround(p.x,p.y,p.z) then
+    if self.cc.onGround and ground.IsSafeGround(p.x,p.y,p.z) then
         self.safeT=self.safeT+dt
         if self.safeT>=.4 then
             self.safePos=Vector3(p.x,p.y+.04,p.z)
@@ -495,9 +498,10 @@ end
 
 -- Original safety result, shared by immediate fallback and the black-screen callback.
 function N:ReturnFromVoid()
+    local ground = self.terrain or Terrain
     self:ResetJump()
     local safe=self.safePos
-    if not safe or not Terrain.IsSafeGround(safe.x,safe.y,safe.z) then safe=self.fallbackPos end
+    if not safe or not ground.IsSafeGround(safe.x,safe.y,safe.z) then safe=self.fallbackPos end
     self.cc.desiredVelocity=Vector3.ZERO
     self.cc:SetLinearVelocity(Vector3.ZERO)
     self.cc:Teleport(safe)
@@ -510,7 +514,8 @@ end
 
 -- Fast travel and debug transfer share a controller/camera reset.
 function N:TeleportForCombatDebug(pos,yaw)
-    if not Terrain.IsSafeGround(pos.x,pos.y,pos.z) then return false end
+    local ground = self.terrain or Terrain
+    if not ground.IsSafeGround(pos.x,pos.y,pos.z) then return false end
     self:ResetJump()
     self.cc.desiredVelocity=Vector3.ZERO
     self.cc:SetLinearVelocity(Vector3.ZERO)

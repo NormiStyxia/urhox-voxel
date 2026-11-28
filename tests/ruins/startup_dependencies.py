@@ -24,6 +24,7 @@ def sample(folder):
         package.preload['urhox-libs/UI'] = function()
             return {Panel = {Extend = function() return {} end}}
         end
+        package.preload['urhox-libs/UI/Core/ImageCache'] = function() return {} end
         package.preload['urhox-libs.Platform.PlatformUtils'] = function()
             local function no() return false end
             return {IsWebPlatform = no, IsMobilePlatform = no}

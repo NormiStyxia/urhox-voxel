@@ -198,7 +198,7 @@ end
 ---@param world VoxelPhysicsWorld
 ---@param nomiController NomiController
 ---@return WeaponRig
-function Rig.New(scene,world,nomiController)
+function Rig.New(scene,world,nomiController,config)
     local self=setmetatable({},Rig)
     self:Init(scene,world,nomiController)
     return self
@@ -209,7 +209,7 @@ end
 ---@param controller NomiController
 function Rig:Init(scene,world,controller)
     self.scene,self.world,self.controller=scene,world,controller
-    self.config=Store.Load()
+    self.config=config or Store.Load()
     self.active,self.pose,self.attached=self.config.active,"hidden","hidden"
     self.transition=nil
     self.swingOffset,self.swingEuler=Vector3.ZERO,Vector3.ZERO

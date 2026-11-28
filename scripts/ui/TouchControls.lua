@@ -505,6 +505,7 @@ function M.Stop()
 end
 ---@param data TouchBeginEventData
 function RuinsTouch_Begin(_,data)
+    if M.arenaSuspended then return end
     if not provider then return end
     local k=Draw.PixelToHUD()
     local id=data:GetInt('TouchID')
@@ -515,16 +516,19 @@ function RuinsTouch_Begin(_,data)
 end
 ---@param data TouchMoveEventData
 function RuinsTouch_Move(_,data)
+    if M.arenaSuspended then return end
     local k=Draw.PixelToHUD()
     M.MoveTouch(data:GetInt('TouchID'),data:GetInt('X')*k,data:GetInt('Y')*k)
 end
 ---@param data TouchEndEventData
 function RuinsTouch_End(_,data)
+    if M.arenaSuspended then return end
     local k=Draw.PixelToHUD()
     M.EndTouch(data:GetInt('TouchID'),data:GetInt('X')*k,data:GetInt('Y')*k)
 end
 ---@param data InputFocusEventData
 function RuinsTouch_Focus(_,data)
+    if M.arenaSuspended then return end
     if not data:GetBool('Focus') or data:GetBool('Minimized') then Cancel() end
 end
 function RuinsTouch_EndFrame() Input.EndFrame() end

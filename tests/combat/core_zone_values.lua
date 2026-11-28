@@ -13,7 +13,6 @@ local function valueFields(t)
 end
 local function freshZone()return valueFields{origin=Vector3.ZERO,source=Vector3.ZERO}end
 local probe=freshZone();probe.origin.x=99;assert(probe.origin.x==0,'test must discard property component writes')
-local sceneFile=assert(io.open('scripts/ruins/RuinsScene.lua'));local scene=sceneFile:read('*a');sceneFile:close()
 local nf=assert(io.open('scripts/ruins/NomiController.lua'));local ns=nf:read('*a');nf:close()
 local N={}
 local terrain={IsSafeGround=function()return true end,GroundHeight=function()return 6 end}
@@ -38,7 +37,7 @@ for _,yaw in ipairs({0,45,90,180,270})do
     -- Swings follow the body, never the camera: the target stands where the
     -- body faces even when the camera looks the other way.
     local targetDir=dir
-    local dummy=C.NewTrainingDummy(pos+targetDir*(fixture and 3 or 1.35))
+    local dummy=S.NewTrainingDummy(pos+targetDir*(fixture and 3 or 1.35))
     local rig={SetActive=function()end,SetPose=function()end,GetStats=function()return {attack=10,reach=1,speed=1,poise=6}end}
     State.Configure{rig=rig};State.Enter();State.FinishTransition();State.Activity(true)
     local cast=wall and function()return .5 end or nil
@@ -83,10 +82,10 @@ end
 -- Translation, height, target eligibility, and caller-owned range samples.
 local p=Vector3(30,12,-80);local z=C.MeleeZone('sword_light_1',p,Vector3.RIGHT,1,false,freshZone())
 S.near((z.origin-p):Length(),0);S.near((z.source-p-Vector3(0,.9,0)):Length(),0)
-local good=C.NewTrainingDummy(p+Vector3(1.35,0,0))
+local good=S.NewTrainingDummy(p+Vector3(1.35,0,0))
 assert(#H.QueryZone({good},z)==1);good.dead=true;assert(#H.QueryZone({good},z)==0);good.dead=false
 good.active=false;assert(#H.QueryZone({good},z)==0);good.active=true
-assert(#H.QueryZone({C.NewTrainingDummy(p+Vector3(4,0,0)),C.NewTrainingDummy(p+Vector3(1,4,0))},z)==0)
+assert(#H.QueryZone({S.NewTrainingDummy(p+Vector3(4,0,0)),S.NewTrainingDummy(p+Vector3(1,4,0))},z)==0)
 local point=valueFields{world=Vector3.ZERO}
 for i=0,24 do
  point.world=C.ZoneBoundary(z,i,16,point.world) -- engine copies this argument

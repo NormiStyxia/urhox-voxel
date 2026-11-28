@@ -7,6 +7,7 @@ lua.globals().scripts=str(root/'scripts')
 lua.execute(r'''
 package.path=scripts..'/?.lua;'..package.path
 for _,key in ipairs({'SPACE','SHIFT','F','E','Q','C','G','L','B','TAB','T','F9'}) do _G['KEY_'..key]=key end
+GetTime=function() return {GetElapsedTime=function() return 1 end} end
 local platform='Mac'
 GetPlatform=function() return platform end
 local W,H,DPR=844,390,1
@@ -27,7 +28,7 @@ check(not T.IsEnabled(),'PC defaults to keyboard')
 C.BeginTouch(1,100,300);check(not T.IsEnabled(),'native desktop touch does not auto enable')
 platform='Web';C.BeginTouch(1,100,300);check(T.IsEnabled(),'web first touch permanently enables')
 C.MoveTouch(1,100,260)
-local f,r=T.MoveAxis();check(f==1 and r==0 and T.Down('sprint'),'joystick outer radius runs')
+local f,r=T.MoveAxis();check(f==1 and r==0 and T.Down('runIntent') and not T.Down('sprint'),'joystick outer radius runs')
 C.BeginTouch(2,776,322);check(T.Down('shatter'),'second finger holds shatter')
 C.BeginTouch(3,460,150);C.MoveTouch(3,480,160)
 local dx,dy=T.ConsumeLook();check(dx==20 and dy==10,'third finger independently looks')
@@ -43,16 +44,16 @@ C.EndTouch(5)
 state.mounted=true;C.Sync();C.BeginTouch(6,776,222);check(T.Down('ascend') and T.KeyPress(KEY_SPACE),'ground takeoff')
 state.airborne=true;C.Sync();check(not T.Down('ascend'),'switch retires old button finger')
 C.EndTouch(6)
-C.BeginTouch(7,700,246);check(T.KeyDown(KEY_SHIFT),'air dash maps Shift')
+C.BeginTouch(7,676,334);check(T.KeyDown(KEY_SHIFT),'air dash maps Shift')
 C.BeginTouch(8,628,210);check(T.KeyPress(KEY_B),'special breath maps B')
-C.BeginTouch(9,612,298);check(T.KeyPress(KEY_L),'air land maps L')
+C.BeginTouch(9,706,174);check(T.KeyPress(KEY_L),'air land maps L')
 C.EndTouch(7);C.EndTouch(8);C.EndTouch(9)
-C.BeginTouch(10,720,52);check(T.KeyPress(KEY_G),'air glide toggle edge')
+C.BeginTouch(10,626,258);check(T.KeyPress(KEY_G),'air glide toggle edge')
 C.EndTouch(10)
 C.BeginTouch(11,100,300);C.MoveTouch(11,100,260);check(not T.Down('sprint'),'ride joystick never sprints')
-C.BeginTouch(12,776,322);C.BeginTouch(13,792,52)
+C.BeginTouch(12,776,322);C.BeginTouch(13,808,22)
 check(C.menuOpen and not T.Down('breath') and T.MoveAxis()==0,'menu cancels all owners')
-C.BeginTouch(14,400,150);check(not C.menuOpen,'help dismiss')
+C.BeginTouch(14,40,150);check(not C.menuOpen,'help dismiss')
 C.Cancel();T.Toggle();C.Sync();check(not T.IsEnabled(),'F9 force off')
 C.BeginTouch(15,100,300);check(not T.IsEnabled(),'override stays off despite touch')
 T.Toggle();C.Sync()
@@ -61,7 +62,7 @@ for _,size in ipairs({{844,390},{915,412}}) do
  local ox,oy=W-safe.right-20,H-safe.bottom-20
  C.BeginTouch(20,ox-48,oy-48);check(T.Down('breath') and not T.KeyDown(KEY_B),'safe area primary button at '..W)
  C.EndTouch(20)
- C.BeginTouch(21,ox-148,oy-32);check(T.Down('descend'),'safe area descending button at '..W)
+ C.BeginTouch(21,ox-130,oy-126);check(T.Down('descend'),'safe area descending button at '..W)
  C.EndTouch(21)
 end
 C.Cancel();check(not T.Down('ascend') and T.MoveAxis()==0,'focus/stop cancellation')
@@ -69,6 +70,6 @@ C.Stop()
 print('PASS: '..checks..' touch ownership/layout assertions')
 ''')
 # Parse all touched Lua using the actual Lua 5.4 parser, without executing engine code.
-for f in ['ui/TouchInput.lua','ui/TouchControls.lua','ui/PixelDraw.lua','ruins/RuinsHUD.lua','ruins/RuinsScene.lua','ruins/NomiController.lua','dragon/DragonRide.lua','ruins/TrainingGround.lua']:
+for f in ['ui/TouchInput.lua','ui/TouchControls.lua','ui/PixelDraw.lua','ruins/RuinsHUD.lua','ruins/RuinsScene.lua','ruins/NomiController.lua','dragon/DragonRide.lua','debug/EnemyArena.lua']:
  lua.execute('assert(load(...))',(root/'scripts'/f).read_text())
 print('PASS: 8 Lua 5.4 source files parsed')

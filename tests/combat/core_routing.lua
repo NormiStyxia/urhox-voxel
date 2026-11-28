@@ -123,6 +123,18 @@ print('PASS independent ray exclusion for main weapon/trail/sword+bow images/cha
 for _,token in ipairs({'StartCombatTest','ToggleTrainingDummy','KEY_F11','KEY_F9','KEY_F7','KEY_F3'}) do
     assert(not source:find(token,1,true),token)
 end
+-- Suspended exploration must ignore global input before accessing event data.
+local keyBody=assert(source:match('(function Ruins_HandleKeyDown.-)\nend'))..'\nend'
+local keyEnv={M={leaveArena=function()end}}
+assert(load(keyBody,'suspended exploration key input','t',keyEnv))()
+keyEnv.Ruins_HandleKeyDown(nil,nil)
+keyEnv.M.leaveArena=nil;keyEnv.M.waitArenaRelease=true
+keyEnv.Ruins_HandleKeyDown(nil,nil)
+local suspend=assert(source:match('(function M.SuspendForArena.-)\nend'))..'\nend'
+local release={M={},development=false}
+assert(load(suspend,'release build arena gate','t',release))()
+assert(release.M.SuspendForArena(function() end)==false and not release.M.leaveArena)
+print('PASS arena consumes exploration key dispatch through exit release, disabled mode rejects entry')
 
 -- Execute the Scene warmup hook against W5's real incremental loader.
 local Audio=require('combat.CombatAudio')

@@ -1,7 +1,7 @@
 local S=dofile('tests/combat/core_support.lua')
 local A=require('combat.CombatAnim')
 local C=require('combat.CombatMoves')
-local T=require('combat.CombatTest')
+local T=dofile('tests/combat/selftest_driver.lua')
 local State=require('combat.CombatState')
 local P=require('combat.Projectile')
 -- F7 keeps fixed draw parameters while paused.
@@ -10,7 +10,7 @@ C.SeekPreview(anim,'bow_hold',.2,0,{p=.7})
 assert(anim.tracks[1].params.p==.7)
 local function Run(hits,abort,fps)
     local position=Vector3.ZERO
-    local dummy=C.NewTrainingDummy(Vector3(0,0,1.2))
+    local dummy=S.NewTrainingDummy(Vector3(0,0,1.2))
     local logs,cleaned={},0
     local rig={SetActive=function()end,SetPose=function()end,
         GetStats=function()return {attack=10,speed=1,draw=.7,reach=1,poise=6}end,

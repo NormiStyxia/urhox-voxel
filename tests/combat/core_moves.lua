@@ -116,7 +116,7 @@ assert(C.DebugDestination(enemiesAt,terrain,1,function() return false end)==nil,
 assert(C.DebugDestination({},terrain,3)==nil,'missing encounter is never fabricated')
 
 local H=require('combat.Hit')
-local dummy=C.NewTrainingDummy(Vector3(1,0,0))
+local dummy=S.NewTrainingDummy(Vector3(1,0,0))
 local result=H.Apply(dummy,{dmg=18,kind='arrow',tier='full',part='body'})
 assert(result.hit and result.damage==18 and not dummy.dead)
 dummy:Update(); assert(dummy.hp==9999)

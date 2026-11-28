@@ -48,18 +48,15 @@ local function arm()
     local game = _G["RUINS"]
     if armedAt or not (game and game.combat and game.nomiCtl and game.combat.enemies) then return end
     armedAt = true
-    local spawner = game.combat.enemies
-    local p = game.nomiCtl.node.worldPosition
-    target = Vector3(p.x, p.y, p.z)
-    local x, z = 7, -2
-    local y = require('ruins.RuinsTerrain').GroundHeight(x, z) or 0
-    enemy = spawner:SpawnTraining('RockColossus', Vector3(x, y or 0, z))
-    camNode = game.scene:CreateChild("RockFxCamera")
+    local arena=require('debug.EnemyArena')
+    assert(arena.Enter(game))
+    enemy=assert(arena.Spawn('RockColossus'))
+    camNode=renderer:GetViewport(0).scene:CreateChild('RockFxCamera')
     cam = camNode:CreateComponent("Camera") --[[@as Camera]]
     cam.fov = 40
-    local update = spawner.Update
+    local update = enemy.Update
     ---@param self any
-    spawner.Update = function(self, dt, playerPos)
+    enemy.Update = function(self, dt, playerPos)
         frame = frame + 1
         if pending then
             local image = Image()
@@ -106,6 +103,6 @@ local function arm()
         end
         return update(self, dt, stage == 'death' and playerPos or target)
     end
-    print("RockFxView: armed, enemy at", x, y, z, "state", S.IDLE)
+    print("RockFxView: armed, enemy at", enemy.position, "state", S.IDLE)
 end
 for f = 8, 60000, 10 do V.atFrame(f, arm) end

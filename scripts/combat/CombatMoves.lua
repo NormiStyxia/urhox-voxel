@@ -1091,23 +1091,6 @@ function C:FovOffset()
     return peak
 end
 
--- PC debug helpers live outside Spawner: no encounters or puzzle state are changed.
-function C.NewTrainingDummy(position,node)
-    local dummy={id='training_dummy',training=true,position=position,node=node,hp=9999,maxHP=9999,
-        active=true,dead=false,aggro=false,config={height=1.8},parts={}}
-    local shapes={{id='body',center=position+Vector3(0,1,0),radius=.6,weak=false,enabled=true}}
-    function dummy:GetHurtShapes() return shapes end
-    function dummy:ApplyHit(info)
-        self.hp=math.max(0,self.hp-info.dmg)
-        local weapon=info.kind=='sword' and 'sword' or 'bow'
-        if self.debugHits then print(string.format('Dummy hit: %s %s dmg=%.2f part=%s',weapon,info.tier or info.clip or 'unknown',info.dmg,info.part or 'body')) end
-        return {hit=true,killed=false}
-    end
-    function dummy:Update() self.hp=9999 end
-    function dummy:Destroy() self.active=false; if self.node then self.node:Remove() end end
-    return dummy
-end
-
 -- Terrain is authoritative; a caller may additionally reject building collisions.
 function C.DebugDestination(enemies,terrain,index,clear)
     local labels={'苔壳虫组','哨灵','石甲兽'}

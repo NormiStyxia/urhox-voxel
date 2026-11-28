@@ -7,7 +7,7 @@
 --   TimeSpells    法术定义（数据驱动）+ 特效          NomiController 诺米步行 + 第三人称瞄准
 --   RuinsHUD      目标 / 法术槽 / 准星 / 提示
 -- 龙：复用 dragon/ 的骨架、动画控制器与骑乘（DragonRide 的步行部分交给 NomiController）。
--- 两种开局共用龙、骑乘与谜题。开发训练场开关见 ruins/Development.lua。
+-- 从南门进入遗迹，经四碑解谜解锁骑乘。
 -- ====================================================================
 
 local Pal = require("ruins.RuinsPalette")
@@ -141,7 +141,6 @@ M.WEAPON_SKILL_COOLDOWN=4
 ---@field scheduler table
 ---@field loading table
 M.startup = {scheduler=require("ruins.BuildScheduler"), loading=require("ruins.BuildLoading")} --[[@as RuinsStartupState]]
-local Training=development and require('ruins.TrainingGround')
 local Resources={world=require('ruins.RuinsResources'),prompt=require('ui.MaterialPrompt'),catalog=require('combat.MaterialCatalog')}
 local Follower={visibility=require('ui.HudVisibility')}
 function Follower.open() return M.longnuPanel and M.longnuPanel.open end
@@ -171,7 +170,7 @@ function Ruins_HandleGCEndFrame()
 end
 
 function M.startup.SpawnPoint()
-    return Training and Training.spawn or Vector3(0, Terrain.RING_Y + 0.1, -64.0)
+    return Vector3(0, Terrain.RING_Y + 0.1, -64.0)
 end
 M.SPAWN = M.startup.SpawnPoint()
 M.DRAGON_POS = Vector3(0, 0.5, 4.0)  -- 祭坛中心（台面 y=0.5）
@@ -252,10 +251,6 @@ local function RefreshObjective()
         return
     end
     HUD.SetSite("时之遗迹")
-    if Training then
-        local title,description=Training.objective(stage_)
-        if title then HUD.SetObjective(title,description); return end
-    end
     local o = OBJECTIVES[stage_]
     if o == nil then return end
     local n = 0
@@ -341,7 +336,7 @@ local function SetupLighting()
 end
 
 local function GameplayInputAllowed()
-    return not (M.placement and M.placement.active) and not Follower.ownsPresentation() and not (Training and Training.blocked()) and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked() and not voidInputBlocked
+    return not (M.placement and M.placement.active) and not Follower.ownsPresentation() and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked() and not voidInputBlocked
         and not TouchControls.IsBlocked() and input.focus and not input.minimized
         and (TouchInput.IsEnabled() or pointer:IsEnabled() or M.fake~=nil)
 end
@@ -356,7 +351,7 @@ local function SetupDragon()
     local function build()
         buildVisuals(configurePart, M.startup.scheduler.Checkpoint)
     end
-    if not Training then build() end
+    build()
     local ctrl = Controller.New(rig, world_)
     M.rig, M.ctrl = rig, ctrl
     ctrl:Teleport(M.DRAGON_POS, M.DRAGON_YAW)
@@ -381,7 +376,6 @@ local function SetupDragon()
         and not (combatMoves_ and combatMoves_.dead) and animPreview_.index==0 end
     ride.canMountInput=function()
         return not Resources.consumed and not Resources.nearest()
-            and not (Training and Training.near())
     end
     ride.onNotice = function(text) caster_:Say(text) end
     ride.onMount = function()
@@ -405,11 +399,9 @@ local function SetupDragon()
     end
     M.ride = ride
     M.dragonWorld=RuinsDragon.New(M,world_,nomi_,Puzzles,Terrain)
-    if Training then M.dragonWorld.visualJob = M.startup.scheduler.New(build, .004) end
     -- 沉睡：趴伏 + 闭眼（动画控制器没有睡眠状态，用暂停在待机第一帧并降低身体）
     M.dragonAwake,M.roared,M.spread,M.settled=false,false,false,false
     M.wakeT,M.sleepK=0,1
-    if Training then Training.prepareDragon(M) end
     print("RuinsScene: dragon ready (" .. M.variant .. ")")
 end
 
@@ -527,6 +519,7 @@ end
 -- Enemy poses/telegraphs author these cues. One native subscription owns their audio.
 ---@param data VariantMap
 function Ruins_HandleEnemyAttackCue(_,data)
+    if M.leaveArena or M.waitArenaRelease then return end
     if not M.combat then return end
     local cue=M.combat.enemyCue or {}
     cue.enemyId, cue.attack, cue.phase=data:GetString('EnemyId'),data:GetString('Attack'),data:GetString('Phase')
@@ -556,7 +549,7 @@ end
 local function CombatFeedback(event)
     if not combatParticles_ or event.presentationConsumed then return end
     -- W3 owns real enemy particles at successful settlement. The same shared
-    -- scene pool handles player and training impacts only, never a duplicate.
+    -- scene pool handles player impacts only, never a duplicate.
     if not event.player and event.enemy and (event.enemy.OnHitEvent or event.enemy.particles) then return end
     hitParticleOwner_.position,hitParticleOwner_.age=event.pos,time_
     combatParticles_:Emit(hitParticleOwner_,event)
@@ -589,7 +582,7 @@ local function CombatHasAggro()
     return false
 end
 local function CanOpenForge()
-    if Follower.ownsPresentation() or (Training and Training.blocked()) then return false end
+    if Follower.ownsPresentation() then return false end
     if WorldMap.IsOpen() or not nomi_ or not OnFoot() or CombatState.Engaged()
         or combatMoves_.dead or voidInputBlocked or SettingsMenu.IsBlocked() or animPreview_.index>0 then return false end
     local p=nomi_:Position()
@@ -625,7 +618,7 @@ end
 function Resources.available()
     return Resources.live and M.region=='ruins' and OnFoot() and nomi_.cc.onGround and not combatMoves_.dead
         and input.focus and not input.minimized and not voidInputBlocked and not VoidRewind.IsActive()
-        and not Follower.ownsPresentation() and not (Training and Training.blocked()) and animPreview_.index==0
+        and not Follower.ownsPresentation() and animPreview_.index==0
         and not WorldMap.IsOpen() and not ForgePanel.IsOpen() and not WeaponWheel.IsBlocked()
         and not SettingsMenu.IsBlocked() and not TouchControls.menuOpen
 end
@@ -634,7 +627,7 @@ function Resources.liftAction()
     if M.region~='tree' or not M.treeIsland or not OnFoot() or not nomi_.cc.onGround
         or not input.focus or input.minimized or voidInputBlocked or combatMoves_.dead
         or WorldMap.IsOpen() or ForgePanel.IsOpen() or SettingsMenu.IsBlocked() or WeaponWheel.IsBlocked()
-        or Follower.ownsPresentation() or (Training and Training.blocked()) or TouchControls.menuOpen or animPreview_.index~=0 then return end
+        or Follower.ownsPresentation() or TouchControls.menuOpen or animPreview_.index~=0 then return end
     return Terrain.tree.LiftAction(M.treeIsland,nomi_:Position())
 end
 
@@ -645,7 +638,7 @@ end
 
 function Resources.grant(item)
     if item.treeKey then return WeaponStore.CollectTree(combatRig_,item.treeKey,item.count) end
-    return WeaponStore.AddMaterial(combatRig_,item.itemId,item.count,item.trainingKind,
+    return WeaponStore.AddMaterial(combatRig_,item.itemId,item.count,nil,
         item.source=='site' and item.key or nil)
 end
 
@@ -705,7 +698,7 @@ function Follower.available()
         and OnFoot() and nomi_.cc.onGround and not combatMoves_.dead and not CombatState.Engaged()
         and not voidInputBlocked and not VoidRewind.IsActive() and animPreview_.index==0
         and not WorldMap.IsOpen() and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen()
-        and not WeaponWheel.IsBlocked() and not (Training and Training.blocked()) and not TouchControls.menuOpen
+        and not WeaponWheel.IsBlocked() and not TouchControls.menuOpen
         and not Follower.visibility.ForgeHidden('CompanionDrawer')
         and not (M.placement and M.placement.active)
 end
@@ -723,7 +716,7 @@ function Follower.syncPresentation()
     local covered=Follower.ownsPresentation()
     if combatRig_ then combatRig_:SetPresentationHidden(covered) end
     pointer:SetBlocked(covered or voidInputBlocked or WorldMap.IsOpen() or SettingsMenu.IsBlocked()
-        or ForgePanel.IsOpen() or WeaponWheel.IsBlocked() or (Training and Training.blocked()))
+        or ForgePanel.IsOpen() or WeaponWheel.IsBlocked())
     if covered and not TouchInput.IsEnabled() then input:SetMouseMode(MM_ABSOLUTE)
     elseif not covered and not pointer.blocked then
         pointer:Resume()
@@ -773,42 +766,8 @@ function Follower.close()
     if panel.open then panel:Close() else panel.contact,panel.morphRequested=nil,nil end
 end
 
-local trainingPorts={}
-function trainingPorts.modalChanged(open)
-    combatInputBlocked=true
-    drag.buttons=0
-    caster_.charging,caster_.charge,caster_.castAnim=false,0,0
-    TouchControls.Cancel()
-    pointer:SetBlocked(open or voidInputBlocked or WorldMap.IsOpen() or SettingsMenu.IsBlocked() or ForgePanel.IsOpen())
-    if open and not TouchInput.IsEnabled() then
-        input:SetMouseMode(MM_ABSOLUTE)
-    elseif not open and not pointer.blocked then
-        pointer:Release('training-close')
-        pointer:Resume()
-    end
-    TouchControls.Sync()
-end
-
 local bowPrediction=Projectile.NewPrediction()
 local bowAssistScale,bowAssistTarget=1,nil
-function trainingPorts.clearTarget()
-    bowAssistScale,bowAssistTarget=1,nil
-    bowPrediction.valid,bowPrediction.working=false,false
-    combatHUDData.aimed=nil
-    combatMoves_.target,combatMoves_.strikeTarget=nil,nil
-    M.combat.aimed,M.combat.enemyCue=nil,nil
-    if M.aim then M.aim.enemy=nil end
-    nomi_:SetCombatCamera(nil,false,false,false)
-end
-
-function trainingPorts.clearAttacks()
-    trainingPorts.clearTarget()
-    if not combatMoves_.dead and combatMoves_.clip~='getup' then combatMoves_:Cancel('training') end
-    combatArrows_:Clear()
-    BowArrowTrailFx.Clear(bowArrowTrailFx_)
-    if combatParticles_ then combatParticles_:ClearOwner(hitParticleOwner_) end
-end
-
 local function StartCombat()
     CombatAudio.New(scene_)
     combatAudioWarmup_ = 0
@@ -873,7 +832,7 @@ local function StartCombat()
             -- progress is untouched. Avoid starting the cinematic void path.
             nomi_:ReturnFromVoid()
             combatArrows_:Clear()
-            if not Training then combatEnemies_:Reset() end -- training clears in onVoidReturn
+            combatEnemies_:Reset()
             caster_:Say('时之印记 · 生命已恢复',1.2)
         end})
     foot_=FootLocomotion.New({
@@ -906,7 +865,7 @@ local function StartCombat()
         selection=CombatState.GetSelection,
         select=function(id) return combatMoves_:SelectLoadout(id) end,
         canOpen=function()
-            if Follower.ownsPresentation() or (Training and Training.blocked()) then return false end
+            if Follower.ownsPresentation() then return false end
             local clip=combatMoves_.clip
             return OnFoot() and not combatMoves_.dead
                 and not voidInputBlocked and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked()
@@ -986,9 +945,7 @@ local function StartCombat()
                 end
             end
         end})
-    local createSpawner=EnemySpawner.New
-    if Training then createSpawner=EnemySpawner.NewTraining end
-    combatEnemies_=createSpawner(scene_,world_,Terrain,{
+    combatEnemies_=EnemySpawner.New(scene_,world_,Terrain,{
         PlayerPos=function() return nomi_:Position() end,
         CompanionPos=function() return M.companion and M.companion.mode==3 and M.companion.position end,
         DamageCompanion=function(info) if M.companion then M.companion:Protect('companion',info) end end,
@@ -1005,21 +962,13 @@ local function StartCombat()
             if animPreview_.index==0 then CombatState.OnEnemyAggro(id) end
         end,
         OnEnemyDead=function(enemy)
-            local drop=Resources.live and Resources.live:SpawnDrop(enemy.kind,enemy.position,nomi_.safePos)
-            if Training then
-                trainingPorts.clearTarget()
-                Training.completed(drop)
-                return
-            end
+            if Resources.live then Resources.live:SpawnDrop(enemy.kind,enemy.position,nomi_.safePos) end
             combatMoves_.target=enemy
             if ForgePanel.IsOpen() then ForgePanel.Close(true) end
             local _,message=WeaponStore.RewardKill(combatRig_)
             CombatHUD.Say(message,2.5)
         end})
-    -- The legacy Spawner.New roster remains the default for tests and callers.
-    -- Exploration explicitly opts into model-backed encounters; the central
-    -- training arena stays empty and selects exactly one actor at a time.
-    if not Training then combatEnemies_:EnableModelEncounters() end
+    combatEnemies_:EnableModelEncounters()
     M.combat={state=CombatState,moves=combatMoves_,enemies=combatEnemies_,anim=combatAnim_,arrows=combatArrows_}
     combatParticles_=combatEnemies_:GetParticlePool()
     CombatSettings.RegisterQuality('combat-presentation',function(profile)
@@ -1090,7 +1039,6 @@ local function TravelToRegion(region)
     end
     if not nomi_:TeleportToSafeGround(destination,yaw) then return false,'此落点暂不可用' end
     if M.companion then M.companion.morph:Cancel() end
-    if Training then Training.leave() end
     Follower.close()
     if M.treeIsland then HomeIsland.ClearRipples(M.treeIsland.water) end
     HomeIsland.ClearRipples()
@@ -1183,7 +1131,7 @@ local function AdvanceIslandTravel()
 end
 M.TravelToRegion=TravelToRegion -- 验证脚本直达区域
 local function OpenWorldMap()
-    if Follower.ownsPresentation() or (Training and Training.blocked()) then return end
+    if Follower.ownsPresentation() then return end
     if voidInputBlocked or combatMoves_.dead or SettingsMenu.IsBlocked() or ForgePanel.IsOpen()
         or WeaponWheel.IsBlocked() or animPreview_.index>0 then return end
     if weaponGesture_ then weaponGesture_:ForceClose('map') end
@@ -1194,7 +1142,8 @@ local function OpenWorldMap()
     end,TouchInput.IsEnabled())
 end
 local function CanOpenWeaponBag()
-    return OnFoot() and not Follower.ownsPresentation() and not (Training and Training.blocked()) and nomi_.cc.onGround and not combatMoves_.dead
+    if M.leaveArena then return false end
+    return OnFoot() and not Follower.ownsPresentation() and nomi_.cc.onGround and not combatMoves_.dead
         and input.focus and not input.minimized
         and not CombatState.Engaged() and not voidInputBlocked
         and not WorldMap.IsOpen() and not ForgePanel.IsOpen() and not WeaponWheel.IsBlocked()
@@ -1208,7 +1157,7 @@ local function AttachTouchControls()
         local ride,ctrl=M.ride,M.ctrl
         touchState.mounted,touchState.mounting=not OnFoot(),ride and ride.mode=="mounting"
         touchState.airborne,touchState.gliding=ctrl and ctrl.loco.airborne,ctrl and ctrl.state=="GLIDE"
-        touchState.blocked=Follower.ownsPresentation() or (Training and Training.blocked()) or voidInputBlocked or ForgePanel.IsOpen() or WeaponWheel.IsBlocked() or WorldMap.IsOpen()
+        touchState.blocked=Follower.ownsPresentation() or voidInputBlocked or ForgePanel.IsOpen() or WeaponWheel.IsBlocked() or WorldMap.IsOpen()
         touchState.breathActive=M.stream and M.stream.active
         touchState.skillLeft=math.max(0,(M.weaponSkillReadyAt or 0)-time_)
         touchState.noSpells=not CombatState.CanUseTime()
@@ -1251,7 +1200,13 @@ local function AttachTouchControls()
     end)
     PerformanceHUD.Attach(HUD.root)
     local resumePointer,restoreLock
-    SettingsMenu.Attach(HUD.root,function(blocked)
+    -- The settings overlay follows the active viewport while its owning menu
+    -- retains the current page, pointer subscriptions and release latch.
+    M.settingsLayer=require('urhox-libs/UI').Panel{position='absolute',left=0,top=0,
+        width='100%',height='100%',pointerEvents='box-none'}
+    HUD.root:AddChild(M.settingsLayer)
+    SettingsMenu.Attach(M.settingsLayer,function(blocked)
+        if M.leaveArena then return end
         if blocked then resumePointer,restoreLock=pointer:IsEnabled(),mouseLocked end
         if blocked and weaponGesture_ then weaponGesture_:ForceClose('settings') end
         pointer:SetBlocked(blocked or voidInputBlocked or WorldMap.IsOpen() or ForgePanel.IsOpen() or Follower.ownsPresentation() or WeaponWheel.IsBlocked())
@@ -1374,13 +1329,12 @@ local function StartSceneNow(onReady)
         handPos = function() return nomi_:HandPos() end,
         prepareCast = function(aim) nomi_:PrepareCast(aim) end }) -- 同帧转身与抬手
     combatRig_=WeaponRig.New(scene_,world_,nomi_)
-    Resources.live=Resources.world.New(scene_,world_,{training=development,cast=CombatCast,trees=Build.trees,
+    Resources.live=Resources.world.New(scene_,world_,{cast=CombatCast,trees=Build.trees,
         fx=require('ruins.RuinsResourceFX').New(scene_),
         treeState=function(key) return WeaponStore.TreeStock(combatRig_.config.progress,key) end,
         cutTree=function(key) return WeaponStore.CutTree(combatRig_,key) end,
-        wasClaimed=function(key,kind)
+        wasClaimed=function(key)
             local progress=combatRig_.config.progress
-            if kind then return progress.trainingClaims[kind] end
             return Resources.catalog.IsSiteClaimed(progress.siteClaims,key,WeaponStore.NowSeconds())
         end})
     world_:OptimizeBroadPhase()
@@ -1430,10 +1384,8 @@ local function StartSceneNow(onReady)
         say=function(message) CombatHUD.Say(message,1.7) end
     })
     M.companion.mode=4
-    if Training then Training.startCompanion(M.companion,nomi_.yaw) end
     StartCombat()
     nomi_.onVoidReturn=function(pos)
-        if Training then Training.leave() end
         if weaponGesture_ then weaponGesture_:ForceClose('void') end
         CombatState.Exit('void')
         TouchControls.Cancel()
@@ -1481,19 +1433,6 @@ local function StartSceneNow(onReady)
     HUD.Build(Spells.SPELLS)
     AttachTouchControls()
     Resources.attach()
-    if Training then
-        M.trainingStation=Training.attach(scene_,{
-            position=function() return nomi_:Position() end,
-            available=function()
-                return M.region=='ruins' and input.focus and not input.minimized and OnFoot()
-                    and not voidInputBlocked and not combatMoves_.dead and animPreview_.index==0
-                    and not WorldMap.IsOpen() and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked() and not WeaponWheel.IsBlocked()
-            end,
-            followerHasPriority=function() return Follower.ownsPresentation() or Follower.near() end,
-            nearestResource=Resources.nearest,modalChanged=trainingPorts.modalChanged,
-            enemies=combatEnemies_,clearAttacks=trainingPorts.clearAttacks,
-        })
-    end
     SetStage("gate")
     HUD.SetHint(resumeHint .. "  ·  M 地图 · F10 设置 · H 隐藏说明")
     if development then
@@ -1508,8 +1447,7 @@ local function StartSceneNow(onReady)
                         and not combatMoves_.dead and not CombatState.Engaged() and not Follower.ownsPresentation()
                         and not ForgePanel.IsOpen() and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked()
                         and not (M.placement and M.placement.active)
-                        and not (Training and Training.blocked())
-                end,
+                        end,
                 blockInput=function(transfer)
                     drag.buttons=0
                     combatInputBlocked=true
@@ -1578,6 +1516,7 @@ end -- startup closure scope
 ---@param eventType string
 ---@param eventData MouseButtonDownEventData
 function Ruins_HandleMouseDown(eventType, eventData)
+    if M.leaveArena or M.waitArenaRelease then return end
     if Follower.open() then
         if not TouchInput.IsEnabled() and eventData:GetInt('Button')==MOUSEB_LEFT then
             local k=PixelDraw.PixelToHUD()
@@ -1585,7 +1524,7 @@ function Ruins_HandleMouseDown(eventType, eventData)
         end
         return
     end
-    if Follower.ownsPresentation() or (Training and Training.blocked()) then return end
+    if Follower.ownsPresentation() then return end
     if WorldMap.IsOpen() then
         local button=eventData:GetInt('Button')
         if not TouchInput.IsEnabled() and (button==MOUSEB_LEFT or button==MOUSEB_RIGHT) then
@@ -1610,6 +1549,7 @@ end
 ---@param eventType string
 ---@param eventData MouseMoveEventData
 function Ruins_HandleMouseMove(eventType, eventData)
+    if M.leaveArena or M.waitArenaRelease then return end
     if Follower.open() then
         if not TouchInput.IsEnabled() then
             local k=PixelDraw.PixelToHUD()
@@ -1617,7 +1557,7 @@ function Ruins_HandleMouseMove(eventType, eventData)
         end
         return
     end
-    if Follower.ownsPresentation() or (Training and Training.blocked()) then return end
+    if Follower.ownsPresentation() then return end
     if WorldMap.IsOpen() then
         if not TouchInput.IsEnabled() then
             local k=PixelDraw.PixelToHUD()
@@ -1645,6 +1585,7 @@ end
 ---@param eventType string
 ---@param eventData MouseButtonUpEventData
 function Ruins_HandleMouseUp(eventType, eventData)
+    if M.leaveArena or M.waitArenaRelease then return end
     if Follower.open() then
         if not TouchInput.IsEnabled() and eventData:GetInt('Button')==MOUSEB_LEFT then
             local k=PixelDraw.PixelToHUD()
@@ -1652,7 +1593,7 @@ function Ruins_HandleMouseUp(eventType, eventData)
         end
         return
     end
-    if Follower.ownsPresentation() or (Training and Training.blocked()) then return end
+    if Follower.ownsPresentation() then return end
     if WorldMap.IsOpen() then
         if not TouchInput.IsEnabled() then
             local k=PixelDraw.PixelToHUD()
@@ -1674,6 +1615,7 @@ end
 ---@param eventType string
 ---@param eventData MouseModeChangedEventData
 function Ruins_HandleMouseModeChanged(eventType, eventData)
+    if M.leaveArena or M.waitArenaRelease then return end
     if TouchInput.IsEnabled() then return end
     pointer:ModeChanged(eventData:GetInt("Mode") == MM_RELATIVE, eventData:GetBool("MouseLocked"))
 end
@@ -1681,6 +1623,7 @@ end
 ---@param eventType string
 ---@param eventData KeyDownEventData
 function Ruins_HandleKeyDown(eventType, eventData)
+    if M.leaveArena or M.waitArenaRelease then return end
     local mapKey=eventData:GetInt('Key')
     local repeated=eventData:GetBool('Repeat')
     if SettingsMenu.IsBlocked() then
@@ -1695,10 +1638,6 @@ function Ruins_HandleKeyDown(eventType, eventData)
         return
     end
     if M.placement and M.placement:Key(mapKey,repeated) then return end
-    local station=M.trainingStation
-    if station then
-        if station:HandleKey(mapKey,repeated) or Training.blocked() then return end
-    end
     if mapKey==KEY_F and M.longnuPanel and Follower.near() then
         if not repeated then
             if input:GetKeyDown(KEY_SHIFT) then M.ride:Mount()
@@ -1710,9 +1649,6 @@ function Ruins_HandleKeyDown(eventType, eventData)
         local target=Resources.nearest()
         if target then
             if not repeated then Resources.interact(target) end
-            return
-        elseif station and Training.near() then
-            if not repeated then station:SetNear(true);station:Interact() end
             return
         end
     end
@@ -1751,10 +1687,10 @@ end
 ---@param eventType string
 ---@param eventData InputFocusEventData
 function Ruins_HandleInputFocus(eventType, eventData)
+    if M.leaveArena or M.waitArenaRelease then return end
     if not eventData:GetBool("Focus") or eventData:GetBool("Minimized") then
         if SettingsMenu.IsOpen() then SettingsMenu.Close() end
         Follower.close()
-        if M.trainingStation then M.trainingStation:SetNear(false) end
         Resources.prompt.Clear()
         if WorldMap.IsOpen() then WorldMap.CancelPointers() end
         combatInputBlocked=true
@@ -1901,6 +1837,7 @@ local function HandleSpells(dt, aim)
 end
 
 function Ruins_HandleSceneUpdate(eventType, eventData)
+    if M.leaveArena or M.waitArenaRelease then return end
     -- 角色意图在物理步进之前写入（见 voxel-physics.md 铁规 1）
     local dt = eventData["TimeStep"]:GetFloat()
     if nomi_ == nil then return end
@@ -1910,7 +1847,7 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
         if foot_ then foot_:Cancel('mounted') end
         return
     end
-    if Follower.ownsPresentation() or (Training and Training.blocked()) then
+    if Follower.ownsPresentation() then
         nomi_:SetPlayerTimeScale(1,dt)
         nomi_:Move(dt,0,0,false,false,false,{scale=0,motion=Vector3.ZERO,playerTimeScale=1})
         return
@@ -2066,12 +2003,22 @@ local function UpdateCombatRig(dt)
     end
 end
 
+local arenaReleaseKeys={KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE,KEY_SHIFT,KEY_ESCAPE,KEY_TAB,KEY_Q,KEY_F,KEY_E,KEY_R,KEY_1,KEY_2,KEY_3}
 function Ruins_HandleUpdate(eventType, eventData)
+    if M.leaveArena then return end
+    if M.waitArenaRelease then
+        if input.numTouches==0 and not input:GetMouseButtonDown(MOUSEB_LEFT) and not input:GetMouseButtonDown(MOUSEB_RIGHT)
+            and not input:GetMouseButtonDown(MOUSEB_MIDDLE) then
+            for _,key in ipairs(arenaReleaseKeys) do if input:GetKeyDown(key) then return end end
+            M.waitArenaRelease=nil
+            TouchControls.arenaSuspended=nil
+        end
+        return
+    end
     local dt = eventData["TimeStep"]:GetFloat()
     time_ = time_ + dt
     Safe('Touch.Update',TouchControls.Update,dt)
     if Follower.open() and not Follower.near() then Follower.close() end
-    if Training and Training.update() then return end
     if travelJob and not WorldMap.IsOpen() then AdvanceIslandTravel(); return end
     if WorldMap.IsOpen() then
         if voidInputBlocked or combatMoves_.dead then WorldMap.Close()
@@ -2143,7 +2090,7 @@ function Ruins_HandleUpdate(eventType, eventData)
         Safe('Dragon.Companion',M.companion.Update,M.companion,dt,grounded,
             M.dragonWorld.docking or morph.active or not OnFoot() or combatMoves_.dead or voidInputBlocked or VoidRewind.IsActive()
                 or not input.focus or input.minimized or animPreview_.index>0 or WorldMap.IsOpen()
-                or Follower.ownsPresentation() or SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or (Training and Training.blocked()) or WeaponWheel.IsBlocked(),
+                or Follower.ownsPresentation() or SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or WeaponWheel.IsBlocked(),
             CombatHasAggro())
         if Follower.open() and M.companion.position then
             Safe('Dragon.CompanionIdle',M.companion.ports.pose,M.companion.position,M.companion.heading,0,false,dt)
@@ -2499,7 +2446,7 @@ local function UpdateCombatHUD(cn,dt)
 end
 
 function Ruins_HandlePostUpdate(eventType, eventData)
-    if Training and Training.blocked() then Resources.prompt.Clear(); return end
+    if M.leaveArena or M.waitArenaRelease then return end
     local dt = eventData["TimeStep"]:GetFloat()
     nomi_:BeginQueryScope()
     Safe('Camera.Base',UpdateBaseCamera,dt)
@@ -2540,7 +2487,28 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     if timeCatalyst_ then Safe('TimeCatalyst.Draw',TimeCatalyst.Draw,timeCatalyst_) end
 end
 
+-- The active scene owns all gameplay input, including global engine events.
+function M.SuspendForArena(leave)
+    if not development then return false end
+    M.leaveArena=leave
+    TouchControls.arenaSuspended=true
+    TouchControls.Cancel()
+    drag.buttons=0
+    return true
+end
+
+function M.ResumeFromArena()
+    M.leaveArena=nil
+    pointer:SetBlocked(SettingsMenu.IsBlocked())
+    M.waitArenaRelease=true
+    combatInputBlocked=true
+end
+
 function M.Stop()
+    if M.leaveArena then M.leaveArena() end
+    M.waitArenaRelease=nil
+    M.settingsLayer=nil
+    TouchControls.arenaSuspended=nil
     M.BindSceneCommands=nil
     if Commands then Commands.Unbind(M); Commands=nil end
     if M.placement then M.placement:Destroy(); M.placement=nil end
@@ -2552,7 +2520,6 @@ function M.Stop()
     if scene_ then scene_.updateEnabled = false end
     M.CancelStartup()
     if M.startup.loading.IsActive() then M.startup.loading.Stop() end
-    if Training then Training.stop(); M.trainingStation=nil end
     Resources.prompt.Clear();Resources.consumed=false;Resources.nextRefreshAt=nil
     if Resources.live then Resources.live:Destroy();Resources.live=nil end
     TouchControls.onGatherHit,TouchControls.onGather=nil,nil

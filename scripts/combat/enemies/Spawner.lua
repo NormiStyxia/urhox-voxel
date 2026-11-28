@@ -18,6 +18,8 @@ local EnemyParticles=require('combat.enemies.EnemyParticles')
 local Spawner={}
 Spawner.__index=Spawner
 local TRAINING_CLASSES={
+    MossBeetle=Beetle, StoneSentry=Sentry, StoneBeast=Beast,
+    moss_beetle=Beetle, stone_sentry=Sentry, stone_beast=Beast,
     WoodSpirit=WoodSpirit, NestWeaver=NestWeaver, RockColossus=RockColossus,
     RuinConstruct=RuinConstruct, TimeWraith=TimeWraith,
     wood_spirit=WoodSpirit, nest_weaver=NestWeaver, rock_colossus=RockColossus,
@@ -132,7 +134,7 @@ function Spawner:ClearTraining()
     return true
 end
 
----@param modelName string one of the five model basenames (kind aliases accepted)
+---@param modelName string enemy class basename (kind aliases accepted)
 ---@param spawnPosition Vector3 exact training spawn in meters
 ---@return EnemyBase
 function Spawner:SpawnTraining(modelName,spawnPosition)
@@ -150,6 +152,7 @@ function Spawner:SpawnTraining(modelName,spawnPosition)
     enemy:SetActive(true)
     self.enemies[#self.enemies+1]=enemy
     self.placements[#self.placements+1]={id=id,x=spawnPosition.x,y=spawnPosition.y,z=spawnPosition.z,model=cfg.model}
+    if enemy.boss then self.boss=enemy; enemy.obstacles=self.obstacles end
     self.trainingEnemy=enemy
     return enemy
 end

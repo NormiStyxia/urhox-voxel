@@ -29,16 +29,11 @@ taptap-maker preview validate --target-dir . --mode validate \
 UrhoXRuntime ruins_main.lua -tapcode_dir=<项目根>
 ```
 
-### 选择开局
+### 探索与敌人测试场
 
-正式入口为 `scripts/ruins_main.lua`。`scripts/ruins/Development.lua` 的 `trainingGround` 在启动时读取，改值后重新启动游戏。
+正式入口 `scripts/ruins_main.lua` 始终从南门开始。龙在龙庭沉睡，拿到钥匙并复原四碑后可以骑乘。开发面板通过 `debug.EnemyArena` 进入独立测试场，退出后继续原来的探索。测试敌人使用场内战斗状态，击杀没有掉落或进度奖励。场内可按 Esc 或点「返回」回到原场景，F10 或「菜单」可重开设置；Tab 换剑弓，方向键左右或拖动鼠标中键转动视角。
 
-| 开关 | 出生与交互 |
-| --- | --- |
-| `true`（当前开发值） | 诺米出生在中央祭坛，龙娘随行。靠近木桩按 F 或点触选择对手，场上同时保留一名训练敌人。 |
-| `false`（探索 / 上线） | 诺米出生在南门，龙在龙庭沉睡，普通敌人和 Boss 分布在遗迹。拿钥匙并复原四碑后可以骑龙。 |
-
-上线前设为 `false`。两个模式可用同一入口配合 `ruins/tests/PlayModeTest.lua` 做本地回归。`scripts/ruins/tests` 和 `scripts/ui/tests` 已列入 Maker 构建忽略目录。
+本地玩法回归入口为 `ruins/tests/PlayModeTest.lua`。`scripts/ruins/tests` 和 `scripts/ui/tests` 已列入 Maker 构建忽略目录。
 
 ---
 
@@ -93,9 +88,8 @@ UrhoXRuntime ruins_main.lua -tapcode_dir=<项目根>
 ```
 scripts/
   ruins_main.lua           时之遗迹入口
+  debug/EnemyArena.lua     独立敌人测试场
   ruins/
-    Development.lua        开发训练场开关
-    TrainingGround.lua     训练开局、木桩交互及单敌人训练流程
     RuinsScene.lua         场景装配：灯光、诺米、法术、巨龙（沉睡 / 苏醒 / 骑乘）、关卡阶段、输入
     RuinsTerrain.lua       地形：中央龙庭盆地、内环、峡谷、外环、梯田山脊。显示层是平滑 Terrain 网格 + GrassField 草地，
                            碰撞层是隐藏的 0.5m 体素（角色 / 法术 / 碎块只和体素碰撞）

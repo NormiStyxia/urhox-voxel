@@ -1,4 +1,4 @@
--- Offline regression for the isolated five-enemy training driver.
+-- Offline regression for the isolated enemy training driver.
 package.path='scripts/?.lua;tests/?.lua;'..package.path
 local T=require('combat.enemy_support')
 local Spawner=require('combat.enemies.Spawner')
@@ -12,14 +12,14 @@ assert(sp.training and not sp.boss,'training starts without a Boss')
 assert(#enemies==0 and #sp.obstacles==0,'training starts as an empty arena')
 assert(pool and pool:GetStats().count==0,'empty training still owns a clean particle pool')
 
-local names={'WoodSpirit','NestWeaver','RockColossus','RuinConstruct','TimeWraith'}
+local names={'WoodSpirit','NestWeaver','RockColossus','RuinConstruct','TimeWraith','MossBeetle','StoneSentry','StoneBeast'}
 local previous
 for _,name in ipairs(names) do
     local enemy=sp:SpawnTraining(name,Vector3(0,0,0))
     assert(sp:GetEnemies()==enemies,'GetEnemies table reference changed')
     assert(#enemies==1 and enemies[1]==enemy,'training keeps one enemy')
-    assert(enemy.config.model==name,'wrong model dispatched for '..name)
-    assert(enemy.active and not enemy.boss,'training enemy is active and not a Boss')
+    assert((enemy.config.model or enemy.kind):lower():gsub('_','')==name:lower(),'wrong model dispatched for '..name)
+    assert(enemy.active and (not enemy.boss or sp.boss==enemy),'active enemy is scheduled')
     if previous then
         assert(previous.particles==nil,'replaced training enemy kept its particle owner')
         assert(previous.visual==nil,'replaced training enemy kept its visual')
@@ -49,4 +49,4 @@ assert(pool:GetStats().count==0,'ClearTraining left particles/projectiles alive'
 assert(sp:ClearTraining() and #enemies==0,'ClearTraining is not idempotent')
 sp:Destroy()
 assert(sp:GetParticlePool()==nil and pool.references==0,'training particle pool was not released')
-print('PASS enemy training: empty arena, five swaps, same-model reopen, lethal cleanup, stable table and particle release')
+print('PASS enemy training: empty arena, eight swaps, same-model reopen, lethal cleanup, stable table and particle release')
