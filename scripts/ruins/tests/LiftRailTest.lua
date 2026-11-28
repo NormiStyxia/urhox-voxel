@@ -73,7 +73,7 @@ local function Run()
     lift.duration = math.max(1, math.abs(stations[#stations] - lift.y) / 2.75)
     local player = { cc = walker, Position = function() return node.worldPosition end }
     local startY = node.worldPosition.y
-    for _ = 1, 240 do
+    for _ = 1, math.ceil(lift.duration * 60) + 40 do
         Tree.UpdateLift(ctx, 1 / 60, player)
         host.world:Update(1 / 60, 1)
     end
