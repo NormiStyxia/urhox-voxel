@@ -6,17 +6,15 @@ local out, touch = "screenshots/hud_", false
 for _, a in ipairs(GetArguments()) do
     local o = a:match("^%-hud%-out=(.+)$"); if o then out = o end
     if a == "-hud-touch=1" then touch = true end
-end
--- 仓库当前的 ui/LongnuPanel.lua 引用了尚未入库的 ui.HudVisibility；仅在截图测试里注入替身，
--- 不改协作者的文件。模块入库后这里自动让位。
-if not package.loaded["ui.HudVisibility"] then
-    local ok = pcall(require, "ui.HudVisibility")
-    if not ok then
-        package.loaded["ui.HudVisibility"] = {
-            ForgeHidden = function() return rawget(_G, "FORGE_HUD_HIDDEN") == true end,
-            CompanionOwnsHUD = function() return false end,
-        }
-        print("HUDShots: ui.HudVisibility missing, test stub installed")
+    -- -hud-dpr=2：代理 graphics 模拟手机像素比（物理分辨率不变，逻辑尺寸 = 物理 / DPR）
+    local d = tonumber(a:match("^%-hud%-dpr=([%d%.]+)$") or "")
+    if d and d ~= 1 then
+        local real = graphics
+        graphics = setmetatable({ GetDPR = function() return d end }, { __index = function(_, key)
+            local value = real[key]
+            if type(value) == "function" then return function(_, ...) return value(real, ...) end end
+            return value
+        end })
     end
 end
 local HUD = require("ruins.RuinsHUD")
@@ -32,7 +30,7 @@ local touchOverride = nil
 local origSet = CombatHUD.Set
 local boss = { boss = true, aggro = true, dead = false, active = true, hp = 620, maxHP = 1000, poise = 64, maxPoise = 100,
     name = "石甲兽", parts = {} }
-local grunt = { aggro = true, dead = false, active = true, hp = 46, maxHP = 80, name = "苔甲虫", config = { height = 0.8 },
+local grunt = { aggro = true, dead = false, active = true, hp = 46, maxHP = 80, config = { height = 0.8, name = "苔壳虫" },
     parts = { head = { armor = 6, maxArmor = 10 }, back_armor = { armor = 0, maxArmor = 12, broken = true } } }
 local list = {}
 CombatHUD.Set = function(d)
@@ -55,8 +53,8 @@ CombatHUD.Set = function(d)
         if #m.numbers == 0 then
             local p = game.nomiCtl:Position()
             local f = game.nomiCtl:CameraNode().worldDirection
-            m.numbers[1] = { value = 128, pos = Vector3(p.x + f.x * 4, p.y + 1.4, p.z + f.z * 4), untilTime = m.age + 30, duration = 30.3, crit = true }
-            m.numbers[2] = { value = 36, pos = Vector3(p.x + f.x * 4 + .6, p.y + 1.0, p.z + f.z * 4), untilTime = m.age + 30, duration = 30.2 }
+            m.numbers[1] = { value = 128, pos = Vector3(p.x + f.x * 4 - .4, p.y + 2.3, p.z + f.z * 4), untilTime = m.age + 30, duration = 30.3, crit = true }
+            m.numbers[2] = { value = 36, pos = Vector3(p.x + f.x * 4 + 1.1, p.y + 1.9, p.z + f.z * 4), untilTime = m.age + 30, duration = 30.2 }
         end
     end
     return origSet(d)
@@ -74,15 +72,20 @@ local STEPS = {
         HUD.SetHint("点击画面锁定鼠标 · Esc 释放  ·  M 地图 · F10 设置 · H 隐藏说明")
     end },
     { name = "aim_charge", setup = function()
+        HUD.SetHint("")
+    end, hold = function()
+        -- 主循环每帧按真实输入重置蓄力/准星目标，截图期间逐帧覆盖
         HUD.SetTarget("◇ 碎石堆 · 左键碎时", true)
-        game.caster.charging, game.caster.charge = true, 0.62
+        HUD.UpdateSlots({ freeze = 3.2 }, 0.62)
     end },
     { name = "banner", setup = function()
-        game.caster.charging, game.caster.charge = false, 0
+        HUD.UpdateSlots({}, 0)
         HUD.SetTarget("")
-        HUD.SetMessage("城门已打通")
+    end, hold = function()
+        game.caster.message, game.caster.messageT = "城门已打通", 3
     end },
     { name = "combat_sword", setup = function()
+        game.caster.message, game.caster.messageT = nil, 0
         HUD.SetMessage("")
         CombatState.Enter("hud-shot")
         game.combat.moves.hp = 64
@@ -110,7 +113,7 @@ local STEPS = {
         touchOverride = { mounted = true, airborne = true, gliding = true }
     end },
 }
-local WAIT = 26
+local WAIT = 16
 local index, wait, pending = 0, 0, nil
 local frame = 0
 
@@ -165,6 +168,11 @@ end
 local bootstrap = Node()
 local poller = bootstrap:CreateScriptObject("LuaScriptObject")
 local waits = 0
+-- hold 在 PostRenderUpdate 里执行：晚于游戏 Update/PostUpdate 的逐帧写入、早于 UI 绘制。
+poller:SubscribeToEvent("PostRenderUpdate", function()
+    local current = armed and STEPS[index]
+    if current and current.hold then pcall(current.hold) end
+end)
 poller:SubscribeToEvent("Update", function()
     waits = waits + 1
     if not armed then

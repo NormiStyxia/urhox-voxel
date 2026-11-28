@@ -494,7 +494,9 @@ end
 --- o: main, active, down, disabled, cool, total, charge, label, accent
 function K.RoundButton(vg,cx,cy,r,icon,alpha,o)
     local a=alpha or 1
-    if o.disabled then a=a*.55 end
+    -- 冷却导致的禁用只压暗图标，倒计时数字保持清晰；其他禁用整体变淡。
+    local cooling=(o.cool or 0)>0
+    if o.disabled and not cooling then a=a*.55 end
     local main=o.main
     local scale=o.down and .94 or 1
     r=r*scale
@@ -522,7 +524,7 @@ function K.RoundButton(vg,cx,cy,r,icon,alpha,o)
     nvgStrokeColor(vg,Color(C.white,.32*a));nvgStrokeWidth(vg,1.2);nvgStroke(vg)
     local iconSize=inner*(main and 1.06 or 1.02)
     local iy=cy-(o.label and inner*.12 or 0)
-    K.Icon(vg,K.IconName(icon),cx,iy,iconSize,a,o.disabled and {150,156,170} or nil)
+    K.Icon(vg,K.IconName(icon),cx,iy,iconSize,cooling and a*.45 or a,o.disabled and {150,156,170} or nil)
     if o.label then
         local fs=math.max(8.5,math.min(11,inner*.36))
         K.Text(vg,o.label,cx,cy+inner*.58,fs,main and C.goldHi or C.ivory,NVG_ALIGN_CENTER,a,'sans',1.2)
