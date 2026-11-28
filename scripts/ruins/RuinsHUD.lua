@@ -129,7 +129,8 @@ local function ObjectiveRows(vg,cached,color,x,y,step,mid,row)
 end
 local function Objective(vg,w,h,s,touch)
     local oh,step,mid=ObjectiveSize(vg,math.min(w<620 and 320 or 230,math.max(0,math.floor((w-s.right-16-(s.left+16))/2)*2)),touch)
-    local left,top=Draw.Snap(s.left+16),Draw.Snap(touch and math.max(s.top+56,math.floor((h-oh)*0.36)) or (s.top+16))
+    -- 全平台统一左侧靠中偏上起排，避开左上角的诺米圆形头像与血条
+    local left,top=Draw.Snap(s.left+16),Draw.Snap(math.max(s.top+56,math.floor((h-oh)*0.36)))
     -- 可用宽度向下对齐像素网格，不能向上取整越过右侧安全区。
     local available=math.max(0,math.floor((w-s.right-16-left)/2)*2)
     local baseWidth=math.min(w<620 and 320 or 230,available)
@@ -232,44 +233,32 @@ local function RenderHUD(self,vg)
     if not actionHint and charge>0 then actionHint=touch and '碎时蓄力 · 松开【碎时】释放' or '碎时蓄力 · 松开左键释放' end
     local shownHint=M.SelectHint(actionHint,MobileText(target),touch and Controls.Hint() or hint)
     if not selecting and not preview and shownHint~='' then
-        if touch then
-            -- 移动端改小，字号10px，轻量半透胶囊，置于屏幕上方中央（时钟下方），绝不遮挡角色脚下视野
-            local hs,widths=Lines(vg,hintCache,shownHint,260,10,true,false)
-            local hw=56
-            for _,width in ipairs(widths) do hw=math.max(hw,Draw.Snap(width+20)) end
-            local hh=math.max(20,8+#hs*13)
-            local hx=Draw.Snap((w-hw)/2)
-            local hy=Draw.Snap(s.top+46)
-            Draw.Rect(vg,hx,hy,hw,hh,{18,24,34},.75)
-            Draw.Rect(vg,hx,hy,hw,1,C.gold,.85)
-            Draw.Rect(vg,hx,hy+hh-1,hw,1,C.gold,.85)
-            Draw.Rect(vg,hx,hy,1,hh,C.gold,.85)
-            Draw.Rect(vg,hx+hw-1,hy,1,hh,C.gold,.85)
-            for i,line in ipairs(hs) do Draw.Text(vg,line,hx+hw/2,hy+hh/2+(i-(#hs+1)/2)*13,10,C.white,NVG_ALIGN_CENTER) end
-        else
-            local maxW=math.min(460,w-40)
-            local hs,widths=Lines(vg,hintCache,shownHint,maxW-32,12,false,false)
-            local hw=72
-            for _,width in ipairs(widths) do hw=math.max(hw,Draw.Snap(width+32)) end
-            local hh=math.max(28,12+#hs*16)
-            local hx=Draw.Snap((w-hw)/2)
-            local hy=Draw.Snap(math.max(h-s.bottom-126-hh/2,h/2+40))
-            Draw.Frame(vg,hx,hy,hw,hh,C.gold,.94)
-            for i,line in ipairs(hs) do Draw.Text(vg,line,hx+hw/2,hy+hh/2+(i-(#hs+1)/2)*16,12,C.white,NVG_ALIGN_CENTER) end
-        end
+        -- 全平台统一：提示栏移至屏幕上方时钟正下方，小巧轻量，绝不在角色脚下和屏幕中心遮挡视野
+        local hs,widths=Lines(vg,hintCache,shownHint,touch and 280 or 440,10,touch,false)
+        local hw=60
+        for _,width in ipairs(widths) do hw=math.max(hw,Draw.Snap(width+24)) end
+        local hh=math.max(20,8+#hs*13)
+        local hx=Draw.Snap((w-hw)/2)
+        local hy=Draw.Snap(s.top+46)
+        Draw.Rect(vg,hx,hy,hw,hh,{18,24,34},.78)
+        Draw.Rect(vg,hx,hy,hw,1,C.gold,.85)
+        Draw.Rect(vg,hx,hy+hh-1,hw,1,C.gold,.85)
+        Draw.Rect(vg,hx,hy,1,hh,C.gold,.85)
+        Draw.Rect(vg,hx+hw-1,hy,1,hh,C.gold,.85)
+        for i,line in ipairs(hs) do Draw.Text(vg,line,hx+hw/2,hy+hh/2+(i-(#hs+1)/2)*13,10,C.white,NVG_ALIGN_CENTER) end
     end
     if not selecting and not preview and (message~='' or hideFrame>0) then
         local maxW=math.max(96,w-s.left-s.right-40)
-        local fontSize=touch and 14 or 24
+        local fontSize=14
         local ml,widths=Lines(vg,messageCache,displayMessage,maxW-88,fontSize,touch,true)
         local mw=88
         for _,width in ipairs(widths) do mw=math.max(mw,Draw.Snap(width+48)) end
         local step=MESSAGE_STEPS[messageFrame+1]
         mw=math.min(maxW,mw+step)
-        local my=Draw.Snap(touch and (s.top+46) or (h*.22))
+        local my=Draw.Snap(s.top+46)
         local alpha=message=='' and hideFrame/2 or MESSAGE_ALPHA[messageFrame+1]
         Draw.Scroll(vg,(w-mw)/2,my,mw,alpha)
-        for i,line in ipairs(ml) do Draw.Text(vg,line,w/2,my+(touch and 26 or 48)+(i-(#ml+1)/2)*(touch and 16 or 26),fontSize,C.brown,NVG_ALIGN_CENTER,alpha) end
+        for i,line in ipairs(ml) do Draw.Text(vg,line,w/2,my+26+(i-(#ml+1)/2)*16,fontSize,C.brown,NVG_ALIGN_CENTER,alpha) end
     end
     if not selecting and not preview and help and not touch then
         local hx=w-s.right-320

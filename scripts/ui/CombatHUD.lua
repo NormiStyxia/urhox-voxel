@@ -169,70 +169,47 @@ function H.Render(vg,w,h,s,objective)
     if ForgeHidden() then return end
     if not data.moves then return end
     local moves=data.moves
-    local isTouch = TouchInput.IsEnabled()
-    if isTouch then
-        -- 移动端现代紧凑设计：左上角头像 + 细致生命值条，彻底消除红心阵列的巨大占位
-        local hx,hy = Draw.Snap(s.left+16), Draw.Snap(s.top+14)
-        local shake=moves.invuln>.76 and (math.floor(moves.age*30)%2==0 and 2 or -2) or 0
-        hx = hx + shake
-        local radius = 17
-        local cx,cy = hx + radius, hy + radius
+    -- 全平台统一现代紧凑设计：左上角头像 + 细致生命值条，彻底消除红心阵列的巨大占位
+    local hx,hy = Draw.Snap(s.left+16), Draw.Snap(s.top+14)
+    local shake=moves.invuln>.76 and (math.floor(moves.age*30)%2==0 and 2 or -2) or 0
+    hx = hx + shake
+    local radius = 17
+    local cx,cy = hx + radius, hy + radius
 
-        -- 1. 头像：使用专门的 DrawImageFit 精准绘制 34x34，绝对不会放大到 68 盖住右边！
-        Draw.Rect(vg,hx,hy,34,34,C.deep,0.85)
-        Draw.DrawImageFit(vg,'nomi_avatar',hx,hy,34,34,1)
-        nvgBeginPath(vg)
-        nvgCircle(vg,cx,cy,radius)
-        nvgStrokeColor(vg,nvgRGBA(C.gold[1],C.gold[2],C.gold[3],240))
-        nvgStrokeWidth(vg,1.5)
-        nvgStroke(vg)
+    -- 1. 头像：使用专门的 DrawImageFit 精准绘制 34x34，绝对不会放大到 68 盖住右边！
+    Draw.Rect(vg,hx,hy,34,34,C.deep,0.85)
+    Draw.DrawImageFit(vg,'nomi_avatar',hx,hy,34,34,1)
+    nvgBeginPath(vg)
+    nvgCircle(vg,cx,cy,radius)
+    nvgStrokeColor(vg,nvgRGBA(C.gold[1],C.gold[2],C.gold[3],240))
+    nvgStrokeWidth(vg,1.5)
+    nvgStroke(vg)
 
-        -- 2. 头像右侧血条与文字（严格对齐！中间留 8dp 自然空隙，绝对不重叠）
-        local bx = hx + 42
-        local bw = math.min(130, math.max(105, math.floor(w*0.14)))
-        local bh = 8
-        local by = hy + 18
+    -- 2. 头像右侧血条与文字（严格对齐！中间留 8dp 自然空隙，绝对不重叠）
+    local bx = hx + 42
+    local bw = math.min(130, math.max(105, math.floor(w*0.14)))
+    local bh = 8
+    local by = hy + 18
 
-        -- 上方角色名与血量文字
-        Draw.Text(vg,'诺米',bx+1,hy+8,11,C.paper)
-        local hpText = string.format('%d/%d', math.ceil(moves.hp), math.ceil(moves.maxHP))
-        Draw.Text(vg,hpText,bx+bw,hy+8,10,C.gold,NVG_ALIGN_RIGHT)
+    -- 上方角色名与血量文字
+    Draw.Text(vg,'诺米',bx+1,hy+8,11,C.paper)
+    local hpText = string.format('%d/%d', math.ceil(moves.hp), math.ceil(moves.maxHP))
+    Draw.Text(vg,hpText,bx+bw,hy+8,10,C.gold,NVG_ALIGN_RIGHT)
 
-        -- 血条底槽与边框
-        Draw.Rect(vg,bx-1,by-1,bw+2,bh+2,{56,74,92},0.95)
-        Draw.Rect(vg,bx,by,bw,bh,C.deep,0.92)
+    -- 血条底槽与边框
+    Draw.Rect(vg,bx-1,by-1,bw+2,bh+2,{56,74,92},0.95)
+    Draw.Rect(vg,bx,by,bw,bh,C.deep,0.92)
 
-        -- 延迟历史血量
-        local trail=trails[moves]
-        local trailW = Draw.Snap(bw*(trail and trail.shown or moves.hp)/moves.maxHP)
-        Draw.Rect(vg,bx,by,trailW,bh,HISTORY)
+    -- 延迟历史血量
+    local trail=trails[moves]
+    local trailW = Draw.Snap(bw*(trail and trail.shown or moves.hp)/moves.maxHP)
+    Draw.Rect(vg,bx,by,trailW,bh,HISTORY)
 
-        -- 当前血量（血量健康时为翡翠绿，低血量时为鲜红）
-        local hpRatio = math.max(0, math.min(1, moves.hp / moves.maxHP))
-        local curW = Draw.Snap(bw * hpRatio)
-        local hpColor = hpRatio > 0.25 and {72, 185, 108} or RED
-        Draw.Rect(vg,bx,by,curW,bh,hpColor)
-    else
-        local x,y=objective.x,objective.y+objective.h+6
-        local columns=math.min(5,math.max(1,math.floor((w-s.right-x-24)/32)))
-        local rows=math.ceil(10/columns)
-        local shake=moves.invuln>.76 and (math.floor(moves.age*30)%2==0 and 2 or -2) or 0
-        x=Draw.Snap(x+shake)
-        local padX,padY=10,8
-        local barW=columns*32
-        Draw.Frame(vg,x,y,barW+padX*2,rows*32+padY*2+10,{118,140,156},.94)
-        for i=1,10 do
-            local hp=moves.hp-(i-1)*10
-            local icon=hp>=10 and 'heart_16' or (hp>0 and 'heart_half_16' or 'heart_empty_16')
-            Draw.Image(vg,icon,x+padX+((i-1)%columns)*32,y+padY+math.floor((i-1)/columns)*32,1)
-        end
-        local trail=trails[moves]
-        local barY=y+padY+rows*32+2
-        Draw.Rect(vg,x+padX-1,barY-1,barW+2,6,{56,74,92})
-        Draw.Rect(vg,x+padX,barY,barW,4,C.deep)
-        Draw.Rect(vg,x+padX,barY,Draw.Snap(barW*(trail and trail.shown or moves.hp)/moves.maxHP),4,HISTORY)
-        Draw.Rect(vg,x+padX,barY,Draw.Snap(barW*moves.hp/moves.maxHP),4,RED)
-    end
+    -- 当前血量（血量健康时为翡翠绿，低血量时为鲜红）
+    local hpRatio = math.max(0, math.min(1, moves.hp / moves.maxHP))
+    local curW = Draw.Snap(bw * hpRatio)
+    local hpColor = hpRatio > 0.25 and {72, 185, 108} or RED
+    Draw.Rect(vg,bx,by,curW,bh,hpColor)
     if moves.bowFullAt and moves.age-moves.bowFullAt>=0 and moves.age-moves.bowFullAt<.18
         and (moves.clip=='bow_hold' or moves.clip=='bow_draw') then
         Draw.Text(vg,'满蓄',Draw.Snap(w/2),Draw.Snap(h/2-34),12,C.gold,NVG_ALIGN_CENTER)

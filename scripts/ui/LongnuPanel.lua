@@ -32,12 +32,14 @@ function Panel:Metrics()
     local k=pixel*math.max(1,math.floor(1/pixel+.5))
     local room=math.floor(aw/k)
     local height=math.floor(ah/k)
-    local scale=math.max(2,math.floor(math.min((height-24)/224,room*.72/126)))
-    -- Short landscape screens retain the roller scale and crop only the paper's middle.
-    local width=math.min(126*scale,room-8)
+    local scale=math.max(2,math.floor(math.min((height-24)/224,room*.72/175)))
+    -- 横向拉宽至 340~360dp，内部空间充裕大气
+    local baseW=math.min(175,math.floor(room*.48/scale))
+    local width=baseW*scale
     local h=math.min(224*scale,2*math.floor((height-16)/2))
-    local right=math.min(10*scale,math.max(4,math.floor((room-width)/2)))
-    local left=math.floor((sw-safe.right-(width+right)*k)/pixel+.5)*pixel
+    -- 往左移：留出舒适的右侧安全呼吸边距 (至少 48dp)，绝不贴在屏幕最右边缘！
+    local rightMargin=math.max(48,math.floor(room*.08))
+    local left=math.floor((sw-safe.right-(width+rightMargin)*k)/pixel+.5)*pixel
     local top=math.floor((safe.top+(ah-h*k)/2)/pixel+.5)*pixel
     local target=Touch.IsEnabled() and math.ceil(48/(Draw.Zoom()*k)) or 28
     return left,top,k,width,h,sw,sh,target,width<230 or h<200
@@ -70,9 +72,9 @@ function Panel:Layout()
     self.buttons={}
     local _,_,_,w,h,_,_,q,tiny=self:Metrics()
     self.width,self.height,self.target,self.tiny=w,h,q,tiny
-    self.paperScale=math.max(2,math.ceil(w/126))
-    local rim=self.paperScale*12+6
-    local PAD=w>=300 and 38 or 22
+    self.paperScale=math.max(2,math.ceil(w/175))
+    local rim=self.paperScale*14+6
+    local PAD=w>=320 and 42 or 30
     self.padding=PAD
     local inner=w-2*PAD
     local half=snap((inner-8)/2)
@@ -399,25 +401,115 @@ local function stamp(vg,id,x,y,scale,tint)
     end
 end
 
-local function scroll(vg,w,h,scale)
+local function drawSpiderLilyCorner(vg,cx,cy,dirX,dirY)
     Draw.Save(vg)
-    nvgIntersectScissor(vg,0,0,w,h)
-    nvgTranslate(vg,w,0)
-    nvgRotate(vg,math.pi/2)
-    nvgScale(vg,scale,scale)
-    local length=h/scale
-    local first=math.floor(length/2)
-    local path='ui/touch/map_scroll.png'
-    local ready=Draw.ImagePixels(vg,path,0,0,0,0,first,126)
-    if ready then Draw.ImagePixels(vg,path,first,0,224-(length-first),0,length-first,126) end
+    -- 花蕊核心
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,cx,cy)
+    nvgLineTo(vg,cx+dirX*8,cy)
+    nvgLineTo(vg,cx,cy+dirY*8)
+    nvgClosePath(vg)
+    nvgFillColor(vg,nvgRGBA(GOLD[1],GOLD[2],GOLD[3],230))
+    nvgFill(vg)
+    
+    -- 3条反卷舒展彼岸花瓣 (暗绯红)
+    nvgStrokeColor(vg,nvgRGBA(CRIMSON[1],CRIMSON[2],CRIMSON[3],230))
+    nvgStrokeWidth(vg,1.5)
+    
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,cx,cy)
+    nvgQuadTo(vg,cx+dirX*24,cy-dirY*2,cx+dirX*28,cy+dirY*5)
+    nvgStroke(vg)
+    
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,cx,cy)
+    nvgQuadTo(vg,cx+dirX*18,cy+dirY*18,cx+dirX*24,cy+dirY*16)
+    nvgStroke(vg)
+    
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,cx,cy)
+    nvgQuadTo(vg,cx-dirX*2,cy+dirY*24,cx+dirX*5,cy+dirY*28)
+    nvgStroke(vg)
+    
+    -- 金色纤长花丝
+    nvgStrokeColor(vg,nvgRGBA(GOLD[1],GOLD[2],GOLD[3],200))
+    nvgStrokeWidth(vg,1)
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,cx,cy)
+    nvgLineTo(vg,cx+dirX*32,cy+dirY*10)
+    nvgStroke(vg)
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,cx,cy)
+    nvgLineTo(vg,cx+dirX*10,cy+dirY*32)
+    nvgStroke(vg)
+    
+    Draw.Rect(vg,cx+dirX*32-1,cy+dirY*10-1,2,2,GOLD)
+    Draw.Rect(vg,cx+dirX*10-1,cy+dirY*32-1,2,2,GOLD)
     Draw.Restore(vg)
-    if not ready then frame(vg,0,0,w,h,INK,PAPER) end
-    local rimX=scale*3
-    local rimY=scale*8
-    rect(vg,rimX,rimY,w-2*rimX,h-2*rimY,PAPER)
-    local inset=scale*6
-    frame(vg,inset,scale*12,w-2*inset,h-scale*24,GOLD)
-    frame(vg,inset+2,scale*12+2,w-2*inset-4,h-scale*24-4,BRASS)
+end
+
+local function scroll(vg,w,h,scale)
+    -- 1. 绘制带自然残破撕边与上下轴木的竖向拉宽卷轴底板
+    local path='ui/touch/longnu_scroll.png'
+    local edgeW=math.floor(22*scale)
+    local ready=Draw.ImagePixels(vg,path,0,0,0,0,edgeW,h)
+    if ready then
+        -- 右侧撕边与轴头
+        Draw.ImagePixels(vg,path,w-edgeW,0,175-22,0,edgeW,h)
+        -- 中间纸面与轴身平铺
+        Draw.ImagePixels(vg,path,edgeW,0,30,0,w-2*edgeW,h)
+    else
+        frame(vg,0,0,w,h,INK,PAPER)
+    end
+    
+    -- 2. 彻底抛弃原先粗暴涂白的整块大矩形 rect(PAPER) 和生硬的金铜大方块！
+    -- 3. 在残破边缘内侧的安全区，绘制高贵的赤金彼岸花（曼珠沙华）细线内框
+    local padX=math.floor(20*scale)
+    local padY=math.floor(14*scale)
+    local bx,by,bw,bh = padX, padY, w - 2*padX, h - 2*padY
+    
+    -- 赤金双层细线边框 (严格收缩在残破边缘内侧，绝不溢出)
+    rect(vg,bx,by,bw,1,CRIMSON)
+    rect(vg,bx,by+bh-1,bw,1,CRIMSON)
+    rect(vg,bx,by,1,bh,CRIMSON)
+    rect(vg,bx+bw-1,by,1,bh,CRIMSON)
+    
+    rect(vg,bx+3,by+3,bw-6,1,GOLD)
+    rect(vg,bx+3,by+bh-4,bw-6,1,GOLD)
+    rect(vg,bx+3,by+3,1,bh-6,GOLD)
+    rect(vg,bx+bw-4,by+3,1,bh-6,GOLD)
+    
+    -- 4. 四角彼岸花饰 (曼珠沙华反卷花瓣 + 花丝流苏)
+    drawSpiderLilyCorner(vg,bx+3,by+3,1,1)
+    drawSpiderLilyCorner(vg,bx+bw-3,by+3,-1,1)
+    drawSpiderLilyCorner(vg,bx+3,by+bh-3,1,-1)
+    drawSpiderLilyCorner(vg,bx+bw-3,by+bh-3,-1,-1)
+    
+    -- 5. 标题下方彼岸花赤金微晶分割线
+    local midX=bx+math.floor(bw/2)
+    local sepY=by+38
+    rect(vg,bx+16,sepY,midX-24-(bx+16),1,CRIMSON)
+    rect(vg,midX+24,sepY,bx+bw-16-(midX+24),1,CRIMSON)
+    Draw.Save(vg)
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,midX,sepY-4)
+    nvgLineTo(vg,midX+6,sepY)
+    nvgLineTo(vg,midX,sepY+4)
+    nvgLineTo(vg,midX-6,sepY)
+    nvgClosePath(vg)
+    nvgFillColor(vg,nvgRGBA(GOLD[1],GOLD[2],GOLD[3],255))
+    nvgFill(vg)
+    nvgStrokeColor(vg,nvgRGBA(CRIMSON[1],CRIMSON[2],CRIMSON[3],230))
+    nvgStrokeWidth(vg,1)
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,midX-8,sepY)
+    nvgQuadTo(vg,midX-16,sepY-3,midX-22,sepY)
+    nvgStroke(vg)
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,midX+8,sepY)
+    nvgQuadTo(vg,midX+16,sepY-3,midX+22,sepY)
+    nvgStroke(vg)
+    Draw.Restore(vg)
 end
 
 local settings={pickup='拾取附近的地面掉落物',assist='遇敌时释放灵蝶协助牵制'}
