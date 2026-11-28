@@ -34,15 +34,15 @@ local Draw=require('ui.PixelDraw')
 local Wheel=require('ui.WeaponWheel')
 local WHEEL_ITEMS={{id='sword',name='长剑',tag='近距离 / 削切'},{id='bow',name='长弓',tag='远距离 / 单点'},
     {id='time',name='时间法器',tag='中距离 / 碎时 · 冻结 · 回溯'}}
+---@type Scene
+local scene
+local out,touch,bgDir='screenshots/hud/pv_',false,nil
+local wheelOnly=false
 local wheelPick
 local function OpenWheel(i)
     if not Wheel.IsOpen() then Wheel.Open({items=WHEEL_ITEMS,weapon='sword',touch=touch,anchorX=.6,anchorY=.56}) end
     wheelPick=i
 end
----@type Scene
-local scene
-local out,touch,bgDir='screenshots/hud/pv_',false,nil
-local wheelOnly=false
 for _,a in ipairs(GetArguments()) do
     local o=a:match('^%-hud%-out=(.+)$'); if o then out=o end
     local b=a:match('^%-hud%-bg=(.+)$'); if b then bgDir=b end

@@ -29,7 +29,7 @@ local CLOSE_TIME = .12
 -- PC keeps the card below the arc; touch puts it left of the hub to save height.
 local EXTENT = {
     pc={l=104, r=OUTER+104, t=OUTER+46, b=OUTER*.62+CARD_H+52},
-    touch={l=HUB_R+22+CARD_W+8, r=OUTER+104, t=OUTER+46, b=124},
+    touch={l=HUB_R+22+CARD_W+8, r=OUTER+104, t=OUTER+46, b=OUTER*.62+6},
 }
 M.GAIN = 1.0      -- virtual cursor px per mouse px (CSS)
 M.DEADZONE = 24   -- CSS px of push before direction counts
