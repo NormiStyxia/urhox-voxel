@@ -89,7 +89,7 @@ function K.TextWidth(vg,text,size,family,spacing)
     w=nvgTextBounds(vg,0,0,text) or 0
     if c.fonts[family or 'sans'] then
         c.widthCount=(c.widthCount or 0)+1
-        if c.widthCount>600 then c.widths,c.widthCount={},0 end
+        if c.widthCount>4000 then c.widths,c.widthCount={},0 end
         c.widths[key]=w
     end
     return w
@@ -324,14 +324,22 @@ function K.Keycap(vg,label,x,cy,h,alpha,accent,measureOnly)
     K.Text(vg,label,x+w*.5,cy+(family=='latin' and h*.04 or 0),size,{34,30,40},NVG_ALIGN_CENTER,a,family)
     return w
 end
-local KEY_WORDS={Esc=true,Shift=true,Tab=true,Space=true,Ctrl=true,Alt=true,Enter=true,
-    ['左键']=true,['右键']=true,['中键']=true}
+local KEY_WORDS={Esc=true,Shift=true,Tab=true,Space=true,Ctrl=true,Alt=true,Enter=true,WASD=true,
+    ['左键']=true,['右键']=true,['中键']=true,['←']=true,['→']=true,['↑']=true,['↓']=true}
 local function IsKey(token)
     if KEY_WORDS[token] then return true end
     if token:match('^F%d%d?$') then return true end
     if token:match('^[A-Z]$') or token:match('^%d$') then return true end
-    if token:match('^[A-Z]/[A-Z]$') then return true end
+    if token:match('^[A-Z]/[A-Z]$') or token:match('^%d/%d$') or token:match('^%d/%d/%d$') or token:match('^%d%-%d$') then return true end
+    if token:match('^%a+%+%a+%d*$') then return true end
     return false
+end
+K.IsKey=IsKey
+--- 把紧贴中文的键名（左键碎时 / 按E冻结）拆出空格，便于渲染成键帽。
+function K.SpaceKeys(text)
+    if not text or text=='' then return '' end
+    text=text:gsub('([左右中]键)',' %1 ')
+    return (text:gsub('%s+',' '):gsub('^ ',''):gsub(' $',''))
 end
 --- 把「点击画面锁定鼠标 · Esc 释放 · M 地图」这类提示拆成文字段与键帽段（按空白分词，
 --- 独立的键名渲染成键帽）。结果按文本缓存，返回 segments 与总宽度。
@@ -342,32 +350,24 @@ local function Segments(vg,text,size,h)
     local r=richCache[key]
     if r then return r end
     r={width=0}
-    local gap=size*.28
-    local pending=''
-    local function Flush()
-        if pending~='' then
-            local w=K.TextWidth(vg,pending,size,'sans')
-            r[#r+1]={text=pending,w=w};r.width=r.width+w
-            pending=''
-        end
+    local gap=size*.32
+    -- 按空白分词：相邻文字词合成一段（中间补一个空格），键名单独成键帽，段间留 gap。
+    local words={}
+    for token in text:gmatch('%S+') do words[#words+1]=token end
+    local pending
+    local function Push(seg)
+        if #r>0 then seg.lead=gap;r.width=r.width+gap else seg.lead=0 end
+        r[#r+1]=seg;r.width=r.width+seg.w
     end
-    local first=true
-    for space,token in text:gmatch('(%s*)(%S+)') do
+    local function Flush()
+        if pending then Push({text=pending,w=K.TextWidth(vg,pending,size,'sans')});pending=nil end
+    end
+    for _,token in ipairs(words) do
         if IsKey(token) then
             Flush()
-            local w=K.Keycap(vg,token,0,0,h,1,nil,true)
-            if not first then r.width=r.width+gap end
-            r[#r+1]={key=token,w=w,lead=not first and gap or 0};r.width=r.width+w
-            first=false
-            r.afterKey=true
+            Push({key=token,w=K.Keycap(vg,token,0,0,h,1,nil,true)})
         else
-            if r.afterKey and pending=='' then
-                r[#r].trail=gap;r.width=r.width+gap;r.afterKey=false
-                pending=token
-            else
-                pending=pending..(pending~='' and space~='' and ' ' or (first and '' or (space~='' and ' ' or '')))..token
-            end
-            first=false
+            pending=pending and (pending..' '..token) or token
         end
     end
     Flush()
@@ -381,16 +381,43 @@ function K.RichText(vg,text,x,cy,size,h,color,alpha)
     local r=Segments(vg,text,size,h)
     local cx=x
     for _,s in ipairs(r) do
-        if s.key then
-            cx=cx+(s.lead or 0)
-            K.Keycap(vg,s.key,cx,cy,h,alpha)
-            cx=cx+s.w+(s.trail or 0)
-        else
-            K.Text(vg,s.text,cx,cy,size,color,NVG_ALIGN_LEFT,alpha,'sans')
-            cx=cx+s.w
-        end
+        cx=cx+s.lead
+        if s.key then K.Keycap(vg,s.key,cx,cy,h,alpha)
+        else K.Text(vg,s.text,cx,cy,size,color,NVG_ALIGN_LEFT,alpha,'sans') end
+        cx=cx+s.w
     end
     return r.width
+end
+--- 按真实字宽断行（逐字累加，CJK 友好；显式 \n 保留）。结果按参数缓存。
+local wrapCache={}
+local wrapCount=0
+function K.Wrap(vg,text,size,family,maxW)
+    text=text or ''
+    local key=text..'\0'..size..(family or 'sans')..'\0'..math.floor(maxW)
+    local r=wrapCache[key]
+    if r then return r end
+    r={}
+    local ready=K.TextWidth(vg,'M',size,family)>0 and Ctx(vg).fonts[family or 'sans']~=nil
+    text=text:gsub('\r\n','\n'):gsub('\r','\n')
+    for para in (text..'\n'):gmatch('(.-)\n') do
+        local line,lineW='',0
+        for _,code in utf8.codes(para) do
+            local ch=utf8.char(code)
+            local cw=K.TextWidth(vg,ch,size,family)
+            if line~='' and lineW+cw>maxW then
+                r[#r+1]=line;line,lineW=ch,cw
+            else line,lineW=line..ch,lineW+cw end
+        end
+        r[#r+1]=line
+    end
+    while #r>1 and r[#r]=='' do r[#r]=nil end
+    if text=='' then r={} end
+    if ready then
+        wrapCount=wrapCount+1
+        if wrapCount>120 then wrapCache,wrapCount={},0 end
+        wrapCache[key]=r
+    end
+    return r
 end
 
 -- ---------------------------------------------------------------- 缓动
