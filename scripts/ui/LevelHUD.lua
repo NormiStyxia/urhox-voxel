@@ -275,7 +275,7 @@ local function Crosshair(vg,w,h,S)
 end
 
 -- ---------------------------------------------------------------- 提示（准星目标 / 操作提示）
-local function HintBar(vg,text,cx,y,k,touch,alpha)
+local function HintBar(vg,text,cx,y,k,touch,alpha,ink)
     if text=='' then return end
     if text~=anim.hintText then anim.hintText,anim.hintAt=text,now end
     local t=K.EaseOut((now-anim.hintAt)/.25)
@@ -291,7 +291,7 @@ local function HintBar(vg,text,cx,y,k,touch,alpha)
     K.Band(vg,cx,y,w*.5+30*k,h,.62*a)
     K.Ornament(vg,cx,y,w*.5,.6*a,C.gold,0)
     K.Ornament(vg,cx,y+h,w*.5,.6*a,C.gold,0)
-    K.RichText(vg,shown,x+17*k,y+h*.5,size,kh,C.ivory,a)
+    K.RichText(vg,shown,x+17*k,y+h*.5,size,kh,ink or C.ivory,a)
 end
 
 -- ---------------------------------------------------------------- 横幅（解谜 / 剧情大提示）
@@ -377,9 +377,9 @@ function L.Render(vg,S)
     if not selecting and not preview then
         local shown=S.hint
         if touch then
-            HintBar(vg,shown,w*.5,s.top+(CombatHUD.HasBoss() and 92 or 46)*k,k,true,1)
+            HintBar(vg,shown,w*.5,s.top+(CombatHUD.HasBoss() and 92 or 46)*k,k,true,1,S.hintInk)
         else
-            HintBar(vg,shown,w*.5,hintY,k,false,1)
+            HintBar(vg,shown,w*.5,hintY,k,false,1,S.hintInk)
         end
         Banner(vg,S.message,anim.messageAt,anim.hideAt,w,touch and h*.2 or h*.2,k,touch)
     end

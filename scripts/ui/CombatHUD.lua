@@ -24,10 +24,12 @@ local BOW_HINT={'弱蓄 · 松手射击 · 切换取消','中蓄 · 松手射击
 local C=Draw.colors
 local RED={240,91,76}
 local trails=setmetatable({}, {__mode="k"})
-local notice,noticeUntil='',0
+local notice,noticeUntil,noticeRarity='',0,nil
 local PART_NAMES={head='头部',foreleg_l='左前腿',foreleg_r='右前腿',back_armor='背甲',core='核心',body='躯干',belly='腹部',flank='侧腹'}
 for id,name in pairs(PART_NAMES) do PART_TEXT[id]=name..' · 破甲' end
-function H.Say(text,seconds) notice,noticeUntil=text,GetTime():GetElapsedTime()+(seconds or 1.2) end
+function H.Say(text,seconds,rarity)
+    notice,noticeUntil,noticeRarity=text,GetTime():GetElapsedTime()+(seconds or 1.2),rarity
+end
 -- First loss anchors the hold/catch-up window. Repeated hits change the target,
 -- not its deadline; recovery/respawn snaps instead of showing phantom damage.
 function H.HealthTrail(record,hp,now)
@@ -148,7 +150,7 @@ function H.Hint()
         return BOW_HINT[moves.charge>=1 and 3 or (moves.charge>=.65 and 2 or 1)]
     end
     if moves and moves.cancelUntil and moves.age<moves.cancelUntil then return '已取消拉弓' end
-    return noticeUntil>GetTime():GetElapsedTime() and notice or nil
+    if noticeUntil>GetTime():GetElapsedTime() then return notice,noticeRarity end
 end
 function H.HasBoss()
     for _,enemy in ipairs(data.enemies or EMPTY) do if enemy.boss and enemy.aggro and not enemy.dead then return true end end

@@ -130,7 +130,7 @@ local function Detail(vg,s,progress,slot,equipped,list,item,tier,level)
         Text(vg,role.name,RX+5,y,role.color)
         if seal then
             local rank=slot.ranks[seal.id]
-            Text(vg,seal.name,RX+21,y)
+            Text(vg,seal.name,RX+21,y,Draw.ImprintColor(seal.rarity))
             Text(vg,ROMAN[rank],RX+60,y,P.rank)
             Right(vg,Benefit(seal,rank),RX+RW,y,role.color)
         else Text(vg,'空槽',RX+21,y,P.muted) end
@@ -162,9 +162,10 @@ local function SealList(vg,s,slot,equipped,list)
             Rect(vg,RX+1,y+1,RW-2,22,fill)
             Icon(vg,seal.id,RX+3,y+2)
             Text(vg,seal.name,RX+25,y+7,active and P.light or P.ink)
-            Text(vg,ROMAN[rank],RX+65,y+7,active and P.gold or P.rank)
+            if owned then Text(vg,ROMAN[rank],RX+65,y+7,active and P.gold or P.rank) end
             Right(vg,active and '已装' or owned and '点击装配' or '未获得',RX+RW-5,y+7,active and P.gold or P.muted)
             Text(vg,Benefit(seal,rank),RX+25,y+17,active and P.paperDeep or role.color)
+            Draw.ImprintDiamonds(vg,seal.rarity,RX+RW-5,y+17,active)
             if owned and not active then Hit(s,'seal_'..seal.id,RX,y,RW,24,function() s.edit(s.class,'imprint',seal.id) end) end
             index=index+1
         end
@@ -174,12 +175,12 @@ local function SealList(vg,s,slot,equipped,list)
     Button(vg,s,'enhance',RX,173,RW,16,selected and '强化 '..selected.name..' →' or '请先装配时印',selected~=nil,
         function() s.sub=true;s.fodder=nil;s.notice=nil end,not selected)
 end
-local function Materials(progress,target)
+local function Materials(progress)
     local materials={}
     for _,class in ipairs(Catalog.Classes) do
         local slot=progress.slots[class]
         for _,seal in ipairs(Catalog.Imprints[class]) do
-            local count=Store.FodderCount(slot,seal.id,target)
+            local count=Store.FodderCount(slot,seal.id)
             if count>0 then materials[#materials+1]={seal=seal,class=class,count=count,rank=slot.ranks[seal.id]} end
         end
     end
@@ -210,7 +211,8 @@ local function Drawer(vg,s,materials)
         Icon(vg,mat.seal.id,RX+2,y+1)
         Text(vg,mat.seal.name,RX+24,y+7,selected and P.light or P.ink)
         Text(vg,Benefit(mat.seal,mat.rank),RX+24,y+16,selected and P.paperDeep or P.blue)
-        Right(vg,'×'..mat.count,RX+RW-16,y+11,selected and P.gold or P.muted)
+        Right(vg,'×'..mat.count,RX+RW-16,y+6,selected and P.gold or P.muted)
+        Draw.ImprintDiamonds(vg,mat.seal.rarity,RX+RW-16,y+16,selected)
         Hit(s,'material_'..mat.seal.id,RX,y,RW-12,22,function() s.fodder,s.drawer=mat.seal.id,false end)
     end
     Button(vg,s,'up',RX+RW-10,125,10,32,'▲',false,function() s.scroll=s.scroll-1 end,s.scroll==0)
@@ -225,7 +227,8 @@ local function Enhance(vg,s,progress,slot,equipped,list)
     Line(vg,52)
     local rank=slot.ranks[seal.id]
     Icon(vg,seal.id,RX-1,54)
-    Text(vg,seal.name..' · '..ROMAN[rank]..' 阶',RX+20,60)
+    Text(vg,seal.name,RX+20,60,Draw.ImprintColor(seal.rarity))
+    Right(vg,Catalog.Tiers[seal.rarity]..' · '..ROMAN[rank]..' 阶',RX+RW,60,P.muted)
     if rank==3 then
         Text(vg,Benefit(seal,rank)..'（已满阶）',RX+20,71,P.green)
         Button(vg,s,'refine',RX,168,RW,16,'已达最高 III 阶',false,nil,true)
@@ -236,7 +239,7 @@ local function Enhance(vg,s,progress,slot,equipped,list)
     Text(vg,'阶位 '..ROMAN[rank]..' → '..ROMAN[rank+1],RX,85,P.muted)
     Right(vg,('成功率 %d%%'):format(chance),RX+RW,85,P.blue)
     Line(vg,94)
-    local materials=Materials(progress,seal.id)
+    local materials=Materials(progress)
     if s.drawer then return Drawer(vg,s,materials) end
     local selected,total=nil,0
     for _,mat in ipairs(materials) do
@@ -249,7 +252,7 @@ local function Enhance(vg,s,progress,slot,equipped,list)
     Rect(vg,RX+1,113,RW-2,24,P.paper)
     if selected then
         Icon(vg,selected.seal.id,RX+3,115)
-        Text(vg,selected.seal.name..'  ×'..selected.count,RX+24,121)
+        Text(vg,selected.seal.name..'  ×'..selected.count,RX+24,121,Draw.ImprintColor(selected.seal.rarity))
         Text(vg,Benefit(selected.seal,selected.rank),RX+24,131,P.blue)
     else
         Text(vg,total>0 and '请选择一枚材料' or '暂无闲置时印',RX+6,125,total>0 and P.muted or P.red)

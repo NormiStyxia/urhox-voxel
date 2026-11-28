@@ -78,7 +78,8 @@ local function RenderHUD(self,vg)
     local ride=M.rideState and M.rideState() or EMPTY
     S.mounted,S.airborne,S.gliding,S.breathActive=CombatHUD.Mounted() or ride.mounted==true,ride.airborne==true,ride.gliding==true,ride.breath==true
     S.trail=HealthTrail(S.moves)
-    local actionHint=CombatHUD.Hint()
+    local actionHint,rarity=CombatHUD.Hint()
+    S.hintInk=rarity and Draw.ImprintColor(rarity,true)
     if not actionHint and charge>0 then actionHint=touch and '碎时蓄力 · 松开【碎时】释放' or '碎时蓄力 · 松开 左键 释放' end
     S.hint=M.SelectHint(actionHint,MobileText(target),touch and Controls.Hint() or hint)
     S.message=displayMessage

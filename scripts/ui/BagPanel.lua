@@ -2,6 +2,7 @@
 -- Uses Draw.ScrollMetrics / Draw.ScrollPaper / Draw.ImagePixels (NEAREST) / ArkPixel-12px.
 local Draw = require('ui.PixelDraw')
 local Catalog = require('combat.WeaponCatalog')
+local Store = require('combat.WeaponStore')
 local Preview = require('ui.ForgePreview')
 local TouchInput = require('ui.TouchInput')
 
@@ -305,13 +306,14 @@ local function CollectImprints(progress, filterId, bag)
                     if count > 0 then
                         local rank = slot.ranks and slot.ranks[seal.id] or 1
                         local equipped = slot.imprints and slot.imprints[seal.role] == seal.id
-                        local idleCount = math.max(0, count - (equipped and 1 or 0))
+                        local idleCount = Store.FodderCount(slot, seal.id)
                         local roleInfo = ROLES[seal.role]
                         local iconKey = Preview.Icon(seal.id) or seal.id
                         local captureClass, captureId = class, seal.id
                         out[#out + 1] = {
                             key = 'imp:' .. class .. ':' .. seal.id,
                             kind = 'imprint',
+                            rarity = seal.rarity,
                             class = class,
                             id = seal.id,
                             name = seal.name,
@@ -320,7 +322,7 @@ local function CollectImprints(progress, filterId, bag)
                             roleColor = roleInfo.color,
                             benefit = Benefit(seal, rank),
                             iconPath = 'ui/forge/imprints/' .. iconKey .. '_20.png',
-                            subtitle = ('%s · %s · %s阶'):format(CLASS_NAMES[class], roleInfo.name, ROMAN[rank] or 'I'),
+                            subtitle = ('%s · %s · %s · %s阶'):format(Catalog.Tiers[seal.rarity], CLASS_NAMES[class], roleInfo.name, ROMAN[rank]),
                             description = ('%s（%s）\n当前加成：%s\n满阶加成：%s\n空闲可用：%d 枚')
                                 :format(roleInfo.name, roleInfo.hint, Benefit(seal, rank), Benefit(seal, 3), idleCount),
                             count = count,
@@ -358,8 +360,8 @@ M.RegisterCategory({ id = 'materials', name = '材料',
     emptyTitle = '暂无材料', emptyHint = '采集遗迹矿木或击败敌人后可在此查看材料。' })
 M.RegisterCategory({ id = 'weapons', name = '武器', filters = function() return WEAPON_FILTERS end, collect = CollectWeapons,
     emptyTitle = '暂无此类武器', emptyHint = '可在锻造台打造新武器后在此切换装备。' })
-M.RegisterCategory({ id = 'imprints', name = '石印', filters = function() return WEAPON_FILTERS end, collect = CollectImprints,
-    emptyTitle = '暂无此类石印', emptyHint = '击败遗迹敌人获得石印后可在此查看并装配。' })
+M.RegisterCategory({ id = 'imprints', name = '时印', filters = function() return WEAPON_FILTERS end, collect = CollectImprints,
+    emptyTitle = '暂无此类时印', emptyHint = '击败遗迹敌人获得时印后可在此查看并装配。' })
 
 local state = {
     categoryIndex = 1, filterId = 'all', page = 1, focusPos = 1, pageSize = 6,
@@ -485,7 +487,13 @@ local function DrawCard(vg, item, x, y, h, selected)
     local textX, textRight = x + 31, x + CARD_W - 4
     local y1 = y + math.floor(h * .34)
     local y2 = y + math.floor(h * .71)
-    Text(vg, FitText(vg, item.name, textRight - textX, 6), textX, y1, P.ink, NVG_ALIGN_LEFT, 6)
+    local nameWidth = textRight - textX
+    if item.kind == 'imprint' then
+        local status = item.equipped and '已装' or ('×' .. tostring(item.count))
+        nameWidth = nameWidth - MeasureTextWidth(vg, status, 5) - 2
+        Right(vg, status, textRight, y1, item.equipped and P.green or P.muted, 5)
+    end
+    Text(vg, FitText(vg, item.name, nameWidth, 6), textX, y1, P.ink, NVG_ALIGN_LEFT, 6)
     if item.kind == 'material' then
         Text(vg, '×' .. tostring(item.count), textX, y2, P.blue, NVG_ALIGN_LEFT, 6)
     elseif item.kind == 'weapon' then
@@ -493,7 +501,7 @@ local function DrawCard(vg, item, x, y, h, selected)
         Right(vg, item.equipped and '已装' or '背包', textRight, y2, item.equipped and P.green or P.muted, 5)
     elseif item.kind == 'imprint' then
         Text(vg, (item.roleName or '') .. ' ' .. (ROMAN[item.rank or 1] or 'I'), textX, y2, item.roleColor or P.blue, NVG_ALIGN_LEFT, 5)
-        Right(vg, item.equipped and '已装' or ('×' .. tostring(item.count)), textRight, y2, item.equipped and P.green or P.muted, 5)
+        Draw.ImprintDiamonds(vg, item.rarity, textRight, y2)
     else
         Text(vg, '×' .. tostring(item.count or 1), textX, y2, P.blue, NVG_ALIGN_LEFT, 5)
     end
@@ -502,7 +510,7 @@ end
 local function DrawDetail(vg, s, item, bag, L)
     if not item then
         Center(vg, '未选中物品', RX + RW * .5, 88, P.muted, 6)
-        for i, line in ipairs(WrapText(vg, '在左侧选择分类或翻页查看已收集的材料、武器与石印。', RW - 8, 5, 4)) do
+        for i, line in ipairs(WrapText(vg, '在左侧选择分类或翻页查看已收集的材料、武器与时印。', RW - 8, 5, 4)) do
             Center(vg, line, RX + RW * .5, 106 + (i - 1) * 10, P.muted, 5)
         end
         return
@@ -511,7 +519,7 @@ local function DrawDetail(vg, s, item, bag, L)
     local boxSize = item.detailIconPath and 32 or 26
     Rect(vg, RX, top, boxSize, boxSize, P.edge); Rect(vg, RX + 1, top + 1, boxSize - 2, boxSize - 2, P.paper)
     DrawItemIcon(vg, item, RX + (item.detailIconPath and 2 or 3), top + (item.detailIconPath and 2 or 3), 0, true)
-    Text(vg, FitText(vg, item.name, RW - boxSize - 6, 6), RX + boxSize + 4, top + (item.detailIconPath and 9 or 7), P.ink, NVG_ALIGN_LEFT, 6)
+    Text(vg, FitText(vg, item.name, RW - boxSize - 6, 6), RX + boxSize + 4, top + (item.detailIconPath and 9 or 7), item.rarity and Draw.ImprintColor(item.rarity) or P.ink, NVG_ALIGN_LEFT, 6)
     Text(vg, FitText(vg, item.subtitle or '', RW - boxSize - 6, 5), RX + boxSize + 4, top + (item.detailIconPath and 22 or 19), item.roleColor or P.muted, NVG_ALIGN_LEFT, 5)
     local lineY = top + boxSize + 4
     Line(vg, RX, lineY, RW)

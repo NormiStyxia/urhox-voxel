@@ -261,6 +261,24 @@ local function Font(vg,size)
     nvgFontBlur(vg,0); nvgTextLetterSpacing(vg,0)
     return true
 end
+-- Rarity belongs to the imprint type. Rank and slot each have their own marks.
+local rarityInk={{81,91,94},{103,56,143},{151,65,17}}
+local rarityLight={{218,223,222},{232,197,255},{255,199,139}}
+function M.ImprintColor(rarity,onDark)
+    return (onDark and rarityLight or rarityInk)[rarity]
+end
+
+-- right is the exclusive right edge, y is the centre scanline on the art grid.
+function M.ImprintDiamonds(vg,rarity,right,y,onDark)
+    local color=M.ImprintColor(rarity,onDark)
+    for i=1,rarity do
+        local x=right-3-(i-1)*7
+        M.Rect(vg,x,y-2,1,5,color)
+        M.Rect(vg,x-1,y-1,3,3,color)
+        M.Rect(vg,x-2,y,5,1,color)
+    end
+end
+
 function M.Text(vg,text,x,y,size,color,align,alpha)
     if not text or text=='' or not Font(vg,size) then return end
     nvgTextAlign(vg,(align or NVG_ALIGN_LEFT)+NVG_ALIGN_MIDDLE)
