@@ -51,7 +51,8 @@ M.dragonWorld={
 local restores=0
 M.placement={Restore=function() restores=restores+1 end,Exit=noop,Key=function()return false end}
 M.dayNight={SetInnAmbient=function(self,on) self.innAmbient=on end}
-local env=setmetatable({M=M,HomeIsland=homePort,Terrain=terrain,WorldMap=map,PixelDraw=draw,
+local store=require('combat.WeaponStore')
+local env=setmetatable({WeaponStore=store,combatRig_={config=store.Default()},M=M,HomeIsland=homePort,Terrain=terrain,WorldMap=map,PixelDraw=draw,
    CombatSettings=require('ruins.GameSettings'),
    HUD={root=root},RenderBudget={Apply=noop},TouchControls={Cancel=noop,Sync=noop},pointer={SetBlocked=noop,Resume=noop,Release=noop},drag={},
    nomi_=ctl,CombatState={Engaged=function()gateChecks=gateChecks+1;return enemy end},
