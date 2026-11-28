@@ -219,7 +219,7 @@ local HINT_PC='松开 Tab 确认 · 1/2/3 直选 · 滚轮 轮换 · 右键 取�
 local HINT_TOUCH='点选武器装备 · 点空白处取消'
 
 --- Rendering entry for NanoVG recording; geometry is CSS pixels, no BeginFrame.
---- st (optional) carries animation: age, closing, closeT, hl[], hand, equipped, virtualX/Y, reason.
+--- st (optional) carries animation: age, closing, closeT, hl[], hand, equipped, reason.
 function M.Draw(vg,layout,selected,items,alpha,st)
     local l,k=layout,layout.size
     items=items or DEFAULT_ITEMS
@@ -233,19 +233,19 @@ function M.Draw(vg,layout,selected,items,alpha,st)
     -- focus vignette: the world recedes, the wheel stays bright
     nvgBeginPath(vg);nvgRect(vg,0,0,l.width,l.height)
     nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy,r1*.75,math.max(l.width,l.height)*.8,
-        Kit.Color(C.ink,.12*a),Kit.Color(C.ink,.62*a)));nvgFill(vg)
+        Kit.Color(C.ink,.22*a),Kit.Color(C.ink,.72*a)));nvgFill(vg)
     Kit.Glow(vg,cx,cy,r1*1.35,C.ink,.45*a)
     -- glass band, swept open from the first sector
     local sweep=START+SPAN*open
     Sector(vg,cx,cy,r0,r1,START,sweep)
-    nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy,r0,r1,Kit.Color({30,44,78},.66*a),Kit.Color({8,14,30},.82*a)));nvgFill(vg)
+    nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy,r0,r1,Kit.Color({30,44,78},.74*a),Kit.Color({8,14,30},.88*a)));nvgFill(vg)
     local accentSel=ACCENT[(items[selected or 0] or {}).id] or C.gold
     for i,slot in ipairs(l.slots) do
         local hl=st.hl and st.hl[i] or (selected==i and 1 or 0)
         if hl>.01 then
             local accent=ACCENT[items[i].id] or C.gold
             Sector(vg,cx,cy,r0,r1,slot.from,math.min(slot.to,sweep))
-            nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy,r0,r1,Kit.Color(accent,.04*hl*a),Kit.Color(accent,.34*hl*a)))
+            nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy,r0,r1,Kit.Color(accent,.03*hl*a),Kit.Color(accent,.26*hl*a)))
             nvgFill(vg)
         end
     end
@@ -318,20 +318,13 @@ function M.Draw(vg,layout,selected,items,alpha,st)
             local size=(19+2*hl)*k
             Kit.Text(vg,item.name,nx,ny,size,Mix(C.ivory,C.goldHi,hl),align,sa*(.82+.18*hl),'serif',2.5)
             if st.equipped==i then
-                Kit.Text(vg,'装备中',nx,ny+size*.5+9*k,10.5*k,C.gold,align,sa*.95,'sans',2)
+                -- tag on the side away from the band: above top names, below side names
+                local ty=align==NVG_ALIGN_CENTER and ny-size*.5-10*k or ny+size*.5+9*k
+                Kit.Text(vg,'· 装备中 ·',nx,ty,10.5*k,C.gold,align,sa*.95,'sans',2)
             end
         end
     end
     Hub(vg,l,st.hand or (l.slots[selected or 1] or l.slots[1]).angle,accentSel,a*open,k,touch)
-    -- PC virtual cursor: a small spark that follows the mouse push
-    if not touch and not st.closing and st.virtualX then
-        local vx,vy=st.virtualX,st.virtualY
-        local rr=math.sqrt(vx*vx+vy*vy)
-        if rr>M.DEADZONE*k then
-            Kit.Glow(vg,cx+vx,cy+vy,12*k,C.goldHi,.55*a)
-            Kit.Diamond(vg,cx+vx,cy+vy,4*k,C.goldHi,a)
-        end
-    end
     -- info card + hint
     local item=items[selected or 0]
     if item then Card(vg,l,item,st.equipped==selected,a*open,k,touch) end
@@ -373,7 +366,7 @@ function Layer:Render(vg)
     s.draw=s.draw or {}
     local st=s.draw
     st.age,st.closing,st.closeT,st.hl,st.hand=s.age,s.closing,s.closeTime,s.hl,s.hand
-    st.equipped,st.virtualX,st.virtualY,st.reason=s.equipped,s.virtualX,s.virtualY,s.reason
+    st.equipped,st.reason=s.equipped,s.reason
     M.Draw(vg,s.layout,s.selected,s.items,Alpha(s),st)
     nvgRestore(vg)
 end

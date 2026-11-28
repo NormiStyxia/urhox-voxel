@@ -65,7 +65,7 @@ local function HelpMode()
 end
 local function RenderHUD(self,vg)
     local touch=Touch.IsEnabled()
-    local wheel=package.loaded['ui.WeaponWheel']
+    local wheel=require('ui.WeaponWheel')
     S.touch=touch
     S.selecting=wheel and wheel.IsOpen and wheel.IsOpen() or false
     S.preview=not touch and CombatHUD.Preview()
