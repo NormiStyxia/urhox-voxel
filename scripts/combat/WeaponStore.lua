@@ -26,8 +26,18 @@ for _,class in ipairs(Catalog.Classes) do
     end
 end
 
+local cacheForImprint={}
+for key,cache in pairs(Catalog.ImprintCaches) do
+    local seal=assert(imprintById[cache.id],'unknown cache imprint: '..cache.id)
+    assert(imprintClass[seal.id]==cache.class and not cacheForImprint[seal.id],'invalid imprint cache: '..key)
+    cacheForImprint[seal.id]=key
+end
+for _,seal in pairs(imprintById) do
+    assert(Catalog.Tiers[seal.rarity],'invalid imprint rarity: '..seal.id)
+end
+
 local function Progress(legacy)
-    local progress={ore=legacy and 0 or 3,sand=1,imprintDrops=0,slots={},materials={},trainingClaims={},siteClaims={},treeHarvest={}}
+    local progress={ore=legacy and 0 or 3,sand=1,imprintDrops=0,slots={},materials={},trainingClaims={},siteClaims={},treeHarvest={},imprintCaches={},discoveries={}}
     for _,class in ipairs(Catalog.Classes) do
         local items=Catalog.Weapons[class]
         local id=items[legacy and #items or 1].id
@@ -79,9 +89,25 @@ local function ReadProgress(source)
     local cursor=source.imprintDrops
     if cursor==nil then cursor=0 end
     if not Integer(cursor,0,#dropOrder-1) then return nil end
-    local result={ore=source.ore,sand=source.sand,imprintDrops=cursor,slots={},materials={},trainingClaims={},siteClaims={},treeHarvest={}}
+    local result={ore=source.ore,sand=source.sand,imprintDrops=cursor,slots={},materials={},trainingClaims={},siteClaims={},treeHarvest={},imprintCaches={},discoveries={}}
     -- Existing v3 saves predate materials. Preserve the equipment even when
     -- an inventory field contains an obsolete or malformed entry.
+    if source.discoveries~=nil then
+        if type(source.discoveries)~='table' then return nil end
+        for _,key in ipairs(Catalog.RuinsDiscoveries) do
+            local seen=source.discoveries[key]
+            if seen~=nil and type(seen)~='boolean' then return nil end
+            if seen then result.discoveries[key]=true end
+        end
+    end
+    if source.imprintCaches~=nil then
+        if type(source.imprintCaches)~='table' then return nil end
+        for key in pairs(Catalog.ImprintCaches) do
+            local opened=source.imprintCaches[key]
+            if opened~=nil and type(opened)~='boolean' then return nil end
+            if opened then result.imprintCaches[key]=true end
+        end
+    end
     if type(source.materials)=='table' then
         for id,count in pairs(source.materials) do
             if Materials.IsGathered(id) and Integer(count,1,MAX_COUNT) then result.materials[id]=count end
@@ -179,13 +205,9 @@ function Store.Normalize(config,allowLegacy)
     return result
 end
 
--- The inventory count includes the equipped copy. An imprint can feed an
--- upgrade only when one copy remains for its slot or for the upgrade itself.
-function Store.FodderCount(slot,id,targetId)
-    local item=imprintById[id]
-    if not item then return 0 end
-    local reserved=slot.imprints[item.role]==id or id==targetId
-    return math.max(0,(slot.counts[id] or 0)-(reserved and 1 or 0))
+-- Every collected type keeps one copy, including when it is unequipped.
+function Store.FodderCount(slot,id)
+    return math.max(0,(slot.counts[id] or 0)-1)
 end
 
 function Store.RefineChance(slot,id)
@@ -256,10 +278,9 @@ function Store.Edit(config,class,action,id,option,random)
         if not chance then return nil,'请选择可强化的时印' end
         if progress.sand<1 then return nil,'淬炼砂不足' end
         local material=progress.slots[imprintClass[option]]
-        if not material or Store.FodderCount(material,option,id)<1 then return nil,'请选择一枚闲置时印' end
+        if not material or Store.FodderCount(material,option)<1 then return nil,'请选择一枚闲置时印' end
         progress.sand=progress.sand-1
         material.counts[option]=material.counts[option]-1
-        if material.counts[option]==0 then material.ranks[option],material.failures[option]=1,0 end
         if chance==100 or (random or math.random)(100)<=chance then
             slot.ranks[id],slot.failures[id]=slot.ranks[id]+1,0
             message='强化成功'
@@ -351,6 +372,58 @@ function Store.CollectTree(rig,key,count)
     return Store.Commit(rig,config)
 end
 
+-- Only first discoveries persist. Replaying a puzzle never increments progress.
+function Store.RecordDiscoveries(rig,steps)
+    local seen=rig.config.progress.discoveries
+    local draft
+    for _,key in ipairs(Catalog.RuinsDiscoveries) do
+        if steps[key] and not seen[key] then
+            draft=draft or Store.Normalize(rig.config)
+            if not draft then return false,'装备配置无效' end
+            draft.progress.discoveries[key]=true
+        end
+    end
+    if not draft then return true end
+    return Store.Commit(rig,draft)
+end
+
+function Store.RuinsExploration(progress)
+    local done,total=0,#Catalog.RuinsDiscoveries
+    for _,key in ipairs(Catalog.RuinsDiscoveries) do
+        if progress.discoveries[key] then done=done+1 end
+    end
+    for key in pairs(Catalog.ImprintCaches) do
+        total=total+1
+        if progress.imprintCaches[key] then done=done+1 end
+    end
+    return done,total
+end
+
+function Store.CacheReady(progress,key)
+    local cache=Catalog.ImprintCaches[key]
+    if not cache then return false end
+    local seen=progress.discoveries
+    if cache.step=='awake' then
+        return seen.stele1 and seen.stele2 and seen.stele3 and seen.stele4 or false
+    end
+    return cache.step==nil or seen[cache.step]==true
+end
+
+function Store.OpenImprintCache(rig,key)
+    local cache=Catalog.ImprintCaches[key]
+    if not cache then return false,'未知宝箱' end
+    local config=Store.Normalize(rig.config)
+    if not config then return false,'装备配置无效' end
+    local progress=config.progress
+    if progress.imprintCaches[key] then return false,'宝箱已领取' end
+    if not Store.CacheReady(progress,key) then return false,'宝箱尚未解锁' end
+    local counts=progress.slots[cache.class].counts
+    if counts[cache.id]>=MAX_COUNT then return false,'时印已达持有上限' end
+    counts[cache.id]=counts[cache.id]+1
+    progress.imprintCaches[key]=true
+    return Store.Commit(rig,config)
+end
+
 function Store.RewardKill(rig)
     local config=Store.Normalize(rig.config)
     if not config then return false,'装备配置无效' end
@@ -359,11 +432,17 @@ function Store.RewardKill(rig)
     progress.sand=math.min(MAX_COUNT,progress.sand+REWARD_SAND)
     local drops={}
     for i=1,2 do
-        local drop=dropOrder[progress.imprintDrops+1]
-        progress.imprintDrops=(progress.imprintDrops+1)%#dropOrder
+        -- Keep the existing cursor domain for old saves. First copies of cache
+        -- rewards come from exploration; previously owned types stay eligible.
+        local drop,cacheKey
+        repeat
+            drop=dropOrder[progress.imprintDrops+1]
+            progress.imprintDrops=(progress.imprintDrops+1)%#dropOrder
+            cacheKey=cacheForImprint[drop.item.id]
+        until not cacheKey or progress.imprintCaches[cacheKey] or progress.slots[drop.class].counts[drop.item.id]>0
         local counts=progress.slots[drop.class].counts
         counts[drop.item.id]=math.min(MAX_COUNT,counts[drop.item.id]+1)
-        drops[i]=drop.item.name
+        drops[i]=Catalog.Tiers[drop.item.rarity]..'·'..drop.item.name
     end
     -- Enemy death cannot be retried. Keep earned loot in memory if the save fails.
     rig.config=config

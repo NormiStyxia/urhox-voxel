@@ -258,6 +258,7 @@ function Base:SetState(state)
         end
     elseif state~=S.ATTACK then self:ReleaseAttackToken() end
     local previous=self.state
+    self.frozenBySpell=false
     self.state,self.stateTime=state,0
     self.warning.visible=state==S.TELEGRAPH
     if state==S.ALERT then

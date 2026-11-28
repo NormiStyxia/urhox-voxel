@@ -1012,6 +1012,7 @@ function C:AfterPose()
             if fresh and stats.passive=='wind' then self.windUsed=true end
             local dm,pm=Catalog.Passive(stats.passive,{combo=self.combo,staggered=enemy.state=='STAGGER',
                 unaware=not enemy.aggro,sprintFresh=fresh})
+            if enemy.frozenBySpell and enemy.state=='STAGGER' then dm=dm*(1+(stats.frozenDamage or 0)) end
             local info={dmg=(stats.attack or 10)*(heavy and C.THRUST_DAMAGE or stage.damage)*dm,
                 poise=(stats.poise or 6)*(heavy and 2 or stage.poise)*pm,
                 knockback=heavy and .45 or stage.knockback,thrust=heavy,
@@ -1051,6 +1052,7 @@ function C:SpellHit(enemy,info)
     if info.control and enemy.Stagger and not enemy.dead then
         local ok=enemy:Stagger(info.control,false)
         if ok then
+            enemy.frozenBySpell=info.kind=='time_freeze'
             if self.o.feedback then self.o.feedback({pos=info.pos,dir=info.dir,normal=info.normal,
                 material='core',tier='light',kind='spell_freeze',enemy=enemy,player=false}) end
             return true

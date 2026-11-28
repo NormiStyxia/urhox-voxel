@@ -138,8 +138,8 @@ assert(not Store.ForgeQuote(rig.config.progress,'sword','craft','iron'))
 assert(not Store.ForgeQuote(rig.config.progress,'sword','craft','wing'))
 assert(not Store.ForgeQuote(rig.config.progress,'sword','smelt','iron','iron'))
 assert(not Store.ForgeQuote(rig.config.progress,'sword','smelt','wing','iron'))
-assert(Store.FodderCount(Slot(),'edge','edge')==1)
-assert(Store.FodderCount(Slot(),'reach','edge')==0)
+assert(Store.FodderCount(Slot(),'edge')==1)
+assert(Store.FodderCount(Slot(),'reach')==0)
 assert(not Forge('craft','warden') and not Forge('imprint','impact') and not Forge('imprint','feather'))
 assert(not Forge('select','wing') and not Forge('refine','edge','reach'))
 
@@ -150,10 +150,38 @@ local before=Slot()
 assert(Forge('refine','edge','edge',100) and Slot().ranks.edge==1 and Slot().failures.edge==1)
 assert(before.counts.edge==2 and Slot().counts.edge==1 and Slot().imprints.edge=='edge')
 assert(rig.config.progress.sand==0 and Store.RefineChance(Slot(),'edge')==100)
-assert(Store.FodderCount(Slot(),'edge','edge')==0)
+assert(Store.FodderCount(Slot(),'edge')==0)
 assert(not Forge('refine','edge','edge') and not Forge('guarantee','edge','edge'))
 
--- Six normal kills grant all alternate imprints and start replenishing the starter copies.
+-- Cache rewards are one-time, prerequisites survive reload and a failed save can be retried.
+local fresh={config=Store.Default()}
+local oldInventory=Store.Default()
+oldInventory.progress.discoveries,oldInventory.progress.imprintCaches=nil,nil
+oldInventory.progress.imprintDrops=17
+assert(Store.Normalize(oldInventory).progress.imprintDrops==17)
+for _=1,10 do assert(Store.RewardKill(fresh)) end
+for _,cache in pairs(Parts.ImprintCaches) do assert(fresh.config.progress.slots[cache.class].counts[cache.id]==0) end
+assert(not Store.OpenImprintCache(rig,'old_bridge'))
+assert(not Store.OpenImprintCache(rig,'four_steles'))
+assert(not Store.OpenImprintCache(rig,'missing'))
+fault='write'
+assert(not Store.OpenImprintCache(rig,'courtyard'))
+assert(not rig.config.progress.imprintCaches.courtyard and Slot().counts.impact==0)
+fault=''
+assert(Store.OpenImprintCache(rig,'courtyard'))
+rig.config=Store.Load()
+assert(not Store.OpenImprintCache(rig,'courtyard') and Slot().counts.impact==1)
+local steps={gate=true,bridge=true,key=true,stele1=true,stele2=true,stele3=true}
+assert(Store.RecordDiscoveries(rig,steps))
+assert(Store.OpenImprintCache(rig,'old_bridge'))
+assert(not Store.OpenImprintCache(rig,'four_steles'))
+steps.stele4=true
+assert(Store.RecordDiscoveries(rig,steps))
+rig.config=Store.Load()
+assert(Store.OpenImprintCache(rig,'four_steles'))
+local complete,total=Store.RuinsExploration(rig.config.progress)
+assert(complete==10 and total==10)
+-- Once acquired, all cache imprints participate in the usual duplicate rotation.
 for _=1,6 do assert(Store.RewardKill(rig)) end
 for _,class in ipairs(Parts.Classes) do
     for _,item in ipairs(Parts.Imprints[class]) do assert(Slot(class).counts[item.id]>0,item.id) end
@@ -164,10 +192,10 @@ assert(Slot().weapon=='iron' and rig.config.sword.modelId=='iron' and Slot().lev
 assert(Forge('level','warden') and Slot().weapon=='iron' and Slot().levels.warden==2)
 assert(not Store.ForgeQuote(rig.config.progress,'sword','smelt','warden','iron'))
 assert(Forge('imprint','ruishi') and Slot().imprints.edge=='ruishi' and Slot().imprints['break']=='reach')
-assert(Slot().imprints.time=='jiying' and Store.FodderCount(Slot(),'edge','edge')==1)
-assert(Forge('refine','edge','impact') and Slot().ranks.edge==2 and Slot().counts.impact==0)
-assert(Forge('refine','edge','ningshi',51) and Store.RefineChance(Slot(),'edge')==75)
-assert(not Forge('refine','edge','ruishi',76),'equipped copy is protected')
+assert(Slot().imprints.time=='jiying' and Store.FodderCount(Slot(),'edge')==1)
+assert(Forge('refine','edge','impact') and Slot().ranks.edge==2 and Slot().counts.impact==1)
+assert(Forge('refine','edge','edge',51) and Store.RefineChance(Slot(),'edge')==75)
+assert(not Forge('refine','edge','impact',76),'last copy is protected even when unequipped')
 assert(Forge('imprint','edge') and Forge('refine','edge','ruishi',76) and Store.RefineChance(Slot(),'edge')==100)
 rig.config=Store.Load()
 assert(Slot().failures.edge==2 and Slot().imprints.edge=='edge')

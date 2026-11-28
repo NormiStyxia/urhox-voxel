@@ -88,7 +88,8 @@ Draw.Text=function() end
 local selectedClass,engaged,safeToOpen='sword',false,true
 package.loaded['urhox-libs/UI']=UI
 local scroll=assert(loadfile('scripts/ui/PixelDraw.lua'))()
-scroll.Metrics,scroll.PixelToHUD=Draw.Metrics,Draw.PixelToHUD
+scroll.Metrics,scroll.PixelToHUD,scroll.Rect=Draw.Metrics,Draw.PixelToHUD,Draw.Rect
+Draw.ImprintColor,Draw.ImprintDiamonds=scroll.ImprintColor,scroll.ImprintDiamonds
 for _,key in ipairs({'ScrollMetrics','ScrollProgress','ScrollBounds','ScrollOpenTime','ScrollCloseTime'}) do Draw[key]=scroll[key] end
 package.loaded['ui.PixelDraw']=Draw
 package.loaded['ui.TouchInput']={Clear=function() cleared=cleared+1 end}

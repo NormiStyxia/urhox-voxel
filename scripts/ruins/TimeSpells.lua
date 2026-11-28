@@ -71,8 +71,9 @@ M.SPELLS = {
             if charge >= 1 and not aim.enemy and (obj or aim.volume) then
                 ImpactFX.Play(ctx.scene, 'shatter', aim.pos, aim.normal, terrainRadius)
             end
+            local echo=ctx.rewindPrimed and stats and stats.rewindShatter or 0
             local hitCount=SpellAOE(ctx,aim.pos,M.ShatterRadius(charge),{
-                dmg=(stats and stats.attack or 8)*(1+.5*charge)*Catalog.Passive(stats and stats.passive,{shatter=true}),poise=stats and stats.poise or 3,armorBreak=0,pos=aim.pos,dir=aim.dir,
+                dmg=(stats and stats.attack or 8)*(1+.5*charge)*(1+echo)*Catalog.Passive(stats and stats.passive,{shatter=true}),poise=stats and stats.poise or 3,armorBreak=0,pos=aim.pos,dir=aim.dir,
                 material='core',tier='light',kind='time_shatter',clip='time_shatter',
                 swingId='spell:shatter:'..tostring(ctx.castSerial or 0),combo=0,heavy=false})
             if hitCount>0 then
@@ -164,7 +165,11 @@ M.SPELLS = {
             if obj:IsWhole() then return false, obj.title .. "完好无损" end
             if obj.state == "REWIND" then return false, nil end
             local ok = obj:Rewind()
-            if ok then ctx.fx:StartRewind(obj) end
+            if ok then
+                local stats=ctx.catalystStats and ctx.catalystStats()
+                ctx.rewindPrimed=stats and stats.rewindShatter~=nil
+                ctx.fx:StartRewind(obj)
+            end
             return ok, nil
         end,
     },
@@ -222,6 +227,7 @@ function C:Cast(id, aim)
     self.ctx.castSerial=self.castSerial
     if self.ctx.prepareCast then self.ctx.prepareCast(aim) end
     local ok, msg = sp.cast(self.ctx, aim, self.charge)
+    if id=='shatter' and ok then self.ctx.rewindPrimed=false end
     self.cool[id] = sp.cooldown
     self.lastCast = id
     self.castAnim = 0.35

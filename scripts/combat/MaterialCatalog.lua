@@ -1,7 +1,7 @@
 local M = {
     Items = {
         {id='ore', name='强化矿', description='用于打造和升级武器。', icon='ui/materials/ore_20.png'},
-        {id='sand', name='淬炼砂', description='用于提高石印的品阶。', icon='ui/materials/sand_20.png'},
+        {id='sand', name='淬炼砂', description='用于提高时印的品阶。', icon='ui/materials/sand_20.png'},
         {id='wood_resin', name='木灵凝脂', description='凝结在木灵胸前的暖金树脂。', icon='ui/materials/wood_resin_20.png'},
         {id='amber_silk', name='琥珀巢丝', description='织巢虫金色巢囊中取出的坚韧纤维。', icon='ui/materials/amber_silk_20.png'},
         {id='armor_crystal', name='岩甲晶片', description='岩甲巨兽的肩晶碎片，依然连着深色岩甲。', icon='ui/materials/armor_crystal_20.png'},

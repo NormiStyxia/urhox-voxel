@@ -32,25 +32,32 @@ M.Weapons={
 -- Per-rank multipliers. All attributes apply to every weapon of that class.
 M.Imprints={
     -- Two options for each of the three slots in each weapon class.
-    sword={{id='edge',name='锋芒剑印',role='edge',stat='attack',label='攻击',bonus=.08},
-        {id='reach',name='长锋剑印',role='break',stat='reach',label='攻击范围',bonus=.10},
-        {id='impact',name='震刃剑印',role='break',stat='poise',label='削韧',bonus=.15},
-        {id='jiying',name='疾影剑印',role='time',stat='reach',label='攻击范围',bonus=.06},
-        {id='ruishi',name='锐势剑印',role='edge',stat='attack',label='攻击',bonus=.12},
-        {id='ningshi',name='凝时剑印',role='time',stat='poise',label='削韧',bonus=.12}},
-    bow={{id='feather',name='白羽矢印',role='edge',stat='attack',label='攻击',bonus=.08},
-        {id='awl',name='凿甲矢印',role='break',stat='armorBreak',label='破甲',bonus=.20},
-        {id='anchor',name='镇石矢印',role='break',stat='poise',label='削韧',bonus=.15},
-        {id='xunbu',name='迅步矢印',role='time',stat='move',label='移动',bonus=.10},
-        {id='manxian',name='满弦矢印',role='edge',stat='attack',label='攻击',bonus=.12},
-        {id='liuxing',name='流影矢印',role='time',stat='move',label='移动',bonus=.06}},
-    time={{id='xinghui',name='星辉法印',role='edge',stat='attack',label='攻击',bonus=.10},
-        {id='yuzhen',name='余震法印',role='edge',stat='poise',label='削韧',bonus=.25},
-        {id='rift',name='裂地法印',role='break',stat='terrainRadius',label='破坏范围',bonus=.12},
-        {id='zhenbo',name='震波法印',role='break',stat='terrainRadius',label='破坏范围',bonus=.15},
-        {id='zhanshi',name='暂滞法印',role='time',stat='poise',label='削韧',bonus=.20},
-        {id='echo',name='溯宙法印',role='time',stat='poise',label='削韧',bonus=.10}},
+    sword={{id='edge',name='锋芒剑印',rarity=1,role='edge',stat='attack',label='攻击',bonus=.08},
+        {id='reach',name='长锋剑印',rarity=1,role='break',stat='reach',label='攻击范围',bonus=.10},
+        {id='impact',name='震刃剑印',rarity=1,role='break',stat='poise',label='削韧',bonus=.15},
+        {id='jiying',name='疾影剑印',rarity=1,role='time',stat='reach',label='攻击范围',bonus=.06},
+        {id='ruishi',name='锐势剑印',rarity=2,role='edge',stat='frozenDamage',label='冻结追击伤害',bonus=.25},
+        {id='ningshi',name='凝时剑印',rarity=2,role='time',stat='poise',label='削韧',bonus=.12}},
+    bow={{id='feather',name='白羽矢印',rarity=1,role='edge',stat='attack',label='攻击',bonus=.08},
+        {id='awl',name='凿甲矢印',rarity=1,role='break',stat='armorBreak',label='破甲',bonus=.20},
+        {id='anchor',name='镇石矢印',rarity=2,role='break',stat='poise',label='削韧',bonus=.15},
+        {id='xunbu',name='迅步矢印',rarity=1,role='time',stat='move',label='移动',bonus=.10},
+        {id='manxian',name='满弦矢印',rarity=2,role='edge',stat='attack',label='攻击',bonus=.12},
+        {id='liuxing',name='流影矢印',rarity=2,role='time',stat='move',label='移动',bonus=.06}},
+    time={{id='xinghui',name='星辉法印',rarity=1,role='edge',stat='attack',label='攻击',bonus=.10},
+        {id='yuzhen',name='余震法印',rarity=2,role='edge',stat='poise',label='削韧',bonus=.25},
+        {id='rift',name='裂地法印',rarity=1,role='break',stat='terrainRadius',label='破坏范围',bonus=.12},
+        {id='zhenbo',name='震波法印',rarity=2,role='break',stat='terrainRadius',label='破坏范围',bonus=.15},
+        {id='zhanshi',name='暂滞法印',rarity=1,role='time',stat='poise',label='削韧',bonus=.20},
+        {id='echo',name='溯宙法印',rarity=3,role='time',stat='rewindShatter',label='回溯后碎时伤害',bonus=.25}},
 }
+-- A cache grants its first copy once per save; ordinary kills can replenish it afterwards.
+M.ImprintCaches={
+    courtyard={class='sword',id='impact',x=5,z=-7},
+    old_bridge={class='sword',id='ruishi',x=4,z=-53,step='bridge'},
+    four_steles={class='time',id='echo',x=-4,z=3,step='awake'},
+}
+M.RuinsDiscoveries={'gate','bridge','key','stele1','stele2','stele3','stele4'}
 M.ImprintRoles={'edge','break','time'}
 M.CraftCost={3,6,12}
 M.LevelCap=5
@@ -78,7 +85,13 @@ function M.Stats(class,progress,id)
             bonuses[stat]=(bonuses[stat] or 0)+imprint.bonus*slot.ranks[imprint.id]
         end
     end
-    for stat,bonus in pairs(bonuses) do stats[stat]=stats[stat]*(1+bonus) end
+    for stat,bonus in pairs(bonuses) do
+        if stat=='frozenDamage' or stat=='rewindShatter' then
+            stats[stat]=bonus
+        else
+            stats[stat]=stats[stat]*(1+bonus)
+        end
+    end
     return stats
 end
 -- One-line passives, multipliers per hit. ctx: combo, staggered, unaware,
