@@ -92,9 +92,16 @@ local function surfaceFor(ctx,name,size,yaw)
     local alongX=railAlongX[name] or false
     local key=shader.."/"..size.."/"..mode..(alongX and "/x" or "")
     if roomSurfaces[name] then key=key.."/"..name end
+    local blocksIndoorLight = name:match("^heartwood_") or name=="welcome_gate" or roomSurfaces[name]
+    if blocksIndoorLight then key=key.."/shell" end
     if not ctx.materials[key] then
         local m=Material:new()
         assert(m:SetSurfaceShader("Shaders/BLGL/"..shader..".shader"),"TreeIsland surface: "..shader)
+        -- The carved shell and thin tile roof must cast from either side of each voxel surface.
+        if blocksIndoorLight then
+            if m.SetShadowCullMode then m:SetShadowCullMode(CULL_NONE)
+            else m.shadowCullMode = CULL_NONE end
+        end
         if shader=="HomeSpring" then
             local o=ctx.origin
             m:SetShaderParameter("stream_frame",Variant(Vector4(o.x,o.y,o.z,1)))
@@ -2644,11 +2651,13 @@ function M.UpdateLight(ctx,dn)
     ctx.leaves:SetShaderParameter("crown_night",Variant(night))
     -- 叶冠月光光泽：月光颜色 × 亮度（线性）与「指向月亮」的方向，随昼夜同步写入。
     local sun=dn.sun
-    local c,b=sun.color,sun.brightness
-    ctx.leaves:SetShaderParameter("moon_tint",Variant(Vector3(c.r*c.r*b,c.g*c.g*b,c.b*c.b*b)))
-    local d=dn.lightDir or dn.sunNode.direction
-    ctx.leaves:SetShaderParameter("moon_dir",Variant(Vector3(-d.x,-d.y,-d.z)))
-    if not ctx.lobesSent and ctx.lobes then
+    if sun then
+        local c,b=sun.color,sun.brightness
+        ctx.leaves:SetShaderParameter("moon_tint",Variant(Vector3(c.r*c.r*b,c.g*c.g*b,c.b*c.b*b)))
+        local d=dn.lightDir or (dn.sunNode and dn.sunNode.direction) or Vector3.DOWN
+        ctx.leaves:SetShaderParameter("moon_dir",Variant(Vector3(-d.x,-d.y,-d.z)))
+    end
+    if rawget(_G, "VectorBuffer") and not ctx.lobesSent and ctx.lobes then
         ctx.lobesSent=true
         local centers,radii=VectorBuffer(),VectorBuffer()
         local n=math.min(#ctx.lobes,20)

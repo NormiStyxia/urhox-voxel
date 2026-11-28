@@ -32,6 +32,8 @@ if not logOK then DebugLog=nil end
 ---@field capturePending boolean
 ---@field nightMoon number
 ---@field innAmbient boolean
+---@field outsideShadowBias BiasParameters|nil
+---@field outsideShadowSoftness number|nil
 ---@field baseAmbient Color
 ---@field nightIBL number
 ---@field contactAO RuinsContactAO|nil
@@ -61,10 +63,10 @@ local BOUNCE_DAY, BOUNCE_DUSK, BOUNCE_NIGHT = Color(0.44, 0.43, 0.34), Color(0.5
 -- 方向光每转过约 0.08°（单位向量弦长 0.0014）才更新一次：常速约 0.6 秒一次，
 -- 10m 高的投影物影子端点每次移动约 1.5cm。
 -- 神木夜：暗部是看得清木纹的蓝灰（不死黑），暖色交给灯笼。
-local INN_NIGHT_AMBIENT = Color(.100, .105, .135)
--- 神木夜的月光：比其他岛更亮、更青（参考望舒客栈：树冠上沿被月光照成冷青、但明度很高）。
-local INN_MOON = Color(0.64, 0.86, 1.00)
-local INN_MOON_BRIGHTNESS = 1.7
+local INN_NIGHT_AMBIENT = Color(.095, .105, .128)
+-- 银灰月光保留叶冠的冷边，把夜景的主要亮部留给灯笼。
+local INN_MOON = Color(0.80, 0.86, 0.96)
+local INN_MOON_BRIGHTNESS = 0.8
 -- 神木夜空（参考望舒客栈实拍：天空是明亮饱和的月夜蓝，不是深藏青）。
 -- 可见天空与环境光捕获天空同时换色，叶子、木构、地面被同一层月夜环境光托住。
 local INN_TOP_NIGHT, INN_HOR_NIGHT = Color(0.07, 0.20, 0.42), Color(0.18, 0.30, 0.48)
@@ -137,6 +139,23 @@ end
 function M:SetInnAmbient(active)
     if self.innAmbient == active then return end
     self.innAmbient = active
+    if active then
+        local bias = self.sun and self.sun.shadowBias
+        if bias then
+            self.outsideShadowBias = BiasParameters(bias.constantBias, bias.slopeScaledBias, bias.normalOffset)
+            self.outsideShadowSoftness = renderer and renderer.shadowSoftness
+            if rawget(_G, "BiasParameters") then
+                self.sun.shadowBias = BiasParameters(0.00015, 0.35)
+            end
+            if renderer and self.outsideShadowSoftness then
+                renderer.shadowSoftness = self.outsideShadowSoftness * 1.5
+            end
+        end
+    else
+        if self.outsideShadowBias and self.sun then self.sun.shadowBias = self.outsideShadowBias end
+        if self.outsideShadowSoftness and renderer then renderer.shadowSoftness = self.outsideShadowSoftness end
+        self.outsideShadowBias, self.outsideShadowSoftness = nil, nil
+    end
     self.lightDir = nil -- 月光朝向随区域切换，立即对齐
     self.zone.ambientColor = active and self.baseAmbient:Lerp(INN_NIGHT_AMBIENT, self.nightK) or self.baseAmbient
     self:Apply()

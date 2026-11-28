@@ -74,19 +74,6 @@ function M.Definitions(ctx)
         -- 栏杆灯只照栈道本身：贴地光压低，不抢客栈主光（原 4.8 让台阶成为全画面最亮处）
         lamp(list,{kind="fixture",pos=p,flame=false,range=7,brightness=2.6,priority=1})
     end
-    -- 客栈外立面的常驻暖光（客房楼 x±9、z-15..-6、地板 y=14）：两盏在楼前左右檐下，
-    -- 一盏在屋顶上方贴树干，照亮梁柱与屋檐体块，并把树冠底部染暖。
-    -- 这是望舒客栈式夜景的「主光」，所有档位常驻，换灯预算不影响。
-    for _, s in ipairs({ { -7.5, f + 4.25, -16.5 }, { 7.5, f + 4.25, -16.5 }, { 0, f + 9.5, -9 } }) do
-        lamp(list, { kind = 'fixture', pos = Vector3(s[1], s[2], s[3]), flame = false,
-            permanent = true, range = 17, brightness = 7.5, halo = false })
-    end
-    -- 整树暖色「灯火反弹」补光：大半径、低亮度、无阴影的点光包住楼阁正面、栈道与叶冠底，
-    -- 模拟满楼灯笼照到木构和叶底后的漫反弹，让暗部是暖褐而不是死黑（不是聚光、没有明暗硬边）。
-    for _, s in ipairs({ { 0, 19, -21 }, { -14, 24, -12 }, { 12, 27, -10 }, { 0, 30, -15 } }) do
-        lamp(list, { kind = 'fixture', pos = Vector3(s[1], s[2], s[3]), flame = false,
-            permanent = true, range = 24, brightness = 3.4, halo = false })
-    end
     -- 西南回廊（r=10.75，栏杆在 r>12.47）：栏杆内侧两盏落地灯盏
     for _, t in ipairs({ .5, .7 }) do
         local a = -pi / 2 + t * pi / 2
@@ -125,7 +112,7 @@ function M.Definitions(ctx)
     end
     -- 五条主枝上原有的琥珀大灯：只补点光（体素灯体本身就发光）
     for _, p in ipairs(ctx.amber) do
-        lamp(list, { kind = 'fixture', pos = p, flame = false, range = 14, brightness = 6, priority = 2 })
+        lamp(list, { kind = 'fixture', pos = p, flame = false, range = 10, brightness = 6, priority = 2 })
     end
     -- 叶团下沿垂挂的小灯笼：每三个取一个，挂在树冠外缘
     for k = 1, #ctx.canopyHooks, 3 do
@@ -170,8 +157,8 @@ function M.Build(scene, world, ctx)
             m:SetShaderParameter('room_wick_'..#lamps,Variant(Vector4(wick.x,wick.y,wick.z,l.light.range)))
         end
     end
-    -- 有灯体的灯（灯笼、灯盏、琥珀灯、路灯）都带一圈暖雾光晕；蜡烛太小不加。
-    lights:BuildHalos({ filter = function(l) return l.halo and l.kind ~= 'candles' and l.priority < 5 end, strength = .22, size = 2.2 })
+    -- 只给灯芯附近一圈柔光，栈道和角色由灯具的点光照亮。
+    lights:BuildHalos({ filter = function(l) return l.halo and l.kind ~= 'candles' and l.priority < 5 end, strength = .10, size = 1.05 })
     print(('TreeWarmLayout: %d lamps'):format(#lights.lamps))
     return lights
 end

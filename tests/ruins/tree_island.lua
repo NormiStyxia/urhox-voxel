@@ -51,6 +51,7 @@ function Material:new()
             local f=assert(io.open("assets/"..path)); f:close(); m.path=path; return true
         end,
         SetShaderParameter=function(m,k,v) m.params[k]=v end,
+        SetShadowCullMode=function(m,mode) m.shadowCullMode=mode end,
         SetSurfaceTexture=function(m,k,v) m.textures[k]=v end}
 end
 cache={GetResource=function(_,kind,path)

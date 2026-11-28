@@ -2912,6 +2912,7 @@ function M.Stop()
     if type(forceClose)=='function' then forceClose() end
     if ForgeShowroom then ForgeShowroom.Exit() end -- teardown between panel fades
     if M.atmosphere then M.atmosphere:Stop() end
+    if M.dayNight then M.dayNight:SetInnAmbient(false) end
     DebugLog.RegisterProbe('Ruins',nil)
     WorldMap.Close(); TouchControls.onMap=nil
     if travelJob then travelJob:Cancel();travelJob=nil end
