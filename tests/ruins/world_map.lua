@@ -41,6 +41,11 @@ local builds,clears,pin,enemy,gateChecks=0,0,{},false,0
 local homePort=setmetatable({BeginBuild=function()builds=builds+1;return {Step=function()return true end} end},{__index=home})
 local treePort=setmetatable({Build=function() return {field={},water={}} end},{__index=tree})
 local M={region='ruins',SPAWN=spawn,ride={mode='free',wander={}},dragonAwake=true,ctrl={loco={},input={},Teleport=function(_,pos)pin=pos end}}
+local visualsReady=false
+M.dragonWorld={
+    StepVisuals=function() return visualsReady end,
+    Dock=function(_,nest) assert(nest==pin, 'travel should dock at the landing point') end,
+}
 -- Scene physics and on-disk furniture are exercised in home_furniture.lua.
 -- The map route still has to restore the layout on every successful arrival.
 local restores=0
@@ -176,6 +181,8 @@ assert(view.groups==dragGroups,'panning at a fixed angle rerasterized the island
 print('PASS 120 stationary frames, orbit release and right-button pan reuse the raster');checkEdge()
 x,y=location('home');enemy=true;click(x,y);assert(map.IsOpen() and builds==0);shot('04-gate');enemy=false
 local tx,ty=travelPoint();mouse('Down',1,tx,ty);assert(builds==0);mouse('Up',1,tx,ty);assert(map.IsOpen() and builds==1);env.step()
+assert(M.region=='ruins' and restores==0 and map.IsOpen(),'travel must wait for dragon geometry')
+visualsReady=true; env.step()
 assert(M.region=='home' and restores==1 and not map.IsOpen() and not held and pin.x==home.x+12);print('PASS rotated model click upon release, combat gate and asynchronous home arrival')
 press(KEY_M);now=now+.3;assert(held);shot('05-home');assert(not home.NearForge(ctl.safePos))
 -- Exercise the actual finger capture and release methods used by the raw Touch handlers.
