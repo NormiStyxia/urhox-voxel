@@ -229,9 +229,9 @@ local function VoxelizeAligned(prims, bone, s, pivot, spec, arc0, limb, checkpoi
     r0, r1 = r0 or 0.2, r1 or 0.2
     local out = {}
     for k = k0, k1 do
-        if checkpoint then checkpoint() end
         local lz = (k + 0.5) * s
         for j = j0, j1 do
+            if checkpoint and (j-j0) % 2 == 0 then checkpoint() end
             local ly = (j + 0.5) * s
             for i = i0, i1 do
                 local lx = i * s  -- X 以 0 为中心（中线一列）
@@ -409,116 +409,12 @@ local function MembraneColor(lay, x, z, reg)
     return P.MEM
 end
 
--- ---------------------------------------------------------------- 构建
----@param scene Scene
----@param world VoxelPhysicsWorld
----@param parent Node|nil
----@param spec table|nil 型号规格，缺省为中号 DragonSpec
----@param partReady fun(rig:DragonRig)|nil Optional checkpoint for incremental preview builds.
----@return DragonRig
-function Rig.Build(scene, world, parent, spec, partReady, checkpoint)
-    local t0 = os.clock()
-    local self = setmetatable({}, Rig)
-    spec = spec or Spec
-    self.spec = spec
-    self.size = spec.size or 1.0
-    self.bones, self.pivots, self.parents, self.parts, self.strips, self.order = {}, {}, {}, {}, {}, {}
-    self.sides = {}
-    self.curlAxis = {}
-    self.world = world
-
-    for idx, c in pairs(spec.PALETTE) do
-        world:SetPaletteEntry(idx, Color(c[1], c[2], c[3]), 6.0)
-    end
-    for idx, e in pairs(spec.EMISSIVE) do
-        world:SetPaletteEntryPBR(idx, 0.3, 0.0, 0.5, Color(e[1], e[2], e[3], e[4]))
-    end
-    local material = Rig.CleanMaterial(world)
-    self.membraneMaterial = Membrane.CreateMaterial()
-    self.membranes = {}
-
-    self.root = (parent or scene):CreateChild("Dragon")
-    local prims, bones = spec.Expand()
-
-    local function AddBone(name, parentName, pivot)
-        local pnode = parentName and self.bones[parentName] or self.root
-        local node = pnode:CreateChild(name)
-        local pp = parentName and self.pivots[parentName] or { 0, 0, 0 }
-        node.position = Vector3(pivot[1] - pp[1], pivot[2] - pp[2], pivot[3] - pp[3])
-        self.bones[name] = node
-        self.pivots[name] = pivot
-        self.parents[name] = parentName
-        self.order[#self.order + 1] = name
-        return node
-    end
-
-    for _, b in ipairs(bones) do AddBone(b.name, b.parent, b.pivot) end
-    self.body = self.bones.body
-
-    -- 躯干 / 四肢 / 头尾
-    local nVox = 0
-    local chainArc = {}
-    for _, b in ipairs(bones) do
-        local s = spec.VoxelSizeOf(b.name)
-        local origin = { -0.5 * s, 0.0, -0.5 * s }
-        local part = nil
-        local chain, limb = AlignedChain(b.name)
-        local vox, lo, rot, len = nil, nil, nil, nil
-        if chain ~= nil then
-            -- 尾 / 颈 / 四肢：沿节轴体素化 + 环纹（见 VoxelizeAligned）
-            vox, lo, rot, len = VoxelizeAligned(prims, b.name, s, b.pivot, spec, chainArc[chain] or 0.0, limb, checkpoint)
-        end
-        if vox ~= nil then
-            part = MakeVolumeLocal(world, material, vox, s, lo, rot, self.bones[b.name], b.name)
-            chainArc[chain] = (chainArc[chain] or 0.0) + len
-        else
-            -- 不复制外壳（overlap=false）：关节缝由 DragonSpec 的关节球（挂父骨骼、只占内部）填
-            local wvox = Sculpt.VoxelizePart(prims, b.name, s, origin, { clampGround = true, overlap = false, checkpoint = checkpoint })
-            part = MakeVolume(world, material, wvox, s, origin, b.pivot, self.bones[b.name], b.name)
-        end
-        if part ~= nil then
-            part.bone = b.name
-            self.parts[b.name] = part
-            nVox = nVox + part.voxels
-            if partReady then partReady(self) end
-        end
-    end
-    local tBody = os.clock() - t0
-
-    -- 翅膀
-    self:BuildWing("_R", 1.0, world, material, partReady, checkpoint)
-    self:BuildWing("_L", -1.0, world, material, partReady, checkpoint)
-    for _, part in pairs(self.parts) do
-        if part.wing then nVox = nVox + part.voxels end
-    end
-
-    -- 挂点
-    self.sockets = {}
-    for _, s in ipairs(spec.SOCKETS) do
-        local n = self.bones[s.bone]:CreateChild("socket_" .. s.name)
-        n.position = V3(s.offset)
-        self.sockets[s.name] = n
-    end
-
-    -- 记录静止位置
-    self.restPos = {}
-    for name, node in pairs(self.bones) do self.restPos[name] = node.position end
-
-    if self.wingRest then self:ResetPose() end
-    local nParts = 0
-    for _ in pairs(self.parts) do nParts = nParts + 1 end
-    print(string.format("DragonRig[%s]: %d bones, %d voxel parts, %d voxels, body %.2fs, total %.2fs",
-        spec.id or "medium", #self.order, nParts, nVox, tBody, os.clock() - t0))
-    return self
-end
-
 -- 一侧翅膀：sign = +1 右翼，-1 左翼（几何沿 X 镜像）
-function Rig:BuildWing(sfx, sign, world, material, partReady, checkpoint)
+local function PrepareWing(self, sfx, sign)
     local spec = self.spec
     local lay = WingLayout(spec.WING)
-    local w, W, E, B, O = lay.w, lay.W, lay.E, lay.B, lay.O
+    local w, W, E = lay.w, lay.W, lay.E
     local root = { w.root[1] * sign, w.root[2], w.root[3] }
-    local function M(p) return { p[1] * sign, p[2], p[3] } end
     -- 节点：枢轴用世界静止坐标
     local function WP(p) return { root[1] + p[1] * sign, root[2] + p[2], root[3] + p[3] } end
     local function Add(name, parentName, pivot)
@@ -558,6 +454,13 @@ function Rig:BuildWing(sfx, sign, world, material, partReady, checkpoint)
     Add("wf5" .. sfx, "wfore" .. sfx, WP(W))
     Add("wf5m" .. sfx, "wf5" .. sfx, WP({ W[1] + math.cos(a5) * f5.J, 0, W[3] - math.sin(a5) * f5.J }))
 
+    self.sides[sfx] = { lay = lay, sign = sign }
+end
+
+local function BuildWingParts(self, sfx, sign, world, material, partReady, checkpoint)
+    local spec = self.spec
+    local lay = self.sides[sfx].lay
+    local root = self.pivots["wing" .. sfx]
     local s = spec.VOXEL_WING
     -- 翼局部格点：体素中心落在 s 的整数倍（膜层正好是 y=0 一层）
     local originL = { -0.5 * s, -0.5 * s, -0.5 * s }
@@ -586,7 +489,8 @@ function Rig:BuildWing(sfx, sign, world, material, partReady, checkpoint)
         if part ~= nil then
             part.bone, part.wing = name, true
             self.parts[name] = part
-            if partReady then partReady(self) end
+            if self.root.enabled == false then part.node:SetDeepEnabled(false) end
+            if partReady then partReady(self, part) end
         end
     end
 
@@ -594,12 +498,138 @@ function Rig:BuildWing(sfx, sign, world, material, partReady, checkpoint)
     local mem = Membrane.Build(self, {
         sfx = sfx, sign = sign, lay = lay, region = MembraneRegion, color = spec.MembraneColor or MembraneColor,
         material = self.membraneMaterial, triBase = (sign > 0) and 0 or Membrane.MAX_TRI,
-        spec = spec,
+        spec = spec, checkpoint = checkpoint,
     })
+    if self.root.enabled == false then mem.node:SetDeepEnabled(false) end
     self.membranes[#self.membranes + 1] = mem
     self.parts["membrane" .. sfx] = { node = mem.node, mesh = mem.geom, voxels = mem.cells, bone = "chest",
         wing = true, membrane = true }
-    self.sides[sfx] = { lay = lay, sign = sign }
+end
+
+-- Compatibility entry for tools that construct a single complete wing.
+function Rig:BuildWing(sfx, sign, world, material, partReady, checkpoint)
+    PrepareWing(self, sfx, sign)
+    BuildWingParts(self, sfx, sign, world, material, partReady, checkpoint)
+end
+
+local function BuildVisuals(self, prims, bones, partReady, checkpoint)
+    local spec, world = self.spec, self.world
+    for idx, c in pairs(spec.PALETTE) do
+        world:SetPaletteEntry(idx, Color(c[1], c[2], c[3]), 6.0)
+        if checkpoint then checkpoint() end
+    end
+    for idx, e in pairs(spec.EMISSIVE) do
+        world:SetPaletteEntryPBR(idx, 0.3, 0.0, 0.5, Color(e[1], e[2], e[3], e[4]))
+        if checkpoint then checkpoint() end
+    end
+    local material = Rig.CleanMaterial(world)
+    if checkpoint then checkpoint() end
+    -- 躯干 / 四肢 / 头尾
+    local nVox = 0
+    local chainArc = {}
+    for _, b in ipairs(bones) do
+        local s = spec.VoxelSizeOf(b.name)
+        local origin = { -0.5 * s, 0.0, -0.5 * s }
+        local part = nil
+        local chain, limb = AlignedChain(b.name)
+        local vox, lo, rot, len = nil, nil, nil, nil
+        if chain ~= nil then
+            -- 尾 / 颈 / 四肢：沿节轴体素化 + 环纹（见 VoxelizeAligned）
+            vox, lo, rot, len = VoxelizeAligned(prims, b.name, s, b.pivot, spec, chainArc[chain] or 0.0, limb, checkpoint)
+        end
+        if vox ~= nil then
+            part = MakeVolumeLocal(world, material, vox, s, lo, rot, self.bones[b.name], b.name)
+            chainArc[chain] = (chainArc[chain] or 0.0) + len
+        else
+            -- 不复制外壳（overlap=false）：关节缝由 DragonSpec 的关节球（挂父骨骼、只占内部）填
+            local wvox = Sculpt.VoxelizePart(prims, b.name, s, origin, { clampGround = true, overlap = false, checkpoint = checkpoint })
+            part = MakeVolume(world, material, wvox, s, origin, b.pivot, self.bones[b.name], b.name)
+        end
+        if part ~= nil then
+            part.bone = b.name
+            self.parts[b.name] = part
+            nVox = nVox + part.voxels
+            if self.root.enabled == false then part.node:SetDeepEnabled(false) end
+            if partReady then partReady(self, part) end
+        end
+    end
+    -- 翅膀
+    self.membraneMaterial = Membrane.CreateMaterial()
+    if checkpoint then checkpoint() end
+    BuildWingParts(self, "_R", 1.0, world, material, partReady, checkpoint)
+    BuildWingParts(self, "_L", -1.0, world, material, partReady, checkpoint)
+    for _, part in pairs(self.parts) do
+        if part.wing then nVox = nVox + part.voxels end
+    end
+
+    local nParts = 0
+    for _ in pairs(self.parts) do nParts = nParts + 1 end
+    print(string.format("DragonRig[%s]: %d bones, %d voxel parts, %d voxels",
+        spec.id or "medium", #self.order, nParts, nVox))
+end
+
+-- ---------------------------------------------------------------- 构建
+---@param scene Scene
+---@param world VoxelPhysicsWorld
+---@param parent Node|nil
+---@param spec table|nil 型号规格，缺省为中号 DragonSpec
+---@return DragonRig
+---@return fun(partReady: function|nil, checkpoint: function|nil) buildVisuals
+function Rig.Prepare(scene, world, parent, spec)
+    local self = setmetatable({}, Rig)
+    spec = spec or Spec
+    self.spec = spec
+    self.size = spec.size or 1.0
+    self.bones, self.pivots, self.parents, self.parts, self.strips, self.order = {}, {}, {}, {}, {}, {}
+    self.sides = {}
+    self.curlAxis = {}
+    self.world = world
+
+    self.membranes = {}
+
+    self.root = (parent or scene):CreateChild("Dragon")
+    local prims, bones = spec.Expand()
+
+    local function AddBone(name, parentName, pivot)
+        local pnode = parentName and self.bones[parentName] or self.root
+        local node = pnode:CreateChild(name)
+        local pp = parentName and self.pivots[parentName] or { 0, 0, 0 }
+        node.position = Vector3(pivot[1] - pp[1], pivot[2] - pp[2], pivot[3] - pp[3])
+        self.bones[name] = node
+        self.pivots[name] = pivot
+        self.parents[name] = parentName
+        self.order[#self.order + 1] = name
+        return node
+    end
+
+    for _, b in ipairs(bones) do AddBone(b.name, b.parent, b.pivot) end
+    self.body = self.bones.body
+    PrepareWing(self, "_R", 1)
+    PrepareWing(self, "_L", -1)
+
+    -- 挂点
+    self.sockets = {}
+    for _, s in ipairs(spec.SOCKETS) do
+        local n = self.bones[s.bone]:CreateChild("socket_" .. s.name)
+        n.position = V3(s.offset)
+        self.sockets[s.name] = n
+    end
+
+    -- 记录静止位置
+    self.restPos = {}
+    for name, node in pairs(self.bones) do self.restPos[name] = node.position end
+
+    if self.wingRest then self:ResetPose() end
+    return self, function(partReady, checkpoint)
+        BuildVisuals(self, prims, bones, partReady, checkpoint)
+    end
+end
+
+-- Existing callers still receive a fully populated rig.
+function Rig.Build(scene, world, parent, spec, partReady, checkpoint)
+    local rig, buildVisuals = Rig.Prepare(scene, world, parent, spec)
+    buildVisuals(partReady, checkpoint)
+    return rig
 end
 
 -- 销毁整条龙（切换型号用）：先从体素世界移除各部件体积，再删节点
@@ -629,7 +659,7 @@ end
 
 -- 翼膜：按当前翼骨姿态更新控制三角网（GPU 蒙皮）
 function Rig:UpdateMembranes()
-    Membrane.Update(self.membranes, self.membraneMaterial)
+    if self.membraneMaterial then Membrane.Update(self.membranes, self.membraneMaterial) end
 end
 
 -- 世界坐标下的骨骼枢轴

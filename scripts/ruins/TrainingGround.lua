@@ -23,7 +23,9 @@ end
 
 function Ground.startCompanion(companion,yaw)
     local floor=companion:FollowPoint()
-    if floor then companion:Appear(floor,yaw) else companion.pending=true end
+    -- Physics can publish the first floor hit one frame after the court appears.
+    companion:Appear(floor or Vector3(Ground.spawn.x+.5,0,Ground.spawn.z-2),yaw)
+    companion.pending=floor==nil
 end
 
 function Ground.blocked()

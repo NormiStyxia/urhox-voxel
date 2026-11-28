@@ -175,7 +175,10 @@ function Ruins_HandleGCEndFrame()
 end
 
 M.DEBUG_PANEL = false   -- 巨龙动画测试面板：默认隐藏（代码保留在 dragon/DragonDebugUI.lua）
-M.SPAWN = Training and Training.spawn or Vector3(0, Terrain.RING_Y + 0.1, -64.0)
+function M.startup.SpawnPoint()
+    return Training and Training.spawn or Vector3(0, Terrain.RING_Y + 0.1, -64.0)
+end
+M.SPAWN = M.startup.SpawnPoint()
 M.DRAGON_POS = Vector3(0, 0.5, 4.0)  -- 祭坛中心（台面 y=0.5）
 M.DRAGON_YAW = 180.0                 -- 头朝南（面向入口阶梯）
 
@@ -351,7 +354,14 @@ end
 -- ---------------------------------------------------------------- 龙
 local function SetupDragon()
     M.variant = "red_dragon"
-    local rig = Rig.Build(scene_, world_, nil, Variants.Get(M.variant), nil, M.startup.scheduler.Checkpoint)
+    local rig, buildVisuals = Rig.Prepare(scene_, world_, nil, Variants.Get(M.variant))
+    local function configurePart(_, part)
+        part.volume.collisionLayer, part.volume.collisionMask = 2, 0
+    end
+    local function build()
+        buildVisuals(configurePart, M.startup.scheduler.Checkpoint)
+    end
+    if not Training then build() end
     local ctrl = Controller.New(rig, world_)
     M.rig, M.ctrl = rig, ctrl
     ctrl:Teleport(M.DRAGON_POS, M.DRAGON_YAW)
@@ -400,6 +410,7 @@ local function SetupDragon()
     end
     M.ride = ride
     M.dragonWorld=RuinsDragon.New(M,world_,nomi_,Puzzles,Terrain)
+    if Training then M.dragonWorld.visualJob = M.startup.scheduler.New(build, .004) end
     -- 沉睡：趴伏 + 闭眼（动画控制器没有睡眠状态，用暂停在待机第一帧并降低身体）
     M.dragonAwake,M.roared,M.spread,M.settled=false,false,false,false
     M.wakeT,M.sleepK=0,1
@@ -1092,11 +1103,7 @@ local function TravelToRegion(region)
         yaw=0
     end
     if not nomi_:TeleportToSafeGround(destination,yaw) then return false,'此落点暂不可用' end
-    if M.companion then
-        M.companion.morph:Cancel()
-        if M.companion.pending then M.rig.root:ResetDeepEnabled() end
-        M.companion:Withdraw()
-    end
+    if M.companion then M.companion.morph:Cancel() end
     if Training then Training.leave() end
     Follower.close()
     if M.treeIsland then HomeIsland.ClearRipples(M.treeIsland.water) end
@@ -1117,6 +1124,7 @@ local function TravelToRegion(region)
         M.ctrl.loco.arenaX=region=='home' and HomeIsland.x or (region=='tree' and TreeIsland.x or 0)
         M.ctrl.loco.arenaZ=region=='home' and HomeIsland.z or (region=='tree' and TreeIsland.z or 0)
         M.ctrl:Teleport(nest,M.DRAGON_YAW)
+        M.dragonWorld:Dock(nest, M.DRAGON_YAW)
         M.ride.wander.center=nest
         M.ride.aiOff=region=='home' or region=='tree' or not M.settled
         M.ctrl.input.move,M.ctrl.input.turn=0,0
@@ -1158,7 +1166,11 @@ local function TravelToRegion(region)
 end
 local function AdvanceIslandTravel()
     local region=travelJob.region or "home"
-    local done,err,result=travelJob:Step()
+    -- Complete the parked dragon behind the island loading screen.
+    local ready,err=M.dragonWorld:StepVisuals()
+    if not ready and not err then return end
+    local done,result
+    if err then travelJob:Cancel() else done,err,result=travelJob:Step() end
     if err then
         travelJob=nil
         if M.startup and M.startup.loading and M.startup.loading.IsActive() then M.startup.loading.Stop() end
@@ -1287,6 +1299,7 @@ end
 do
 -- Startup-only closure leaves no additional locals alive in the module chunk.
 local function StartSceneNow(onReady)
+    M.SPAWN = M.startup.SpawnPoint()
     M.region,lastRuinsLanding,Terrain.home='ruins',nil,nil
     time_,stage_,farView=0,'gate',false
     M.mounted,M.roared,M.spread,M.settled,M.wakeT=false,false,false,false,0
@@ -1471,9 +1484,6 @@ local function StartSceneNow(onReady)
 
     sleepBase.valid = false
     -- 龙体是纯视觉部件，不让瞄准 Grid 把它当成可破坏场景。
-    for _, part in pairs(M.rig and M.rig.parts or {}) do
-        if part.volume then part.volume.collisionLayer = 2; part.volume.collisionMask = 0 end
-    end
     nomi_.aimMask = 0xffffffff & ~2
     M.scene, M.world, M.puzzles, M.nomiCtl, M.caster, M.fx = scene_, world_, Puzzles, nomi_, caster_, fx_
     -- Quality requires the completed scene, but gameplay stays suspended until loading is gone.
@@ -2381,6 +2391,7 @@ function Ruins_HandleUpdate(eventType, eventData)
         if not M.housePanel.port.available() then M.housePanel:Close()
         else return end
     end
+    if travelJob and not WorldMap.IsOpen() then AdvanceIslandTravel(); return end
     if WorldMap.IsOpen() then
         if voidInputBlocked or combatMoves_.dead then WorldMap.Close()
         elseif WorldMap.StepClosing() then return
@@ -2455,7 +2466,7 @@ function Ruins_HandleUpdate(eventType, eventData)
         local grounded=nomi_.cc.onGround
         if M.companion.pending then grounded=grounded and Terrain.IsSafeGround(p.x,p.y,p.z) end
         Safe('Dragon.Companion',M.companion.Update,M.companion,dt,grounded,
-            morph.active or not OnFoot() or combatMoves_.dead or voidInputBlocked or VoidRewind.IsActive() or M.debugOn
+            M.dragonWorld.docking or morph.active or not OnFoot() or combatMoves_.dead or voidInputBlocked or VoidRewind.IsActive() or M.debugOn
                 or not input.focus or input.minimized or animPreview_.index>0 or WorldMap.IsOpen()
                 or Follower.ownsPresentation() or SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or (Training and Training.blocked()) or WeaponWheel.IsBlocked(),
             CombatHasAggro())
@@ -2862,6 +2873,7 @@ function M.Stop()
     Follower.close()
     Follower.visibility.SetCompanionVisibility(nil)
     M.longnuPanel,TouchControls.longnuPanel,Follower.port=nil,nil,nil
+    if M.dragonWorld then M.dragonWorld:CancelVisuals() end
     if M.companion then M.companion:Destroy(); M.companion=nil end
     if scene_ then scene_.updateEnabled = false end
     M.CancelStartup()

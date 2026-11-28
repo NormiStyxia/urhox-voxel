@@ -140,3 +140,39 @@ for _,state in ipairs({'human','pending','parked'}) do
     assert(mounts==(state=='parked' and 1 or 0),state..' F routing')
 end
 print('PASS polled F ignores the human and pending spawn, mounts a parked dragon')
+
+-- Exercise the adapter with the production scheduler and observable visual
+-- work. A direct region transfer keeps the human until the final slice.
+Time={GetSystemTime=function() return 0 end}
+host.startup={scheduler=require('ruins.BuildScheduler')}
+local scheduler=host.startup.scheduler
+local built=0
+local function startVisuals()
+    D.visualJob=scheduler.New(function()
+        built=built+1
+        scheduler.Checkpoint(true)
+        built=built+1
+    end)
+    return D.visualJob
+end
+local companion={morph={active=false}}
+function companion:Appear(p) self.position=p end
+function companion:Withdraw() self.position=nil end
+host.companion=companion
+ctrl.Update=function() end
+local nest=Vector3(732,7.75,3)
+local interrupted=startVisuals()
+assert(built==0 and interrupted.frames==0)
+D:Dock(nest,180)
+assert(companion.position==nest and D.docking and built==0)
+D:Update(.016)
+assert(companion.position==nest and built==1)
+D:CancelVisuals()
+assert(interrupted.cancelled and coroutine.status(interrupted.thread)=='dead' and not D.docking)
+local replacement=startVisuals()
+D:Dock(nest,180)
+D:Update(.016); D:Update(.016)
+assert(replacement.done and not D.visualJob and not companion.position and built==3)
+D:Dock(nest,180)
+assert(built==3 and not D.docking)
+print('PASS lazy dock, interrupted generation and fresh scene job')
