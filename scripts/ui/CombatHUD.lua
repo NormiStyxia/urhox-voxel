@@ -23,7 +23,6 @@ local PART_TEXT={}
 local BOW_HINT={'弱蓄 · 松手射击 · 切换取消','中蓄 · 松手射击 · 切换取消','满蓄 · 松手射击 · 切换取消'}
 local C=Draw.colors
 local RED={240,91,76}
-local HISTORY={103,62,66}
 local trails=setmetatable({}, {__mode="k"})
 local notice,noticeUntil='',0
 local PART_NAMES={head='头部',foreleg_l='左前腿',foreleg_r='右前腿',back_armor='背甲',core='核心',body='躯干',belly='腹部',flank='侧腹'}
@@ -121,12 +120,15 @@ function H.RenderHit(vg,x,y)
     if Visibility.Hidden('CombatHUD') then return end
     local distance,weak=H.HitPulse(data.moves)
     if not distance then return end
-    local color=weak and C.gold or C.paper
+    -- 命中确认：四条斜向短线（X 形）外扩。
+    local color=weak and {255,214,120} or {255,250,236}
+    local d=distance+2
+    nvgBeginPath(vg)
     for sx=-1,1,2 do for sy=-1,1,2 do
-        local px,py=Draw.Snap(x+sx*distance),Draw.Snap(y+sy*distance)
-        Draw.Rect(vg,px-(sx>0 and 4 or 0),py,6,2,color)
-        Draw.Rect(vg,px,py-(sy>0 and 4 or 0),2,6,color)
+        nvgMoveTo(vg,x+sx*d,y+sy*d);nvgLineTo(vg,x+sx*(d+6),y+sy*(d+6))
     end end
+    nvgStrokeColor(vg,nvgRGBA(8,12,24,150));nvgStrokeWidth(vg,3.4);nvgStroke(vg)
+    nvgStrokeColor(vg,nvgRGBA(color[1],color[2],color[3],255));nvgStrokeWidth(vg,1.6);nvgStroke(vg)
 end
 function H.Active() return data.combat==true end
 function H.Aimed() return data.aimed~=nil end
@@ -153,115 +155,122 @@ function H.HasBoss()
     return false
 end
 function H.Preview() return data.preview==true end
+--- 玩家战斗数据（LevelHUD 的状态区读血量与体力）。
+function H.Moves() return data.moves end
+local Kit=require('ui.HudKit')
+local K=Kit.C
+local bossIntro={enemy=nil,at=-10}
 function H.Render(vg,w,h,s,objective)
     if Visibility.Hidden('CombatHUD') then return end
     if not data.moves then return end
     local moves=data.moves
-    -- 全平台统一现代紧凑设计：左上角头像 + 细致生命值条，彻底消除红心阵列的巨大占位
-    local hx,hy = Draw.Snap(s.left+16), Draw.Snap(s.top+14)
-    local shake=moves.invuln>.76 and (math.floor(moves.age*30)%2==0 and 2 or -2) or 0
-    hx = hx + shake
-    local radius = 17
-    local cx,cy = hx + radius, hy + radius
-
-    -- 1. 头像：使用专门的 DrawImageFit 精准绘制 34x34，绝对不会放大到 68 盖住右边！
-    Draw.Rect(vg,hx,hy,34,34,C.deep,0.85)
-    Draw.DrawImageFit(vg,'nomi_avatar',hx,hy,34,34,1)
-    nvgBeginPath(vg)
-    nvgCircle(vg,cx,cy,radius)
-    nvgStrokeColor(vg,nvgRGBA(C.gold[1],C.gold[2],C.gold[3],240))
-    nvgStrokeWidth(vg,1.5)
-    nvgStroke(vg)
-
-    -- 2. 头像右侧血条与文字（严格对齐！中间留 8dp 自然空隙，绝对不重叠）
-    local bx = hx + 42
-    local bw = math.min(130, math.max(105, math.floor(w*0.14)))
-    local bh = 8
-    local by = hy + 18
-
-    -- 上方角色名与血量文字
-    Draw.Text(vg,'诺米',bx+1,hy+8,11,C.paper)
-    local hpText = string.format('%d/%d', math.ceil(moves.hp), math.ceil(moves.maxHP))
-    Draw.Text(vg,hpText,bx+bw,hy+8,10,C.gold,NVG_ALIGN_RIGHT)
-
-    -- 血条底槽与边框
-    Draw.Rect(vg,bx-1,by-1,bw+2,bh+2,{56,74,92},0.95)
-    Draw.Rect(vg,bx,by,bw,bh,C.deep,0.92)
-
-    -- 延迟历史血量
-    local trail=trails[moves]
-    local trailW = Draw.Snap(bw*(trail and trail.shown or moves.hp)/moves.maxHP)
-    Draw.Rect(vg,bx,by,trailW,bh,HISTORY)
-
-    -- 当前血量（血量健康时为翡翠绿，低血量时为鲜红）
-    local hpRatio = math.max(0, math.min(1, moves.hp / moves.maxHP))
-    local curW = Draw.Snap(bw * hpRatio)
-    local hpColor = hpRatio > 0.25 and {72, 185, 108} or RED
-    Draw.Rect(vg,bx,by,curW,bh,hpColor)
-    if moves.bowFullAt and moves.age-moves.bowFullAt>=0 and moves.age-moves.bowFullAt<.18
+    local isTouch=TouchInput.IsEnabled()
+    local k=Kit.Scale(w,h,isTouch)
+    local now=moves.age
+    if moves.bowFullAt and now-moves.bowFullAt>=0 and now-moves.bowFullAt<.45
         and (moves.clip=='bow_hold' or moves.clip=='bow_draw') then
-        Draw.Text(vg,'满蓄',Draw.Snap(w/2),Draw.Snap(h/2-34),12,C.gold,NVG_ALIGN_CENTER)
+        local t=(now-moves.bowFullAt)/.45
+        Kit.Text(vg,'满蓄',w*.5,h*.5-40*k-t*8,13*k,K.goldHi,NVG_ALIGN_CENTER,1-t*t,'serif',2,2)
     end
     if bowPoint.visible then
-        local px,py=Draw.Snap(bowPoint.x*w),Draw.Snap(bowPoint.y*h)
-        -- Hollow 4dp contact marker, separate from the straight-ray reticle.
-        Draw.Rect(vg,px-4,py-4,8,2,C.gold);Draw.Rect(vg,px-4,py+2,8,2,C.gold)
-        Draw.Rect(vg,px-4,py-2,2,4,C.gold);Draw.Rect(vg,px+2,py-2,2,4,C.gold)
+        local px,py=bowPoint.x*w,bowPoint.y*h
+        Kit.Ring(vg,px,py,5,2.6,K.ink,.5)
+        Kit.Ring(vg,px,py,5,1.3,K.goldHi,.95)
+        Kit.Circle(vg,px,py,1.2,K.goldHi,1)
     end
     local stamina=moves.stamina
     if staminaScreen.visible and stamina then
-        -- Fades out once full and untouched; red while exhausted or refused.
         local since=stamina.clock-stamina.shownAt
         local alpha=stamina.value<stamina.max and 1 or math.max(0,1-(since-1.2)/.4)
         if alpha>0 then
             local denied=stamina.clock-stamina.denyAt<.45 and math.floor((stamina.clock-stamina.denyAt)*12)%2==0
             local color=(stamina.exhausted or denied) and STAMINA_OUT or STAMINA
             local cx,cy=staminaScreen.x*w,staminaScreen.y*h
-            Draw.Arc(vg,cx,cy,14,9,1,40,C.deep,.65*alpha)
-            Draw.Arc(vg,cx,cy,14,9,stamina.value/stamina.max,40,color,alpha)
+            Kit.Ring(vg,cx,cy,11,4.5,K.ink,.55*alpha)
+            Kit.Arc(vg,cx,cy,11,3,stamina.value/stamina.max,color,alpha)
         end
     end
     if enemyScreen.visible then
         local enemy=enemyScreen.enemy
-        local bx,by=Draw.Snap(enemyScreen.x*w-40),Draw.Snap(enemyScreen.y*h)
-        Draw.Rect(vg,bx-2,by-2,84,10,C.deep)
-        Draw.Rect(vg,bx,by,Draw.Snap(80*(trails[enemy] and trails[enemy].shown or enemy.hp)/enemy.maxHP),6,HISTORY)
-        Draw.Rect(vg,bx,by,Draw.Snap(80*enemy.hp/enemy.maxHP),6,RED)
-        local index=0
+        local bw=86*k
+        local bx,by=enemyScreen.x*w-bw*.5,enemyScreen.y*h-4
+        local name=enemy.config and enemy.config.name
+        if name then Kit.Text(vg,name,bx+bw*.5,by-9*k,10.5*k,K.ivory,NVG_ALIGN_CENTER,.95,'sans',1.5) end
+        local trail=trails[enemy] and trails[enemy].shown or enemy.hp
+        Kit.SlantBar(vg,bx,by,bw,6*k,enemy.hp/enemy.maxHP,trail/enemy.maxHP,K.boss,K.bossDeep,1,3*k)
+        local index,count=0,0
+        for _,p in pairs(enemy.parts) do if p.maxArmor>0 then count=count+1 end end
+        local gx=bx+bw*.5-(count-1)*7*k
         for _,p in pairs(enemy.parts) do if p.maxArmor>0 then
-            local ax=bx+index*12
-            Draw.Rect(vg,ax,by+12,8,8,p.broken and RED or C.gold)
-            if not p.broken then Draw.Rect(vg,ax,by+12+Draw.Snap(8*(1-p.armor/p.maxArmor)),8,Draw.Snap(8*p.armor/p.maxArmor),C.paper) end
+            local cx,cy=gx+index*14*k,by+15*k
+            if p.broken then
+                Kit.Diamond(vg,cx,cy,4.5*k,K.ink,.7)
+                Kit.Diamond(vg,cx,cy,3.5*k,RED,1)
+            else
+                Kit.Gem(vg,cx,cy,4*k,K.goldHi,.4+.6*(p.armor/p.maxArmor))
+            end
             index=index+1
         end end
     end
     for _,boss in ipairs(data.enemies or EMPTY) do if boss.boss and boss.aggro and not boss.dead then
-        local bw=math.min(320,w-s.left-s.right-32)
-        local bx,by=Draw.Snap((w-bw)/2),Draw.Snap(s.top+24)
-        Draw.Frame(vg,bx,by,bw,32,C.gold,.95)
-        Draw.Text(vg,'石甲兽',bx+bw/2+1,by-8,12,C.deep,NVG_ALIGN_CENTER,.85)
-        Draw.Text(vg,'石甲兽',bx+bw/2,by-9,12,C.paper,NVG_ALIGN_CENTER)
-        local innerW=bw-20
-        Draw.Rect(vg,bx+9,by+9,innerW+2,8,{56,74,92})
-        Draw.Rect(vg,bx+10,by+10,innerW,6,C.deep)
-        Draw.Rect(vg,bx+10,by+10,Draw.Snap(innerW*(trails[boss] and trails[boss].shown or boss.hp)/boss.maxHP),6,HISTORY)
-        Draw.Rect(vg,bx+10,by+10,Draw.Snap(innerW*boss.hp/boss.maxHP),6,RED)
-        Draw.Rect(vg,bx+9,by+19,innerW+2,6,{56,74,92})
-        Draw.Rect(vg,bx+10,by+20,innerW,4,C.deep)
-        Draw.Rect(vg,bx+10,by+20,Draw.Snap(innerW*(boss.poise or 0)/(boss.maxPoise or 100)),4,{78,156,242})
+        if bossIntro.enemy~=boss then bossIntro.enemy,bossIntro.at=boss,now end
+        local intro=Kit.EaseOut((now-bossIntro.at)/.7)
+        -- 首领条居中，宽度避开左上状态区与右上时钟；放不下时整体下移到状态区下方。
+        local cx=w*.5
+        local room=math.min(cx-(objective.statusRight or 0),(objective.clockLeft or w)-cx)-34*k
+        local bw=math.min(520*k,room*2)
+        local by=s.top+(isTouch and 50 or 44)*k
+        if bw<300*k then bw=math.min(520*k,w-s.left-s.right-160*k);by=(objective.statusBottom or 0)+(isTouch and 30 or 36)*k end
+        local name=boss.config and boss.config.name or boss.name or '石甲兽'
+        local half=bw*.5*intro
+        Kit.Band(vg,cx,by-26*k,half+60*k,44*k,.45*intro)
+        Kit.Text(vg,name,cx,by-15*k,(isTouch and 15 or 18)*k,K.ivory,NVG_ALIGN_CENTER,intro,'serif',2,3*k)
+        Kit.Text(vg,'RUIN GUARDIAN',cx,by-29*k,7.5*k,K.gold,NVG_ALIGN_CENTER,.8*intro,'latin',0,2.5*k)
+        local nameHalf=Kit.TextWidth(vg,name,(isTouch and 15 or 18)*k,'serif',3*k)*.5
+        Kit.Ornament(vg,cx,by-15*k,nameHalf+70*k*intro,.85*intro,K.gold,nameHalf+10*k)
+        local barH=9*k
+        local x0=cx-half
+        local trail=(trails[boss] and trails[boss].shown or boss.hp)/boss.maxHP
+        Kit.SlantBar(vg,x0,by,half*2,barH,boss.hp/boss.maxHP,trail,K.boss,K.bossDeep,intro,0)
+        -- 端头菱形
+        Kit.Gem(vg,x0-6*k,by+barH*.5,5*k,K.boss,intro)
+        Kit.Gem(vg,x0+half*2+6*k,by+barH*.5,5*k,K.boss,intro)
+        -- 25% 分段
+        nvgBeginPath(vg)
+        for i=1,3 do local sx=x0+half*2*i/4;nvgMoveTo(vg,sx,by+1);nvgLineTo(vg,sx,by+barH-1) end
+        nvgStrokeColor(vg,Kit.Color(K.ink,.5*intro));nvgStrokeWidth(vg,1);nvgStroke(vg)
+        local pr=(boss.poise or 0)/(boss.maxPoise or 100)
+        Kit.SlantBar(vg,x0+half*.25,by+barH+4*k,half*1.5,3.5*k,pr,nil,K.poise,K.poiseDeep,.95*intro,0)
+        local pct=string.format('%d%%',math.max(0,math.ceil(boss.hp/boss.maxHP*100)))
+        Kit.Text(vg,pct,x0+half*2+16*k,by+barH*.5,10*k,K.ivory,NVG_ALIGN_LEFT,.9*intro,'latin',1)
         break
     end end
     local partNotice=moves.partNotice --[[@as {part:string,untilTime:number}|nil]]
-    if partNotice and moves.age<partNotice.untilTime then
-        local px,py=Draw.Snap(w/2-90),Draw.Snap(h*.3)
-        local flash=math.floor(moves.age*16)%2==0
-        Draw.Image(vg,'armor_break_s',px,py,1)
+    if partNotice and now<partNotice.untilTime then
+        local t=1-(partNotice.untilTime-now)/1.2
+        local a=math.min(1,(1-t)*4)
+        local pop=Kit.EaseBack(math.min(1,t*5))
         if not PART_TEXT[partNotice.part] then PART_TEXT[partNotice.part]=partNotice.part..' · 破甲' end
-        Draw.Text(vg,PART_TEXT[partNotice.part],px+48,py+20,12,flash and C.bright or C.paper)
-    elseif moves.weakUntil and moves.age<moves.weakUntil then Draw.Text(vg,'弱点命中',w/2,h*.3,12,C.gold,NVG_ALIGN_CENTER) end
+        local text=PART_TEXT[partNotice.part]
+        local cy=h*.3
+        Kit.Band(vg,w*.5,cy-14*k,120*k,28*k,.55*a)
+        Kit.Icon(vg,'armor_break',w*.5-Kit.TextWidth(vg,text,14*k,'serif')*.5-16*k,cy,22*k*pop,a)
+        Kit.Text(vg,text,w*.5+8*k,cy,14*k*pop,K.goldHi,NVG_ALIGN_CENTER,a,'serif',2,1.5)
+    elseif moves.weakUntil and now<moves.weakUntil then
+        local a=math.min(1,(moves.weakUntil-now)*4)
+        Kit.Text(vg,'弱点命中',w*.5,h*.3,14*k,K.goldHi,NVG_ALIGN_CENTER,a,'serif',2,2)
+    end
     for _,number in ipairs(moves.numbers or EMPTY) do
         if number.screenVisible then
-            Draw.Text(vg,number.text,Draw.Snap(number.screenX*w),Draw.Snap(number.screenY*h-((number.duration or .7)-number.untilTime+moves.age)*24),12,C.gold,NVG_ALIGN_CENTER)
+            local dur=number.duration or .7
+            local age=dur-(number.untilTime-now)
+            local t=math.max(0,math.min(1,age/dur))
+            local pop=age<.12 and (1+.6*(1-age/.12)) or 1
+            local big=(number.value or 0)>=50
+            local size=(big and 20 or 15)*k*pop
+            local a=t<.7 and 1 or (1-(t-.7)/.3)
+            Kit.OutlineText(vg,number.text,number.screenX*w,number.screenY*h-age*34*k,size,
+                big and K.goldHi or K.ivory,K.ink,a,'latin',math.max(1,size*.08))
         end
     end
     if data.debug then

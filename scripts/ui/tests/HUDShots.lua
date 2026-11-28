@@ -52,7 +52,11 @@ end
 
 ---@type table[]
 local STEPS = {
+    { name = "clean", setup = function()
+        if HUD.root then HUD.root:SetVisible(false) end
+    end },
     { name = "explore", setup = function()
+        if HUD.root then HUD.root:SetVisible(true) end
         CombatState.Exit("stop")
         HUD.SetTarget("")
         HUD.SetHint("点击画面锁定鼠标 · Esc 释放  ·  M 地图 · F10 设置 · H 隐藏说明")
