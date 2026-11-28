@@ -135,7 +135,13 @@ assert(panel.port.config().summary=='已排除普通石料')
 assert(panel.port.config().groupSummary.basic=='mixed' and panel.port.config().groupSummary.monster=='allow')
 local l,t,k=panel:Metrics()
 local dx,dy,dw,dh=panel:DrawerBounds()
-assert(dx==l and dy==t and dw/w>=.38 and dw/w<=.42 and dh<h and dx+dw<w)
+assert(dx==l and dy==t and dw==252 and dh==448 and dx+dw<w)
+w,h=1280,720
+panel:SyncLayout()
+dx,dy,dw,dh=panel:DrawerBounds()
+assert(dx==872 and dy==24 and dw==378 and dh==672)
+w,h=896,504
+panel:SyncLayout()
 local sx,sy=l/2,t+90*k
 assert(not panel:Hit(sx,sy),'the visible world must not activate a control')
 local fx,fy=center(pick('filters'))

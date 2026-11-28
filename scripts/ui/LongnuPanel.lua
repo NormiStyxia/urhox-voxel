@@ -1,17 +1,16 @@
 local UI=require('urhox-libs/UI')
 local Draw=require('ui.PixelDraw')
-local Glass=require('ui.Glass')
 local Touch=require('ui.TouchInput')
 local Catalog=require('combat.MaterialCatalog')
 local Panel={}
 Panel.__index=Panel
 
-local BACK,EDGE={16,15,20,225},{180,142,70,180}
-local WHITE,MUTED,GOLD={249,242,232},{195,183,177},{221,188,127}
-local CRIMSON,ROSE={150,45,64},{210,104,123}
-local SURFACE,LINE={43,37,44},{96,82,87}
+local INK,MUTED={38,30,27},{85,74,58}
+local PAPER,CREAM={234,231,214},{255,248,224}
+local GOLD,BRASS={126,91,42},{214,175,101}
+local CRIMSON,WINE={150,45,64},{88,27,41}
+local GREEN={53,87,68}
 local snap=Draw.Snap
-local WIDTH,PAD=416,22
 local presets={{'all','全部拾取'},{'exclude_stone','排除普通石料'},{'monster_only','仅怪物素材'}}
 local categories={{'basic','基础材料'},{'rare','稀有矿石'},{'monster','怪物专属素材'}}
 local rules={inherit='随分类',allow='强制允许',deny='强制排除'}
@@ -28,13 +27,20 @@ end
 function Panel:Metrics()
     local sw,sh,safe=Draw.Metrics()
     local aw,ah=sw-safe.left-safe.right,sh-safe.top-safe.bottom
-    local margin=math.min(24,math.floor(math.min(aw,ah)*.034))
-    -- On portrait phones retain a strip of world while keeping touch rows readable.
-    local width=math.min(aw-2*margin,math.max(aw*.39,math.min(268,aw*.72)))
-    local k=width/WIDTH
-    local h=math.floor((ah-2*margin)/k)
-    local target=Touch.IsEnabled() and math.ceil(48/(Draw.Zoom()*k)) or 34
-    return sw-safe.right-margin-width,safe.top+margin,k,WIDTH,h,sw,sh,target,h<target*2+32 or width<110
+    -- Layout units have an integer physical pixel pitch, including on high-DPI screens.
+    local pixel=Draw.PixelToHUD()
+    local k=pixel*math.max(1,math.floor(1/pixel+.5))
+    local room=math.floor(aw/k)
+    local height=math.floor(ah/k)
+    local scale=math.max(2,math.floor(math.min((height-24)/224,room*.72/126)))
+    -- Short landscape screens retain the roller scale and crop only the paper's middle.
+    local width=math.min(126*scale,room-8)
+    local h=math.min(224*scale,2*math.floor((height-16)/2))
+    local right=math.min(10*scale,math.max(4,math.floor((room-width)/2)))
+    local left=math.floor((sw-safe.right-(width+right)*k)/pixel+.5)*pixel
+    local top=math.floor((safe.top+(ah-h*k)/2)/pixel+.5)*pixel
+    local target=Touch.IsEnabled() and math.ceil(48/(Draw.Zoom()*k)) or 28
+    return left,top,k,width,h,sw,sh,target,width<230 or h<200
 end
 
 function Panel:SyncLayout()
@@ -64,10 +70,14 @@ function Panel:Layout()
     self.buttons={}
     local _,_,_,w,h,_,_,q,tiny=self:Metrics()
     self.width,self.height,self.target,self.tiny=w,h,q,tiny
+    self.paperScale=math.max(2,math.ceil(w/126))
+    local rim=self.paperScale*12+6
+    local PAD=w>=300 and 38 or 22
+    self.padding=PAD
     local inner=w-2*PAD
     local half=snap((inner-8)/2)
     self.sections={}
-    self.listX,self.listTop=PAD,math.max(64,q+16)
+    self.listX,self.listTop=PAD,rim+math.max(38,q)+6
     local cursor=self.listTop+8
     local function row(kind,id,x,width,height,title)
         local b=button(self,kind,id,x,cursor,width,height,title)
@@ -85,7 +95,7 @@ function Panel:Layout()
         cursor=cursor+height+4
     end
     local footer=math.max(44,q)
-    self.listBottom=h-PAD-footer-16
+    self.listBottom=h-rim-footer-12
     self.limit=0
     if tiny then
         self.buttons={}
@@ -95,21 +105,22 @@ function Panel:Layout()
     end
     if self.page=='main' then
         local modeH=math.max(q,48)
-        row('mode',nil,PAD,inner,modeH,'随行伴战')
+        row('mode',nil,PAD,inner,modeH,'随行伴战状态')
         cursor=cursor+modeH+8
         section('行为配置')
-        local toggleH=math.max(q,62)
+        local toggleH=math.max(q,50)
         row('toggle','pickup',PAD,inner,toggleH,'自动代捡素材')
         cursor=cursor+toggleH+6
         row('toggle','assist',PAD,inner,toggleH,'协同作战支援')
         cursor=cursor+toggleH+8
-        section('拾取设置')
-        row('filters',nil,PAD,inner,104,'拾取过滤规则')
-        cursor=cursor+104
-        button(self,'recall',nil,PAD,h-PAD-footer,half,footer,'回到身边')
-        button(self,'morph',nil,PAD+half+8,h-PAD-footer,inner-half-8,footer,'化身巨龙')
+        section('拾取过滤与单品规则')
+        row('filters',nil,PAD,inner,82,'过滤规则设定')
+        cursor=cursor+82
+        local footerY=math.min(h-rim-footer,cursor+20)
+        button(self,'recall',nil,PAD,footerY,half,footer,'回到身边')
+        button(self,'morph',nil,PAD+half+8,footerY,inner-half-8,footer,'化身巨龙')
     else
-        button(self,'back',nil,10,8,math.max(q,40),self.listTop-16,'返回')
+        button(self,'back',nil,PAD,rim,math.max(q,44),self.listTop-rim-6,'返回')
         section('快捷预设')
         triple('preset',presets)
         section('材料分类')
@@ -122,12 +133,12 @@ function Panel:Layout()
             row('item',item.id,PAD,inner,itemH,item.name)
             cursor=cursor+itemH+4
         end
-        if self.sheet>1 then button(self,'previous',nil,PAD,h-PAD-footer,88,footer,'上页') end
+        if self.sheet>1 then button(self,'previous',nil,PAD,h-rim-footer,66,footer,'上页') end
         if self.sheet<math.ceil(#Catalog.Items/4) then
-            button(self,'next',nil,w-PAD-88,h-PAD-footer,88,footer,'下页')
+            button(self,'next',nil,w-PAD-66,h-rim-footer,66,footer,'下页')
         end
     end
-    button(self,'close',nil,w-PAD-math.max(q,36)+8,8,math.max(q,36),self.listTop-16,'关闭')
+    button(self,'close',nil,w-PAD-math.max(q,28),rim,math.max(q,28),self.listTop-rim-6,'关闭')
     self.limit=math.max(0,snap(cursor+6-self.listBottom))
     self.compact=self.limit>0
     self:SetScroll(self.scroll or 0)
@@ -144,7 +155,8 @@ end
 
 function Panel:DrawerBounds()
     local l,t,k,w,h,sw,sh=self:Metrics()
-    return l+(sw-l)*(1-self:Progress()),t,w*k,h*k,sw,sh
+    local pixel=Draw.PixelToHUD()
+    return math.floor((l+(sw-l)*(1-self:Progress()))/pixel+.5)*pixel,t,w*k,h*k,sw,sh
 end
 
 function Panel:SetPage(page)
@@ -319,92 +331,182 @@ function Panel:Up(id,x,y)
     return true
 end
 
-local function text(vg,value,x,y,size,color,align)
-    Glass.Text(vg,value,x,y,size,color,align,1,0,'ui')
+local text,rect=Draw.Text,Draw.Rect
+local function frame(vg,x,y,w,h,edge,fill)
+    if fill then rect(vg,x,y,w,h,fill) end
+    rect(vg,x,y,w,1,edge);rect(vg,x,y+h-1,w,1,edge)
+    rect(vg,x,y+1,1,h-2,edge);rect(vg,x+w-1,y+1,1,h-2,edge)
 end
 
-local function box(vg,x,y,w,h,fill,edge,r)
-    Glass.Round(vg,x,y,w,h,r or 5,fill)
-    if edge then Glass.Stroke(vg,x,y,w,h,r or 5,edge) end
-end
-
-local function chevron(vg,x,y,dir,color)
-    Glass.Line(vg,x-3*dir,y-5,x+2*dir,y,color,1,1.4)
-    Glass.Line(vg,x+2*dir,y,x-3*dir,y+5,color,1,1.4)
-end
-
-local settings={
-    pickup='主动拾取周围可达范围内的地面掉落物',
-    assist='遇敌时释放灵蝶协助牵制与输出伤害',
+-- Twelve-cell stamps, inked by hand. A horizontal run draws as a single rectangle.
+local inks={
+    K=INK,D=WINE,R=CRIMSON,A={214,93,74},G=BRASS,L=CREAM,W={255,255,247},
+    B={32,82,132},C={44,153,203},I={157,228,243},S={113,127,130},H={197,210,205},
 }
-local summaryLabels={allow='拾取',mixed='部分',deny='排除'}
-local chipLabels={basic='基础',rare='矿石',monster='怪物'}
-local DEEP_RED={97,35,48}
-local function drawButton(vg,self,b,cfg,i)
-    local k,id,x,y,w,h=b.kind,b.key,b.x,b.y,b.w,b.h
-    local cx,cy=x+w/2,y+h/2
-    local focus=self.keyboard and self.focus==i or self.contact and self.contact.b==b
-    if k=='close' then
-        Glass.Line(vg,cx-5,cy-5,cx+5,cy+5,MUTED,1,1.5)
-        Glass.Line(vg,cx+5,cy-5,cx-5,cy+5,MUTED,1,1.5)
-    elseif k=='back' then
-        chevron(vg,cx,cy,-1,GOLD)
-    elseif k=='mode' then
-        box(vg,x,y,w,h,CRIMSON,ROSE)
-        text(vg,cfg.stay and '原地待命' or '随行伴战',x+16,cy,18,WHITE)
-        local ax=x+w-52
-        nvgBeginPath(vg)
-        nvgArc(vg,ax,cy,5,-.3,math.pi*1.6,NVG_CW)
-        nvgStrokeColor(vg,Glass.Color(WHITE,.9));nvgStrokeWidth(vg,1.2);nvgStroke(vg)
-        Glass.Poly(vg,WHITE,.9,ax+1,cy-8,ax+5,cy-5,ax,cy-3)
-        text(vg,'切换',x+w-16,cy,12,WHITE,NVG_ALIGN_RIGHT)
-    elseif k=='toggle' then
-        local enabled=cfg[id]
-        box(vg,x,y,w,h,SURFACE,LINE)
-        text(vg,b.title,x+14,cy-9,16,cfg.stay and MUTED or WHITE)
-        text(vg,settings[id],x+14,cy+12,12,MUTED)
-        local trackX=x+w-52
-        Glass.Round(vg,trackX,cy-9,36,18,9,cfg.stay and LINE or enabled and CRIMSON or BACK)
-        Glass.Stroke(vg,trackX,cy-9,36,18,9,cfg.stay and MUTED or enabled and ROSE or LINE,.85)
-        Glass.Circle(vg,trackX+(enabled and 26 or 10),cy,6.5,cfg.stay and MUTED or WHITE)
-    elseif k=='filters' then
-        box(vg,x,y,w,h,SURFACE,EDGE)
-        text(vg,b.title,x+14,y+20,16,GOLD)
-        text(vg,'当前：'..cfg.summary,x+14,y+46,14,WHITE)
-        chevron(vg,x+w-18,y+44,1,MUTED)
-        local chipW=(w-40)/3
-        for n,v in ipairs(categories) do
-            local decision=cfg.groupSummary[v[1]]
-            local allow=decision=='allow'
-            local left=x+14+(n-1)*(chipW+6)
-            box(vg,left,y+h-35,chipW,22,allow and SURFACE or DEEP_RED,allow and LINE or CRIMSON,11)
-            text(vg,chipLabels[v[1]]..' · '..summaryLabels[decision],left+chipW/2,y+h-24,11,allow and MUTED or WHITE,NVG_ALIGN_CENTER)
+local stamps={
+    pickup={
+        '......W.....','.....IBC....','....IICCB...','...IWICCCB..',
+        '..IWWICCCCB.','.BIWIICCCCB.','.BBCIICCCBB.','..BBICCCBB..',
+        '...BBCCBB...','....BBCB....','.....BB.....','......B.....',
+    },
+    assist={
+        'KS........SK','KHS......SWK','.KHS....SWK.','..KHS..SWK..',
+        '...KHSWWK...','....KHKK....','..G.SWKS.G..','..GGSKKSGG..',
+        '...GGLEGG...','..DSG..GSD..','.RD......DR.','GD........DG',
+    },
+    filters={
+        '.KGGGGGGGGK.','.GLLLLLLLLG.','..KS....SK..','..SHGLGGHS..',
+        '...SHGGHS...','....SGGS....','.....GS.....','....SGHS....',
+        '...SHGGHS...','..SHGGGGHS..','.KGGLLLLGGK.','.KGGGGGGGGK.',
+    },
+    mode={
+        'G.........G.','GLL..G.G.LLG','GALL..D.LLAG','DGALLDDLLAGD',
+        '.DGLLDDLLGD.','..DGGLLGGD..','...AALLAA...','..GLLDDLLG..',
+        '.GLLGDDGLLG.','.GGG.DD.GGG.','..G..DD..G..','.....D......',
+    },
+    recall={
+        '........HHHK','.......HWWHS','.....HHWWHHS','....HWWWHHS.',
+        '...HWWWHHS..','..SHHWHHHS..','..SHWHSS....','.SHWHS......',
+        '.SHHS.......','..SH........','.GS.........','GK..........',
+    },
+    morph={
+        '..G......GL.','..LG....GL..','...LG..GGLG.','..DAGGGGLL..',
+        '.DARAAAGGG..','DRRAKLRAAG..','DRRAKWRRDDG.','.DAAARRGRRRG',
+        '..DARDDDGLLG','..DRRRG..G..','.DRRRGGG....','DDDDDD......',
+    },
+    tick={'.....WW','....WW.','W..WW..','WWWW...','.WW....'},
+    cross={'WW..WW','.WWWW.','..WW..','.WWWW.','WW..WW'},
+    partial={'WWWWWW','WWWWWW'},
+    cycle={'...WWWW..','..W....W.','.W.....WW','WW....WWW','WW.......','.W.....W.','..WW..WW.','...WWWW..'},
+}
+for id,rows in pairs(stamps) do
+    local runs={}
+    for y,row in ipairs(rows) do
+        local x=1
+        while x<=#row do
+            local char=row:sub(x,x)
+            local stop=x+1
+            while row:sub(stop,stop)==char do stop=stop+1 end
+            if inks[char] then runs[#runs+1]={x-1,y-1,stop-x,inks[char]} end
+            x=stop
         end
-    elseif k=='item' then
-        Glass.Line(vg,x,y+h-1,x+w,y+h-1,LINE,.6)
-        text(vg,b.title,x+10,cy,15,WHITE)
-        text(vg,rules[cfg.items[id] or 'inherit'],x+w-12,cy,13,cfg.items[id] and GOLD or MUTED,NVG_ALIGN_RIGHT)
-    else
-        local active=k=='morph' or k=='category' and cfg.categories[id] or k=='preset' and cfg.preset==id
-        box(vg,x,y,w,h,active and CRIMSON or SURFACE,active and ROSE or LINE)
-        local label=k=='recall' and clock()<self.recallFailedUntil and '附近无安全落点' or b.title
-        text(vg,label,cx,cy,(k=='morph' or k=='recall') and 16 or 14,WHITE,NVG_ALIGN_CENTER)
     end
-    if focus and not (k=='toggle' and cfg.stay) then Glass.Stroke(vg,x,y,w,h,5,GOLD,1,1.5) end
+    stamps[id]=runs
+end
+local function stamp(vg,id,x,y,scale,tint)
+    for _,run in ipairs(stamps[id]) do
+        rect(vg,x+run[1]*scale,y+run[2]*scale,run[3]*scale,scale,tint or run[4])
+    end
+end
+
+local function scroll(vg,w,h,scale)
+    Draw.Save(vg)
+    nvgIntersectScissor(vg,0,0,w,h)
+    nvgTranslate(vg,w,0)
+    nvgRotate(vg,math.pi/2)
+    nvgScale(vg,scale,scale)
+    local length=h/scale
+    local first=math.floor(length/2)
+    local path='ui/touch/map_scroll.png'
+    local ready=Draw.ImagePixels(vg,path,0,0,0,0,first,126)
+    if ready then Draw.ImagePixels(vg,path,first,0,224-(length-first),0,length-first,126) end
+    Draw.Restore(vg)
+    if not ready then frame(vg,0,0,w,h,INK,PAPER) end
+    local inset=scale*6
+    frame(vg,inset,scale*12,w-2*inset,h-scale*24,GOLD)
+    frame(vg,inset+2,scale*12+2,w-2*inset-4,h-scale*24-4,BRASS)
+end
+
+local settings={pickup='拾取附近的地面掉落物',assist='遇敌时释放灵蝶协助牵制'}
+local chipNames={'木料','矿物','石料','兽材'}
+local function chip(vg,x,y,w,label,decision)
+    local ink=decision=='deny' and CRIMSON or decision=='mixed' and GOLD or GREEN
+    frame(vg,x,y,w,20,ink,PAPER)
+    local left=x+math.floor((w-35)/2)
+    stamp(vg,decision=='deny' and 'cross' or decision=='mixed' and 'partial' or 'tick',left,y+8,1,ink)
+    text(vg,label,left+11,y+10,12,ink)
+end
+
+local function drawButton(vg,self,b,cfg,i)
+    local kind,id,x,y,w,h=b.kind,b.key,b.x,b.y,b.w,b.h
+    local cx,cy=x+math.floor(w/2),y+math.floor(h/2)
+    local compact=self.width<300
+    if kind=='close' then
+        frame(vg,cx-8,cy-8,17,17,INK)
+        stamp(vg,'cross',cx-6,cy-5,2,INK)
+    elseif kind=='back' then
+        text(vg,'<',x+2,cy,12,INK)
+        text(vg,'返回',x+15,cy,12,INK)
+    elseif kind=='mode' then
+        frame(vg,x,y,w,h,GOLD,CRIMSON)
+        stamp(vg,'mode',x+8,cy-12,2)
+        text(vg,cfg.stay and '原地待命状态' or '随行伴战状态',x+40,cy-7,compact and 12 or 16,CREAM)
+        local detail=cfg.stay and '驻留原地' or '贴身随行'
+        if not cfg.stay and not compact then
+            if cfg.assist then detail=detail..' · 遇敌协战' end
+            if cfg.pickup then detail=detail..' · 自动代捡' end
+        end
+        text(vg,detail,x+40,cy+10,12,CREAM)
+        stamp(vg,'cycle',x+w-44,cy-4,1,CREAM)
+        text(vg,'切换',x+w-6,cy,12,CREAM,NVG_ALIGN_RIGHT)
+    elseif kind=='toggle' or kind=='filters' then
+        local rowMid=kind=='filters' and y+22 or cy
+        stamp(vg,id or kind,x+4,rowMid-12,2)
+        local disabled=kind=='toggle' and cfg.stay
+        text(vg,b.title,x+36,rowMid-7,compact and 12 or 16,disabled and MUTED or INK)
+        if kind=='toggle' then
+            text(vg,settings[id],x+36,rowMid+10,12,MUTED)
+            local color=disabled and MUTED or CRIMSON
+            frame(vg,x+w-23,cy-9,19,19,color,cfg[id] and color or PAPER)
+            if cfg[id] then stamp(vg,'tick',x+w-20,cy-5,2,CREAM) end
+        else
+            text(vg,'当前：'..cfg.summary,x+36,rowMid+10,12,CRIMSON)
+            text(vg,'>',x+w-7,rowMid,16,INK,NVG_ALIGN_RIGHT)
+            local chipW=math.floor((w-9)/4)
+            for n,name in ipairs(chipNames) do
+                local decision
+                if n==1 then decision=cfg.timberAllowed and 'allow' or 'deny'
+                elseif n==2 then decision=cfg.groupSummary.rare
+                elseif n==3 then decision=cfg.stoneAllowed and 'allow' or 'deny'
+                else decision=cfg.groupSummary.monster end
+                chip(vg,x+(n-1)*(chipW+3),y+h-25,chipW,name,decision)
+            end
+        end
+    elseif kind=='item' then
+        rect(vg,x,y+h-1,w,1,BRASS)
+        text(vg,b.title,x+4,cy,12,INK)
+        text(vg,rules[cfg.items[id] or 'inherit'],x+w-4,cy,12,cfg.items[id] and CRIMSON or MUTED,NVG_ALIGN_RIGHT)
+    else
+        local active=kind=='morph' or kind=='category' and cfg.categories[id] or kind=='preset' and cfg.preset==id
+        frame(vg,x,y,w,h,active and BRASS or GOLD,active and CRIMSON or PAPER)
+        local label=kind=='recall' and clock()<self.recallFailedUntil and '无安全落点' or b.title
+        if kind=='recall' or kind=='morph' then
+            local left=cx-38
+            stamp(vg,kind,left,cy-9,compact and 1 or 2)
+            text(vg,label,left+(compact and 18 or 30),cy,12,active and CREAM or INK)
+        else
+            if compact and kind=='category' and id=='monster' then label='怪物素材' end
+            if compact and kind=='preset' and id=='exclude_stone' then label='排除石料' end
+            if compact and kind=='preset' and id=='monster_only' then label='仅兽材' end
+            text(vg,label,cx,cy,12,active and CREAM or INK,NVG_ALIGN_CENTER)
+        end
+    end
+    if self.keyboard and self.focus==i or self.contact and self.contact.b==b then
+        frame(vg,x+2,y+2,w-4,h-4,GOLD)
+    end
 end
 
 local Layer=UI.Panel:Extend('CompanionDrawer')
 function Layer:Render(vg)
     local p=self.panel
-    local progress=p:Progress()
-    if not p.open and progress<=0 then
+    if not p.open and p:Progress()<=0 then
         p.closing=nil
         if not p.port.near() then return end
         local b=entry()
-        Glass.Begin(vg)
-        box(vg,b.x,b.y,b.w,b.h,BACK,EDGE)
-        text(vg,Touch.IsEnabled() and '伙伴随行' or 'F  伙伴随行   ·   Shift+F  骑乘',b.x+b.w/2,b.y+b.h/2,14,WHITE,NVG_ALIGN_CENTER)
-        Glass.Finish(vg)
+        Draw.Begin(vg,true)
+        frame(vg,b.x,b.y,b.w,b.h,GOLD,PAPER)
+        text(vg,Touch.IsEnabled() and '伙伴随行' or 'F  伙伴随行   ·   Shift+F  骑乘',b.x+b.w/2,b.y+b.h/2,12,INK,NVG_ALIGN_CENTER)
+        Draw.Finish(vg)
         return
     end
 
@@ -412,42 +514,46 @@ function Layer:Render(vg)
     local x,y=p:DrawerBounds()
     local cfg=p.port.config()
     if cfg.stay and p.buttons[p.focus] and p.buttons[p.focus].kind=='toggle' then p.focus=1 end
-    Glass.Begin(vg)
-    Glass.Backdrop(vg,self,x,y,w*k,h*k,7*k)
+    Draw.Begin(vg,true)
     nvgTranslate(vg,x,y)
     nvgScale(vg,k,k)
-    box(vg,0,0,w,h,BACK,EDGE,7)
-    local main=p.page=='main'
+    scroll(vg,w,h,p.paperScale)
     if not p.tiny then
-        local hy=p.listTop/2
-        Glass.Line(vg,PAD,p.listTop-4,w-PAD,p.listTop-4,LINE,.8)
-        if main then
-            text(vg,'伙伴设置 · 龙娘',PAD,hy,21,WHITE)
-            box(vg,PAD+158,hy-10,59,20,DEEP_RED,CRIMSON,10)
-            text(vg,cfg.stay and '待命中' or '随行中',PAD+187,hy,12,WHITE,NVG_ALIGN_CENTER)
+        local PAD=p.padding
+        local rim=p.paperScale*12+6
+        local hy=rim+math.floor((p.listTop-rim-6)/2)
+        rect(vg,PAD,p.listTop-2,w-2*PAD,1,BRASS)
+        if p.page=='main' then
+            local compact=w<300
+            text(vg,'伙伴设置 · 龙娘',PAD+4,hy,compact and 16 or 18,INK)
+            local size=compact and 16 or 18
+            local sx=PAD+4+math.ceil(Draw.TextWidth(vg,'伙伴设置 · 龙娘',size))+10
+            frame(vg,sx,hy-9,44,18,WINE,CRIMSON)
+            text(vg,cfg.stay and '待命中' or '随行中',sx+22,hy,12,CREAM,NVG_ALIGN_CENTER)
         else
-            text(vg,'拾取过滤规则',p.buttons[1].x+p.buttons[1].w+8,hy,20,WHITE)
-            text(vg,p.sheet..' / '..math.ceil(#Catalog.Items/4),w/2,(p.listBottom+h-PAD)/2+8,13,MUTED,NVG_ALIGN_CENTER)
+            text(vg,'拾取过滤规则',p.buttons[1].x+p.buttons[1].w+16,hy,16,INK)
+            text(vg,p.sheet..' / '..math.ceil(#Catalog.Items/4),w/2,h-rim-math.max(44,p.target)/2,12,MUTED,NVG_ALIGN_CENTER)
         end
         Draw.Save(vg)
         nvgIntersectScissor(vg,PAD-1,p.listTop,w-PAD*2+2,p.listBottom-p.listTop)
         if p.switching then
             local u=math.min(1,(clock()-p.entered)/.16)
-            nvgTranslate(vg,(main and -1 or 1)*10*(1-u)^2,0)
+            nvgTranslate(vg,math.floor((p.page=='main' and -1 or 1)*10*(1-u)^2+.5),0)
             nvgGlobalAlpha(vg,u)
         end
         if p.open and p.limit>0 and input.mouseMoveWheel and input.mouseMoveWheel~=0 then
             p:SetScroll(p.scroll-input.mouseMoveWheel*38)
         end
         for _,section in ipairs(p.sections) do
-            text(vg,section.label,PAD,section.y-p.scroll,12,MUTED)
+            local yy=section.y-p.scroll
+            rect(vg,PAD,yy-12,w-2*PAD,1,BRASS)
+            text(vg,section.label,PAD,yy+1,12,GOLD)
         end
         for i,b in ipairs(p.buttons) do if b.row then drawButton(vg,p,b,cfg,i) end end
         Draw.Restore(vg)
-        Glass.Line(vg,PAD,p.listBottom+5,w-PAD,p.listBottom+5,LINE,.65)
     end
     for i,b in ipairs(p.buttons) do if not b.row then drawButton(vg,p,b,cfg,i) end end
-    Glass.Finish(vg)
+    Draw.Finish(vg)
 end
 
 function Panel.Attach(root,port)

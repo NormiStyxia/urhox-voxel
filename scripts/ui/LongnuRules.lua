@@ -47,6 +47,8 @@ function Rules.Bind(companion)
         s.pickup,s.assist=companion.pickup,companion.assist
         s.groupSummary=s.groupSummary or {}
         s.groupSummary.basic,s.groupSummary.rare,s.groupSummary.monster=nil,nil,nil
+        s.timberAllowed=not current.timber
+        s.stoneAllowed=not current.stone
         local count,onlyMonster=0,true
         for _,item in ipairs(Catalog.Items) do
             local blocked=current[item.id]==true
