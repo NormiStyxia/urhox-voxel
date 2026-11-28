@@ -21,7 +21,7 @@ function Panel:Actions()
     if self.section=='家园' then
         local home=require('ruins.HomeIsland')
         local function available()
-            return game~=nil and game.region=='home' and (not game.ride or game.ride.mode=='free')
+            return game~=nil and not game.leaveArena and game.region=='home' and (not game.ride or game.ride.mode=='free')
                 and not (game.placement and game.placement.active)
                 and not (game.combat and game.combat.moves and game.combat.moves.dead)
         end
@@ -34,15 +34,17 @@ function Panel:Actions()
         end
         return actions,available() and '房屋层数预览' or '请在家园步行时预览'
     elseif self.section=='时钟' then
-        local clock=game and game.dayNight
+        local clock=game and not game.leaveArena and game.dayNight
         local actions={}
         for i,hour in ipairs({6,12,18,0}) do
             actions[i]=action(('%02d:00'):format(hour),function()
+                if not clock or game.leaveArena then return false end
                 clock:SetHour(hour)
                 if clock.lockHour~=nil then clock.lockHour=hour end
             end,clock~=nil)
         end
         actions[#actions+1]=action(clock and clock.fast and '恢复正常流速' or '快进 ×30',function()
+            if not clock or game.leaveArena then return false end
             clock.fast=not clock.fast
             if clock.fast then clock.lockHour=nil end
         end,clock~=nil,clock and clock.fast)
