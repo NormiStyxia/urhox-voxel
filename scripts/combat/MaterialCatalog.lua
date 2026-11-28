@@ -7,7 +7,7 @@ local M = {
         {id='armor_crystal', name='岩甲晶片', description='岩甲巨兽的肩晶碎片，依然连着深色岩甲。', icon='ui/materials/armor_crystal_20.png'},
         {id='ruin_conduit', name='遗迹导能件', description='构装体的铜环中嵌着仍有余光的青晶。', icon='ui/materials/ruin_conduit_20.png'},
         {id='time_dust', name='时蚀砂', description='时蚀灵体消散后留下的冷光砂粒。', icon='ui/materials/time_dust_20.png'},
-        {id='timber', name='木材', description='在遗迹树木旁取得的带皮枝材。', icon='ui/materials/timber_20.png'},
+        {id='timber', name='木材', description='挥剑砍击遗迹树干时掉落的带皮枝材。', icon='ui/materials/timber_20.png'},
         {id='stone', name='石料', description='从墙根层岩采石点凿取的赤褐砂岩石料。', icon='ui/materials/stone_20.png'},
         {id='crystal_ore', name='晶矿', description='从遗迹的晶簇中采下的原矿。', icon='ui/materials/crystal_ore_20.png'},
     },
@@ -20,9 +20,9 @@ local M = {
     },
     -- 采集点刷新间隔（秒）。以前是永久耗尽，改为按时间冷却刷新。
     SiteRespawnSeconds = 180,
-    TreeYield = { id = 'timber', count = 2 },
+    TreeYield = { id = 'timber', capacity = 5, respawnSeconds = 24*60*60 },
     -- {key, item, count, x, z, mode?, faceX?, faceZ?}.
-    -- 矿石与专门采石点贴在墙壁与地面交界处；树木取木点由 RuinsBuild 每棵树动态登记。
+    -- 矿石与专门采石点贴在墙壁与地面交界处。
     Sites = {
         {'court_vein', 'crystal_ore', 1, 18.65, 6.18, 'wall', 0, 0},
         {'west_vein', 'crystal_ore', 1, -9.20, -52.60, 'wall', -9.20, -58.0},
@@ -45,11 +45,7 @@ end
 
 function M.ValidSite(siteKey,id,count)
     local site=M.SiteByKey[siteKey]
-    if site then return site[2]==id and site[3]==count end
-    if M.IsTreeSiteKey(siteKey) then
-        return id==M.TreeYield.id and count==M.TreeYield.count
-    end
-    return false
+    return site~=nil and site[2]==id and site[3]==count
 end
 
 function M.IsSiteClaimed(siteClaims,key,now)

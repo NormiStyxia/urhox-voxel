@@ -32,6 +32,7 @@ end
 ---@param z number
 ---@param o? RuinsTreeOptions
 ---@return Node
+---@return VoxelVolume?
 function M.Tree(scene, world, x, gy, z, o)
     o = o or {}
     -- 不修改调用方的选项；实体生成器要求七个字段完整，缺省保持遗迹原有尺度。
@@ -51,6 +52,7 @@ function M.Tree(scene, world, x, gy, z, o)
         local mat = Material:new()
         if mat:SetSurfaceShader("Shaders/BLGL/HiddenVoxel.shader") then hiddenMat_ = mat end
     end
+    local trunk
     if world ~= nil and hiddenMat_ ~= nil then
         local h, tr = options.h, options.trunk
         local s = 0.25
@@ -62,8 +64,9 @@ function M.Tree(scene, world, x, gy, z, o)
         v.material = hiddenMat_
         world:FinalizeVolume(v)
         v:RebuildGeometry()
+        trunk = v
     end
-    return root
+    return root, trunk
 end
 
 -- 时晶：六棱柱 + 尖顶，倾斜插在地里（纯装饰，无碰撞）

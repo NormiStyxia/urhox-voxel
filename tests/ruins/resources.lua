@@ -7,6 +7,9 @@ function Vec.__sub(a,b) return Vector3(a.x-b.x,a.y-b.y,a.z-b.z) end
 function Vec.__add(a,b) return Vector3(a.x+b.x,a.y+b.y,a.z+b.z) end
 function Vec.__div(a,n) return Vector3(a.x/n,a.y/n,a.z/n) end
 function Vec:Length() return math.sqrt(self.x^2+self.y^2+self.z^2) end
+function Vec:Lerp(b,t)
+    return Vector3(self.x+(b.x-self.x)*t,self.y+(b.y-self.y)*t,self.z+(b.z-self.z)*t)
+end
 function Vec:Normalized()
     local length=self:Length()
     assert(length>1e-10,'degenerate mesh face')
@@ -74,26 +77,29 @@ end
 local function unexpectedGrant() error('unexpected inventory grant') end
 local safe=Vector3(3,0,-5.4)
 
--- Restore one receipt and collect every other site (including dynamic trees).
+-- Restore one receipt and collect every other standing site.
 local restored='site:'..Catalog.Sites[#Catalog.Sites][1]
 local claimedMap={[restored]=true}
-local sampleTrees={{id='east_ancient',x=30.5,z=-14,trunk=.7},{id='tree_3',x=49.46,z=31.01,trunk=.45}}
-local training,world=build({training=true,trees=sampleTrees,wasClaimed=function(key,kind)
+local trunk={collisionMask=1}
+local sampleTree={id='east_ancient',x=30.5,z=-14,volume=trunk}
+sampleTree.y=Terrain.GroundHeight(sampleTree.x,sampleTree.z)
+local remaining,pending=5,0
+local treeOptions={trees={sampleTree},treeState=function()
+    return remaining,remaining==0 and 86400 or 0,pending
+end,cutTree=function()
+    if remaining==0 then return false end
+    remaining,pending=remaining-1,pending+1
+    return true
+end}
+local training,world=build({training=true,wasClaimed=function(key,kind)
     return kind=='time_wraith' or claimedMap[key]==true
 end})
 for _,site in ipairs(Catalog.Sites) do
-    local name,itemId,count,x,z,mode=table.unpack(site)
+    local name,itemId,count,x,z=table.unpack(site)
     local key='site:'..name
     local item=assert(training.entries[key],key..' missing')
     assert(item.itemId==itemId and item.count==count,key..' yield')
-    local tree=mode=='tree'
-    if tree then
-        local dx,dz=item.position.x-x,item.position.z-z
-        assert(math.sqrt(dx*dx+dz*dz)<2.4 and math.sqrt(dx*dx+dz*dz)>1.0,key..' trunk standoff')
-        assert(not item.baseCollider and not item.upperCollider,key..' must not add collision')
-    else
-        assert(item.position.x==x and item.position.z==z,key..' anchor')
-    end
+    assert(item.position.x==x and item.position.z==z,key..' anchor')
     if key==restored then
         assert(item.spent and not item.stock and not item.upperCollider,key..' receipt')
     else
@@ -105,23 +111,46 @@ for _,site in ipairs(Catalog.Sites) do
             return true
         end))
         assert(item.spent and stock.removed)
-        if not tree then assert(not world.volumes[upper] and world.volumes[item.baseCollider]) end
+        assert(not world.volumes[upper] and world.volumes[item.baseCollider])
     end
     assert(not training:Claim(key,item.position,unexpectedGrant))
 end
-for _,t in ipairs(sampleTrees) do
-    local key='site:'..t.id
-    local item=assert(training.entries[key],key..' dynamic tree missing')
-    assert(item.tree and not item.baseCollider and not item.upperCollider)
-    local dx,dz=item.position.x-t.x,item.position.z-t.z
-    assert(math.sqrt(dx*dx+dz*dz)<2.4 and math.sqrt(dx*dx+dz*dz)>1.0,key..' trunk standoff')
-    assert(training:Claim(key,item.position,function(d)
-        assert(d.itemId=='timber' and d.count==2 and d.verb=='取木')
-        return true
-    end))
-    assert(item.spent and item.remains)
+local grove,groveWorld=build(treeOptions)
+local x,z=sampleTree.x,sampleTree.z
+local forester=Vector3(x-1.4,Terrain.GroundHeight(x-1.4,z),z)
+local strike={volume=trunk,position=Vector3(x-.5,sampleTree.y+1,z),normal=Vector3(-1,0,0)}
+local dropKey='timber:east_ancient'
+assert(not grove:Nearest(forester) and not grove.entries[dropKey],'no woodpile before an attack')
+local label,available=grove:NearestTree(forester)
+assert(label and available==5)
+assert(not grove:NearestTree(Vector3(x-4,forester.y,z)),'no status at a distance')
+groveWorld.blocked=true
+assert(not grove:NearestTree(forester))
+assert(grove:HitTree(strike,forester,1) and remaining==5,'wall blocks chopping')
+groveWorld.blocked=false
+for i=1,5 do
+    assert(grove:HitTree(strike,forester,i))
+    assert(grove:HitTree(strike,forester,i) and remaining==5-i,'one log per swing')
 end
--- Respawn: once wasClaimed expires, Refresh restores stock, clears woodchips and restores collider.
+assert(grove:HitTree(strike,forester,6) and pending==5)
+local _,empty,cooldown=grove:NearestTree(forester)
+assert(empty==0 and cooldown==86400)
+assert(not grove:Nearest(forester),'wood has not landed yet')
+grove:Update(.4)
+local drop=assert(grove:Nearest(forester))
+assert(drop.id==dropKey and drop.treeKey=='site:east_ancient' and drop.count==5 and drop.verb=='拾取')
+assert(not grove:Claim(dropKey,forester,function() return false end) and pending==5)
+grove:Destroy()
+grove=build(treeOptions)
+local restoredWood=assert(grove.entries[dropKey],'unclaimed timber survives a scene reload')
+assert(grove:Claim(dropKey,restoredWood.position,function(item)
+    pending=pending-item.count
+    return true
+end))
+assert(pending==0 and not grove.entries[dropKey])
+grove:Destroy()
+
+-- Respawn replenishes the stone and crystal sites after their own receipts expire.
 claimedMap[restored]=false
 assert(training:Refresh()>=1)
 assert(not training.entries[restored].spent and training.entries[restored].stock and training.entries[restored].upperCollider)

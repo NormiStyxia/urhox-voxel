@@ -29,7 +29,7 @@ for _,class in ipairs(Catalog.Classes) do
 end
 
 local function Progress(legacy)
-    local progress={ore=legacy and 0 or 3,sand=1,imprintDrops=0,slots={},materials={},trainingClaims={},siteClaims={}}
+    local progress={ore=legacy and 0 or 3,sand=1,imprintDrops=0,slots={},materials={},trainingClaims={},siteClaims={},treeHarvest={}}
     for _,class in ipairs(Catalog.Classes) do
         local items=Catalog.Weapons[class]
         local id=items[legacy and #items or 1].id
@@ -61,13 +61,27 @@ local function NowSeconds()
     return ok and type(v)=='number' and v>=0 and math.floor(v) or 0
 end
 Store.NowSeconds=NowSeconds
+
+local function TreeStock(saved,now)
+    local capacity=Materials.TreeYield.capacity
+    if not saved then return capacity,0,0 end
+    if saved.readyAt>0 and now>=saved.readyAt then return capacity,0,saved.pending end
+    return saved.remaining,saved.readyAt,saved.pending
+end
+
+function Store.TreeStock(progress,key)
+    local now=NowSeconds()
+    local remaining,readyAt,pending=TreeStock(progress.treeHarvest and progress.treeHarvest[key],now)
+    return remaining,math.max(0,readyAt-now),pending
+end
+
 local function ReadProgress(source)
     if type(source)~='table' or type(source.slots)~='table' or not Integer(source.ore,0,MAX_COUNT)
         or not Integer(source.sand,0,MAX_COUNT) then return nil end
     local cursor=source.imprintDrops
     if cursor==nil then cursor=0 end
     if not Integer(cursor,0,#dropOrder-1) then return nil end
-    local result={ore=source.ore,sand=source.sand,imprintDrops=cursor,slots={},materials={},trainingClaims={},siteClaims={}}
+    local result={ore=source.ore,sand=source.sand,imprintDrops=cursor,slots={},materials={},trainingClaims={},siteClaims={},treeHarvest={}}
     -- Existing v3 saves predate materials. Preserve the equipment even when
     -- an inventory field contains an obsolete or malformed entry.
     if type(source.materials)=='table' then
@@ -84,10 +98,25 @@ local function ReadProgress(source)
         local now=NowSeconds()
         local ttl=Materials.SiteRespawnSeconds or 180
         for key,stamp in pairs(source.siteClaims) do
-            if (Materials.SiteByKey[key] or Materials.IsTreeSiteKey(key))
+            if Materials.SiteByKey[key]
                 and type(stamp)=='number' and stamp%1==0 and stamp>0
                 and (now<=0 or (now-stamp)<ttl) then
                 result.siteClaims[key]=stamp
+            end
+        end
+    end
+    if type(source.treeHarvest)=='table' then
+        local now=NowSeconds()
+        local capacity=Materials.TreeYield.capacity
+        for key,saved in pairs(source.treeHarvest) do
+            if Materials.IsTreeSiteKey(key) and type(saved)=='table'
+                and Integer(saved.remaining,0,capacity) and Integer(saved.pending,0,MAX_COUNT)
+                and Integer(saved.readyAt,0,math.max(now+Materials.TreeYield.respawnSeconds,2147483647))
+                and (saved.remaining==0)==(saved.readyAt>0) then
+                local remaining,readyAt,pending=TreeStock(saved,now)
+                if remaining<capacity or pending>0 then
+                    result.treeHarvest[key]={remaining=remaining,readyAt=readyAt,pending=pending}
+                end
             end
         end
     end
@@ -288,6 +317,39 @@ function Store.AddMaterial(rig,id,count,trainingKind,siteKey)
     end
     if (progress.materials[id] or 0)+count>MAX_COUNT then return false,'材料已达堆叠上限' end
     progress.materials[id]=(progress.materials[id] or 0)+count
+    return Store.Commit(rig,config)
+end
+
+-- Persist fallen timber with the spent stock. Picking it up uses a second
+-- atomic save, so reloading between a strike and pickup cannot duplicate it.
+function Store.CutTree(rig,key)
+    if not Materials.IsTreeSiteKey(key) then return false end
+    local config=Store.Normalize(rig.config)
+    if not config then return false,'装备配置无效' end
+    local now=NowSeconds()
+    if now<=0 then return false,'暂时无法读取采集时间' end
+    local harvest=config.progress.treeHarvest
+    local remaining,_,pending=TreeStock(harvest[key],now)
+    if remaining==0 then return false end
+    if pending>=MAX_COUNT then return false,'请先拾取掉落的木材' end
+    remaining=remaining-1
+    harvest[key]={remaining=remaining,pending=pending+1,
+        readyAt=remaining==0 and now+Materials.TreeYield.respawnSeconds or 0}
+    return Store.Commit(rig,config)
+end
+
+function Store.CollectTree(rig,key,count)
+    if not Materials.IsTreeSiteKey(key) or not Integer(count,1,MAX_COUNT) then return false end
+    local config=Store.Normalize(rig.config)
+    if not config then return false,'装备配置无效' end
+    local progress=config.progress
+    local saved=progress.treeHarvest[key]
+    if not saved or saved.pending~=count then return false end
+    local id=Materials.TreeYield.id
+    local total=(progress.materials[id] or 0)+count
+    if total>MAX_COUNT then return false,'材料已达堆叠上限' end
+    saved.pending=0
+    progress.materials[id]=total
     return Store.Commit(rig,config)
 end
 

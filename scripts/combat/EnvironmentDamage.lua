@@ -165,6 +165,7 @@ end
 function E:Slice(a,b,feet,radius)
     if self.cutDone then return end
     local _,hit=self:Cast(a,b)
+    if hit and hit.hit and hit.volume and self.o.hitTree and self.o.hitTree(hit,feet,self.serial) then return end
     local eligible,reason=self:Eligible(hit)
     if not eligible then self:Report('sword',reason,hit);return end
     local center=E.Cell(hit)

@@ -890,10 +890,11 @@ local function Tree(world, x, z, o)
     if not o.force and Reserved(x, z) then return nil end
     if not Terrain.HasGround(x,z,1.0) then return nil end
     local gy = Terrain.HeightAt(x, z) - 0.05
-    local node = Trees.Tree(M.scene, world, x, gy, z, o)
+    local node, volume = Trees.Tree(M.scene, world, x, gy, z, o)
     if node then
         local idx = #M.trees + 1
-        M.trees[idx] = { id = o.id or ('tree_' .. idx), x = x, y = gy, z = z, trunk = o.trunk or 0.45 }
+        M.trees[idx] = { id = o.id or ('tree_' .. idx), x = x, y = gy, z = z,
+            trunk = o.trunk or 0.45, volume = volume }
     end
     return node
 end

@@ -203,6 +203,7 @@ print('weapon_store: real unlocks, three slots, 18 drops, draft isolation, fodde
 local Materials=require('combat.MaterialCatalog')
 local preMaterials=Store.Default()
 preMaterials.progress.materials,preMaterials.progress.trainingClaims,preMaterials.progress.siteClaims=nil,nil,nil
+preMaterials.progress.treeHarvest=nil
 preMaterials.progress.ore,preMaterials.progress.sand=47,26
 disk['weapons-v1.json']=cjson.encode(preMaterials)
 rig.config=Store.Load()
@@ -213,8 +214,33 @@ assert(not Store.AddMaterial(rig,'wood_resin',1,'wood_spirit'))
 assert(not next(rig.config.progress.materials) and not next(rig.config.progress.trainingClaims))
 fault=''
 assert(Store.AddMaterial(rig,'wood_resin',1,'wood_spirit'))
-assert(Store.AddMaterial(rig,'timber',2,nil,'site:east_ancient'))
-assert(Store.AddMaterial(rig,'timber',2,nil,'site:tree_3'))
+local tree='site:east_ancient'
+local realTime=os.time
+local fakeTime=realTime()
+os.time=function() return fakeTime end
+fault='publish'
+assert(not Store.CutTree(rig,tree) and Store.TreeStock(rig.config.progress,tree)==5)
+fault=''
+for i=1,5 do
+    assert(Store.CutTree(rig,tree))
+    rig.config=Store.Load()
+    local remaining,cooldown,pending=Store.TreeStock(rig.config.progress,tree)
+    assert(remaining==5-i and pending==i)
+    assert(cooldown==(i==5 and 86400 or 0))
+end
+assert(Store.TreeStock(rig.config.progress,'site:tree_3')==5,'each tree owns its stock')
+assert(not Store.CutTree(rig,tree) and not Store.CollectTree(rig,tree,4))
+fault='publish'
+assert(not Store.CollectTree(rig,tree,5),'failed pickup leaves timber on the ground')
+fault=''
+assert(Store.CollectTree(rig,tree,5) and not Store.CollectTree(rig,tree,5))
+fakeTime=fakeTime+86399
+local remaining,cooldown,pending=Store.TreeStock(Store.Load().progress,tree)
+assert(remaining==0 and cooldown==1 and pending==0)
+fakeTime=fakeTime+1
+rig.config=Store.Load()
+assert(Store.TreeStock(rig.config.progress,tree)==5)
+os.time=realTime
 assert(Store.AddMaterial(rig,'crystal_ore',1,nil,'site:court_vein'))
 assert(not Store.AddMaterial(rig,'crystal_ore',2,nil,'site:south_vein'))
 assert(not Store.AddMaterial(rig,'ore',1))
@@ -225,13 +251,14 @@ assert(not Store.AddMaterial(rig,'timber',2,nil,'site:east_ancient'))
 -- Legacy boolean siteClaims in older saves are automatically refreshed on load, while inventory stays intact.
 local legacyBool=Store.Normalize(rig.config)
 legacyBool.progress.siteClaims['site:court_quarry']=true
+legacyBool.progress.siteClaims[tree]=os.time()
 disk['weapons-v1.json']=cjson.encode(legacyBool)
 rig.config=Store.Load()
 assert(rig.config.progress.siteClaims['site:court_quarry']==nil,'legacy boolean siteClaim refreshed')
 assert(rig.config.progress.siteClaims['site:court_vein']~=nil,'numeric timestamp preserved')
+assert(rig.config.progress.siteClaims[tree]==nil and Materials.Count(rig.config.progress,'timber')==5)
 -- Respawn expiry: advancing clock past SiteRespawnSeconds lets the site be claimed again.
-local realTime=os.time
-local fakeTime=realTime()+Materials.SiteRespawnSeconds+5
+fakeTime=realTime()+Materials.SiteRespawnSeconds+5
 os.time=function() return fakeTime end
 rig.config=Store.Load()
 assert(rig.config.progress.siteClaims['site:court_vein']==nil,'expired siteClaim refreshed')
@@ -242,7 +269,7 @@ assert(Forge('level','iron'))
 assert(Store.RewardKill(rig))
 rig.config=Store.Load()
 assert(Materials.Count(rig.config.progress,'ore')==49 and Materials.Count(rig.config.progress,'sand')==28)
-assert(Materials.Count(rig.config.progress,'wood_resin')==2 and Materials.Count(rig.config.progress,'timber')==4)
+assert(Materials.Count(rig.config.progress,'wood_resin')==2 and Materials.Count(rig.config.progress,'timber')==5)
 assert(Materials.Count(rig.config.progress,'crystal_ore')==2)
 assert(rig.config.progress.siteClaims['site:court_vein'] and rig.config.progress.trainingClaims.wood_spirit)
 print('weapon_store: materials migration, inventory and source receipts, retry, and forge integration PASS')

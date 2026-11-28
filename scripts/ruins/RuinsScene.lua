@@ -651,6 +651,12 @@ function Resources.nearest()
     if Resources.available() then return Resources.live:Nearest(nomi_:Position()) end
 end
 
+function Resources.grant(item)
+    if item.treeKey then return WeaponStore.CollectTree(combatRig_,item.treeKey,item.count) end
+    return WeaponStore.AddMaterial(combatRig_,item.itemId,item.count,item.trainingKind,
+        item.source=='site' and item.key or nil)
+end
+
 function Resources.interact(target)
     if target and target.dest then
         local current=Resources.liftAction()
@@ -662,10 +668,7 @@ function Resources.interact(target)
     end
     if not target or not Resources.available() then return end
     Resources.consumed=true
-    local ok,message=Resources.live:Claim(target.id,nomi_:Position(),function(item)
-        return WeaponStore.AddMaterial(combatRig_,item.itemId,item.count,item.trainingKind,
-            item.source=='site' and item.key or nil)
-    end)
+    local ok,message=Resources.live:Claim(target.id,nomi_:Position(),Resources.grant)
     if ok then
         Resources.prompt.Clear()
         CombatHUD.Say(('%s +%d'):format(target.name,target.count),1.6)
@@ -684,10 +687,16 @@ function Resources.present(cameraNode,dt)
         Resources.prompt.Set(target,Resources.catalog.ById.timber,target.verb,target.position,nomi_:Camera(),cameraNode)
         return
     end
-    if not target then Resources.prompt.Clear(); return end
-    local offset=target.source=='drop' and .45 or 1.15
-    Resources.prompt.Set(target,Resources.catalog.ById[target.itemId],target.verb,
-        target.position+Vector3(0,offset,0),nomi_:Camera(),cameraNode)
+    if target then
+        local offset=target.source=='drop' and .45 or 1.15
+        Resources.prompt.Set(target,Resources.catalog.ById[target.itemId],target.verb,
+            target.position+Vector3(0,offset,0),nomi_:Camera(),cameraNode)
+    else
+        Resources.prompt.Clear()
+    end
+    local anchor,remaining,cooldown
+    if Resources.available() then anchor,remaining,cooldown=Resources.live:NearestTree(nomi_:Position()) end
+    Resources.prompt.SetTree(anchor,remaining,cooldown,nomi_:Camera(),cameraNode)
 end
 
 function Resources.attach()
@@ -977,7 +986,13 @@ local function StartCombat()
         arrowNodes_[i]={node=node,tails=tails}
     end
     combatEnvironment_=EnvironmentDamage.New({world=world_,cast=CombatCast,timeObject=Puzzles.FindByVolume,
-        feedback=CombatFeedback,trace=CombatEnvironmentTrace})
+        feedback=CombatFeedback,trace=CombatEnvironmentTrace,
+        hitTree=function(hit,feet,serial)
+            if not Resources.available() then return false end
+            local handled,message=Resources.live:HitTree(hit,feet,serial)
+            if message then CombatHUD.Say(message,1.7) end
+            return handled
+        end})
     bowArrowTrailFx_=BowArrowTrailFx.New(scene_)
     combatArrows_=Projectile.New({scene=scene_,enemies=CombatEnemies,cast=CombatCast,log=CombatState.Log,audio=combatAudioPort,
         hit=function(...) combatMoves_:Feedback(...) end,wallHit=CombatArrowEnvironment,
@@ -1396,6 +1411,8 @@ local function StartSceneNow(onReady)
     combatRig_=WeaponRig.New(scene_,world_,nomi_)
     Resources.live=Resources.world.New(scene_,world_,{training=M.trainingMode,cast=CombatCast,trees=Build.trees,
         fx=require('ruins.RuinsResourceFX').New(scene_),
+        treeState=function(key) return WeaponStore.TreeStock(combatRig_.config.progress,key) end,
+        cutTree=function(key) return WeaponStore.CutTree(combatRig_,key) end,
         wasClaimed=function(key,kind)
             local progress=combatRig_.config.progress
             if kind then return progress.trainingClaims[kind] end
@@ -1443,9 +1460,7 @@ local function StartSceneNow(onReady)
         end,
         claim=function(id,feet,p,filter)
             if not Resources.available() then return false end
-            return Resources.live:ClaimDrop(id,feet,p,filter,function(item)
-                return WeaponStore.AddMaterial(combatRig_,item.itemId,item.count,item.trainingKind)
-            end)
+            return Resources.live:ClaimDrop(id,feet,p,filter,Resources.grant)
         end,
         say=function(message) CombatHUD.Say(message,1.7) end
     })

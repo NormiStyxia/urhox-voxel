@@ -145,6 +145,21 @@ damage:Melee(Vector3(-.4,1.5,.5),Vector3(.5,1.5,.5),Vector3(-1,0,.5),2,'sword_he
 assert(#calls>=1 and #calls<=9 and calls[1].radius>E.HEAVY_RADIUS and calls[1].radius<=E.HEAVY_CUT_RADIUS)
 print('PASS sword strip/budgets/duplicates/30-120Hz/ground/landing/occlusion')
 
+reset()
+local trunk=volume(Vector3.ZERO,.25,{x=4,y=12,z=4})
+trunk.destructible=false
+local treeContacts=0
+local treeStrike=E.New({world=world,cast=cast,hitTree=function(h,feet,serial)
+    assert(h.volume==trunk and feet.x==-.8 and serial==41)
+    treeContacts=treeContacts+1
+    return true
+end})
+local bladeRoot,bladeTip,treeFeet=Vector3(-.2,1.2,.5),Vector3(.5,1.2,.5),Vector3(-.8,0,.5)
+treeStrike:Melee(bladeRoot,bladeTip,treeFeet,41,'sword_light_1',false,0)
+assert(treeContacts==0,'no tree contact before the hit window')
+treeStrike:Melee(bladeRoot,bladeTip,treeFeet,41,'sword_light_1',true,.1)
+assert(treeContacts==1 and #calls==0,'register the real blade hit without breaking the trunk')
+
 -- GridHit starts inside a solid cell with normal=(0,0,0). Visibility must
 -- resolve its own exposed stone surface, not reject it as an unrelated wall.
 for _,fps in ipairs({20,30,60,120}) do

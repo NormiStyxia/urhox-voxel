@@ -3,7 +3,7 @@
 local M = {}
 local C = {
     bark=0x694531, cut=0xE4AF73, grain=0xA66A40, moss=0x46745B,
-    leaf=0x508864, mint=0x8EBB80, ribbon=0xF2803C,
+    leaf=0x508864, mint=0x8EBB80,
     amber=0xEFA343, honey=0xFFD782, copper=0xAB6944,
     slate=0x435569, stone=0x798C96, chalk=0xBDCCD0,
     blue=0x409FC6, ice=0xA6EDFF, jade=0x35BDAC, light=0xA0F7DD,
@@ -318,18 +318,6 @@ local function log(g,x,y,z,len,r,yaw,tone,cap)
     end
 end
 
--- Each tree in the ruins gets a neat firewood bundle beside its trunk (no tall
--- sky beam, so 28 trees stay natural). Claiming leaves scattered woodchips.
-local function tree(base,stock)
-    local g=stock
-    if not g then return end
-    log(g,-.06,-.02,0,.52,.115,.22,C.bark,C.cut)
-    log(g,.06,-.02,.25,.48,.105,.52,C.grain,C.cut)
-    log(g,0,.18,.12,.45,.10,.36,C.bark,C.cut)
-    -- Small twine band around the top log so it reads as bundled timber.
-    log(g,0,.18,.12,.10,.108,.36,C.ribbon,C.ribbon)
-end
-
 local function crystalShell(stock)
     polyGem(stock,-.02,.52,.10,.26,.30,.24,.35,C.blue,5)
     crystal(stock,0,.38,-.08,1.34,.27,.10,.04,C.blue,1)
@@ -385,8 +373,8 @@ local function quarry(base,stock)
     solid(stock,6,.46,.22,.14,{{.38,.31,.27},{.45,.29,.25}},C.rustCut)
 end
 
-local sites={timber=tree,crystal_ore=mine,stone=quarry}
-local markerY={timber=1.02,crystal_ore=1.96,stone=1.42}
+local sites={crystal_ore=mine,stone=quarry}
+local markerY={crystal_ore=1.96,stone=1.42}
 local function buildStock(root,id,mats)
     local canopy=root:CreateChild('Harvestable')
     local stock,core
@@ -394,15 +382,14 @@ local function buildStock(root,id,mats)
         stock=mesh(canopy,'Yield',mats.glass,false)
         core=mesh(canopy,'Core',mats.gem,true)
     else
-        stock=mesh(canopy,'Yield',id=='stone' and mats.stone or mats.matte,true)
+        stock=mesh(canopy,'Yield',mats.stone,true)
     end
     sites[id](nil,stock,core)
     stock:Commit()
     if core then core:Commit() end
     local marker=mesh(canopy,'GatherMark',mats.beam,false)
     local y=markerY[id]
-    local r=id=='timber' and .065 or .085
-    solid(marker,4,0,0,0,{{y,.012,.012},{y+.12*r/.085,r,r},{y+.24*r/.085,.012,.012}},
+    solid(marker,4,0,0,0,{{y,.012,.012},{y+.12,.085,.085},{y+.24,.012,.012}},
         id=='crystal_ore' and C.ice or C.honey)
     marker:Commit()
     local pulse
@@ -425,11 +412,9 @@ local function buildStock(root,id,mats)
 end
 
 function M.Site(root,id,mats,spent)
-    if id~='timber' then
-        local base=mesh(root,'Remainder',mats.stone,true)
-        sites[id](base,nil,nil)
-        base:Commit()
-    end
+    local base=mesh(root,'Remainder',mats.stone,true)
+    sites[id](base,nil,nil)
+    base:Commit()
     if not spent then return buildStock(root,id,mats) end
 end
 
@@ -437,20 +422,10 @@ function M.Restock(root,id,mats)
     return buildStock(root,id,mats)
 end
 
--- Visible proof that the tree has been worked: scattered woodchips.
-function M.Harvested(root,id,mats)
-    if id~='timber' then return end
-    local holder=root:CreateChild('CutChips')
-    local g=holder:CreateComponent('CustomGeometry')
-    g:BeginGeometry(0,TRIANGLE_LIST); g:SetMaterial(mats.matte); g.castShadows=true
-    solid(g,4,-.12,.06,.3,{{-.01,.09,.06},{.05,.07,.04}},C.cut,C.cut)
-    solid(g,4,.10,.16,1.1,{{-.01,.08,.05},{.04,.06,.04}},C.bark,C.cut)
-    solid(g,4,.02,-.08,2.1,{{-.01,.07,.05},{.04,.05,.03}},C.grain,C.cut)
-    g:Commit()
-    return holder
-end
-
 local drops={}
+function drops.timber(g)
+    log(g,0,0,0,.42,.10,.35,C.bark,C.cut)
+end
 function drops.wood_resin(g)
     boulder(g,-.07,.035,0,.22,.26,.15,.5,C.bark)
     solid(g,7,.06,-.05,0,{{.055,.13,.12},{.19,.17,.15},{.31,.11,.09,.02,0},
@@ -483,9 +458,9 @@ function drops.time_dust(g)
         solid(g,4,side*.14,0,0,{{.09,.021,.02},{.37,.021,.02}},C.lilac)
     end
 end
-local beamTint={wood_resin=C.honey,amber_silk=C.amber,armor_crystal=C.ice,ruin_conduit=C.light,time_dust=C.lilac}
+local beamTint={timber=C.honey,wood_resin=C.honey,amber_silk=C.amber,armor_crystal=C.ice,ruin_conduit=C.light,time_dust=C.lilac}
 function M.Drop(root,id,mats)
-    local body=mesh(root,'Material',mats.gem,true)
+    local body=mesh(root,'Material',id=='timber' and mats.matte or mats.gem,true)
     drops[id](body)
     body:Commit()
     local beam=mesh(root,'Locator',mats.beam,false)

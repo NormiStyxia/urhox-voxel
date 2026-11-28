@@ -11,7 +11,7 @@ local Models=require('ruins.RuinsResourceModels')
 local R={}
 R.__index=R
 
-local verbs={timber='取木',crystal_ore='采矿',stone='采石'}
+local verbs={crystal_ore='采矿',stone='采石'}
 local mask=0xffffffff & ~2 -- same environment mask as the walking controller
 local down=Vector3(0,-1,0)
 local up=Vector3(0,1,0)
@@ -118,32 +118,23 @@ local function orient(node,dx,dz)
     node.rotation=Quaternion(math.deg(math.atan(dx,dz)),up)
 end
 
-local function registerSite(self,site,itemId,count,pos,tree,faceDx,faceDz)
+local function registerSite(self,site,itemId,count,pos,faceDx,faceDz)
     local key='site:'..site
     local spent=claimed(self,key)
     local node=self.root:CreateChild(site)
     node.position=pos
     if faceDx and faceDz then orient(node,faceDx,faceDz) end
-    local item={id=key,key=key,source='site',itemId=itemId,count=count,position=pos,node=node,spent=spent,tree=tree}
+    local item={id=key,key=key,source='site',itemId=itemId,count=count,position=pos,node=node,spent=spent}
     item.stock,item.pulse=Models.Site(node,itemId,self.materials,spent)
-    if spent then item.remains=Models.Harvested(node,itemId,self.materials) end
-    if not tree then
-        item.baseCollider=collider(self.world,pos,4,1,0)
-        if not spent then item.upperCollider=collider(self.world,pos,3,2,.25) end
-    end
+    item.baseCollider=collider(self.world,pos,4,1,0)
+    if not spent then item.upperCollider=collider(self.world,pos,3,2,.25) end
     self.entries[item.id]=item
 end
 
 local function addSite(self,def)
     local site,itemId,count,x,z,mode,faceX,faceZ=table.unpack(def)
     local wall=mode=='wall'
-    local tree=mode=='tree'
     local anchor,width=Vector3(x,0,z),wall and .35 or .8
-    if tree then
-        local length=math.max(.001,math.sqrt(x*x+z*z))
-        anchor=Vector3(x-x/length*1.55,0,z-z/length*1.55)
-        width=.25
-    end
     local pos=landing(self,anchor,nil,width,.9)
     if not pos then
         print('RuinsResources: no walkable ground for '..site)
@@ -151,46 +142,103 @@ local function addSite(self,def)
     end
     local fdx,fdz
     if faceX and faceZ then fdx,fdz=faceX-pos.x,faceZ-pos.z end
-    registerSite(self,site,itemId,count,pos,tree,fdx,fdz)
+    registerSite(self,site,itemId,count,pos,fdx,fdz)
 end
 
--- Timber comes from every tree the ruins already grows: place a compact woodpile
--- right beside the trunk (clear of its hidden collider) and own no volume.
-local function addTreeSite(self,tree)
-    local tx,tz=tree.x,tree.z
-    local standoff=math.max(1.25,(tree.trunk or .45)*.8+.75)
-    local len=math.max(.001,math.sqrt(tx*tx+tz*tz))
-    local ix,iz=-tx/len,-tz/len
-    local pos
-    local function tryAt(px,pz)
-        local p=clearFloor(self.world,px,pz,.25)
-        if p and hasRoom(self,p,.85) then return p end
+local function treeDrop(self,tree,count,pos,impact)
+    local drop=self.entries[tree.dropId]
+    if not drop then
+        local node=self.root:CreateChild(tree.dropId)
+        Models.Drop(node,Catalog.TreeYield.id,self.materials)
+        drop={id=tree.dropId,treeKey=tree.key,itemId=Catalog.TreeYield.id,source='drop',node=node,position=pos}
+        self.entries[drop.id]=drop
     end
-    pos=tryAt(tx+ix*standoff,tz+iz*standoff)
-    if not pos then
-        for _,d in ipairs(directions) do
-            pos=tryAt(tx+d[1]*standoff,tz+d[2]*standoff)
-            if pos then break end
+    drop.count=count
+    drop.node.position=impact or drop.position
+    drop.flight=impact and {origin=impact,elapsed=0} or nil
+end
+
+local function restoreTreeDrop(self,tree,count,standoff)
+    local x,z=tree.position.x,tree.position.z
+    for _,d in ipairs(directions) do
+        local ground=clearFloor(self.world,x+d[1]*standoff,z+d[2]*standoff,.25)
+        if ground and hasRoom(self,ground,.22) then
+            treeDrop(self,tree,count,ground)
+            return
         end
     end
-    if not pos then
-        print('RuinsResources: no walkable ground for '..tostring(tree.id))
-        return
-    end
-    registerSite(self,tree.id,Catalog.TreeYield.id,Catalog.TreeYield.count,pos,true,pos.x-tx,pos.z-tz)
 end
 
 function R.New(scene,world,options)
     options=options or {}
     local self=setmetatable({root=scene:CreateChild('RuinsResources'),world=world,
         training=options.training==true,cast=options.cast,wasClaimed=options.wasClaimed,
-        materials=Models.Materials(),entries={},receipts={},nextId=0,pulseClock=0},R)
+        materials=Models.Materials(),entries={},trees={},receipts={},nextId=0,pulseClock=0},R)
     self.fx=options.fx
+    self.treeState,self.cutTree=options.treeState,options.cutTree
     for _,def in ipairs(Catalog.Sites) do addSite(self,def) end
-    if type(options.trees)=='table' then
-        for _,tree in ipairs(options.trees) do addTreeSite(self,tree) end
+    if self.treeState and self.cutTree then
+        for _,tree in ipairs(options.trees or {}) do
+            local key='site:'..tree.id
+            if tree.volume and Catalog.IsTreeSiteKey(key) then
+                local pos=Vector3(tree.x,tree.y,tree.z)
+                local entry={key=key,dropId='timber:'..tree.id,position=pos,volume=tree.volume}
+                self.trees[#self.trees+1]=entry
+                local _,_,pending=self.treeState(key)
+                if pending>0 then restoreTreeDrop(self,entry,pending,(tree.trunk or .45)+.85) end
+            end
+        end
     end
     return self
+end
+
+local TREE_RANGE=3.0
+
+function R:NearestTree(feet)
+    local best,distance
+    for _,tree in ipairs(self.trees) do
+        local d=squareDistance(tree.position,feet)
+        if d<=TREE_RANGE^2 and (not best or d<distance) then
+            best,distance=tree,d
+        end
+    end
+    if not best then return end
+    local anchor=best.position+Vector3(0,1.65,0)
+    local hit=obstruction(self,feet+Vector3(0,.95,0),anchor)
+    if hit and (hit==true or hit.volume~=best.volume) then return end
+    local remaining,cooldown=self.treeState(best.key)
+    return anchor,remaining,cooldown
+end
+
+-- Only the actual sword sweep against the existing trunk can start a drop.
+function R:HitTree(hit,feet,serial)
+    if not self.root then return false end
+    for _,tree in ipairs(self.trees) do
+        if tree.volume==hit.volume then
+            if tree.lastSwing==serial or squareDistance(tree.position,feet)>TREE_RANGE^2
+                or hit.position.y<feet.y+.2 or hit.normal.y>.55 then return true end
+            local sight=obstruction(self,feet+Vector3(0,.95,0),hit.position)
+            if sight and (sight==true or sight.volume~=tree.volume) then return true end
+            tree.lastSwing=serial
+            local previous=self.entries[tree.dropId]
+            local pos=previous and previous.position
+            if not pos then
+                local dx,dz=hit.position.x-feet.x,hit.position.z-feet.z
+                local l=math.max(.1,math.sqrt(dx*dx+dz*dz))
+                -- Land beside the player, where the third-person camera can see the log.
+                pos=clearFloor(self.world,feet.x+dx*.25-dz/l*.65,feet.z+dz*.25+dx/l*.65,.25)
+                    or clearFloor(self.world,feet.x,feet.z,.25)
+            end
+            if not pos then return true end
+            local ok,message=self.cutTree(tree.key)
+            if ok then
+                local _,_,pending=self.treeState(tree.key)
+                treeDrop(self,tree,pending,pos,hit.position)
+            end
+            return true,message
+        end
+    end
+    return false
 end
 
 -- safePosition is the player's last walkable ruins position. Use its island
@@ -238,12 +286,12 @@ end
 local function target(item,dist)
     local name=Catalog.ById[item.itemId].name
     local verb=item.source=='site' and verbs[item.itemId] or '拾取'
-    return {id=item.id,key=item.key,itemId=item.itemId,count=item.count,source=item.source,trainingKind=item.trainingKind,
+    return {id=item.id,key=item.key,treeKey=item.treeKey,itemId=item.itemId,count=item.count,source=item.source,trainingKind=item.trainingKind,
         position=item.position,name=name,verb=verb,distance=math.sqrt(dist)}
 end
 
 local function inRange(item,feet)
-    if item.spent or item.busy or math.abs(feet.y-item.position.y)>1.25 then return end
+    if item.spent or item.busy or item.flight or math.abs(feet.y-item.position.y)>1.25 then return end
     local dist=squareDistance(item.position,feet)
     local radius=item.source=='site' and (item.itemId=='crystal_ore' and 3.5 or 2.55) or 2.25
     if dist<=radius*radius then return dist end
@@ -263,7 +311,7 @@ end
 function R:NearestDrop(player,excluded)
     local best,distance
     for _,item in pairs(self.entries) do
-        if item.source=='drop' and not item.busy and not excluded[item.itemId] then
+        if item.source=='drop' and not item.busy and not item.flight and not excluded[item.itemId] then
             local d=squareDistance(item.position,player)
             if d<=36 and (not best or d<distance or (d==distance and item.id<best.id))
                 and visible(self,player,item) then
@@ -284,6 +332,15 @@ end
 -- Use the same visible, reachable target as the F prompt.
 function R:Update(dt,focus)
     if self.fx then self.fx:Update(dt) end
+    for _,drop in pairs(self.entries) do
+        local flight=drop.flight
+        if flight then
+            flight.elapsed=flight.elapsed+dt
+            local t=math.min(1,flight.elapsed/.32)
+            drop.node.position=flight.origin:Lerp(drop.position,t)+Vector3(0,1.2*t*(1-t),0)
+            if t==1 then drop.flight=nil end
+        end
+    end
     local item=focus and self.entries[focus.id]
     local pulse=item and item.pulse
     if pulse~=self.activePulse then
@@ -320,7 +377,6 @@ function R:Claim(id,feet,grant)
         item.stock:Remove()
         item.stock=nil
         item.pulse=nil
-        if item.tree then item.remains=Models.Harvested(item.node,item.itemId,self.materials) end
         if item.upperCollider then self.world:RemoveVolume(item.upperCollider) end
         item.upperCollider=nil
         if item.itemId=='crystal_ore' and self.fx then
@@ -342,9 +398,8 @@ function R:Refresh()
         if item.source=='site' and item.spent and not self.wasClaimed(item.key,nil) then
             self.receipts[item.key]=nil
             item.spent=false
-            if item.remains then item.remains:Remove(); item.remains=nil end
             item.stock,item.pulse=Models.Restock(item.node,item.itemId,self.materials)
-            if not item.tree and not item.upperCollider then
+            if not item.upperCollider then
                 item.upperCollider=collider(self.world,item.position,3,2,.25)
             end
             restored=restored+1
@@ -361,6 +416,6 @@ function R:Destroy()
     end
     if self.root then self.root:Remove() end
     self.root,self.world,self.materials,self.activePulse=nil,nil,nil,nil
-    self.entries,self.receipts={},{}
+    self.entries,self.trees,self.receipts={},{},{}
 end
 return R
