@@ -29,7 +29,7 @@ local MESSAGE_STEPS={-4,0,4,0}
 local MESSAGE_ALPHA={.34,.67,1,1}
 local combatObjective={x=0,y=0,h=0}
 local mobileLast,mobileResult
-local site,title,sub,hint,message,target,clockText='时之遗迹','','','','','',''
+local title,sub,hint,message,target,clockText='','','','','',''
 local displayMessage=''
 local messageFrame,hideFrame=3,0
 local cool,cd={},{}
@@ -49,8 +49,6 @@ local function MobileText(text)
         :gsub('按 E','点【冻结】'):gsub('按 F 骑乘，Space 起飞','点【上龙】骑乘，再点【起飞】')
         :gsub('%[R 回溯%]','【回溯】'):gsub('按 R','点【回溯】')
         :gsub('%[左键 碎时%]','【碎时】'):gsub('左键碎时','【碎时】')
-        :gsub('U 摆家具　 J 家园房屋　 G 锻造　 M 地图','点右上【菜单】摆家具与家园房屋 · 地图')
-        :gsub('走到水车旁乘吊篮，前往水榭、客房与茶楼　 M 地图','走到水车旁点吊篮，前往水榭、客房与茶楼')
     mobileLast,mobileResult=text,t
     return t
 end
@@ -111,7 +109,7 @@ local OBJECTIVE_PAD_X,OBJECTIVE_PAD_Y,OBJECTIVE_ACCENT,OBJECTIVE_LINE=12,10,2,16
 local objectiveLayout={}
 local function ObjectiveSize(vg,width,touch)
     local contentWidth=math.max(12,width-2*OBJECTIVE_PAD_X-OBJECTIVE_ACCENT)
-    Lines(vg,headingCache,site,contentWidth,12,touch,false)
+    Lines(vg,headingCache,'时之遗迹',contentWidth,12,touch,false)
     Lines(vg,titleCache,title,contentWidth,12,touch,true)
     Lines(vg,objectiveCache,sub,contentWidth,12,touch,true)
     local y0=math.min(headingCache.top,titleCache.top,objectiveCache.top)
@@ -137,13 +135,13 @@ local function Objective(vg,w,h,s,touch)
     local scale=graphics:GetDPR()*Draw.Zoom()
     local c=objectiveLayout
     if not c.valid or c.vg~=vg or c.width~=baseWidth or c.available~=available or c.height~=height
-        or c.site~=site or c.title~=title or c.sub~=sub or c.touch~=touch or c.scale~=scale then
+        or c.title~=title or c.sub~=sub or c.touch~=touch or c.scale~=scale then
         local oh,step,mid=ObjectiveSize(vg,baseWidth,touch)
         local ow=baseWidth
         -- 矮屏优先增加横向空间，再自适应高度。
         -- 不限制高度或行数，不允许静默丢弃任务末尾。
         if oh>height and ow<available then ow=available; oh,step,mid=ObjectiveSize(vg,ow,touch) end
-        c.vg,c.width,c.available,c.height,c.site,c.title,c.sub,c.touch,c.scale=vg,baseWidth,available,height,site,title,sub,touch,scale
+        c.vg,c.width,c.available,c.height,c.title,c.sub,c.touch,c.scale=vg,baseWidth,available,height,title,sub,touch,scale
         c.ow,c.oh,c.step,c.mid=ow,oh,step,mid
         c.valid=headingCache.valid and titleCache.valid and objectiveCache.valid
     end
@@ -273,8 +271,7 @@ local function RenderHUD(self,vg)
     end
     if not selecting and not preview and help and not touch then
         local hx=w-s.right-320
-        local lines=M.HelpLines(CombatHUD.Active() and 'combat' or (CombatHUD.Mounted() and 'mounted'
-            or (site=='家园小岛' and 'home' or site=='苍翠神木' and 'tree' or 'explore')))
+        local lines=M.HelpLines(CombatHUD.Active() and 'combat' or (CombatHUD.Mounted() and 'mounted' or 'explore'))
         Draw.NineSlice(vg,'panel_paper',hx,top,304,24+#lines*20,8,.95)
         for i,line in ipairs(lines) do
             Draw.Text(vg,line,hx+16,top+22+(i-1)*20,12,C.brown)
@@ -401,7 +398,6 @@ function M.Build(spells)
     M.root=UI.Panel{width='100%',height='100%',pointerEvents='none',children={Layer{width='100%',height='100%',pointerEvents='none'}}}
     UI.SetRoot(M.root,true)
 end
-function M.SetSite(name) site=name or '时之遗迹' end
 function M.SetObjective(t,s) title,sub=t or '',s or '' end
 function M.SelectHint(action,aim,pointerHint)
     if action and action~='' then return action end
@@ -412,8 +408,6 @@ function M.HelpLines(mode)
     if M.helpLines then return M.helpLines[mode] or M.helpLines.explore end
     M.helpLines={
     combat= {'WASD 移动 · Space 跳跃','左键五连/蓄力','剑 Q 重击 · 弓右键强射 · Shift 冲刺','Tab 切武器 / 长按轮盘 · 1/2/3 直选','E 冻结 · R 回溯 · Q 武技','G 锻造（脱战后）· F7 动画预览','F5 伤害数字 · F6 辅助瞄准','F8 传送 · F9 木桩 · F4 UI检查','Shift+F9 触屏开关 · H 隐藏说明'},
-    home= {'WASD 移动 · Space 跳跃','U 摆放家具 · R 旋转 · ← → 选家具','J 家园房屋 · G 锻造 · M 地图','Esc 释放鼠标 · H 隐藏说明'},
-    tree= {'WASD 移动 · Space 跳跃','走到水车旁按 F 乘吊篮','吊篮可前往水榭 / 客房 / 茶楼','M 地图 · Esc 释放鼠标 · H 隐藏说明'},
     mounted= {'WASD 移动 · 左键/1 持续吐息','Space 起飞/上升 · C 下降','Shift 冲刺 · G 滑翔 · L 降落','B 大招 · F 下龙（着陆后）','Z 远景 · Esc 释放鼠标','H 隐藏说明'},
     explore= {'WASD 移动 · Space 跳跃','按住 Shift 冲刺（耗体力）','左键蓄力碎时 · E 冻结 · R 回溯','Tab 切换 / 长按轮盘 · Q 武技 · G 锻造 · B 背包 · F 上龙','F7 动画预览 · F8 传送 · F9 木桩','F4 UI检查 · Shift+F9 触屏开关','Z 远景 · 按住 T 快进时间','Esc 释放鼠标 · H 隐藏说明'}
     }
@@ -440,7 +434,6 @@ end
 function M.IsPointerOverUI() return UI.IsPointerOverUI() end
 function M.Stop()
     M.house=nil
-    site,title,sub='时之遗迹','',''
     headingCache,titleCache,objectiveCache,hintCache,messageCache,clockCache={},{},{},{},{},{}
     objectiveLayout={}
     Draw.Release(); UI.Shutdown(); ready=false
