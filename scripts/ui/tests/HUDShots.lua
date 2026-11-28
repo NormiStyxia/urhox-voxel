@@ -52,6 +52,11 @@ local function OpenWheel()
     if not touch then game.fake = { [KEY_TAB] = true } end
     local ok = g and g:Open(touch)
     print("HUDShots: wheel via gesture " .. tostring(ok))
+    if g and not ok then
+        print("HUDShots: gesture gates blocked=" .. tostring(g.o.wheel.IsBlocked()) .. " canOpen=" .. tostring(g.o.canOpen())
+            .. " canCancel=" .. tostring(g.o.moves:CanCancel()) .. " sameModule=" .. tostring(g.o.wheel == Wheel)
+            .. " loaded=" .. tostring(package.loaded["ui.WeaponWheel"] == Wheel) .. " overlay=" .. tostring(require("urhox-libs/UI").GetTopOverlay()))
+    end
     if not ok then
         ok = Wheel.Open({ items = g and g.o.items, weapon = CombatState.GetSelection and CombatState.GetSelection() or "sword",
             touch = touch, anchorX = .6, anchorY = .55 })

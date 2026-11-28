@@ -1,20 +1,36 @@
 -- Hand-anchored weapon selector. UI owns layout, dispatch and the NanoVG frame.
 -- Public functions use dot calls. Anchors are normalized physical-screen points.
 local UI = require('urhox-libs/UI')
-local Glass = require('ui.Glass')
+local Kit = require('ui.HudKit')
 local TouchInput = require('ui.TouchInput')
-local ImageCache = require('urhox-libs/UI/Core/ImageCache')
 local M = {}
+local C = Kit.C
 local DEFAULT_ITEMS = {
-    {id='sword', name='长剑', tag='01 / BLADE'},
-    {id='bow', name='长弓', tag='02 / RANGED'},
+    {id='sword', name='长剑', tag='近距离 / 削切'},
+    {id='bow', name='长弓', tag='远距离 / 单点'},
 }
-local INK, IVORY, MUTED, AMBER = {12,24,40}, {240,235,220}, {151,169,183}, {229,180,96}
+-- 每把武器的识别色、图标（assets/ui/hud）与卡片里列出的操作（键位, 动作, 图标）。
+local ACCENT = {sword={255,178,122}, bow={146,228,172}, time={172,188,255}}
+local ICON = {sword='sword', bow='bow', time='hourglass'}
+local VERBS = {
+    sword={{'左键','攻击','sword'},{'Q','武技','skill'}},
+    bow={{'左键','射箭','bow'},{'右键','强射','arrow_crystal'}},
+    time={{'左键','碎时','shatter'},{'E','冻结','freeze'},{'R','回溯','rewind'}},
+}
+local NUMBER_KEYS = {KEY_1, KEY_2, KEY_3, KEY_4}
 local session
 local releaseGuard = false
 local guardFrames = 0
-local fonts = setmetatable({}, {__mode='k'})
-local START, SPAN = math.rad(-96), math.rad(122)
+local START, SPAN = math.rad(-104), math.rad(140)
+local INNER, OUTER, SLOT_R, HUB_R = 100, 228, 46, 34
+local CARD_W, CARD_H = 276, 102
+local CLOSE_TIME = .12
+-- Hub-relative extents at size 1 (names outside the band, card + hint).
+-- PC keeps the card below the arc; touch puts it left of the hub to save height.
+local EXTENT = {
+    pc={l=104, r=OUTER+104, t=OUTER+46, b=OUTER*.62+CARD_H+52},
+    touch={l=HUB_R+22+CARD_W+8, r=OUTER+104, t=OUTER+46, b=124},
+}
 M.GAIN = 1.0      -- virtual cursor px per mouse px (CSS)
 M.DEADZONE = 24   -- CSS px of push before direction counts
 local function Clamp(x,a,b) return math.max(a,math.min(b,x)) end
@@ -25,13 +41,6 @@ local function Released()
     return input.numTouches == 0 and not input:GetMouseButtonDown(MOUSEB_LEFT)
         and not input:GetMouseButtonDown(MOUSEB_RIGHT) and not input:GetKeyDown(KEY_TAB)
 end
-local function EnsureFont()
-    local vg=ImageCache.GetContext()
-    if vg and not fonts[vg] then
-        local id=nvgCreateFont(vg,'weapon-wheel-sans','Fonts/MiSans-Regular.ttf')
-        if id and id>=0 then fonts[vg]=true end
-    end
-end
 
 -- Pure geometry in CSS pixels; no graphics/input dependencies. Safe area is CSS.
 -- Exposed for offline construction previews and future item counts.
@@ -39,15 +48,22 @@ function M.Layout(width,height,anchorX,anchorY,touch,count,safe)
     safe=safe or {left=0,right=0,top=0,bottom=0}
     local left,right=(safe.left or 0)+12,width-(safe.right or 0)-12
     local top,bottom=(safe.top or 0)+12,height-(safe.bottom or 0)-12
-    local size=math.min(1,(right-left)/260,(bottom-top)/330)
-    size=math.max(.2,size)
-    local inner,outer=88*size,164*size
+    local e=touch and EXTENT.touch or EXTENT.pc
+    local base=touch and Clamp(math.min(width/844,height/390),.7,1.2) or Clamp(math.min(width/1280,height/720),.75,1.35)
+    local size=math.min(base,(right-left)/(e.l+e.r),(bottom-top)/(e.t+e.b))
+    size=math.max(.3,size)
+    local inner,outer=INNER*size,OUTER*size
     local ax,ay=Clamp(anchorX or .52,0,1)*width,Clamp(anchorY or .5,0,1)*height
-    -- Move the assembly only when necessary; a leader retains the true hand origin.
-    local cx=Clamp(ax,left+34*size,right-outer-19*size)
-    local cy=Clamp(ay,top+outer+25*size,bottom-outer*.55-41*size)
-    local layout={width=width,height=height,ax=ax,ay=ay,cx=cx,cy=cy,
+    -- Move the assembly only when necessary; the hub stays on the hand otherwise.
+    local cx=Clamp(ax,left+e.l*size,math.max(left+e.l*size,right-e.r*size))
+    local cy=Clamp(ay,top+e.t*size,math.max(top+e.t*size,bottom-e.b*size))
+    local layout={width=width,height=height,ax=ax,ay=ay,cx=cx,cy=cy,touch=touch==true,
         inner=inner,outer=outer,size=size,start=START,span=SPAN,slots={}}
+    if touch then
+        layout.cardX,layout.cardY=cx-(HUB_R+22+CARD_W)*size,cy-14*size
+    else
+        layout.cardX,layout.cardY=cx-96*size,cy+OUTER*.62*size
+    end
     count=count or #DEFAULT_ITEMS
     for i=1,count do
         local a=START+SPAN*(i-.5)/count
@@ -76,149 +92,289 @@ local function Metrics(s)
     local safe=UI.GetSafeAreaInsets()
     s.layout=M.Layout(graphics:GetWidth()/dpr,graphics:GetHeight()/dpr,s.anchorX,s.anchorY,s.touch,#s.items,
         {left=safe.left/s.factor,right=safe.right/s.factor,top=safe.top/s.factor,bottom=safe.bottom/s.factor})
-    -- A restrained outward unfold. Draw, labels and hit testing share these
-    -- animated radii; the true hand registration point never drifts.
-    local l=s.layout
-    local t=Clamp(s.age/.12,0,1)
-    local inset=6*l.size*(1-t)^3
-    l.inner,l.outer=l.inner-inset,l.outer-inset
-    local radius=(l.inner+l.outer)*.5
-    for _,slot in ipairs(l.slots) do
-        slot.x,slot.y=l.cx+math.cos(slot.angle)*radius,l.cy+math.sin(slot.angle)*radius
-    end
-end
-local function Stroke(vg,color,alpha,width)
-    nvgStrokeColor(vg,Glass.Color(color,alpha));nvgStrokeWidth(vg,width or 1);nvgStroke(vg)
-end
-local function Arc(vg,l,r,a,b,color,alpha,width)
-    nvgBeginPath(vg);nvgArc(vg,l.cx,l.cy,r,a,b,NVG_CW);Stroke(vg,color,alpha,width)
-end
--- Four rounded corners, two concentric arcs, and no vertex at the hand origin.
-local function Band(vg,l,inner,outer,a,b,corner,color,alpha)
-    local c=math.min(corner,(outer-inner)*.25,(b-a)*inner*.2)
-    local function X(r,t) return l.cx+math.cos(t)*r end
-    local function Y(r,t) return l.cy+math.sin(t)*r end
-    nvgBeginPath(vg)
-    nvgMoveTo(vg,X(inner+c,a),Y(inner+c,a))
-    nvgLineTo(vg,X(outer-c,a),Y(outer-c,a))
-    nvgQuadTo(vg,X(outer,a),Y(outer,a),X(outer,a+c/outer),Y(outer,a+c/outer))
-    nvgArc(vg,l.cx,l.cy,outer,a+c/outer,b-c/outer,NVG_CW)
-    nvgQuadTo(vg,X(outer,b),Y(outer,b),X(outer-c,b),Y(outer-c,b))
-    nvgLineTo(vg,X(inner+c,b),Y(inner+c,b))
-    nvgQuadTo(vg,X(inner,b),Y(inner,b),X(inner,b-c/inner),Y(inner,b-c/inner))
-    nvgArc(vg,l.cx,l.cy,inner,b-c/inner,a+c/inner,NVG_CCW)
-    nvgQuadTo(vg,X(inner,a),Y(inner,a),X(inner+c,a),Y(inner+c,a))
-    nvgClosePath(vg);nvgFillColor(vg,Glass.Color(color,alpha));nvgFill(vg)
-end
-local function Glyph(vg,id,x,y,size,color)
-    nvgSave(vg);nvgTranslate(vg,x,y);nvgScale(vg,size,size)
-    nvgBeginPath(vg)
-    if id=='sword' then
-        nvgMoveTo(vg,-3,13);nvgLineTo(vg,-3,-15);nvgLineTo(vg,0,-23);nvgLineTo(vg,3,-15);nvgLineTo(vg,3,13)
-        nvgMoveTo(vg,0,-17);nvgLineTo(vg,0,12)
-        nvgMoveTo(vg,-10,12);nvgLineTo(vg,10,12)
-        nvgMoveTo(vg,0,13);nvgLineTo(vg,0,23)
-        nvgMoveTo(vg,-3,24);nvgLineTo(vg,3,24)
-    elseif id=='bow' then
-        nvgMoveTo(vg,-5,-23);nvgBezierTo(vg,22,-15,22,15,-5,23)
-        nvgLineTo(vg,1,0);nvgLineTo(vg,-5,-23)
-        nvgMoveTo(vg,-16,0);nvgLineTo(vg,23,0)
-        nvgMoveTo(vg,18,-4);nvgLineTo(vg,23,0);nvgLineTo(vg,18,4)
-    else
-        nvgMoveTo(vg,0,-16);nvgLineTo(vg,13,0);nvgLineTo(vg,0,16);nvgLineTo(vg,-13,0);nvgClosePath(vg)
-    end
-    Stroke(vg,color,.98,1.65)
-    nvgRestore(vg)
 end
 
--- Rendering entry for NanoVG recording; geometry is CSS pixels, no BeginFrame.
-function M.Draw(vg,layout,selected,items,alpha)
+-- ---------------------------------------------------------------- drawing
+local function Sector(vg,cx,cy,r0,r1,a0,a1)
+    nvgBeginPath(vg)
+    nvgArc(vg,cx,cy,r1,a0,a1,NVG_CW)
+    nvgArc(vg,cx,cy,r0,a1,a0,NVG_CCW)
+    nvgClosePath(vg)
+end
+local function ArcLine(vg,cx,cy,r,a0,a1,color,alpha,width)
+    if a1<=a0 then return end
+    nvgBeginPath(vg);nvgArc(vg,cx,cy,r,a0,a1,NVG_CW)
+    nvgStrokeColor(vg,Kit.Color(color,alpha));nvgStrokeWidth(vg,width or 1);nvgStroke(vg)
+end
+local function Radial(vg,cx,cy,a,r0,r1,color,alpha,width)
+    local c,s=math.cos(a),math.sin(a)
+    nvgBeginPath(vg);nvgMoveTo(vg,cx+c*r0,cy+s*r0);nvgLineTo(vg,cx+c*r1,cy+s*r1)
+    nvgStrokeColor(vg,Kit.Color(color,alpha));nvgStrokeWidth(vg,width or 1);nvgStroke(vg)
+end
+local function Mix(a,b,t)
+    return {a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t}
+end
+local SILVER_HI, SILVER_LO = {226,232,244}, {104,116,140}
+-- Octagonal gem medallion, the same family as the HUD skill slots, scaled up.
+local function Slot(vg,x,y,r,icon,accent,hl,a,k)
+    nvgBeginPath(vg);nvgCircle(vg,x,y+r*.16,r*1.32)
+    nvgFillPaint(vg,nvgRadialGradient(vg,x,y+r*.16,r*.6,r*1.32,Kit.Color(C.ink,.55*a),Kit.Color(C.ink,0)));nvgFill(vg)
+    if hl>0 then Kit.Glow(vg,x,y,r*1.7,accent,.42*hl*a) end
+    -- rim: silver -> gold as the slot lights up
+    local hi,lo=Mix(SILVER_HI,C.goldHi,hl),Mix(SILVER_LO,C.goldDeep,hl)
+    Kit.OctPath(vg,x,y,r)
+    nvgFillPaint(vg,nvgLinearGradient(vg,x,y-r,x,y+r,Kit.Color(hi,a),Kit.Color(lo,a)));nvgFill(vg)
+    local inner=r*.9
+    Kit.OctPath(vg,x,y,inner)
+    nvgFillPaint(vg,nvgLinearGradient(vg,x,y-inner,x,y+inner,
+        Kit.Color(Mix({30,44,76},{48,68,110},hl),.95*a),Kit.Color({8,14,30},.95*a)));nvgFill(vg)
+    Kit.Glow(vg,x,y,inner,accent,(.16+.30*hl)*a)
+    Kit.OctPath(vg,x,y,inner-3*k)
+    nvgStrokeColor(vg,Kit.Color(accent,(.28+.42*hl)*a));nvgStrokeWidth(vg,1);nvgStroke(vg)
+    nvgBeginPath(vg);nvgMoveTo(vg,x-inner*.36,y-inner+2*k);nvgLineTo(vg,x+inner*.36,y-inner+2*k)
+    nvgStrokeColor(vg,Kit.Color(C.white,.3*a));nvgStrokeWidth(vg,1);nvgStroke(vg)
+    Kit.Icon(vg,icon,x,y,inner*1.22,(.72+.28*hl)*a)
+    local g=3.4*k
+    for i=0,3 do
+        local ang=i*math.pi*.5
+        local gx,gy=x+math.cos(ang)*(r+.5),y+math.sin(ang)*(r+.5)
+        if hl>.02 then Kit.Gem(vg,gx,gy,g,accent,hl*a) end
+        if hl<.98 then Kit.Diamond(vg,gx,gy,g*.7,SILVER_HI,(1-hl)*.8*a) end
+    end
+end
+-- Clock dial at the hand: the needle shows where the selection points.
+local function Hub(vg,l,hand,accent,a,k,touch)
+    local x,y,r=l.cx,l.cy,HUB_R*k
+    Kit.Glow(vg,x,y,r*2.1,C.ink,.5*a)
+    nvgBeginPath(vg);nvgCircle(vg,x,y,r)
+    nvgFillPaint(vg,nvgLinearGradient(vg,x,y-r,x,y+r,Kit.Color(C.goldHi,a),Kit.Color(C.goldDeep,a)));nvgFill(vg)
+    nvgBeginPath(vg);nvgCircle(vg,x,y,r-2.6*k)
+    nvgFillPaint(vg,nvgRadialGradient(vg,x,y-r*.35,r*.1,r,Kit.Color({44,64,104},.96*a),Kit.Color({8,14,30},.96*a)));nvgFill(vg)
+    Kit.Ring(vg,x,y,r-6*k,.8,C.gold,.35*a)
+    nvgBeginPath(vg)
+    for i=0,11 do
+        local ang=i/12*math.pi*2
+        local len=(i%3==0 and 5 or 2.5)*k
+        local cs,sn=math.cos(ang),math.sin(ang)
+        nvgMoveTo(vg,x+cs*(r-7*k),y+sn*(r-7*k));nvgLineTo(vg,x+cs*(r-7*k-len),y+sn*(r-7*k-len))
+    end
+    nvgStrokeColor(vg,Kit.Color(C.gold,.7*a));nvgStrokeWidth(vg,1);nvgStroke(vg)
+    if touch then
+        -- touch: the dial doubles as the cancel button
+        local d=r*.32
+        nvgBeginPath(vg);nvgMoveTo(vg,x-d,y-d);nvgLineTo(vg,x+d,y+d);nvgMoveTo(vg,x+d,y-d);nvgLineTo(vg,x-d,y+d)
+        nvgStrokeColor(vg,Kit.Color(C.ivory,.92*a));nvgStrokeWidth(vg,2.2*k);nvgLineCap(vg,NVG_ROUND);nvgStroke(vg)
+        nvgLineCap(vg,NVG_BUTT)
+        Kit.Text(vg,'取消',x,y+r+12*k,11*k,C.ivory,NVG_ALIGN_CENTER,.9*a,'sans',2)
+        return
+    end
+    -- needle: tapered gold hand + counterweight
+    local cs,sn=math.cos(hand),math.sin(hand)
+    local px,py=-sn,cs
+    local tip,tail,w=r*.86,r*.34,3.2*k
+    nvgBeginPath(vg)
+    nvgMoveTo(vg,x+cs*tip,y+sn*tip)
+    nvgLineTo(vg,x+px*w,y+py*w)
+    nvgLineTo(vg,x-cs*tail,y-sn*tail)
+    nvgLineTo(vg,x-px*w,y-py*w)
+    nvgClosePath(vg)
+    nvgFillPaint(vg,nvgLinearGradient(vg,x-cs*tail,y-sn*tail,x+cs*tip,y+sn*tip,Kit.Color(C.goldDeep,a),Kit.Color(C.goldHi,a)))
+    nvgFill(vg)
+    Kit.Gem(vg,x,y,4.2*k,accent,a)
+end
+local function Card(vg,l,item,equipped,a,k,touch)
+    local x,y,w,h=l.cardX,l.cardY,CARD_W*k,CARD_H*k
+    local accent=ACCENT[item.id] or C.gold
+    Kit.Glass(vg,x,y,w,h,9*k,a,C.gold,.6)
+    -- accent spine
+    nvgBeginPath(vg);nvgRect(vg,x+1,y+9*k,2.5*k,h-18*k)
+    nvgFillColor(vg,Kit.Color(accent,.9*a));nvgFill(vg)
+    local px=x+18*k
+    Kit.Text(vg,'ARMAMENT',px,y+16*k,9*k,C.gold,NVG_ALIGN_LEFT,.9*a,'latin',0,2*k)
+    if equipped then
+        Kit.Text(vg,'当前装备',x+w-16*k,y+16*k,10.5*k,C.goldHi,NVG_ALIGN_RIGHT,a,'sans')
+        Kit.Diamond(vg,x+w-16*k-Kit.TextWidth(vg,'当前装备',10.5*k,'sans')-8*k,y+16*k,3*k,C.goldHi,a)
+    end
+    local nameSize=25*k
+    Kit.Text(vg,item.name,px,y+41*k,nameSize,C.ivory,NVG_ALIGN_LEFT,a,'serif',1.5)
+    local nw=Kit.TextWidth(vg,item.name,nameSize,'serif')
+    Kit.Text(vg,item.tag,px+nw+12*k,y+44*k,11.5*k,C.muted,NVG_ALIGN_LEFT,a,'sans')
+    Kit.Ornament(vg,x+w*.5,y+60*k,w*.5-14*k,.55*a,C.gold,0)
+    local verbs=item.verbs or VERBS[item.id]
+    if verbs then
+        local vx,vy=px,y+80*k
+        for _,v in ipairs(verbs) do
+            if touch then
+                Kit.Icon(vg,v[3],vx+9*k,vy,19*k,a)
+                vx=vx+22*k
+            else
+                vx=vx+Kit.Keycap(vg,v[1],vx,vy,17*k,a)+6*k
+            end
+            Kit.Text(vg,v[2],vx,vy,12.5*k,C.ivory,NVG_ALIGN_LEFT,a,'sans')
+            vx=vx+Kit.TextWidth(vg,v[2],12.5*k,'sans')+16*k
+        end
+    end
+end
+local HINT_PC='松开 Tab 确认 · 1/2/3 直选 · 滚轮 轮换 · 右键 取消'
+local HINT_TOUCH='点选武器装备 · 点空白处取消'
+
+--- Rendering entry for NanoVG recording; geometry is CSS pixels, no BeginFrame.
+--- st (optional) carries animation: age, closing, closeT, hl[], hand, equipped, virtualX/Y, reason.
+function M.Draw(vg,layout,selected,items,alpha,st)
     local l,k=layout,layout.size
     items=items or DEFAULT_ITEMS
-    nvgSave(vg);nvgShapeAntiAlias(vg,1);nvgGlobalAlpha(vg,alpha or 1)
-    -- No filled plastic band: two fine arcs, a tick scale, and one ruins medallion per weapon.
-    Arc(vg,l,l.inner,START+.035,START+SPAN-.035,IVORY,.5,.8)
-    Arc(vg,l,l.outer,START+.02,START+SPAN-.02,IVORY,.5,.8)
-    Arc(vg,l,l.outer+9*k,START-.02,START+SPAN+.02,IVORY,.22,.7)
-    for i=0,24 do
-        local a=START+SPAN*i/24
-        local r=l.outer+9*k
-        local length=(i%6==0 and 7 or 3)*k
-        Glass.Line(vg,l.cx+math.cos(a)*r,l.cy+math.sin(a)*r,
-            l.cx+math.cos(a)*(r+length),l.cy+math.sin(a)*(r+length),IVORY,i%6==0 and .55 or .24,.8)
-    end
+    st=st or {}
+    local a=alpha or 1
+    local touch=l.touch
+    local age=st.age or 1
+    local open=Kit.EaseOut(age/.22)
+    nvgSave(vg);nvgShapeAntiAlias(vg,1);nvgLineCap(vg,NVG_BUTT);nvgLineJoin(vg,NVG_MITER)
+    local cx,cy,r0,r1=l.cx,l.cy,l.inner,l.outer
+    -- focus vignette: the world recedes, the wheel stays bright
+    nvgBeginPath(vg);nvgRect(vg,0,0,l.width,l.height)
+    nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy,r1*.75,math.max(l.width,l.height)*.8,
+        Kit.Color(C.ink,.12*a),Kit.Color(C.ink,.62*a)));nvgFill(vg)
+    Kit.Glow(vg,cx,cy,r1*1.35,C.ink,.45*a)
+    -- glass band, swept open from the first sector
+    local sweep=START+SPAN*open
+    Sector(vg,cx,cy,r0,r1,START,sweep)
+    nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy,r0,r1,Kit.Color({30,44,78},.66*a),Kit.Color({8,14,30},.82*a)));nvgFill(vg)
+    local accentSel=ACCENT[(items[selected or 0] or {}).id] or C.gold
     for i,slot in ipairs(l.slots) do
-        local sel=selected==i
-        local d=(sel and 70 or 64)*k
-        if i>1 then
-            local a=slot.from
-            Glass.Line(vg,l.cx+math.cos(a)*(l.inner+13*k),l.cy+math.sin(a)*(l.inner+13*k),
-                l.cx+math.cos(a)*(l.outer-13*k),l.cy+math.sin(a)*(l.outer-13*k),IVORY,.18,.8)
+        local hl=st.hl and st.hl[i] or (selected==i and 1 or 0)
+        if hl>.01 then
+            local accent=ACCENT[items[i].id] or C.gold
+            Sector(vg,cx,cy,r0,r1,slot.from,math.min(slot.to,sweep))
+            nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy,r0,r1,Kit.Color(accent,.04*hl*a),Kit.Color(accent,.34*hl*a)))
+            nvgFill(vg)
         end
-        -- soft backing so the medallion reads on any scene colour
-        Glass.Circle(vg,slot.x,slot.y,d*.5+2*k,INK,sel and .0 or .28)
-        local drawn=Glass.Picture(vg,'ui/forge/medal_idle.png',slot.x-d/2,slot.y-d/2,d,d,sel and .5 or .95)
-        if drawn and sel then
-            local w=d*1.16
-            Glass.Picture(vg,'ui/forge/medal_active.png',slot.x-w/2,slot.y-w*.53,w,w*1.064,1)
-        end
-        local iconPath=items[i].id=='sword' and 'ui/forge/icon_sword.png' or (items[i].id=='bow' and 'ui/forge/icon_bow.png' or nil)
-        local iconDrawn=false
-        if drawn and iconPath then
-            nvgSave(vg);nvgTranslate(vg,slot.x,slot.y);nvgRotate(vg,math.pi/4)
-            local ih=(sel and 46 or 42)*k
-            local iw=ih*(items[i].id=='sword' and .328 or .258)
-            iconDrawn=Glass.Picture(vg,iconPath,-iw/2,-ih/2,iw,ih,sel and 1 or .9)
-            nvgRestore(vg)
-        end
-        if not iconDrawn then Glyph(vg,items[i].id,slot.x,slot.y-2*k,k,sel and AMBER or IVORY) end
-        if sel then
-            Band(vg,l,l.outer-6*k,l.outer-3*k,slot.angle-.14,slot.angle+.14,1*k,AMBER,.95)
-            Band(vg,l,l.inner+3*k,l.inner+6*k,slot.angle-.14,slot.angle+.14,1*k,AMBER,.95)
-        end
-        local px,py=l.cx+math.cos(slot.angle)*(l.inner-9*k),l.cy+math.sin(slot.angle)*(l.inner-9*k)
-        Glass.Circle(vg,px,py,1.8*k,sel and AMBER or IVORY,.9)
-        Glass.Line(vg,px,py,l.cx+math.cos(slot.angle)*(l.inner+5*k),l.cy+math.sin(slot.angle)*(l.inner+5*k),IVORY,.3,.8)
     end
-    -- Hand registration mark + short broken leader, never a central filled disc.
-    Glass.Cross(vg,l.ax,l.ay,4*k,IVORY,.62,.8)
-    local tx,ty=l.cx+math.cos(-.6)*(l.inner-17*k),l.cy+math.sin(-.6)*(l.inner-17*k)
-    Glass.Line(vg,l.ax+8*k,l.ay,tx-12*k,l.ay,IVORY,.25,.8)
-    Glass.Line(vg,tx-12*k,l.ay,tx,ty,IVORY,.25,.8)
-    Glass.Circle(vg,tx,ty,2*k,AMBER,.7)
+    ArcLine(vg,cx,cy,r0,START,sweep,C.gold,.55*a,1.2)
+    ArcLine(vg,cx,cy,r1,START,sweep,C.gold,.7*a,1.4)
+    ArcLine(vg,cx,cy,r1+7*k,START-.03,START+(SPAN+.06)*open,C.gold,.28*a,.8)
+    -- bezel ticks, like the dial of a clock
+    nvgBeginPath(vg)
+    for i=0,28 do
+        local ang=START+SPAN*i/28
+        if ang<=sweep then
+            local len=(i%7==0 and 7 or 3)*k
+            local c,sn=math.cos(ang),math.sin(ang)
+            nvgMoveTo(vg,cx+c*(r1+7*k),cy+sn*(r1+7*k));nvgLineTo(vg,cx+c*(r1+7*k+len),cy+sn*(r1+7*k+len))
+        end
+    end
+    nvgStrokeColor(vg,Kit.Color(C.gold,.45*a));nvgStrokeWidth(vg,1);nvgStroke(vg)
+    -- end caps and separators
+    Radial(vg,cx,cy,START,r0,r1,C.gold,.7*a,1.2)
+    if open>=1 then Radial(vg,cx,cy,START+SPAN,r0,r1,C.gold,.7*a,1.2) end
+    for i=2,#l.slots do
+        local f=l.slots[i].from
+        if f<=sweep then
+            Radial(vg,cx,cy,f,r0+12*k,r1-12*k,C.gold,.32*a,1)
+            Kit.Diamond(vg,cx+math.cos(f)*r1,cy+math.sin(f)*r1,3.2*k,C.gold,.9*a)
+            Kit.Diamond(vg,cx+math.cos(f)*r0,cy+math.sin(f)*r0,2.4*k,C.gold,.7*a)
+        end
+    end
+    for _,ang in ipairs({START,START+SPAN}) do
+        if ang<=sweep+1e-4 then Kit.Gem(vg,cx+math.cos(ang)*r1,cy+math.sin(ang)*r1,3.6*k,C.goldHi,a) end
+    end
+    -- selected sector: bright gilded arcs on both rims + outward pointer
+    for i,slot in ipairs(l.slots) do
+        local hl=st.hl and st.hl[i] or (selected==i and 1 or 0)
+        if hl>.01 and slot.from<sweep then
+            local to=math.min(slot.to,sweep)
+            ArcLine(vg,cx,cy,r1-1.5*k,slot.from+.025,to-.025,C.goldHi,hl*a,3*k)
+            ArcLine(vg,cx,cy,r0+1.5*k,slot.from+.04,to-.04,C.goldHi,.8*hl*a,2*k)
+            local c,sn=math.cos(slot.angle),math.sin(slot.angle)
+            local tx,ty=cx+c*(r1+5*k),cy+sn*(r1+5*k)
+            local px,py=-sn,c
+            nvgBeginPath(vg)
+            nvgMoveTo(vg,tx+c*9*k,ty+sn*9*k);nvgLineTo(vg,tx+px*5*k,ty+py*5*k);nvgLineTo(vg,tx-px*5*k,ty-py*5*k)
+            nvgClosePath(vg);nvgFillColor(vg,Kit.Color(C.goldHi,hl*a));nvgFill(vg)
+        end
+    end
+    -- medallions + names
+    for i,slot in ipairs(l.slots) do
+        local item=items[i]
+        local hl=st.hl and st.hl[i] or (selected==i and 1 or 0)
+        local accent=ACCENT[item.id] or C.gold
+        local t=Clamp((age-.05*(i-1))/.24,0,1)
+        local pop=Kit.EaseBack(t)
+        local sa=a*Clamp(t*2.2,0,1)
+        if sa>0 then
+            local flash=(st.closing and st.reason=='selected' and selected==i) and Clamp(1-(st.closeT or 0)/CLOSE_TIME,0,1) or 0
+            local r=SLOT_R*k*(1+.12*hl+.1*flash)*(.55+.45*pop)
+            local mid=(r0+r1)*.5-(1-pop)*26*k
+            local x,y=cx+math.cos(slot.angle)*mid,cy+math.sin(slot.angle)*mid
+            Slot(vg,x,y,r,ICON[item.id] or item.id,accent,math.min(1,hl+flash),sa,k)
+            if not touch and NUMBER_KEYS[i] then
+                Kit.Keycap(vg,tostring(i),x-r-3*k,y+r*.66,17*k,sa,hl>.5 and C.goldHi or nil)
+            end
+            -- name outside the bezel, aligned away from the hub
+            local c,sn=math.cos(slot.angle),math.sin(slot.angle)
+            local nr=r1+20*k
+            local nx,ny=cx+c*nr,cy+sn*nr
+            local align=NVG_ALIGN_CENTER
+            if c>.38 then align=NVG_ALIGN_LEFT elseif c<-.38 then align=NVG_ALIGN_RIGHT else ny=ny-8*k end
+            local size=(19+2*hl)*k
+            Kit.Text(vg,item.name,nx,ny,size,Mix(C.ivory,C.goldHi,hl),align,sa*(.82+.18*hl),'serif',2.5)
+            if st.equipped==i then
+                Kit.Text(vg,'装备中',nx,ny+size*.5+9*k,10.5*k,C.gold,align,sa*.95,'sans',2)
+            end
+        end
+    end
+    Hub(vg,l,st.hand or (l.slots[selected or 1] or l.slots[1]).angle,accentSel,a*open,k,touch)
+    -- PC virtual cursor: a small spark that follows the mouse push
+    if not touch and not st.closing and st.virtualX then
+        local vx,vy=st.virtualX,st.virtualY
+        local rr=math.sqrt(vx*vx+vy*vy)
+        if rr>M.DEADZONE*k then
+            Kit.Glow(vg,cx+vx,cy+vy,12*k,C.goldHi,.55*a)
+            Kit.Diamond(vg,cx+vx,cy+vy,4*k,C.goldHi,a)
+        end
+    end
+    -- info card + hint
+    local item=items[selected or 0]
+    if item then Card(vg,l,item,st.equipped==selected,a*open,k,touch) end
+    local hint=touch and HINT_TOUCH or HINT_PC
+    local hs,hh=12*k,17*k
+    local hx,hy=l.cardX+2*k,l.cardY+CARD_H*k+22*k
+    local hw=Kit.RichWidth(vg,hint,hs,hh)
+    Kit.Scrim(vg,hx-12*k,hy-15*k,hw+70*k,30*k,.55*a*open)
+    Kit.RichText(vg,hint,hx,hy,hs,hh,C.ivory,a*open)
     nvgRestore(vg)
 end
-local function PlaceLabel(label,x,y,w,h,size,factor,color,alpha)
-    label:SetStyle({left=x*factor,top=y*factor,width=w*factor,height=h*factor,
-        fontSize=size*factor,fontColor=color,opacity=alpha})
+local function Alpha(s)
+    if s.closing then return math.max(0,1-s.closeTime/CLOSE_TIME) end
+    return math.min(1,s.age/.12)
 end
-local function Labels(s)
-    local l,k=s.layout,s.layout.size
-    local alpha=s.closing and math.max(0,1-s.closeTime/.1) or math.min(1,s.age/.12)
-    for i,slot in ipairs(l.slots) do
-        PlaceLabel(s.names[i],slot.x-34*k,slot.y+38*k,68*k,20*k,14*k,s.factor,
-            s.selected==i and AMBER or IVORY,alpha)
+-- Eases the per-slot highlight and the dial needle toward the current selection.
+local function Animate(s,step)
+    s.hl=s.hl or {}
+    local rate=math.min(1,step*18)
+    for i=1,#s.items do
+        local target=s.selected==i and 1 or 0
+        local v=s.hl[i] or target
+        s.hl[i]=v+(target-v)*rate
     end
-    local choice=s.items[s.selected or 0]
-    s.caption:SetText(choice and choice.tag or 'ARMAMENT / SELECT')
-    PlaceLabel(s.caption,l.cx-22*k,l.cy+l.outer*.53,204*k,18*k,10*k,s.factor,MUTED,alpha)
-    PlaceLabel(s.hint,l.cx-22*k,l.cy+l.outer*.53+19*k,196*k,24*k,12*k,s.factor,IVORY,alpha)
+    local l=s.layout
+    local target
+    local vr=math.sqrt(s.virtualX*s.virtualX+s.virtualY*s.virtualY)
+    if not s.touch and vr>M.DEADZONE*l.size then target=math.atan(s.virtualY,s.virtualX)
+    else target=(l.slots[s.selected or 0] or l.slots[1]).angle end
+    if not s.hand then s.hand=target end
+    local d=(target-s.hand+math.pi)%(2*math.pi)-math.pi
+    s.hand=s.hand+d*math.min(1,step*16)
 end
 local Layer=UI.Panel:Extend('WeaponWheelLayer')
 function Layer:Render(vg)
     local s=session
     if not s or s.layer~=self then return end
     nvgSave(vg);nvgScale(vg,s.factor,s.factor)
-    M.Draw(vg,s.layout,s.selected,s.items,s.closing and math.max(0,1-s.closeTime/.1) or math.min(1,s.age/.12))
-    if not s.touch and not s.closing then
-        -- Visible virtual cursor retains browser pointer lock; no re-capture click.
-        local x,y=s.layout.cx+s.virtualX,s.layout.cy+s.virtualY
-        local k=s.layout.size
-        nvgBeginPath(vg);nvgMoveTo(vg,x,y)
-        nvgLineTo(vg,x+4*k,y+19*k);nvgLineTo(vg,x+8*k,y+13*k)
-        nvgLineTo(vg,x+15*k,y+11*k);nvgClosePath(vg)
-        nvgFillColor(vg,Glass.Color(IVORY,1));nvgFill(vg);Stroke(vg,INK,1,2*k)
-    end
+    s.draw=s.draw or {}
+    local st=s.draw
+    st.age,st.closing,st.closeT,st.hl,st.hand=s.age,s.closing,s.closeTime,s.hl,s.hand
+    st.equipped,st.virtualX,st.virtualY,st.reason=s.equipped,s.virtualX,s.virtualY,s.reason
+    M.Draw(vg,s.layout,s.selected,s.items,Alpha(s),st)
     nvgRestore(vg)
 end
 local function Pick(s,event,strict)
@@ -274,17 +430,16 @@ function M.Open(opts)
     opts=opts or {}
     local root=UI.GetRoot()
     if not root or UI.GetTopOverlay() then return false end
-    EnsureFont()
     local items={}
     for _,item in ipairs(opts.items or DEFAULT_ITEMS) do
-        if type(item.id)=='string' then items[#items+1]={id=item.id,name=item.name or item.id,tag=item.tag or item.id} end
+        if type(item.id)=='string' then items[#items+1]={id=item.id,name=item.name or item.id,tag=item.tag or item.id,verbs=item.verbs} end
     end
     if #items==0 then return false end
     local s={root=root,items=items,anchorX=opts.anchorX or .52,anchorY=opts.anchorY or .5,
-        touch=opts.touch==true,selected=1,names={},age=0,closeTime=0,virtualX=0,virtualY=0,
+        touch=opts.touch==true,selected=1,age=0,closeTime=0,virtualX=0,virtualY=0,
         onSelect=opts.onSelect,onClose=opts.onClose,mouseMode=input.mouseMode}
     for i,item in ipairs(items) do if item.id==opts.weapon then s.selected=i end end
-    s.initialSelected=s.selected
+    s.initialSelected,s.equipped=s.selected,s.selected
     s.wasLocked=input.mouseMode==MM_RELATIVE
     if GetPlatform()=='Web' then s.wasLocked=input:IsMouseLocked() end
     session=s
@@ -302,16 +457,7 @@ function M.Open(opts)
         end,
         onClick=function(_,event) Consume(event) end}
     s.layer.focusable=false
-    local function Label(text)
-        local label=UI.Label{position='absolute',text=text,fontFamily='weapon-wheel-sans',
-            textAlign='center',pointerEvents='none'}
-        s.layer:AddChild(label);return label
-    end
-    for i,item in ipairs(items) do s.names[i]=Label(item.name) end
-    s.caption=Label('');s.caption:SetStyle({textAlign='left'})
-    s.hint=Label(s.touch and '点击选择 · 空白处取消' or '松开 Tab 确认 · 滚轮切换 · 右键取消')
-    s.hint:SetStyle({textAlign='left'})
-    Labels(s)
+    Animate(s,0)
     root:AddChild(s.layer);UI.PushOverlay(s.layer)
     if s.touch then input.mouseMode=MM_ABSOLUTE end
     TouchInput.Clear()
@@ -421,8 +567,8 @@ function M.Update(dt,anchor)
     local step=math.max(0,math.min(.1,dt or 0))
     if s.closing then
         s.closeTime=s.closeTime+step
-        Labels(s)
-        if s.closeTime>=.1 then Retire(s) end
+        Animate(s,step)
+        if s.closeTime>=CLOSE_TIME then Retire(s) end
         return
     end
     if UI.GetTopOverlay()~=s.layer then M.ForceClose('covered');return end
@@ -431,18 +577,17 @@ function M.Update(dt,anchor)
     Metrics(s)
     if input:GetKeyPress(KEY_ESCAPE) or input:GetMouseButtonPress(MOUSEB_RIGHT) then M.Cancel();return end
     RelativeSelection(s)
-    Labels(s)
+    -- 1/2/3 pick and confirm directly (number keys are idle while the wheel owns input).
+    if not s.touch then
+        for i,key in ipairs(NUMBER_KEYS) do
+            if s.items[i] and input:GetKeyPress(key) then s.selected=i;M.Confirm();return end
+        end
+    end
+    Animate(s,step)
 end
 -- Read-only snapshots; callers must not mutate the returned layout.
 function M.DebugLayout() return session and session.layout or nil end
 -- Test-only: pin the highlighted slot (screenshots / acceptance).
-function M.DebugSelect(i)
-    local s=session
-    if not s or not s.layout.slots[i] then return end
-    s.selected,s.initialSelected=i,i
-    local slot=s.layout.slots[i]
-    s.virtualX,s.virtualY=slot.x-s.layout.cx,slot.y-s.layout.cy
-end
 function M.DebugSelect(i)
     local s=session
     if not s or not s.layout.slots[i] then return end
