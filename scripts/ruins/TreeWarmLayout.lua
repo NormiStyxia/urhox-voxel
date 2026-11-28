@@ -171,7 +171,7 @@ function M.Build(scene, world, ctx)
         end
     end
     -- 有灯体的灯（灯笼、灯盏、琥珀灯、路灯）都带一圈暖雾光晕；蜡烛太小不加。
-    lights:BuildHalos({ filter = function(l) return l.halo and l.kind ~= 'candles' end, strength = .22, size = 2.2 })
+    lights:BuildHalos({ filter = function(l) return l.halo and l.kind ~= 'candles' and l.priority < 5 end, strength = .22, size = 2.2 })
     print(('TreeWarmLayout: %d lamps'):format(#lights.lamps))
     return lights
 end

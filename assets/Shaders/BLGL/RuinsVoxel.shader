@@ -608,13 +608,15 @@ void fragment() {
     SPECULAR = dressed ? pbr.b*0.55 : pbr.b;
     EMISSION = srgb_to_linear(emi.rgb) * emiK * 16.0;
     if (inn_bounce.w > 0.0) {
-        // 客房楼周边极弱的灯火余晖（只在檐底、梁底这类点光照不到的朝下面）。
-        // 主要明暗交给真实灯光与环境光，与叶冠同一套光，避免木构和树叶各刷各的颜色。
+        // 灯火间接光（近似一次反弹）：满楼灯笼照到木构后的漫反射，客房楼最浓，上层楼阁减半。
+        // 所有朝向都有，朝下的檐底、梁底更多；只乘反照率，不改木色，与叶冠的光照同源。
         vec3 qb = VERTEX - inn_bounce.xyz;
-        float nearB = exp(-max(length(qb.xz) - 7.0, 0.0) / 8.0);
-        float band = smoothstep(6.0, 13.0, qb.y) * (1.0 - smoothstep(22.0, 34.0, qb.y));
-        float down = smoothstep(0.2, -0.9, n.y);
-        EMISSION += ALBEDO * vec3(1.0, 0.48, 0.18) * 0.06 * nearB * band * down * inn_bounce.w;
+        float rb = length(qb.xz);
+        float band = smoothstep(6.0, 13.0, qb.y) * (1.0 - smoothstep(24.0, 36.0, qb.y));
+        float upper = smoothstep(22.0, 28.0, qb.y) * (1.0 - smoothstep(38.0, 46.0, qb.y));
+        float warmK = exp(-max(rb - 7.0, 0.0) / 9.0) * band + 0.55 * exp(-max(rb - 9.0, 0.0) / 12.0) * upper;
+        float down = 0.55 + 0.45 * smoothstep(0.3, -0.9, n.y);
+        EMISSION += ALBEDO * vec3(1.0, 0.50, 0.20) * 0.11 * warmK * down * inn_bounce.w;
     }
     vec4 charred = ruins_scorch(VERTEX, NORMAL);
     if (charred.a > 0.0) {

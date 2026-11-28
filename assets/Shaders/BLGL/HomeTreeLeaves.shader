@@ -21,6 +21,8 @@ uniform float lobe_count = 0.0;
 // 叶簇法线混合比例（0=方块面法线，1=整团椭球法线）与透光强度。
 uniform float cluster_normal = 0.7;
 uniform float leaf_translucency = 0.9;
+// 夜间月光光泽与冠顶高光的总强度（0 = 关闭）。
+uniform float moon_sheen = 1.0;
 varying vec3 leaf_local;
 
 vec3 srgb_to_linear(vec3 c) {
@@ -95,6 +97,7 @@ void fragment() {
         if (lobe_count > 0.5 && dot(cn, cn) > 1e-6) {
             NORMAL = normalize(mix(NORMAL, normalize(cn), cluster_normal));
         }
+        vec3 bn = NORMAL;
         // 叶团深处少接环境光，团与团之间自然有前后。
         occlusion *= mix(0.72, 1.0, smoothstep(0.10, 0.80, best));
         // 叶冠底面的漫透光（原神树冠暗部仍带黄绿本色）：天光与灯火穿过叶层在背面形成的柔和散射。
@@ -104,6 +107,17 @@ void fragment() {
 
         // 3) 透光（次表面散射近似）：灯在叶子背后时按叶子本色透出光，饱和度保持；受灯色、衰减、阴影影响。
         backlight = srgb_to_linear(albedoColor) * leaf_translucency;
+        // 4) 月光光泽（夜里、克制）：迎月的叶团叠一层「带冷调的叶色」，不替换本色，饱和度只被稀释约三成；
+        //    冠顶再加一圈柔和的月光高光，按团块断续，读出树冠上沿接住月光（望舒客栈实拍的冠顶）。
+        vec3 leafLin = srgb_to_linear(albedoColor);
+        float leafY = dot(leafLin, vec3(0.2126, 0.7152, 0.0722));
+        vec3 moonLeaf = mix(leafLin, vec3(leafY) * vec3(0.72, 0.95, 1.30), 0.32);
+        float facing = max(dot(bn, MAIN_LIGHT_DIRECTION), 0.0);
+        float crownTop = smoothstep(0.35, 0.95, bn.y);
+        float patchy = 0.55 + 0.45 * crown_noise(VERTEX * 0.18 + 3.7);
+        crownEmission += moonLeaf * MAIN_LIGHT_COLOR * facing * (0.10 + 0.22 * crownTop) * moon_sheen * crown_night;
+        crownEmission += mix(leafLin, vec3(0.62, 0.80, 1.00) * max(leafY, 0.12), 0.45)
+            * MAIN_LIGHT_COLOR * crownTop * crownTop * facing * patchy * 0.16 * moon_sheen * crown_night;
         // 金叶夜里留一点极弱的琥珀底（原有设计），只作氛围，不承担照明。
         crownEmission += srgb_to_linear(albedoColor) * vec3(.05,.03,.008) * g * crown_night;
     }
