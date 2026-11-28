@@ -46,12 +46,16 @@ local M={region='ruins',SPAWN=spawn,ride={mode='free',wander={}},dragonAwake=tru
 local restores=0
 M.placement={Restore=function() restores=restores+1 end,Exit=noop,Key=function()return false end}
 M.dayNight={SetInnAmbient=function(self,on) self.innAmbient=on end}
-local env=setmetatable({M=M,HomeIsland=homePort,TreeIsland=treePort,Terrain=terrain,WorldMap=map,PixelDraw=draw,
+local env=setmetatable({M=M,HomeIsland=homePort,Terrain=terrain,WorldMap=map,PixelDraw=draw,
    CombatSettings=require('ruins.GameSettings'),
    HUD={root=root},RenderBudget={Apply=noop},TouchControls={Cancel=noop,Sync=noop},pointer={SetBlocked=noop,Resume=noop,Release=noop},drag={},
    nomi_=ctl,CombatState={Engaged=function()gateChecks=gateChecks+1;return enemy end},
    RefreshObjective=noop, combatArrows_={Clear=function()clears=clears+1 end},animPreview_={index=0},combatMoves_={},
    ForgePanel={IsOpen=function()return false end},SettingsMenu={IsBlocked=function()return false end},WeaponWheel={IsBlocked=function()return false end},TouchInput={IsEnabled=function()return false end}},{__index=_G})
+env.require=function(name)
+    if name=="ruins.TreeIsland" then return treePort end
+    return require(name)
+end
 KEY_M,KEY_RETURN,KEY_RIGHT,KEY_LEFT,KEY_ESCAPE=77,13,39,37,27
 MOUSEB_LEFT,MOUSEB_RIGHT=1,4
 local held,restored=false,0

@@ -31,7 +31,6 @@ local VoidRewind = require("ruins.VoidRewind")
 local TouchInput = require("ui.TouchInput")
 local TouchControls = require("ui.TouchControls")
 local HomeIsland = require("ruins.HomeIsland")
-local TreeIsland = require("ruins.TreeIsland")
 local HomeTrees = require("ruins.HomeTrees")
 local RuinsWarmLayout = require("ruins.RuinsWarmLayout")
 local WarmLights = require("ruins.WarmLights")
@@ -78,7 +77,7 @@ local function UpdateCombatAudio(realDt)
             Safe('Audio.Preload',CombatAudio.Preload)
         end
     end
-    CombatAudio.Update(realDt)
+    CombatAudio.Update(realDt,CombatState.Get()==CombatState.EXPLORE)
 end
 local CombatSettings = require('ruins.GameSettings')
 local combatLowQuality_=false
@@ -646,7 +645,7 @@ function Resources.liftAction()
         or not input.focus or input.minimized or voidInputBlocked or M.debugOn or combatMoves_.dead
         or WorldMap.IsOpen() or ForgePanel.IsOpen() or SettingsMenu.IsBlocked() or WeaponWheel.IsBlocked()
         or Follower.ownsPresentation() or (Training and Training.blocked()) or TouchControls.menuOpen or animPreview_.index~=0 then return end
-    return TreeIsland.LiftAction(M.treeIsland,nomi_:Position())
+    return Terrain.tree.LiftAction(M.treeIsland,nomi_:Position())
 end
 
 function Resources.nearest()
@@ -663,7 +662,7 @@ end
 function Resources.interact(target)
     if target and target.dest then
         local current=Resources.liftAction()
-        if current and current.id==target.id and TreeIsland.UseLift(M.treeIsland,nomi_:Position(),target.id) then
+        if current and current.id==target.id and Terrain.tree.UseLift(M.treeIsland,nomi_:Position(),target.id) then
             Resources.consumed=true
             Resources.prompt.Clear()
         end
@@ -1074,6 +1073,7 @@ local function TravelToRegion(region)
         yaw=-28
         lastRuinsLanding=nomi_.safePos
     elseif region=='tree' then
+        local TreeIsland = Terrain.tree or require("ruins.TreeIsland")
         if not Terrain.tree then
             if not M.treeIsland and WorldMap.IsOpen() then
                 travelJob=TreeIsland.BeginBuild(world_,scene_,TreeIsland.origin)
@@ -1120,9 +1120,9 @@ local function TravelToRegion(region)
     end
     if M.ctrl then
         local nest=region=='home' and HomeIsland.DragonLandingPosition()
-            or (region=='tree' and TreeIsland.DragonLandingPosition() or M.DRAGON_POS)
-        M.ctrl.loco.arenaX=region=='home' and HomeIsland.x or (region=='tree' and TreeIsland.x or 0)
-        M.ctrl.loco.arenaZ=region=='home' and HomeIsland.z or (region=='tree' and TreeIsland.z or 0)
+            or (region=='tree' and Terrain.tree.DragonLandingPosition() or M.DRAGON_POS)
+        M.ctrl.loco.arenaX=region=='home' and HomeIsland.x or (region=='tree' and Terrain.tree.x or 0)
+        M.ctrl.loco.arenaZ=region=='home' and HomeIsland.z or (region=='tree' and Terrain.tree.z or 0)
         M.ctrl:Teleport(nest,M.DRAGON_YAW)
         M.dragonWorld:Dock(nest, M.DRAGON_YAW)
         M.ride.wander.center=nest
@@ -2595,8 +2595,8 @@ function Ruins_HandleUpdate(eventType, eventData)
         local island=M.treeIsland
         HomeIsland.UpdateWater(dt,OnFoot() and not voidInputBlocked and playerFeet or nil,island.water)
         HomeIsland.UpdateWaterLight(dt,dn,island.water)
-        TreeIsland.UpdateLight(island,dn)
-        TreeIsland.UpdateLift(island,dt,OnFoot() and not combatMoves_.dead and nomi_ or nil)
+        Terrain.tree.UpdateLight(island,dn)
+        Terrain.tree.UpdateLift(island,dt,OnFoot() and not combatMoves_.dead and nomi_ or nil)
         if island.warm then
             -- 大厅与楼阁主光常驻；此额度单独分给街灯与栈道。
             local tier=CombatSettings.GetProfile().quality
@@ -2605,7 +2605,7 @@ function Ruins_HandleUpdate(eventType, eventData)
             if budget~=island.warm.lightBudget then island.warm:SetLightBudget(budget) end
             island.warm:Update(dt,dn)
         end
-        require("ruins.TreeWarmLayout").UpdateFireflies(island.flies,dn.nightK or 0,time_,playerFeet)
+        if island.flies then island.flies:Update(dn.nightK or 0,time_,playerFeet) end
     end
     Build.UpdateFloaters(time_, 1.0)
     -- 特效 / 手光
@@ -2841,7 +2841,7 @@ function Ruins_HandlePostUpdate(eventType, eventData)
         not ForgeShowroom.Active() and not WorldMap.IsOpen(),M.treeIsland and M.treeIsland.leaves)
     if (M.region=='home' or M.region=='tree') and not ForgeShowroom.Active() and not WorldMap.IsOpen() then
         local water
-        if M.region=='tree' then water=TreeIsland.ReflectionPool(M.treeIsland,cn.worldPosition,cn.worldDirection) end
+        if M.region=='tree' then water=Terrain.tree.ReflectionPool(M.treeIsland,cn.worldPosition,cn.worldDirection) end
         HomeIsland.UpdateReflection(dt,scene_,nomi_:Camera(),CombatSettings.GetProfile().quality,M.dayNight.sky.skybox,water)
     end
     -- 展示准星必须读取最终相机；不能把上一帧射线的结果画在当前帧视角。
@@ -2898,9 +2898,10 @@ function M.Stop()
     HomeTrees.Stop()
     if M.treeIsland then
         if M.treeIsland.warm then M.treeIsland.warm:Release(false) end
-        require("ruins.TreeWarmLayout").DisposeFireflies(M.treeIsland.flies)
+        if M.treeIsland.flies then M.treeIsland.flies:Dispose() end
     end
-    M.treeIsland,TreeIsland.field=nil,nil
+    M.treeIsland=nil
+    if Terrain.tree then Terrain.tree.field=nil end
     HomeIsland.Stop(); HomeIsland.GetHouseOccupants=nil; Terrain.home=nil; Terrain.tree=nil; lastRuinsLanding=nil
     if M.warm then M.warm:Release(false); M.warm=nil end
     SettingsMenu.Stop()

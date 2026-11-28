@@ -10,8 +10,6 @@
 require "urhox-libs.Camera.ThirdPersonCamera"
 local BlockCharacter = require("game.BlockCharacter")
 -- Two-segment arms: CombatAnim solves shoulder + elbow so swings bend naturally.
-local NomiVoxelData = require("game.NomiVoxelDataElbow")
-local NomiYSMData = require("game.NomiYSMData")
 local USE_YSM_TRIAL = true
 local TimeObject = require("ruins.TimeObject")
 local DebugLog = require("ruins.DebugLog")
@@ -63,7 +61,8 @@ function M.New(scene, world, spawn, spawnYaw)
     self.scene, self.world = scene, world
     self.node = scene:CreateChild("Nomi")
     self.node.worldPosition = spawn
-    self.nomi = USE_YSM_TRIAL and BlockCharacter.Create(self.node, NomiYSMData) or BlockCharacter.CreateVoxel(self.node, NomiVoxelData, BlockCharacter.SLENDER)
+    self.nomi = USE_YSM_TRIAL and BlockCharacter.Create(self.node, (require("game.NomiYSMData")))
+        or BlockCharacter.CreateVoxel(self.node, require("game.NomiVoxelDataElbow"), BlockCharacter.SLENDER)
     -- Captured before weapon sockets are attached. The camera owns only these drawables.
     self.bodyMeshes=self.nomi.root:GetComponents('CustomGeometry',true)
     -- 眼睑、瞳孔、衣摆流苏等小件（半径 < 12cm）在 0.06m/纹素的近级联阴影里不到 2 个纹素，

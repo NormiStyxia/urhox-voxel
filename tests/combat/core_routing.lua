@@ -1,3 +1,4 @@
+package.path='scripts/?.lua;tests/?.lua;'..package.path
 -- Exercise actual Scene charge/breath routing with an offline input/caster mock.
 local file=assert(io.open('scripts/ruins/RuinsScene.lua','r'))
 local source=file:read('*a');file:close()
@@ -106,7 +107,7 @@ assert(dummies==1,'Shift+F9 remains touch emulation, not dummy')
 keys[110]=nil
 local stopped=0
 env.ForgePanel={Close=function(keep) assert(keep);stopped=stopped+1 end}
-local stop=assert(source:match('(function M.Stop%(%).-)%s+if M.atmosphere'))..'\nend'
+local stop='function M.Stop()\n'..assert(source:match('function M.Stop%(%).-(ForgePanel.Close%(true%).-)%s+if M.atmosphere'))..'\nend'
 assert(load(stop,'Scene forge disposal prefix','t',env))()
 env.M.Stop();assert(stopped==1,'forced close works without optional ForceClose API')
 env.ForgePanel.ForceClose=function() stopped=stopped+10 end
@@ -155,13 +156,13 @@ print('PASS independent ray exclusion for main weapon/trail/sword+bow images/cha
 -- F11 interruption must leave the original key available to its normal handler.
 local keyBody=assert(source:match('(function Ruins_HandleKeyDown.-)\nend'))..'\nend'
 local stoppedTest,resumed=0,0
-local keyEnv=setmetatable({WorldMap={IsOpen=function()return false end},Safe=function(_,fn,...)return pcall(fn,...)end,combatTest_={active=true,Stop=function()stoppedTest=stoppedTest+1 end},
+local keyEnv=setmetatable({Follower={open=function()return false end},WorldMap={IsOpen=function()return false end},Safe=function(_,fn,...)return pcall(fn,...)end,combatTest_={active=true,Stop=function()stoppedTest=stoppedTest+1 end},
  KEY_F11=111,KEY_W=119,KEY_F10=110,KEY_ESCAPE=27,KEY_E=101,KEY_Q=113,KEY_A=97,KEY_S=115,KEY_D=100,
  ForgePanel={IsOpen=function()return false end},SettingsMenu={IsOpen=function()return false end,IsBlocked=function()return false end},
  TouchInput={IsEnabled=function()return false end},pointer={Resume=function()resumed=resumed+1 end},M={}}, {__index=_G})
 assert(load(keyBody,'Scene F11 abort key preservation','t',keyEnv))()
 local eventKey=111
-local event={GetInt=function()return eventKey end}
+local event={GetInt=function()return eventKey end,GetBool=function()return false end}
 keyEnv.Ruins_HandleKeyDown(nil,event);assert(stoppedTest==0)
 eventKey=119;keyEnv.Ruins_HandleKeyDown(nil,event);assert(stoppedTest==1 and resumed==1)
 local touchCallbacks=assert(source:match('(local function AttachTouchControls.-)\nend'))
@@ -169,14 +170,14 @@ assert(not touchCallbacks:find('combatTest_:Stop',1,true),'selftest own per-step
 print('PASS F11 original key preserved and own cleanup cannot recursively abort')
 
 -- Execute the Scene warmup hook against W5's real incremental loader.
-package.path='scripts/?.lua;tests/?.lua;'..package.path
 local Audio=require('combat.CombatAudio')
 local audioMock=require('combat.audio_mock').New()
 Audio.New(audioMock.scene)
 local queued,updates,elapsed=0,0,0
-local audioEnv={Safe=function(_,fn,...)return pcall(fn,...)end,combatAudioWarmup_=0,CombatAudio={
+local exploring=true
+local audioEnv={CombatState={EXPLORE='explore',Get=function()return exploring and 'explore' or 'busy' end},Safe=function(_,fn,...)return pcall(fn,...)end,combatAudioWarmup_=0,CombatAudio={
     Preload=function() queued=queued+1; return Audio.Preload() end,
-    Update=function(dt) updates=updates+1;elapsed=elapsed+dt;Audio.Update(dt) end}}
+    Update=function(dt,allowWarmup) assert(allowWarmup==exploring);updates=updates+1;elapsed=elapsed+dt;Audio.Update(dt,allowWarmup) end}}
 local warmupBody=assert(source:match('(local function UpdateCombatAudio.-)\nend'))..'\nend\nreturn UpdateCombatAudio'
 local warmup=assert(load(warmupBody,'Scene incremental audio warmup','t',audioEnv))()
 warmup(1);warmup(.99)
@@ -184,10 +185,10 @@ assert(queued==0 and audioMock.readCount==1,'New schedules first swing before ol
 warmup(.02)
 assert(queued==1 and audioMock.readCount==2,'two-second hook is idempotent while priority preload already runs')
 local loaded,total=Audio.PreloadProgress()
-assert(loaded==1 and total==36 and not Audio.IsReady(),'second value is total, not missing')
+assert(loaded==1 and total==37 and not Audio.IsReady(),'second value is total, not missing')
 local before=audioMock.readCount
 local n,t=Audio.Preload() -- existing enter/draw call remains idempotent and performs zero IO
-assert(n==1 and t==36 and audioMock.readCount==before)
+assert(n==1 and t==total and audioMock.readCount==before)
 for _=1,total*2+5 do
     before=audioMock.readCount;warmup(.016)
     assert(audioMock.readCount-before<=1,'Scene never batches resource loads')
@@ -199,5 +200,6 @@ audioEnv.combatAudioWarmup_=0;warmup(2);assert(queued==2,'new scene can warm up 
 assert(source:find('CombatAudio.New(scene_)\n    combatAudioWarmup_ = 0',1,true))
 assert(source:find('CombatAudio.Dispose()\n    combatAudioWarmup_ = nil',1,true))
 assert(source:find('音频预加载 %d/%d',1,true))
+exploring=false;warmup(.5)
 Audio.Dispose()
 print('PASS Scene 2s warmup, real-time single-frame budget, idempotent enter preload, progress and lifecycle reset')

@@ -23,7 +23,7 @@ local development=require('ruins.Development').trainingGround == true
 -- forward may have none. Three feathered additive shafts ALWAYS remain as
 -- fallback. No compute-only local fog or unsupported area lights are required.
 local Builder=require('combat.WeaponBuilder')
-local Dressing=require('combat.ForgeShowroomScene')
+local Dressing
 local Blades=require('combat.ForgeShowroomBlades')
 local Catalyst=require('combat.TimeCatalystVisual')
 local WingSword=require('combat.WingSwordVisual')
@@ -375,6 +375,7 @@ local function EnterImpl(s,scene,opts)
     zone.depthFogEnable=false;zone.heightFogEnable=false;zone.volumetricFogEnabled=false
     zone.autoExposureEnabled=false;zone.fogColor=Color(.72,.79,.88,1)
     Lighting(s);PostEffects(s);s.haze=true
+    Dressing=Dressing or require('combat.ForgeShowroomScene')
     s.dressing=Dressing.Begin(s.root,MASK,opts)
     s.spin=Call(s,'geometry',s.root,'CreateChild','Node:CreateChild','WeaponTurntable');s.rotation=Quaternion(0,HOME_YAW,0);s.spin.rotation=s.rotation
     s.cameraNode=Call(s,'camera',s.root,'CreateChild','Node:CreateChild','ForgeCamera');s.cameraNode.position=Vector3(0,1,-3)

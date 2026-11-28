@@ -4,6 +4,7 @@
 local Brush = require("ruins.VoxelBrush")
 local TreeSurface = require("ruins.TreeSurfaceMesh")
 local Terrain = require("ruins.RuinsTerrain")
+local WarmLights = require("ruins.WarmLights")
 local Meadow = require("ruins.TreeMeadow")
 local GroundContact = require("ruins.GroundContact")
 local Noise = require("ruins.Noise")
@@ -2712,7 +2713,7 @@ function M.UpdateLight(ctx,dn)
         print(("TreeIsland: crown lobes %d"):format(n))
     end
     ctx.ground:SetShaderParameter("meadow_sun",Variant(day*(1-night)))
-    local glow=Variant(require("ruins.WarmLights").NightLevel(dn))
+    local glow=Variant(WarmLights.NightLevel(dn))
     local o=ctx.origin
     local bounce=Variant(Vector4(o.x,o.y,o.z,night))
     for key,m in pairs(ctx.materials) do

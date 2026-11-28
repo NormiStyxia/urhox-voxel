@@ -4,7 +4,7 @@ local Draw=require('ui.PixelDraw')
 local Settings=require('ruins.GameSettings')
 local DebugLog=require('ruins.DebugLog')
 local TouchInput=require('ui.TouchInput')
-local BagPanel=require('ui.BagPanel')
+local BagPanel
 local M={open=false}
 ---@type Widget?
 local parent
@@ -49,6 +49,7 @@ local function Add(label,x,y,w,h,action,active)
 end
 local function SelectBagPage()
     if not bag or not bag.available() then return false end
+    BagPanel=BagPanel or require('ui.BagPanel')
     BagPanel.Reset()
     page=BAG_PAGE
     return true
@@ -272,7 +273,7 @@ end
 function M.Close()
     if not M.open then return end
     M.open=false; releaseLatch=true
-    BagPanel.OnClose()
+    if BagPanel then BagPanel.OnClose() end
     if layer and parent then parent:RemoveChild(layer) end
     layer=nil; buttons={}; ReleaseEvents()
     -- Stay blocked through the closing click and held movement/skill keys.

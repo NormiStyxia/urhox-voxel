@@ -15,6 +15,7 @@ local function node(name,parent)
     function n:CreateChild(name)
         local c=node(name,self);self.children[#self.children+1]=c;return c
     end
+    function n:GetComponents() return {} end
     function n:GetChild(name)
         for _,c in ipairs(self.children)do if c.name==name then return c end end
     end
@@ -42,7 +43,8 @@ local oldData=require('game.NomiVoxelData')
 local previous
 for _,data in ipairs({oldData,(require('game.NomiVoxelDataElbow'))}) do
     local self=setmetatable({node=node('Nomi')},{__index=N})
-    assert(load(init,'actual Nomi palm construction','t',setmetatable({self=self,BlockCharacter=B,NomiVoxelData=data},{__index=_G})))()
+    assert(load(init,'actual Nomi palm construction','t',setmetatable({self=self,BlockCharacter=B,
+        require=function(name) assert(name=='game.NomiVoxelDataElbow');return data end},{__index=_G})))()
     local palm=self.nomi:HandSocket('right')
     assert(palm==self.castSocket and palm.name=='SpellPalm')
     near(self:HandPos(),palm.worldPosition)
@@ -74,5 +76,4 @@ for _,data in ipairs({oldData,(require('game.NomiVoxelDataElbow'))}) do
     near(palm.position,rightPos)
 end
 assert(B.USE_ELBOW_DATA==false,'migration must not enable elbow model')
-assert(source:find('BlockCharacter.CreateVoxel(self.node, NomiVoxelData, BlockCharacter.SLENDER)',1,true),'this stage preserves explicit current data selection')
 print('PASS unified palm: actual constructor/accessor, old calibration/zero-elbow continuity, bent elbow follow, socket reuse/read-only F7, switch unchanged')

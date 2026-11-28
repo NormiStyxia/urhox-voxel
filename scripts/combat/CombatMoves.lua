@@ -823,7 +823,7 @@ function C:Update(dt,controls)
     local moveDir=self.moveDir or self.o.forward() --[[@as Vector3]]
     -- Sound timing derives from the authored active boundary, not a hit table.
     if self.clip and (self.clip:find('sword_light_',1,true) or self.clip=='sword_heavy_release') then
-        local clip=require('combat.AnimClips').Clips[self.clip]
+        local clip=Data.Clips[self.clip]
         local threshold=math.max(0,clip.phases.active[1]-.02)
         self.whooshTime=self.whooshTime+stepDt*(self.anim.timeScale or 1)
         if not self.whoosh and self.whooshTime>=threshold then
@@ -938,7 +938,7 @@ end
 function C:StrikeZones()
     local id=self.hitPending and self.hitClip or self.clip
     if self.dead or not IsMeleeAttack(id) then return nil end
-    local phase=require('combat.AnimClips').Clips[id].phases.active
+    local phase=Data.Clips[id].phases.active
     local t=self.whooshTime or 0
     if not (self.hitOpen or self.hitPending) and t>=phase[1] then return nil end
     local position=self.o.position()
@@ -1138,7 +1138,7 @@ function C.DebugDestination(enemies,terrain,index,clear)
 end
 
 function C.PreviewPhase(id,t)
-    local clip=require('combat.AnimClips').Clips[id]
+    local clip=Data.Clips[id]
     if t<clip.phases.anticipation[2] then return 'anticipation' end
     if t<clip.phases.active[2] then return 'active' end
     return 'recovery'
@@ -1146,14 +1146,14 @@ end
 function C.PreviewEvents(events,from,to)
     local names={}
     for _,e in ipairs(events) do
-        local seconds=e.t*require('combat.AnimClips').Clips[e.clip].dur
+        local seconds=e.t*Data.Clips[e.clip].dur
         if seconds<=to+1e-8 and (seconds>from+1e-8 or (from<0 and seconds==0)) then names[#names+1]=e.name end
     end
     return #names>0 and table.concat(names,', ') or '—'
 end
 -- Rebuild the isolated preview clock; replayed events never enter CombatMoves.Events.
 function C.SeekPreview(anim,id,t,previous,params)
-    local clip=require('combat.AnimClips').Clips[id]
+    local clip=Data.Clips[id]
     t=math.max(0,math.min(clip.dur,t))
     anim:Stop(nil,0); anim:Poll()
     anim:Play(id,{fadeIn=0,fadeOut=0,params=params})
