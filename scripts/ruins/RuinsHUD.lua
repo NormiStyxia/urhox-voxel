@@ -1,11 +1,14 @@
--- Pixel HUD implemented as a UI.Panel subclass. UI owns the render event and
--- layout lifecycle; the whole display tree is pointerEvents="none".
+-- 关卡内 HUD：UI.Panel 子类持有渲染事件与生命周期，整棵显示树 pointerEvents="none"。
+-- 本模块保存 HUD 状态（任务/提示/横幅/冷却…）并提供对外 API；绘制在 ui.LevelHUD（矢量玻璃风），
+-- 战斗专属层（敌人血条、首领条、伤害数字）在 ui.CombatHUD。
 local UI=require('urhox-libs/UI')
 local Draw=require('ui.PixelDraw')
 local Touch=require('ui.TouchInput')
 local Controls=require('ui.TouchControls')
 local CombatHUD=require('ui.CombatHUD')
 local CombatState=require('combat.CombatState')
+local Level=require('ui.LevelHUD')
+local Kit=require('ui.HudKit')
 local M={}
 -- Forge owns the visibility signal; the global survives module-cache key differences.
 local forgeHiddenLogged=false
@@ -23,25 +26,17 @@ local function ForgeHidden()
 end
 local ready=false
 local EMPTY={}
-local SPELL_BUTTONS={{name='shatter',key='左键',main=true},{name='freeze',key='E'},{name='rewind',key='R'}}
-local COMBAT_BUTTONS={{name='attack',icon='sword',key='左键',main=true},{name='heavy',key='右键'},{name='run',icon='sprint',key='Shift'},{name='swap',key='Tab'}}
-local MESSAGE_STEPS={-4,0,4,0}
-local MESSAGE_ALPHA={.34,.67,1,1}
 local combatObjective={x=0,y=0,h=0}
 local mobileLast,mobileResult
 local site,title,sub,hint,message,target,clockText='时之遗迹','','','','','',''
 local displayMessage=''
-local messageFrame,hideFrame=3,0
 local cool,cd={},{}
 local charge,crossVisible,targetGold=0,true,false
 local SKILL_FLASH=.35
 local skillCool,skillTotal,skillFlash=0.0,1.0,0.0
 local help=false
 local C=Draw.colors
--- 三个法术的按键色：左键碎时红、E 冻结蓝、R 回溯黄
-local SPELL_COLORS={shatter={255,92,76},freeze={96,160,255},rewind={255,206,96}}
-local SPELL_TEXT_COLORS={shatter={255,148,136},freeze={148,196,255},rewind={255,224,140}}
-local Layer=UI.Panel:Extend('RuinsPixelHUD')
+local Layer=UI.Panel:Extend('RuinsLevelHUD')
 local function MobileText(text)
     if not Touch.IsEnabled() then return text end
     if mobileLast==text then return mobileResult end
@@ -54,222 +49,59 @@ local function MobileText(text)
     mobileLast,mobileResult=text,t
     return t
 end
--- 每个缓存槽只保留最新文本；测量与绘制共用 HUD 坐标和12px字体状态，
--- 同时记录 DPR 与整数 Zoom，防止转屏或设备密度变化后沿用旧字宽。
-local headingCache,titleCache,objectiveCache,hintCache,messageCache,clockCache={},{},{},{},{},{}
----@param cached table
-local function Lines(vg,cached,text,maxWidth,size,touch,mobile)
-    local scale=graphics:GetDPR()*Draw.Zoom()
-    if cached.valid and cached.vg==vg and cached.text==text and cached.width==maxWidth
-        and cached.size==size and cached.touch==touch and cached.scale==scale then
-        return cached.lines,cached.widths
+M.MobileText=MobileText
+-- 每帧复用的渲染快照，避免 Render 里分配。
+local S={layout={},cool=EMPTY,cd=EMPTY,helpLines=EMPTY}
+local trailShown,trailFrom,trailAt,trailHP=nil,1.0,nil,nil
+local function HealthTrail(moves)
+    if not moves then return nil end
+    local ratio=moves.hp/math.max(1,moves.maxHP)
+    local now=Level.Now()
+    if trailHP==nil or ratio>trailHP then trailShown,trailFrom,trailAt=ratio,ratio,nil
+    elseif ratio<trailHP and not trailAt then trailFrom,trailAt=trailShown or trailHP,now end
+    trailHP=ratio
+    if trailAt then
+        local t=math.max(0,math.min(1,(now-trailAt-.35)/.45))
+        trailShown=trailFrom+(ratio-trailFrom)*t
+        if t>=1 then trailAt=nil end
     end
-    cached.vg,cached.text,cached.width,cached.size,cached.touch,cached.scale=vg,text,maxWidth,size,touch,scale
-    if mobile then text=MobileText(text) end
-    -- 每个槽复用一个字形边界数组，避免每个前缀或每帧创建对象。
-    local bounds=cached.bounds or {}; cached.bounds=bounds
-    local fontReady=Draw.TextWidth(vg,'M',size,bounds)>0
-    local result,widths,offsets={}, {}, {}
-    local line=''
-    local lineWidth,lineLeft,lineTop,lineBottom=0,0,-size/2,size/2
-    local top,bottom=-size/2,size/2
-    local function Append()
-        result[#result+1]=line; widths[#widths+1]=lineWidth
-        offsets[#offsets+1]=-lineLeft
-        top,bottom=math.min(top,lineTop),math.max(bottom,lineBottom)
-    end
-    local function Measure(t)
-        local advance=fontReady and Draw.TextWidth(vg,t,size,bounds) or 0
-        local x0=fontReady and math.floor(math.min(0,bounds[1] or 0)) or 0
-        local x1=fontReady and math.ceil(math.max(advance,bounds[3] or advance)) or 0
-        return x1-x0,x0,fontReady and (bounds[2] or -size/2) or -size/2,
-            fontReady and (bounds[4] or size/2) or size/2
-    end
-    -- CRLF 只算一次换行；末尾显式换行保留最后一个空行。
-    text=text:gsub('\r\n','\n'):gsub('\r','\n')
-    for _,code in utf8.codes(text) do
-        local ch=utf8.char(code)
-        if ch=='\n' then
-            Append(); line,lineWidth,lineLeft,lineTop,lineBottom='',0,0,-size/2,size/2
-        else
-            local nextLine=line..ch
-            local nextWidth,nextLeft,nextTop,nextBottom=Measure(nextLine)
-            if line~='' and nextWidth>maxWidth then
-                Append(); line=ch
-                lineWidth,lineLeft,lineTop,lineBottom=Measure(ch)
-            else
-                line,lineWidth,lineLeft,lineTop,lineBottom=nextLine,nextWidth,nextLeft,nextTop,nextBottom
-            end
-        end
-    end
-    if text~='' then Append() end
-    cached.lines,cached.widths,cached.offsets,cached.top,cached.bottom=result,widths,offsets,top,bottom
-    cached.valid=fontReady -- 字体加载失败不缓存；PixelDraw.Font 会节流重试。
-    return result,widths
-end
-local OBJECTIVE_PAD_X,OBJECTIVE_PAD_Y,OBJECTIVE_ACCENT,OBJECTIVE_LINE=12,10,2,16
-local objectiveLayout={}
-local function ObjectiveSize(vg,width,touch)
-    local contentWidth=math.max(12,width-2*OBJECTIVE_PAD_X-OBJECTIVE_ACCENT)
-    Lines(vg,headingCache,site,contentWidth,12,touch,false)
-    Lines(vg,titleCache,title,contentWidth,12,touch,true)
-    Lines(vg,objectiveCache,sub,contentWidth,12,touch,true)
-    local y0=math.min(headingCache.top,titleCache.top,objectiveCache.top)
-    local y1=math.max(headingCache.bottom,titleCache.bottom,objectiveCache.bottom)
-    local step=math.max(OBJECTIVE_LINE,math.ceil((y1-y0+4)/2)*2)
-    local count=#headingCache.lines+#titleCache.lines+#objectiveCache.lines
-    return 2*OBJECTIVE_PAD_Y+count*step,step,(y0+y1)/2
-end
-local function ObjectiveRows(vg,cached,color,x,y,step,mid,row)
-    for i,line in ipairs(cached.lines) do
-        Draw.Text(vg,line,x+cached.offsets[i],y+(row+.5)*step-mid,12,color)
-        row=row+1
-    end
-    return row
-end
-local function Objective(vg,w,h,s,touch)
-    local oh,step,mid=ObjectiveSize(vg,math.min(w<620 and 320 or 230,math.max(0,math.floor((w-s.right-16-(s.left+16))/2)*2)),touch)
-    -- 全平台统一左侧靠中偏上起排，避开左上角的诺米圆形头像与血条
-    local left,top=Draw.Snap(s.left+16),Draw.Snap(math.max(s.top+56,math.floor((h-oh)*0.36)))
-    -- 可用宽度向下对齐像素网格，不能向上取整越过右侧安全区。
-    local available=math.max(0,math.floor((w-s.right-16-left)/2)*2)
-    local baseWidth=math.min(w<620 and 320 or 230,available)
-    local height=h-s.bottom-16-top
-    local scale=graphics:GetDPR()*Draw.Zoom()
-    local c=objectiveLayout
-    if not c.valid or c.vg~=vg or c.width~=baseWidth or c.available~=available or c.height~=height
-        or c.site~=site or c.title~=title or c.sub~=sub or c.touch~=touch or c.scale~=scale then
-        local oh,step,mid=ObjectiveSize(vg,baseWidth,touch)
-        local ow=baseWidth
-        -- 矮屏优先增加横向空间，再自适应高度。
-        -- 不限制高度或行数，不允许静默丢弃任务末尾。
-        if oh>height and ow<available then ow=available; oh,step,mid=ObjectiveSize(vg,ow,touch) end
-        c.vg,c.width,c.available,c.height,c.site,c.title,c.sub,c.touch,c.scale=vg,baseWidth,available,height,site,title,sub,touch,scale
-        c.ow,c.oh,c.step,c.mid=ow,oh,step,mid
-        c.valid=headingCache.valid and titleCache.valid and objectiveCache.valid
-    end
-    local ow,oh,step,mid=c.ow,c.oh,c.step,c.mid
-    Draw.Frame(vg,left,top,ow,oh,C.gold,.94,C.gold)
-    local x,y=left+OBJECTIVE_PAD_X+OBJECTIVE_ACCENT,top+OBJECTIVE_PAD_Y
-    Draw.Save(vg)
-    nvgIntersectScissor(vg,x,y,math.max(0,ow-2*OBJECTIVE_PAD_X-OBJECTIVE_ACCENT),oh-2*OBJECTIVE_PAD_Y)
-    local row=ObjectiveRows(vg,headingCache,C.gold,x,y,step,mid,0)
-    row=ObjectiveRows(vg,titleCache,C.paper,x,y,step,mid,row)
-    ObjectiveRows(vg,objectiveCache,C.muted,x,y,step,mid,row)
-    Draw.Restore(vg)
-    return left,top,ow,oh,available
+    return trailShown
 end
 function Layer:Update(dt)
-    messageFrame=math.min(3,messageFrame+1)
-    if message=='' and hideFrame>0 then hideFrame=hideFrame-1 end
+    Level.Tick(dt)
     if input:GetKeyPress(KEY_H) and not Touch.IsEnabled() then help=not help end
+end
+local function HelpMode()
+    return CombatHUD.Active() and 'combat' or (CombatHUD.Mounted() and 'mounted'
+        or (site=='家园小岛' and 'home' or site=='苍翠神木' and 'tree' or 'explore'))
 end
 local function RenderHUD(self,vg)
     if ForgeHidden() or (M.house and M.house.open) then return end
-    Draw.Begin(vg,true) -- 全屏准星不继承父 UI 动画的局部变换。
-    local w,h,s=Draw.Metrics()
     local touch=Touch.IsEnabled()
     local wheel=package.loaded['ui.WeaponWheel']
-    local selecting=wheel and wheel.IsOpen and wheel.IsOpen()
-    local preview=not touch and CombatHUD.Preview()
-    local left,top,ow,oh,available=Objective(vg,w,h,s,touch)
-    local _,clockWidths=Lines(vg,clockCache,clockText,math.max(12,available-24),12,touch,false)
-    local cw=96
-    for _,width in ipairs(clockWidths) do cw=math.max(cw,math.ceil((width+24)/2)*2) end
-    cw=math.min(available,cw)
-    local ch=math.max(28,12+#clockCache.lines*16)
-    local cx=Draw.Snap(math.max(left,math.min((w-cw)/2,w-s.right-16-cw)))
-    local cy=top
-    if CombatHUD.HasBoss() then cy=top+48 end
-    if touch and cx+cw>w-s.right-280 then cy=math.max(cy,s.top+48) end
-    -- 按真实矩形避让，而不是固定断点；宽任务卡和非对称安全区
-    -- 同样不能与居中的时钟重叠。
-    if cx<left+ow+8 then cy=top+oh+6 end
-    if not selecting then
-        Draw.Frame(vg,cx,cy,cw,ch,{118,140,156},.94)
-        for i,line in ipairs(clockCache.lines) do
-            Draw.Text(vg,line,cx+cw/2,cy+ch/2+(i-(#clockCache.lines+1)/2)*16,12,C.gold,NVG_ALIGN_CENTER)
-        end
-    end
-    if crossVisible and not selecting then
-        local x,y=math.floor(w/2),math.floor(h/2)
-        local c=CombatHUD.Active() and (CombatHUD.Aimed() and SPELL_COLORS.shatter or C.paper) or SPELL_COLORS.shatter
-        Draw.Rect(vg,x-1,y-1,2,2,c)
-        local gap=CombatHUD.Active() and CombatHUD.CrossGap() or 7
-        Draw.Rect(vg,x-1,y-gap-6,2,6,c); Draw.Rect(vg,x-1,y+gap,2,6,c)
-        Draw.Rect(vg,x-gap-6,y-1,6,2,c); Draw.Rect(vg,x+gap,y-1,6,2,c)
-        if CombatHUD.Active() then CombatHUD.RenderHit(vg,x,y) end
-    end
-    if not selecting and not preview and not touch and not CombatHUD.Active() then
-        for i,b in ipairs(SPELL_BUTTONS) do
-            local x,y=Draw.Snap(w/2+(i-2)*78),Draw.Snap(h-s.bottom-62)
-            Draw.Button(vg,b,x,y,.92,false,false,false,cool[b.name] or 0,cd[b.name] or 1,b.name=='shatter' and charge or 0)
-            Draw.KeyBadge(vg,b.key,x,y+38,SPELL_COLORS[b.name],SPELL_TEXT_COLORS[b.name],.95)
-        end
-    end
-    if not selecting and not preview and not touch and CombatHUD.Active() then
-        local list=COMBAT_BUTTONS
-        list[1].icon=CombatHUD.Weapon()
-        -- Sword: Q = meteor thrust (cooldown mask); right button is the bow's crystal shot.
-        local sword=CombatHUD.Weapon()~='bow'
-        list[2].key=sword and 'Q' or '右键'
-        for i,b in ipairs(list) do
-            local x,y=Draw.Snap(w/2+(i-2.5)*78),Draw.Snap(h-s.bottom-62)
-            local skill=sword and i==2
-            Draw.Button(vg,b,x,y,.92,false,false,false,skill and skillCool or 0,skill and skillTotal or 1,i==1 and CombatHUD.Charge() or 0)
-            if skill and skillFlash>0 then
-                -- Ready pulse: the frame lights up once as the mask clears.
-                local size,a=b.size or 64,skillFlash/SKILL_FLASH
-                local bx,by=Draw.Snap(x-size*.5),Draw.Snap(y-size*.5)
-                Draw.Rect(vg,bx-1,by-1,size+2,2,C.bright,a)
-                Draw.Rect(vg,bx-1,by+size-1,size+2,2,C.bright,a)
-                Draw.Rect(vg,bx-1,by+1,2,size-2,C.bright,a)
-                Draw.Rect(vg,bx+size-1,by+1,2,size-2,C.bright,a)
-            end
-            Draw.KeyBadge(vg,b.key,x,y+38,i==1 and C.gold or nil,C.bright,.95)
-        end
-    end
+    S.touch=touch
+    S.selecting=wheel and wheel.IsOpen and wheel.IsOpen() or false
+    S.preview=not touch and CombatHUD.Preview()
+    S.site,S.title,S.sub=site,MobileText(title),MobileText(sub)
+    S.clock=clockText
+    S.cool,S.cd,S.charge=cool,cd,charge
+    S.skillCool,S.skillTotal,S.skillFlash=skillCool,skillTotal,skillFlash/SKILL_FLASH
+    S.crossVisible,S.targetGold=crossVisible,targetGold
+    S.moves=CombatHUD.Moves()
+    S.trail=HealthTrail(S.moves)
     local actionHint=CombatHUD.Hint()
-    if not actionHint and charge>0 then actionHint=touch and '碎时蓄力 · 松开【碎时】释放' or '碎时蓄力 · 松开左键释放' end
-    local shownHint=M.SelectHint(actionHint,MobileText(target),touch and Controls.Hint() or hint)
-    if not selecting and not preview and shownHint~='' then
-        -- 全平台统一：提示栏移至屏幕上方时钟正下方，小巧轻量，绝不在角色脚下和屏幕中心遮挡视野
-        local hs,widths=Lines(vg,hintCache,shownHint,touch and 280 or 440,10,touch,false)
-        local hw=60
-        for _,width in ipairs(widths) do hw=math.max(hw,Draw.Snap(width+24)) end
-        local hh=math.max(20,8+#hs*13)
-        local hx=Draw.Snap((w-hw)/2)
-        local hy=Draw.Snap(s.top+46)
-        Draw.Rect(vg,hx,hy,hw,hh,{18,24,34},.78)
-        Draw.Rect(vg,hx,hy,hw,1,C.gold,.85)
-        Draw.Rect(vg,hx,hy+hh-1,hw,1,C.gold,.85)
-        Draw.Rect(vg,hx,hy,1,hh,C.gold,.85)
-        Draw.Rect(vg,hx+hw-1,hy,1,hh,C.gold,.85)
-        for i,line in ipairs(hs) do Draw.Text(vg,line,hx+hw/2,hy+hh/2+(i-(#hs+1)/2)*13,10,C.white,NVG_ALIGN_CENTER) end
-    end
-    if not selecting and not preview and (message~='' or hideFrame>0) then
-        local maxW=math.max(96,w-s.left-s.right-40)
-        local fontSize=14
-        local ml,widths=Lines(vg,messageCache,displayMessage,maxW-88,fontSize,touch,true)
-        local mw=88
-        for _,width in ipairs(widths) do mw=math.max(mw,Draw.Snap(width+48)) end
-        local step=MESSAGE_STEPS[messageFrame+1]
-        mw=math.min(maxW,mw+step)
-        local my=Draw.Snap(s.top+46)
-        local alpha=message=='' and hideFrame/2 or MESSAGE_ALPHA[messageFrame+1]
-        Draw.Scroll(vg,(w-mw)/2,my,mw,alpha)
-        for i,line in ipairs(ml) do Draw.Text(vg,line,w/2,my+26+(i-(#ml+1)/2)*16,fontSize,C.brown,NVG_ALIGN_CENTER,alpha) end
-    end
-    if not selecting and not preview and help and not touch then
-        local hx=w-s.right-320
-        local lines=M.HelpLines(CombatHUD.Active() and 'combat' or (CombatHUD.Mounted() and 'mounted'
-            or (site=='家园小岛' and 'home' or site=='苍翠神木' and 'tree' or 'explore')))
-        Draw.NineSlice(vg,'panel_paper',hx,top,304,24+#lines*20,8,.95)
-        for i,line in ipairs(lines) do
-            Draw.Text(vg,line,hx+16,top+22+(i-1)*20,12,C.brown)
-        end
-    end
-    combatObjective.x,combatObjective.y,combatObjective.h=left,top,oh
+    if not actionHint and charge>0 then actionHint=touch and '碎时蓄力 · 松开【碎时】释放' or '碎时蓄力 · 松开 左键 释放' end
+    S.hint=M.SelectHint(actionHint,MobileText(target),touch and Controls.Hint() or hint)
+    S.message=displayMessage
+    S.help=help
+    if help then S.helpLines=M.HelpLines(HelpMode()) end
+    Level.Render(vg,S)
+    local w,h,s=Draw.Metrics()
+    combatObjective.x,combatObjective.y,combatObjective.h=s.left+16,S.layout.questBottom or 0,0
+    combatObjective.statusRight,combatObjective.statusBottom=S.layout.statusRight or 0,S.layout.statusBottom or 0
+    combatObjective.clockLeft=S.layout.clockLeft or w
+    Draw.Begin(vg,true)
+    nvgShapeAntiAlias(vg,1)
     CombatHUD.Render(vg,w,h,s,combatObjective)
     Draw.Finish(vg)
 end
@@ -378,8 +210,6 @@ function M.AttachHouse(port)
 end
 
 function M.Build(spells)
-    headingCache,titleCache,objectiveCache,hintCache,messageCache,clockCache={},{},{},{},{},{}
-    objectiveLayout={}
     if not ready then UI.Init({theme='default-dark',scale=UI.Scale.DEFAULT,
         fonts={{family='sans',weights={normal='Fonts/ArkPixel-12px-zh_hans.ttf',bold='Fonts/ArkPixel-12px-zh_hans.ttf'}}}})
         if UI.Inspector and UI.Inspector.Init then UI.Inspector.Init(UI,{hotkey=KEY_F4}) end
@@ -409,12 +239,13 @@ function M.HelpLines(mode)
     return M.helpLines[mode] or M.helpLines.explore
 end
 function M.SetClock(t) clockText=t or '' end
+function M.SetHelpVisible(v) help=v==true end
 function M.SetHint(t) hint=t or '' end
 function M.SetMessage(t)
     t=t or ''
     if t==message then return end
     message=t
-    if t=='' then hideFrame=2 else displayMessage=t; messageFrame=0; hideFrame=0 end
+    if t=='' then Level.MessageHidden() else displayMessage=t; Level.MessageShown(t) end
 end
 function M.SetTarget(t,obj) target,targetGold=t or '',obj~=nil end
 function M.SetCrossVisible(v) crossVisible=v==true end
@@ -430,8 +261,7 @@ function M.IsPointerOverUI() return UI.IsPointerOverUI() end
 function M.Stop()
     M.house=nil
     site,title,sub='时之遗迹','',''
-    headingCache,titleCache,objectiveCache,hintCache,messageCache,clockCache={},{},{},{},{},{}
-    objectiveLayout={}
-    Draw.Release(); UI.Shutdown(); ready=false
+    displayMessage,message='',''
+    Draw.Release(); Kit.Release(); UI.Shutdown(); ready=false
 end
 return M

@@ -3,6 +3,8 @@
 local UI = require('urhox-libs/UI')
 local Input = require('ui.TouchInput')
 local Draw = require('ui.PixelDraw')
+local Kit = require('ui.HudKit')
+local btnOpts,navOpts={},{}
 local WorldMap = require('ui.WorldMap')
 local SettingsMenu = require('ui.SettingsMenu')
 local Settings = require('ruins.GameSettings')
@@ -164,7 +166,7 @@ local function Position(b,top,index)
         local btnW,btnGap=52,8
         local right=width-safe.right-14
         local x=right-(total-index)*(btnW+btnGap)-btnW*0.5
-        local y=safe.top+18
+        local y=safe.top+22
         return Draw.Snap(x),Draw.Snap(y)
     end
     local szScale,posScale=LayoutScale()
@@ -179,7 +181,7 @@ end
 local function Hit(b,x,y,top,index)
     local bx,by=Position(b,top,index)
     if top then
-        return math.abs(x-bx)<=28 and math.abs(y-by)<=16
+        return math.abs(x-bx)<=27 and y-by>=-20 and y-by<=32
     end
     local szScale=LayoutScale()
     local r=((b.size or 64)*szScale)*0.5
@@ -364,51 +366,69 @@ function M.Update(dt)
     if charge>=threshold and lastCharge<threshold then fullFlash=2 elseif fullFlash>0 then fullFlash=fullFlash-1 end
     lastCharge=charge
 end
+local ACCENT={shatter=Kit.C.shatter,freeze=Kit.C.freeze,rewind=Kit.C.rewind,skill=Kit.C.skill,
+    breath={255,150,90},breathSpecial={255,120,80},attack=Kit.C.gold,dash=Kit.C.freeze,mount=Kit.C.goldHi}
 local function DrawSet(vg,mode,alpha,offset)
     for _,b in ipairs(SETS[mode]) do if Visible(b) then
         if b.name=='attack' then b.icon=state.weapon=='bow' and 'bow' or 'sword' end
         if b.name=='heavy' then b.icon=state.weapon=='bow' and 'arrow_crystal' or 'heavy' end
         local szScale=LayoutScale()
-        local origSize=b.size or 64
-        b.size=math.floor(origSize*szScale)
+        local size=math.floor((b.size or 64)*szScale)
         local x,y=Position(b)
         y=y+offset
         local down=mode==current and (Input.Down(b.name) or (b.name=='breath' and state.breathActive))
-        local active=(b.name=='glide' and state.gliding) or (b.name=='dash' and down)
+        local active=(b.name=='glide' and state.gliding) or (b.name=='dash' and down) or (b.name=='run' and state.sprinting)
         local holding=state.combatCharge and state.combatCharge>0
-        local a=(down and 1 or (idle>=6 and not holding and .75 or .92))*alpha
+        local a=(down and 1 or (idle>=6 and not holding and .72 or .95))*alpha
         local cd=(b.name=='skill' and (state.skillLeft or 0)) or (state.cool and state.cool[b.name]) or 0
         local total=(b.name=='skill' and 4) or (state.cooldown and state.cooldown[b.name]) or 1
         local charge=b.name=='shatter' and (state.charge or 0) or (b.name=='attack' and (state.combatCharge or 0) or 0)
-        Draw.CircleButton(vg,b,x,y,a,down,active,Disabled(b),cd,total,charge)
-        b.size=origSize
-        if b.name=='run' and state.sprinting then Draw.Arc(vg,x,y,34,31,1,24,Draw.colors.bright,alpha) end
+        local o=btnOpts
+        o.main,o.active,o.down,o.disabled=b.main,active,down,Disabled(b)
+        o.cool,o.total,o.charge,o.label=cd,total,charge,b.label
+        o.accent=b.main and nil or ACCENT[b.name]
+        o.gem=ACCENT[b.name] or Kit.C.freeze
+        Kit.RoundButton(vg,x,y,size*.5,b.icon or b.name,a,o)
         if state.readyFlash and (b.name=='shatter' or b.name=='freeze' or b.name=='rewind' or b.name=='skill') then
-            Draw.Arc(vg,x,y,(b.size or 64)/2+4,(b.size or 64)/2+1,1,32,Draw.colors.gold,alpha)
+            Kit.Ring(vg,x,y,size*.5+3,2,Kit.C.goldHi,.9*alpha)
+            Kit.Glow(vg,x,y,size*.8,Kit.C.goldHi,.3*alpha)
         end
-        if b.name=='mount' or charge>0 then
-            local step=math.floor(clock/.5)%2
-            local r=(b.size or 64)/2+6+step*2
-            Draw.Arc(vg,x,y,r,r-2,1,32,Draw.colors.bright,a*(step==1 and 1 or .5))
+        if b.name=='mount' then
+            -- 情景按钮：外扩光环呼吸，吸引注意但不缩放本体
+            local p=(clock%1.1)/1.1
+            Kit.Ring(vg,x,y,size*.5+3+p*12,2*(1-p),Kit.C.goldHi,(1-p)*a)
         end
-        if fullFlash>0 and charge>0 then Draw.Arc(vg,x,y,48,42,1,32,Draw.colors.bright,1) end
+        if fullFlash>0 and charge>0 then Kit.Glow(vg,x,y,size*.9,Kit.C.goldHi,.6) end
     end end
 end
 local Layer=UI.Panel:Extend('RuinsTouchControls')
+-- 右上功能键：圆形玻璃徽章 + 下方标签。
+local function TopNav(vg,b,x,y,alpha,down)
+    local r=15
+    local cy=y
+    local o=navOpts
+    o.main,o.down,o.label=b.name=='worldMap',down,nil
+    o.gem=Kit.C.freeze
+    Kit.RoundButton(vg,x,cy,r,b.icon or b.name,alpha,o)
+    Kit.Text(vg,b.label,x,cy+r+8,9.5,Kit.C.ivory,NVG_ALIGN_CENTER,alpha,'sans',1.2)
+end
 local function RenderControls(self,vg)
     if not Input.IsEnabled() or state.blocked or SettingsMenu.IsBlocked() then return end
     Draw.Begin(vg,true) -- 重置屏幕空间绝对坐标，确保 16:9 与 20:9 下触屏按键严格对齐物理命中点
     local alpha=idle>=6 and .75 or .92
+    Kit.Begin(vg)
+    local jr=60
     if joy then
-        local running=Input.Down('runIntent')
-        Draw.Image(vg,running and 'joy_base_run' or 'joy_base',joy.x-64,joy.y-64,1)
-        Draw.Image(vg,'joy_thumb',joy.x+joy.dx-28,joy.y+joy.dy-28,1)
-        if joy.flash==frame then Draw.Arc(vg,joy.x,joy.y,66,64,1,32,Draw.colors.bright,1) end
+        local running=Input.Down('runIntent') and joy.dx*joy.dx+joy.dy*joy.dy>=34*34
+        Kit.Joystick(vg,joy.x,joy.y,jr,joy.x+joy.dx*1.15,joy.y+joy.dy*1.15,1,true,running)
     else
-        if releasedJoy and frame-releasedFrame<2 then
-            Draw.Image(vg,'joy_base',releasedJoy.x-64,releasedJoy.y-64,(2-(frame-releasedFrame))*.25)
+        local gx=math.ceil((safe.left+20)/2)*2+64
+        local gy=math.floor((height-safe.bottom-148)/2)*2+64
+        if releasedJoy and frame-releasedFrame<6 then
+            local t=(frame-releasedFrame)/6
+            Kit.Joystick(vg,releasedJoy.x,releasedJoy.y,jr,releasedJoy.x,releasedJoy.y,(1-t)*.8,false,false)
         end
-        Draw.Image(vg,'joy_base',math.ceil((safe.left+20)/2)*2,math.floor((height-safe.bottom-148)/2)*2,.45)
+        Kit.Joystick(vg,gx,gy,jr,gx,gy,.5,false,false)
     end
     if previous and transition<2 then DrawSet(vg,previous,transition==0 and 1 or .65,0) end
     local a=transition<2 and 0 or math.min(1,(transition-1)/3)
@@ -416,8 +436,9 @@ local function RenderControls(self,vg)
     for i,b in ipairs(TopButtons()) do
         local x,y=Position(b,true,i)
         local down=Input.Down(b.name) or (buttons[b.name]~=nil)
-        Draw.TopNavButton(vg,b,x,y,52,26,math.min(.95,alpha),down,Disabled(b))
+        TopNav(vg,b,x,y,math.min(.95,alpha+.05),down)
     end
+    Kit.Finish(vg)
     -- 原神式 ESC 综合折叠菜单面板绘制（采用展开卷轴底板与绿色切换视觉语言）
     if M.menuOpen then
         local mw,mh,mx,my,roller,cols,rows,cardW,cardH = GetEscMenuLayout()

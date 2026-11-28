@@ -363,7 +363,10 @@ local function Segments(vg,text,size,h)
         if pending then Push({text=pending,w=K.TextWidth(vg,pending,size,'sans')});pending=nil end
     end
     for _,token in ipairs(words) do
-        if IsKey(token) then
+        if token=='·' or token=='|' then
+            Flush()
+            Push({sep=true,w=size*.3})
+        elseif IsKey(token) then
             Flush()
             Push({key=token,w=K.Keycap(vg,token,0,0,h,1,nil,true)})
         else
@@ -383,6 +386,7 @@ function K.RichText(vg,text,x,cy,size,h,color,alpha)
     for _,s in ipairs(r) do
         cx=cx+s.lead
         if s.key then K.Keycap(vg,s.key,cx,cy,h,alpha)
+        elseif s.sep then K.Diamond(vg,cx+s.w*.5,cy,size*.16,C.gold,.85*(alpha or 1))
         else K.Text(vg,s.text,cx,cy,size,color,NVG_ALIGN_LEFT,alpha,'sans') end
         cx=cx+s.w
     end
@@ -418,6 +422,161 @@ function K.Wrap(vg,text,size,family,maxW)
         wrapCache[key]=r
     end
     return r
+end
+
+-- ---------------------------------------------------------------- 技能槽与触屏按钮
+-- 图标名：沿用旧 TouchControls/RuinsHUD 的命名，映射到 assets/ui/hud 的新图标。
+local ICONS={heavy='arrow_crystal',map='map',worldMap='map',breathSpecial='dragon',attack='sword',run='sprint'}
+function K.IconName(name) return ICONS[name] or name end
+--- PC 技能槽：八边形玻璃宝石框。opts: main, accent, cool, total, charge, key, down, disabled, flash
+function K.SkillSlot(vg,cx,cy,r,icon,alpha,o)
+    local a=alpha or 1
+    local accent=o.accent or C.gold
+    if o.disabled then a=a*.55 end
+    local dy=o.down and 1.5 or 0
+    cy=cy+dy
+    -- 投影
+    nvgBeginPath(vg);nvgCircle(vg,cx,cy+r*.18,r*1.25)
+    nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy+r*.18,r*.6,r*1.25,Color(C.ink,.45*a),Color(C.ink,0)));nvgFill(vg)
+    -- 外框：鎏金
+    OctPath(vg,cx,cy,r)
+    local rim=Glass.Paint(vg,cx,cy-r,r*2,o.main and C.goldHi or {214,222,236},o.main and C.goldDeep or {110,122,146},a)
+    if rim then nvgFillPaint(vg,rim) else nvgFillColor(vg,Color(C.gold,a)) end
+    nvgFill(vg)
+    -- 玻璃面
+    local inner=r-(o.main and 3 or 2.2)
+    OctPath(vg,cx,cy,inner)
+    local face=Glass.Paint(vg,cx,cy-inner,inner*2,o.down and {44,62,100} or {30,44,76},{8,14,30},.92*a)
+    if face then nvgFillPaint(vg,face) else nvgFillColor(vg,Color(C.navy,.9*a)) end
+    nvgFill(vg)
+    -- 中央色光
+    K.Glow(vg,cx,cy,inner*.95,accent,(o.down and .45 or .22)*a)
+    -- 内描边
+    OctPath(vg,cx,cy,inner-2)
+    nvgStrokeColor(vg,Color(accent,.38*a));nvgStrokeWidth(vg,1);nvgStroke(vg)
+    -- 顶部高光弧
+    nvgBeginPath(vg);nvgMoveTo(vg,cx-inner*.38,cy-inner+1.6);nvgLineTo(vg,cx+inner*.38,cy-inner+1.6)
+    nvgStrokeColor(vg,Color(C.white,.28*a));nvgStrokeWidth(vg,1);nvgStroke(vg)
+    K.Icon(vg,K.IconName(icon),cx,cy,inner*1.18,a,o.disabled and {150,156,170} or nil)
+    if (o.cool or 0)>0 then
+        local frac=math.max(0,math.min(1,o.cool/math.max(.001,o.total or 1)))
+        OctPath(vg,cx,cy,inner)
+        nvgFillColor(vg,Color(C.ink,.35*a));nvgFill(vg)
+        K.Pie(vg,cx,cy,inner*.92,frac,C.ink,.55*a)
+        local t=o.cool>=10 and string.format('%d',math.ceil(o.cool)) or string.format('%.1f',o.cool)
+        K.OutlineText(vg,t,cx,cy+r*.02,r*.5,C.ivory,C.ink,a,'latin',1)
+    end
+    if (o.charge or 0)>0 then
+        local frac=math.max(0,math.min(1,o.charge))
+        K.Ring(vg,cx,cy,r+4.5,2.5,C.ink,.5*a)
+        K.Arc(vg,cx,cy,r+4.5,2.5,frac,frac>=1 and C.goldHi or C.gold,a)
+        if frac>=1 then K.Glow(vg,cx,cy,r*1.6,C.goldHi,.35*a) end
+    end
+    if (o.flash or 0)>0 then
+        OctPath(vg,cx,cy,r+1.5)
+        nvgStrokeColor(vg,Color(C.goldHi,o.flash*a));nvgStrokeWidth(vg,2);nvgStroke(vg)
+        K.Glow(vg,cx,cy,r*1.5,accent,.4*o.flash*a)
+    end
+    if o.main then
+        K.Gem(vg,cx,cy-r,2.8,accent,a);K.Gem(vg,cx,cy+r,2.8,accent,a)
+        K.Gem(vg,cx-r,cy,2.8,accent,a);K.Gem(vg,cx+r,cy,2.8,accent,a)
+    end
+end
+--- 触屏圆按钮：深玻璃 + 双环（主键鎏金、次键银）+ 图标 + 环内下缘标签。
+--- o: main, active, down, disabled, cool, total, charge, label, accent
+function K.RoundButton(vg,cx,cy,r,icon,alpha,o)
+    local a=alpha or 1
+    if o.disabled then a=a*.55 end
+    local main=o.main
+    local scale=o.down and .94 or 1
+    r=r*scale
+    local accent=o.accent or (main and C.gold or {206,218,236})
+    -- 外投影
+    nvgBeginPath(vg);nvgCircle(vg,cx,cy+r*.12,r*1.3)
+    nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy+r*.12,r*.75,r*1.3,Color(C.ink,.5*a),Color(C.ink,0)));nvgFill(vg)
+    -- 外环（金属渐变）
+    nvgBeginPath(vg);nvgCircle(vg,cx,cy,r)
+    local rim=Glass.Paint(vg,cx,cy-r,r*2,main and C.goldHi or {236,242,250},main and C.goldDeep or {104,118,142},a)
+    if rim then nvgFillPaint(vg,rim) else nvgFillColor(vg,Color(accent,a)) end
+    nvgFill(vg)
+    -- 玻璃面
+    local inner=r-(main and 3.2 or 2.2)
+    nvgBeginPath(vg);nvgCircle(vg,cx,cy,inner)
+    local top=o.down and {58,80,124} or (o.active and {52,74,116} or {32,48,82})
+    nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy-inner*.35,inner*.1,inner*1.1,Color(top,.92*a),Color({8,14,30},.92*a)))
+    nvgFill(vg)
+    if o.down or o.active then K.Glow(vg,cx,cy,inner,o.active and C.goldHi or accent,.32*a) end
+    -- 内细环
+    K.Ring(vg,cx,cy,inner-2.5,1,accent,(main and .55 or .3)*a)
+    if main then K.Ring(vg,cx,cy,inner-5.5,.8,accent,.22*a) end
+    -- 顶部玻璃高光
+    nvgBeginPath(vg);nvgArc(vg,cx,cy,inner-1.2,math.pi*1.18,math.pi*1.82,NVG_CW)
+    nvgStrokeColor(vg,Color(C.white,.32*a));nvgStrokeWidth(vg,1.2);nvgStroke(vg)
+    local iconSize=inner*(main and 1.06 or 1.02)
+    local iy=cy-(o.label and inner*.12 or 0)
+    K.Icon(vg,K.IconName(icon),cx,iy,iconSize,a,o.disabled and {150,156,170} or nil)
+    if o.label then
+        local fs=math.max(8.5,math.min(11,inner*.36))
+        K.Text(vg,o.label,cx,cy+inner*.58,fs,main and C.goldHi or C.ivory,NVG_ALIGN_CENTER,a,'sans',1.2)
+    end
+    if (o.cool or 0)>0 then
+        local frac=math.max(0,math.min(1,o.cool/math.max(.001,o.total or 1)))
+        K.Circle(vg,cx,cy,inner,C.ink,.3*a)
+        K.Pie(vg,cx,cy,inner,frac,C.ink,.5*a)
+        K.Ring(vg,cx,cy,r-1,2,C.ink,.4*a)
+        K.Arc(vg,cx,cy,r-1,2,1-frac,accent,.9*a)
+        local t=o.cool>=10 and string.format('%d',math.ceil(o.cool)) or string.format('%.1f',o.cool)
+        K.OutlineText(vg,t,cx,cy,math.max(12,inner*.5),C.ivory,C.ink,a,'latin',1)
+    end
+    if (o.charge or 0)>0 then
+        local frac=math.max(0,math.min(1,o.charge))
+        K.Ring(vg,cx,cy,r+5,3,C.ink,.45*a)
+        K.Arc(vg,cx,cy,r+5,3,frac,frac>=1 and C.goldHi or C.gold,a)
+        if frac>=1 then K.Glow(vg,cx,cy,r*1.55,C.goldHi,.35*a) end
+    end
+    if main then
+        local g=r+.5
+        K.Gem(vg,cx,cy-g,3,o.gem or C.freeze,a);K.Gem(vg,cx,cy+g,3,o.gem or C.freeze,a)
+        K.Gem(vg,cx-g,cy,3,o.gem or C.freeze,a);K.Gem(vg,cx+g,cy,3,o.gem or C.freeze,a)
+    end
+end
+--- 虚拟摇杆：玻璃底盘 + 罗盘刻度 + 宝石摇杆帽。active=手指按住；run=外推奔跑。
+function K.Joystick(vg,cx,cy,r,tx,ty,alpha,active,run)
+    local a=alpha or 1
+    nvgBeginPath(vg);nvgCircle(vg,cx,cy,r)
+    nvgFillPaint(vg,nvgRadialGradient(vg,cx,cy,r*.2,r,Color({20,32,58},.42*a),Color({8,12,24},.62*a)));nvgFill(vg)
+    K.Ring(vg,cx,cy,r-.5,1.2,run and C.goldHi or {206,218,236},(run and .9 or .5)*a)
+    K.Ring(vg,cx,cy,r-6,.8,C.gold,.35*a)
+    -- 罗盘刻度
+    nvgBeginPath(vg)
+    for i=0,23 do
+        local ang=i/24*math.pi*2
+        local l=i%6==0 and 6 or 3
+        local cs,sn=math.cos(ang),math.sin(ang)
+        nvgMoveTo(vg,cx+cs*(r-7),cy+sn*(r-7));nvgLineTo(vg,cx+cs*(r-7-l),cy+sn*(r-7-l))
+    end
+    nvgStrokeColor(vg,Color(C.gold,.45*a));nvgStrokeWidth(vg,1);nvgStroke(vg)
+    for i=0,3 do
+        local ang=i*math.pi*.5-math.pi*.5
+        K.Gem(vg,cx+math.cos(ang)*r,cy+math.sin(ang)*r,2.6,run and C.goldHi or C.freeze,a)
+    end
+    if active and (tx~=cx or ty~=cy) then
+        -- 推动方向光弧
+        local ang=math.atan(ty-cy,tx-cx)
+        nvgBeginPath(vg);nvgArc(vg,cx,cy,r-2,ang-.55,ang+.55,NVG_CW)
+        nvgStrokeColor(vg,Color(run and C.goldHi or C.freeze,.85*a));nvgStrokeWidth(vg,3);nvgLineCap(vg,NVG_ROUND);nvgStroke(vg)
+        nvgLineCap(vg,NVG_BUTT)
+    end
+    -- 摇杆帽
+    local tr=r*.42
+    nvgBeginPath(vg);nvgCircle(vg,tx,ty+2,tr+2);nvgFillColor(vg,Color(C.ink,.35*a));nvgFill(vg)
+    nvgBeginPath(vg);nvgCircle(vg,tx,ty,tr)
+    local rim=Glass.Paint(vg,tx,ty-tr,tr*2,C.goldHi,C.goldDeep,a)
+    if rim then nvgFillPaint(vg,rim) else nvgFillColor(vg,Color(C.gold,a)) end
+    nvgFill(vg)
+    nvgBeginPath(vg);nvgCircle(vg,tx,ty,tr-2.5)
+    nvgFillPaint(vg,nvgRadialGradient(vg,tx,ty-tr*.3,tr*.1,tr,Color({60,86,132},.95*a),Color({14,22,44},.95*a)));nvgFill(vg)
+    K.Gem(vg,tx,ty,tr*.34,run and C.goldHi or C.freeze,a)
 end
 
 -- ---------------------------------------------------------------- 缓动
