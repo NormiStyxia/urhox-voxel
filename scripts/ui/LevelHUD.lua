@@ -123,7 +123,7 @@ local function QuestKey(S) return S.site..'|'..S.title..'|'..S.sub end
 local function Objective(vg,S,x,y,maxW,k,touch)
     local key=QuestKey(S)
     if key~=anim.objectiveKey then anim.objectiveKey,anim.objectiveAt=key,now end
-    if S.title=='' and S.sub=='' then return 0 end
+    if S.title=='' and S.sub=='' then S.layout.questTitle,S.layout.questSub=nil,nil;return 0 end
     local t=K.EaseOut((now-anim.objectiveAt)/.5)
     local slide=(1-t)*-18
     local a=t
@@ -137,6 +137,7 @@ local function Objective(vg,S,x,y,maxW,k,touch)
     local lineH=subSize*1.5
     local h=siteSize*1.6+#titleLines*titleSize*1.35+#lines*lineH+10*k
     local bx=x+slide
+    S.layout.questTitle,S.layout.questSub,S.layout.questRight=titleLines,lines,x+maxW
     K.Scrim(vg,bx,y-6*k,maxW+60*k,h+12*k,.72*a)
     -- 金色竖线 + 菱形
     nvgBeginPath(vg);nvgRect(vg,bx,y,1.5,h)
