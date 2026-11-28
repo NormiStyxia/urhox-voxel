@@ -45,8 +45,7 @@ local function Run()
     Check(lift.walls ~= nil and #lift.walls == 3, "三面栏杆各有一个碰撞盒")
 
     local o = ctx.origin
-    local liftX, liftZ = Tree.liftX, Tree.liftZ
-    local centre = Vector3(o.x + liftX, o.y + lift.y, o.z + liftZ)
+    local centre = Vector3(lift.x, o.y + lift.y, lift.z)
     local node, walker = Walker()
     Settle(node, walker, centre + Vector3(0, .05, 0))
     Check(math.abs(node.worldPosition.y - centre.y) < .35, "胶囊站上了吊篮地板")

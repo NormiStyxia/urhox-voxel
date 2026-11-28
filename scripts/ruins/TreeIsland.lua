@@ -2530,6 +2530,7 @@ end
 local function prepareLift(ctx)
     local o=ctx.origin
     local lift={y=floors[1],stop=1,angle=0,stations=floors}
+    lift.x,lift.z=o.x+liftX,o.z+liftZ
     for _,c in ipairs(ctx.chunks) do
         if c.name=="lift_cage" or c.name=="waterwheel" or c.name=="winch_gear" or c.name=="lift_rope" then
             local n=c.volume:GetNode()
@@ -2639,7 +2640,7 @@ function M.UpdateLift(ctx,dt,player)
     for _,w in ipairs(l.walls) do w.volume:SetCollisionBox(w.size,Vector3(0,travel,0)) end
     if player then
         local p=player:Position()
-        local cx,cz=ctx.origin.x+liftX,ctx.origin.z+liftZ
+        local cx,cz=l.x,l.z
         local dx,dz=p.x-cx,p.z-cz
         if abs(dx)<1.48 and abs(dz)<1.48 and abs(p.y-ctx.origin.y-old)<.4 then
             -- 行驶中把乘客收进栏杆内侧：+X 面是上下客开口，没有栏杆挡，
