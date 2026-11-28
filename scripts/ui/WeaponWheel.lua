@@ -435,6 +435,21 @@ function M.Update(dt,anchor)
 end
 -- Read-only snapshots; callers must not mutate the returned layout.
 function M.DebugLayout() return session and session.layout or nil end
+-- Test-only: pin the highlighted slot (screenshots / acceptance).
+function M.DebugSelect(i)
+    local s=session
+    if not s or not s.layout.slots[i] then return end
+    s.selected,s.initialSelected=i,i
+    local slot=s.layout.slots[i]
+    s.virtualX,s.virtualY=slot.x-s.layout.cx,slot.y-s.layout.cy
+end
+function M.DebugSelect(i)
+    local s=session
+    if not s or not s.layout.slots[i] then return end
+    s.selected,s.initialSelected=i,i
+    local slot=s.layout.slots[i]
+    s.virtualX,s.virtualY=slot.x-s.layout.cx,slot.y-s.layout.cy
+end
 function M.DebugState()
     local s=session
     return {open=s~=nil,closing=s and s.closing==true or false,blocked=M.IsBlocked(),

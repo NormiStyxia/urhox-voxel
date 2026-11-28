@@ -3,8 +3,10 @@
 -- -hud-touch=1 切触屏 HUD；软渲染下场景生成约 1~2 分钟，RUINS 就绪后才开始。
 local V = _G["V"]
 local out, touch = "screenshots/hud_", false
+local only = nil -- -hud-only=wheel：只跑名字以该前缀开头的状态（clean 总是保留）
 for _, a in ipairs(GetArguments()) do
     local o = a:match("^%-hud%-out=(.+)$"); if o then out = o end
+    local f = a:match("^%-hud%-only=(.+)$"); if f then only = f end
     if a == "-hud-touch=1" then touch = true end
     -- -hud-dpr=2：代理 graphics 模拟手机像素比（物理分辨率不变，逻辑尺寸 = 物理 / DPR）
     local d = tonumber(a:match("^%-hud%-dpr=([%d%.]+)$") or "")
@@ -17,14 +19,45 @@ for _, a in ipairs(GetArguments()) do
         end })
     end
 end
+-- 无窗口渲染时 input.focus 恒为 false，武器轮/手势会立即按 focus-lost 关闭：测试里代理成有焦点。
+do
+    local real = input
+    input = setmetatable({}, {
+        __index = function(_, key)
+            if key == "focus" then return true end
+            if key == "minimized" then return false end
+            local value = real[key]
+            if type(value) == "function" then return function(_, ...) return value(real, ...) end end
+            return value
+        end,
+        __newindex = function(_, key, value) real[key] = value end,
+    })
+end
 local HUD = require("ruins.RuinsHUD")
+local Wheel = require("ui.WeaponWheel")
 local CombatHUD = require("ui.CombatHUD")
 local CombatState = require("combat.CombatState")
 local Touch = require("ui.TouchInput")
 local Controls = require("ui.TouchControls")
+---@type table
 local game
 local fakeBoss, fakeEnemy, fakeNumbers = false, false, false
 local touchOverride = nil
+local wheelPick = nil
+
+-- 打开 Tab 武器轮：优先走真实手势（锚点跟随右手），被门控拒绝时退回直接打开。
+local function OpenWheel()
+    if Wheel.IsOpen() then return end
+    local g = game.weaponGesture
+    if not touch then game.fake = { [KEY_TAB] = true } end
+    local ok = g and g:Open(touch)
+    print("HUDShots: wheel via gesture " .. tostring(ok))
+    if not ok then
+        ok = Wheel.Open({ items = g and g.o.items, weapon = CombatState.GetSelection and CombatState.GetSelection() or "sword",
+            touch = touch, anchorX = .6, anchorY = .55 })
+        print("HUDShots: wheel direct " .. tostring(ok))
+    end
+end
 
 -- 在 CombatHUD.Set 之前注入演示用的敌人/首领数据（只影响截图，不改玩法状态）。
 local origSet = CombatHUD.Set
@@ -105,6 +138,22 @@ local STEPS = {
         CombatState.SetWeapon("bow")
         CombatState.FinishTransition()
     end },
+    { name = "wheel_sword", setup = function()
+        if HUD.root then HUD.root:SetVisible(true) end
+        fakeBoss, fakeEnemy, fakeNumbers = false, false, false
+        CombatState.Exit("stop")
+        OpenWheel()
+        wheelPick = 1
+    end, hold = function() if wheelPick then Wheel.DebugSelect(wheelPick) end end },
+    { name = "wheel_bow", setup = function() OpenWheel(); wheelPick = 2 end,
+      hold = function() if wheelPick then Wheel.DebugSelect(wheelPick) end end },
+    { name = "wheel_time", setup = function() OpenWheel(); wheelPick = 3 end,
+      hold = function() if wheelPick then Wheel.DebugSelect(wheelPick) end end },
+    { name = "wheel_closed", setup = function()
+        wheelPick = nil
+        if game.weaponGesture then game.weaponGesture:ForceClose("hud-shot") else Wheel.ForceClose("hud-shot") end
+        game.fake = nil
+    end },
     { name = "mounted_ground", touchOnly = true, setup = function()
         CombatState.Exit("stop")
         touchOverride = { mounted = true, airborne = false }
@@ -133,7 +182,9 @@ local function Tick()
     end
     index = index + 1
     local step = STEPS[index]
-    while step and step.touchOnly and not touch do index = index + 1; step = STEPS[index] end
+    while step and ((step.touchOnly and not touch) or (only and step.name ~= "clean" and step.name:sub(1, #only) ~= only)) do
+        index = index + 1; step = STEPS[index]
+    end
     if not step then
         print("HUDShots: done")
         V.finish()
