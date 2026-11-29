@@ -167,7 +167,11 @@ local function Visible(b)
     return b.name~='mount' or state.canMount==true
 end
 local function Disabled(b)
-    if b.name=='skill' then return state.noSpells or (state.skillLeft or 0)>0 end
+    if b.name=='skill' then
+        local disabled=state.noSkill
+        if disabled==nil then disabled=state.noSpells end
+        return disabled or (state.skillLeft or 0)>0
+    end
     if b.name=='sheath' then return not state.unifiedSelection and state.combat and state.aggro end
     if b.name=='shatter' or b.name=='freeze' or b.name=='rewind' then return (state.cool and (state.cool[b.name] or 0)>0) or state.noSpells end
     return state.mounting==true or (state.disabled and state.disabled[b.name])

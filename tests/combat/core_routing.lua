@@ -6,10 +6,14 @@ local state={allowed=true,combat=false}
 local keys,press,touchDown,touchPress={},{},{},{}
 local touch=false
 local casts,charges={},{}
-local caster={charging=false,charge=0}
+local caster={charging=false,charge=0,castSerial=0,castAnim=0}
 function caster:Ready() return true end
 function caster:HandleCharge(on) charges[#charges+1]=on;self.charging=on end
-function caster:Cast(id) casts[#casts+1]=id end
+function caster:Cast(id)
+    casts[#casts+1]=id
+    self.castSerial,self.castAnim=self.castSerial+1,.35
+    return false
+end
 function caster:Say(text) self.message=text end
 local env=setmetatable({WeaponWheel={IsBlocked=function()return false end},ForgePanel={IsOpen=function()return false end},SettingsMenu={IsBlocked=function()return false end},Safe=function(_,fn,...)return pcall(fn,...)end,M={WEAPON_SKILL_COOLDOWN=4,mounted=false,debugOn=false,ride={mode='free'},ctrl={state='IDLE'}},
     caster_=caster,animPreview_={index=0},voidInputBlocked=false,combatInputBlocked=false,combatNoticeAt=0,time_=10,
@@ -24,24 +28,53 @@ local env=setmetatable({WeaponWheel={IsBlocked=function()return false end},Forge
     Press=function(k) local p=press[k];press[k]=nil;return p end}, {__index=_G})
 -- Use actual newline boundaries (not a Lua runtime function approximation).
 local body=source:match('(local function HandleSpells.-)'..string.char(10)..'function Ruins_HandleSceneUpdate')
-local handle=assert(load(body..string.char(10)..'return HandleSpells','Scene.HandleSpells','t',env))()
+local route=assert(load(body..string.char(10)..'return HandleSpells','Scene.HandleSpells','t',env))()
+local controls={allowed=true}
+local interrupted=0
+env.nomi_={
+    CanLaunchJump=function(self,dt,pressed) return pressed==true end,
+    InterruptJump=function() interrupted=interrupted+1 end,
+}
+local function handle(dt,aim) route(dt,aim,controls) end
 keys.mouse=true;handle(.1,{});assert(caster.charging and #charges==1)
 keys.mouse=false;handle(.1,{});assert(not caster.charging and #charges==2)
-press[5]=true;handle(.1,{});assert(casts[1]=='shatter' and env.M.weaponSkillReadyAt==14)
+controls.jump=true
+press[5]=true;handle(.1,{})
+assert(casts[1]=='shatter' and env.M.weaponSkillReadyAt==14 and interrupted==1 and controls.skillAccepted and not controls.jumpReady,
+    'time Q consumes cooldown on a real cast even when it misses, and wins same-frame jump')
+handle(.1,{});assert(controls.timeSkillActive and not controls.jumpReady)
+caster.castAnim=0;controls.jump=false
 state.combat=true
 press[4],press[6]=true,true;handle(.1,{});assert(casts[2]=='freeze' and casts[3]=='rewind')
-local used=0
-env.combatMoves_={Action=function(_,kind) assert(kind=='heavy');used=used+1;return true end}
-env.time_=15;press[5]=true;handle(.1,{});assert(used==1)
+local used,weaponAccepts=0,true
+env.combatMoves_={
+    TryWeaponSkill=function(_,axis,onGround)
+        assert(axis==controls.axis and onGround==controls.onGround)
+        used=used+1
+        return weaponAccepts
+    end,
+    SkillActive=function() return false end,
+}
+controls.axis,controls.onGround,controls.jump={},true,true
+state.allowed=false
+env.time_=15;press[5]=true;handle(.1,{})
+assert(used==1 and interrupted==2 and controls.skillAccepted and not controls.jumpReady,'weapon Q has a distinct gate')
+env.time_=16;press[5]=true;handle(.1,{})
+assert(used==1 and interrupted==2 and controls.jumpReady and not controls.skillAccepted,'cooling Q must not swallow jump')
+env.time_=20;weaponAccepts=false
+press[5]=true;handle(.1,{})
+assert(used==2 and interrupted==2 and controls.jumpReady and env.M.weaponSkillReadyAt==19,'rejected Q preserves prior state')
+controls.jump=false
+state.allowed=true
 for _,gate in ipairs({{env.WeaponWheel,'IsBlocked'},{env.ForgePanel,'IsOpen'},{env.SettingsMenu,'IsBlocked'}}) do
     local owner,key=gate[1],gate[2]
     local original=owner[key]
     owner[key]=function() return true end
     env.time_=21;press[4],press[5]=true,true;handle(.1,{})
-    assert(used==1 and #casts==3)
+    assert(used==2 and #casts==3)
     owner[key]=original
 end
-env.input.focus=false;handle(.1,{});assert(used==1 and #casts==3)
+env.input.focus=false;handle(.1,{});assert(used==2 and #casts==3)
 env.input.focus=true;press[4],press[5]=nil,nil
 state.allowed=false;caster.charging=true;keys.mouse=true;press[4]=true
 handle(.1,{});assert(not caster.charging and #casts==3)
@@ -50,7 +83,34 @@ state.combat=false;handle(.1,{});assert(#charges==count)
 state.allowed=true;env.combatInputBlocked=true;handle(.1,{});assert(#charges==count)
 env.combatInputBlocked=false;keys.mouse=false;touch=true;touchPress.shatter=true
 handle(.1,{});assert(charges[#charges-1]==true and charges[#charges]==false)
+touchDown.shatter=true;handle(.1,{});assert(caster.charging)
+count=#charges;controls.jump=true;touchPress.shatter=true
+handle(.1,{});assert(not caster.charging and #charges==count and not touchPress.shatter)
+controls.jump=false
+handle(.1,{});assert(not caster.charging and #charges==count)
+touchDown.shatter=false;handle(.1,{});assert(#charges==count,'interrupted charge release cannot cast')
+touchDown.shatter=true;handle(.1,{});assert(caster.charging,'a fresh hold can charge again')
+local arbitration=assert(source:find("Safe('Spells.Input',HandleSpells,dt,UpdateAim,controls)",1,true))
+local movesStep=assert(source:find("Safe('Combat.Moves'",arbitration,true))
+local settle=assert(source:find("Safe('Combat.AfterPose'",movesStep,true))
+assert(source:find('function Ruins_HandleSceneUpdate',1,true)<arbitration and arbitration<movesStep and movesStep<settle)
 env.M.mounted=true;touchDown.shatter=true;handle(.1,{});assert(not caster.charging)
+local keyHandler=assert(source:match('(function Ruins_HandleKeyDown.-)\n%-%-%-@param eventType'))
+assert(load(keyHandler,'Scene resource key priority','t',env))()
+local collected,opened,mounted,repeated,shift=0,0,0,false,false
+local target={cacheKey='old_bridge'}
+env.KEY_F,env.KEY_SHIFT='f','shift'
+env.input.GetKeyDown=function(self,key) return key==env.KEY_SHIFT and shift end
+env.M.longnuPanel={Open=function() opened=opened+1 end}
+env.M.ride.Mount=function() mounted=mounted+1 end
+env.Follower={near=function() return true end,ownsPresentation=function() return false end}
+env.Resources={nearest=function() return target end,interact=function(item) assert(item==target);collected=collected+1 end}
+local event={GetInt=function() return env.KEY_F end,GetBool=function() return repeated end}
+touch=false
+env.Ruins_HandleKeyDown(nil,event);assert(collected==1 and opened==0 and mounted==0)
+repeated=true;env.Ruins_HandleKeyDown(nil,event);assert(collected==1)
+repeated=false;shift=true;env.Ruins_HandleKeyDown(nil,event);assert(collected==1 and mounted==1)
+shift=false;target={};env.Ruins_HandleKeyDown(nil,event);assert(collected==1 and opened==1)
 local stream=assert(source:match('(function M.readStreamInput.-)'..string.char(10)..'%-%- 当前瞄准目标'))
 assert(load(stream,'Scene.readStreamInput','t',env))()
 env.M.ride.mode='mounted';touchDown.breath=true

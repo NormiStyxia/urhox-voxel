@@ -534,9 +534,16 @@ function M:UpdateImportedLocomotion(dt, s, speed, k)
         -- overlays. Unkeyed limbs must not keep last frame's attack pose.
         for _, channel in ipairs(ANIMATION_CHANNELS) do
             local fallback = channel == "scale" and 1 or 0
-            local ix, iy, iz = ClipChannel(clips.idle, name, channel, idleT, fallback, yaw)
-            local rx, ry, rz = ClipChannel(clips.run, name, channel, runT, fallback, yaw)
-            local x, y, z = ix * idleW + rx * runW, iy * idleW + ry * runW, iz * idleW + rz * runW
+            local x, y, z
+            if runW == 0 then
+                x, y, z = ClipChannel(clips.idle, name, channel, idleT, fallback, yaw)
+            elseif idleW == 0 then
+                x, y, z = ClipChannel(clips.run, name, channel, runT, fallback, yaw)
+            else
+                local ix, iy, iz = ClipChannel(clips.idle, name, channel, idleT, fallback, yaw)
+                local rx, ry, rz = ClipChannel(clips.run, name, channel, runT, fallback, yaw)
+                x, y, z = ix * idleW + rx * runW, iy * idleW + ry * runW, iz * idleW + rz * runW
+            end
             if channel == "rotation" then
                 -- BB adds animated Euler angles to bind Euler angles BEFORE
                 -- composing ZYX. bindQuaternion * deltaQuaternion is different.

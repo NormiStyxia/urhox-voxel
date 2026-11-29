@@ -7,7 +7,7 @@ local env=setmetatable({N=N,Terrain={HasGround=function()return true end},
     Clamp=function(v,a,b)return math.max(a,math.min(b,v))end,
     WrapDeg=function(a)return (a+180)%360-180 end,
     Quaternion=function()return {} end}, {__index=_G})
-local constants=assert(source:match('(local WALK, RUN.-)\nlocal function Clamp'))
+local constants=assert(source:match('(local RUN, SPRINT.-)\nlocal function Clamp'))
 local methods=assert(source:match('(function N:ResetJump%(.+)\n%-%- Probe actual'))
 assert(load(constants..'\n'..methods,'actual jump controller','t',env))()
 local function New(grounded)
@@ -21,6 +21,18 @@ local function New(grounded)
     return n,cc
 end
 local function Step(n,dt,press,options)n:Move(dt,0,0,false,press,false,options)end
+do
+    local n,cc=New(true)
+    assert(n:CanLaunchJump(.016,true) and not n.jumpSpent)
+    Step(n,.016,true)
+    cc.onGround=false;cc.velocity=Vector3(2,5,3)
+    n:InterruptJump();S.near(cc.velocity.y,0);S.near(cc.velocity.x,2);S.near(cc.velocity.z,3)
+    assert(not n:CanLaunchJump(.016,true),'skill cannot recharge an air jump')
+    cc.velocity=Vector3(2,-3,3);n:InterruptJump();S.near(cc.velocity.y,-3)
+    n,cc=New(false);Step(n,.016,true);cc.onGround=true
+    assert(n:CanLaunchJump(.016,false));n:InterruptJump()
+    assert(not n:CanLaunchJump(.016,false),'skill removes buffered landing jump')
+end
 for _,hz in ipairs({30,60,120}) do
     local dt=1/hz
     -- Walk off, press 100ms later: one launch, same height/speed, X/Z intact.

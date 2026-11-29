@@ -1620,6 +1620,18 @@ local function SyncAuthored(self,entry,visible)
     return true
 end
 
+function Rig:PrepareInitialVisuals(checkpoint)
+    self:SyncEquipmentModels()
+    for _, weapon in ipairs({"sword","bow"}) do
+        local entry = self.entries[weapon]
+        local visual = entry.authoredVisual
+        while visual and not (visual.ready or visual.complete) do
+            checkpoint(true)
+            if not SyncAuthored(self,entry,false) then break end
+        end
+    end
+end
+
 --- Wing sword visual (WingSwordVisual): shown instead of the voxel sword mesh when it loads.
 --- Hit geometry, sockets, trails and afterimages keep using the voxel blueprint.
 ---@param entry table sword entry

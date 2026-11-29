@@ -14,6 +14,7 @@ function caster:Ready()return true end
 function caster:Cast(id)casts[#casts+1]=id;self.lastCast=id;self.castAnim=.35 end
 function caster:HandleCharge(held)charges=charges+1;self.charging=held end
 local env=setmetatable({M={mounted=false},caster_=caster,CombatState=State,
+    Follower={ownsPresentation=function()return false end},
     animPreview_={index=0},time_=10,KEY_E='e',KEY_R='r',KEY_Q='q',MOUSEB_LEFT=1,
     Press=function(key)local p=pressed[key];pressed[key]=nil;return p end,
     input={focus=true,GetMouseButtonDown=function()return mouse end},
@@ -24,7 +25,8 @@ local env=setmetatable({M={mounted=false},caster_=caster,CombatState=State,
     {__index=_G})
 local nl=string.char(10)
 local inputBody=assert(scene:match('(local function HandleSpells.-)'..nl..'function Ruins_HandleSceneUpdate'))
-local input=assert(load(inputBody..nl..'return HandleSpells','Scene spell input','t',env))()
+local route=assert(load(inputBody..nl..'return HandleSpells','Scene spell input','t',env))()
+local function input(dt,aim) route(dt,aim,{allowed=true}) end
 local function Shape()return {node={enabled=false}}end
 local sigils={age=0,target=Shape(),hand=Shape(),range=Shape(),impacts={},handReveal=0,rangeReveal=0,targetReveal=0}
 local S={}
@@ -37,7 +39,7 @@ assert(load(update,'TimeSigil actual update','t',sigilEnv))()
 local aim={hit=true,breakable=true,pos=Vector3(0,0,4),normal=Vector3.UP,dir=Vector3.FORWARD}
 local camera={worldPosition=Vector3(0,1,0),worldRotation=Quaternion()}
 env.M.sigils=sigils;env.dt=.016;env.aim=aim
-env.nomi_={HandPos=function()return Vector3.ZERO end,CameraNode=function()return camera end}
+env.nomi_={HandPos=function()return Vector3.ZERO end,CameraNode=function()return camera end,CanLaunchJump=function()return false end}
 env.Spells={ShatterRadius=function()return 2 end}
 env.Safe=function(_,fn,...)return fn(...)end
 sigils.Update=S.Update

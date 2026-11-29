@@ -161,7 +161,8 @@ oldInventory.progress.imprintDrops=17
 assert(Store.Normalize(oldInventory).progress.imprintDrops==17)
 for _=1,10 do assert(Store.RewardKill(fresh)) end
 for _,cache in pairs(Parts.ImprintCaches) do assert(fresh.config.progress.slots[cache.class].counts[cache.id]==0) end
-assert(not Store.OpenImprintCache(rig,'old_bridge'))
+assert(Store.OpenImprintCache(rig,'old_bridge'))
+assert(Slot().counts.ruishi==1 and rig.config.progress.imprintCaches.old_bridge)
 assert(not Store.OpenImprintCache(rig,'four_steles'))
 assert(not Store.OpenImprintCache(rig,'missing'))
 fault='write'
@@ -173,7 +174,7 @@ rig.config=Store.Load()
 assert(not Store.OpenImprintCache(rig,'courtyard') and Slot().counts.impact==1)
 local steps={gate=true,bridge=true,key=true,stele1=true,stele2=true,stele3=true}
 assert(Store.RecordDiscoveries(rig,steps))
-assert(Store.OpenImprintCache(rig,'old_bridge'))
+assert(not Store.OpenImprintCache(rig,'old_bridge') and Slot().counts.ruishi==1)
 assert(not Store.OpenImprintCache(rig,'four_steles'))
 steps.stele4=true
 assert(Store.RecordDiscoveries(rig,steps))

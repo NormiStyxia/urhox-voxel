@@ -205,25 +205,39 @@ end
 
 -- Input is a press edge, not a held key. Consume once; stale onGround after a
 -- queued native jump must not re-arm until we have observed air then landing.
-function N:UpdateJump(dt,pressed,allowed)
+function N:CanLaunchJump(dt,pressed)
     local grounded=self.cc.onGround
-    self.jumpLaunchAge=(self.jumpLaunchAge or 0)+dt
-    if not grounded then self.jumpAirborne=true
-    elseif self.jumpAirborne then
-        self.jumpSpent,self.jumpAirborne=false,false
-    elseif self.jumpSpent and self.jumpLaunchAge>=COYOTE_TIME and self.cc:GetLinearVelocity().y<=0 then
+    local launchAge=(self.jumpLaunchAge or 0)+dt
+    local spent=self.jumpSpent
+    if grounded and self.jumpAirborne then spent=false
+    elseif grounded and spent and launchAge>=COYOTE_TIME and self.cc:GetLinearVelocity().y<=0 then
         -- A low ceiling/blocked native launch may never report air. Once the
         -- grounded solver has settled, allow a fresh press instead of locking.
-        self.jumpSpent=false
+        spent=false
     end
+    local coyote=grounded and not spent and COYOTE_TIME or math.max(0,(self.jumpCoyote or 0)-dt)
+    local buffer=pressed and JUMP_BUFFER or math.max(0,(self.jumpBuffer or 0)-dt)
+    return not spent and coyote>0 and buffer>0,coyote,buffer,spent,launchAge
+end
+
+function N:InterruptJump()
+    self.jumpCoyote,self.jumpBuffer=0,0
+    if self.jumpSpent then
+        local velocity=self.cc:GetLinearVelocity()
+        if velocity.y>0 then self.cc:SetLinearVelocity(Vector3(velocity.x,0,velocity.z)) end
+    end
+end
+
+function N:UpdateJump(dt,pressed,allowed)
+    local grounded=self.cc.onGround
+    local ready,coyote,buffer,spent,launchAge=self:CanLaunchJump(dt,pressed)
+    self.jumpSpent,self.jumpAirborne,self.jumpLaunchAge=spent,not grounded,launchAge
     if not allowed then
         self.jumpCoyote,self.jumpBuffer=0,0
         return false
     end
-    self.jumpCoyote=grounded and not self.jumpSpent and COYOTE_TIME
-        or math.max(0,(self.jumpCoyote or 0)-dt)
-    self.jumpBuffer=pressed and JUMP_BUFFER or math.max(0,(self.jumpBuffer or 0)-dt)
-    if self.jumpSpent or self.jumpCoyote<=0 or self.jumpBuffer<=0 then return false end
+    self.jumpCoyote,self.jumpBuffer=coyote,buffer
+    if not ready then return false end
     if grounded then
         self.cc:Jump(JUMP)
     else

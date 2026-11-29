@@ -12,7 +12,16 @@ local function check()
         local p=g.nomiCtl:Position()
         V.assert(math.abs(p.z+64)<.5 and math.abs(p.x)<.5,'south gate spawn')
         V.assert(not g.scene:GetChild('TrainingStation',true),'no training station')
-        V.assert(g.combat.enemies.boss and #g.combat.enemies:GetEnemies()>7,'authored enemy roster')
+        local spawner=g.combat.enemies
+        local expected={stone_beast=true,wood_spirit=true,nest_weaver=true,rock_colossus=true,ruin_construct=true,time_wraith=true}
+        for _,actor in ipairs(spawner:GetEnemies()) do
+            V.assert(expected[actor.kind]==true,'unexpected or repeated mainline enemy: '..tostring(actor.kind))
+            expected[actor.kind]=nil
+        end
+        V.assert(next(expected)==nil,'mainline enemy missing: '..tostring(next(expected)))
+        local boss=spawner.boss
+        V.assert(boss and boss.kind=='stone_beast' and math.abs(boss.home.x-10)<.001
+            and math.abs(boss.home.z-27.255)<.001,'stone beast retains its arena')
         V.assert(g.rig.root.enabled and not g.dragonAwake and g.ride.locked and not g.ride:Mount(),'sleeping dragon')
         V.assert(not g.companion.position and not g.companion.pending,'no early follower')
         original={viewport=renderer:GetViewport(0),root=UI.GetRoot(),p=p,hp=g.combat.moves.hp,

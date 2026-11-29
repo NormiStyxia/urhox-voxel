@@ -54,7 +54,7 @@ M.Imprints={
 -- A cache grants its first copy once per save; ordinary kills can replenish it afterwards.
 M.ImprintCaches={
     courtyard={class='sword',id='impact',x=5,z=-7},
-    old_bridge={class='sword',id='ruishi',x=4,z=-53,step='bridge'},
+    old_bridge={class='sword',id='ruishi',x=1.5,z=-56},
     four_steles={class='time',id='echo',x=-4,z=3,step='awake'},
 }
 M.RuinsDiscoveries={'gate','bridge','key','stele1','stele2','stele3','stele4'}
