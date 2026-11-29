@@ -6,7 +6,7 @@ local sections={'家园','时钟','怪物','场景','诊断'}
 local stages={'废墟','一层','两层','三层'}
 local opponents={{'WoodSpirit','木灵'},{'NestWeaver','织巢虫'},{'RockColossus','岩甲巨兽'},
     {'RuinConstruct','遗迹构装体'},{'TimeWraith','时蚀灵体'},
-    {'MossBeetle','苔壳虫'},{'StoneSentry','碎石哨灵'},{'StoneBeast','石甲兽'}}
+    {'MossBeetle','苔壳虫'},{'StoneSentry','碎石哨灵'},{'ColossusBeast','石甲巨兽'}}
 
 function Panel.New(game)
     return setmetatable({game=game,section='家园',page=1},Panel)

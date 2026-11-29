@@ -4,7 +4,7 @@
 -- 全部是静态体素体积（destructible = false，诺米的碎时只对时之物件和乱石生效）。
 -- 主要部件（原点 = 龙庭中心）：
 --   龙庭地砖 r<20.75（0.25m 体素）：同心圆环 + 金色时之法阵（可点亮）
---   龙庭祭坛：中心偏北的低台，龙卧在上面
+--   龙庭中央留给圣像巨兽，不生成龙卧祭坛
 --   内环柱廊：r=23.5 共 24 根柱，部分倒塌；柱顶残留横梁
 --   半塌穹顶：从柱廊升起的 6 根肋拱，向中心弯曲，只有 2 根完整
 --   四座时之碑底座（谜题 4 的碑体由 RuinsPuzzles 放置）
@@ -139,50 +139,9 @@ local function BuildCourtFloor(world)
     end
 end
 
--- ---------------------------------------------------------------- 祭坛（龙卧处）
+-- ---------------------------------------------------------------- 阶梯辅助
 local StairRamp=require("ruins.StairRamp")
 local StairAssist=require("ruins.StairAssist")
-local function BuildAltar(world)
-    -- 中心 (0, 0, 4)，低圆台 r=6.5 高 0.5，外圈台阶；北侧一道弧形矮墙当背景
-    local b = Brush.New(world, { min = { -8, 0, -4 }, max = { 8, 3.5, 13 }, size = 0.25 })
-    b:Shape(-8, 0, -4, 8, 0.5, 12, function(x, y, z)
-        local dz = z - 4
-        local r = sqrt(x * x + dz * dz)
-        if r < 6.5 or (r < 7.2 and y < 0.25) then
-            if y > 0.25 and r > 6.2 then return P.GOLD_DARK end
-            if y > 0.25 and abs(r - 4.0) < 0.15 then return P.FLOOR_RUNE_G end
-            return Marble(x, y, z)
-        end
-    end)
-    -- 背后弧墙：半径 7.5，北侧 120°，高 1.2–2.8（起伏残缺）
-    b:Shape(-8, 0, 4, 8, 3.5, 13, function(x, y, z)
-        local dz = z - 4
-        local r = sqrt(x * x + dz * dz)
-        if abs(r - 7.6) > 0.4 then return nil end
-        local a = math.atan(dz, x)
-        if a < pi * 0.2 or a > pi * 0.8 then return nil end
-        local top = 1.2 + 1.6 * Noise.Value2(a * 6, 2, 17)
-        if y > top then return nil end
-        if y > top - 0.25 then return P.GOLD end
-        return MossyStone(x, y, z, 0)
-    end)
-    Keep(b:Finish({}))
-    -- Short radial boards meet the round lip; the standing arc-wall still blocks passage.
-    for j=0,31 do
-        local a=j*2*pi/32
-        local dx,dz=cos(a),sin(a)
-        Keep(StairRamp.Create(world,Vector3(7.95*dx,0,4+7.95*dz),
-            Vector3(6.45*dx,.5,4+6.45*dz),7.95*math.tan(pi/32),.2,.035))
-    end
-    StairAssist.Register("altar",function(x,z,y)
-        local u,v=(floor(x*4)+.5)/4,(floor(z*4)+.5)/4-4
-        local r=sqrt(u*u+v*v)
-        if r>=6.35 and r<8 then
-            local h=r<6.5 and .5 or r<7.2 and .25 or 0
-            if abs(y-h)<.55 then return h end
-        end
-    end)
-end
 
 -- ---------------------------------------------------------------- 柱子工具
 -- 带柱础 / 凹槽 / 柱头的圆柱；broken = 断裂高度（nil = 完整）
@@ -1047,7 +1006,6 @@ end
 -- ---------------------------------------------------------------- 入口
 -- Native scenery is owned by the scene; release this module's references.
 function M.Stop()
-    StairAssist.Unregister("altar")
     StairAssist.Unregister("northHall")
     M.volumes,M.floaters,M.stairVolumes,M.stairRamps,M.trees={},{},{},{},{}
     M.colBroken,M.ribs=nil,nil
@@ -1061,7 +1019,7 @@ function M.Build(world, scene, onStep)
     M.scene = scene
     local t0 = os.clock()
     local steps = {
-        { "court", BuildCourtFloor }, { "altar", BuildAltar }, { "colonnade", BuildColonnade },
+        { "court", BuildCourtFloor }, { "colonnade", BuildColonnade },
         { "fallen", BuildFallenColumns }, { "dome", BuildDomeRibs }, { "steles", BuildSteleBases },
         { "parapet", BuildInnerParapet }, { "stairs", BuildStairs }, { "wall", BuildOuterWall }, { "hall", BuildNorthHall },
         { "aqueduct", BuildAqueduct }, { "vegetation", BuildVegetation }, { "floaters", BuildFloaters },

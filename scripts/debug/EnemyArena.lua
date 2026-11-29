@@ -15,7 +15,7 @@ local Hit=require('combat.Hit')
 local Spawner=require('combat.enemies.Spawner')
 local Arena={}
 local session
-local models={'WoodSpirit','NestWeaver','RockColossus','RuinConstruct','TimeWraith','MossBeetle','StoneSentry','StoneBeast'}
+local models={'WoodSpirit','NestWeaver','RockColossus','RuinConstruct','TimeWraith','MossBeetle','StoneSentry','ColossusBeast'}
 local terrain={RING_Y=0,ISLAND={fallY=-3,hardFallY=-8}}
 function terrain.HasGround(x,z,margin)
     local edge=24-(margin or 0)
@@ -132,6 +132,10 @@ function Arena.Spawn(model)
     local p=s.player:Position()
     local dir=Quaternion(s.player.camYaw,Vector3.UP)*Vector3.FORWARD
     local function inside(x) return math.min(20,math.max(-20,x)) end
+    if models[index]=='ColossusBeast' then
+        s.player:TeleportForCombatDebug(Vector3(0,.12,-16),0)
+        return s.spawner:SpawnTraining(models[index],Vector3.ZERO)
+    end
     return s.spawner:SpawnTraining(models[index],Vector3(inside(p.x+dir.x*5),0,inside(p.z+dir.z*5)))
 end
 
@@ -194,6 +198,7 @@ local function update(s,dt)
     local drag=mouse and input:GetMouseButtonDown(MOUSEB_MIDDLE)
     n:Look(turn*dt*110+(drag and mm.x*.15 or 0),drag and mm.y*.15 or 0,1)
     if active and input:GetKeyPress(KEY_TAB) then switchWeapon(s) end
+    if active and enemy and enemy.TryRewind and input:GetKeyPress(KEY_R) then enemy:TryRewind(n:Position()) end
     local scale=enemy and enemy.GetPlayerTimeScale and enemy:GetPlayerTimeScale(n:Position()) or 1
     n:SetPlayerTimeScale(scale,dt)
     local angle=math.rad(n.camYaw)

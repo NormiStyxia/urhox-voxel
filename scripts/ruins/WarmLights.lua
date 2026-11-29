@@ -16,6 +16,7 @@ local P = require('ruins.RuinsPalette').P
 ---@field roomWindows table|nil
 ---@field lightBudget number
 ---@field nearShadowCount integer|nil
+---@field nearLamps table[]|nil
 ---@field clock number
 ---@field disposed boolean
 ---@field stage integer|nil
@@ -414,6 +415,13 @@ function M:AssignNearShadows()
         if l.nearShadow then l.light.castShadows = false end
     end
     for i = 1, math.min(count, #near) do near[i].light.castShadows = true end
+    self.nearLamps = near
+end
+
+-- 当前离焦点最近、在范围内的室内灯（按距离排序），供 ContactShadow 画兜底软影。
+---@return table[]
+function M:NearShadowLamps()
+    return self.nearLamps or {}
 end
 
 -- 动态预算的焦点（玩家位置）；每 0.5 秒重排一次，换灯时点光淡入淡出

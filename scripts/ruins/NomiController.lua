@@ -114,7 +114,7 @@ function M.New(scene, world, spawn, spawnYaw, terrain, recoveryPoint)
             normal = { distance = 4.6, offset = Vector3(0.55, 1.65, 0), fov = 55.0 },
             aim = { distance = 3.0, offset = Vector3(0.75, 1.6, 0), fov = 46.0 },
             combat = { distance = 5.0, offset = Vector3(.55,1.65,0), fov = 55 },
-            combatBoss = { distance = 6.5, offset = Vector3(.55,1.65,0), fov = 55 },
+            combatBoss = { distance = 10.5, offset = Vector3(.65,2.4,0), fov = 55 },
             combatBow = { distance = 3.0, offset = Vector3(1.35,1.55,0), fov = 50 }, -- close over-the-shoulder: bow arm/weapon stay visible
             combatBossBow = { distance = 5.2, offset = Vector3(1.35,1.55,0), fov = 52 },
             combatBowZoom = { distance = 3.0, offset = Vector3(1.35,1.55,0), fov = 47 },
@@ -142,7 +142,7 @@ function N:Position() return self.node.worldPosition end
 -- Gravity uses the controller's native factor, with a small debt correction on
 -- exit so a half-gravity frame cannot leave a stale vertical velocity behind.
 function N:SetPlayerTimeScale(scale,dt)
-    scale=math.max(.5,math.min(1,tonumber(scale) or 1))
+    scale=math.max(.1,math.min(1,tonumber(scale) or 1))
     dt=math.max(0,tonumber(dt) or 0)
     local previous=self.playerTimeScale or 1
     if previous<1 and scale>=1 and self.timeSlowGravityDebt>0

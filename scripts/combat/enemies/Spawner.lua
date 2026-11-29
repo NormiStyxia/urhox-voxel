@@ -1,7 +1,7 @@
 local Base=require('combat.enemies.EnemyBase')
 local Beetle=require('combat.enemies.MossBeetle')
 local Sentry=require('combat.enemies.StoneSentry')
-local Beast=require('combat.enemies.StoneBeast')
+local Beast=require('combat.enemies.ColossusBeast')
 local WoodSpirit=require('combat.enemies.actors.WoodSpirit')
 local NestWeaver=require('combat.enemies.actors.NestWeaver')
 local RockColossus=require('combat.enemies.actors.RockColossus')
@@ -18,8 +18,8 @@ local EnemyParticles=require('combat.enemies.EnemyParticles')
 local Spawner={}
 Spawner.__index=Spawner
 local TRAINING_CLASSES={
-    MossBeetle=Beetle, StoneSentry=Sentry, StoneBeast=Beast,
-    moss_beetle=Beetle, stone_sentry=Sentry, stone_beast=Beast,
+    MossBeetle=Beetle, StoneSentry=Sentry, ColossusBeast=Beast,
+    moss_beetle=Beetle, stone_sentry=Sentry, colossus_beast=Beast,
     WoodSpirit=WoodSpirit, NestWeaver=NestWeaver, RockColossus=RockColossus,
     RuinConstruct=RuinConstruct, TimeWraith=TimeWraith,
     wood_spirit=WoodSpirit, nest_weaver=NestWeaver, rock_colossus=RockColossus,
@@ -101,14 +101,15 @@ function Spawner:Init(scene,world,terrain,combat,roster)
         {Beetle,-r*.70,-12,'moss_w1'}, {Beetle,-r*.70-1.5,-14,'moss_w2'}, {Sentry,-r*.70+1.5,-10,'sentry_w'},
         {Beetle,r*.70,-12,'moss_e1'}, {Beetle,r*.70-1.5,-14,'moss_e2'}, {Sentry,r*.70+1.5,-10,'sentry_e'},
     } or {}
-    seeds[#seeds+1]={Beast,10,r*.69,'stone_beast'}
+    seeds[#seeds+1]={Beast,0,0,'colossus_beast'}
     for _,seed in ipairs(seeds) do
         local class,x,z,id=seed[1],seed[2],seed[3],seed[4]
-        local y=self:ValidPosition(x,z,class.Config.radius,class==Beast)
+        -- 中央首领是场景封印物件，不走外围小怪的避让圆。
+        local y=class==Beast and terrain.GroundHeight(x,z) or self:ValidPosition(x,z,class.Config.radius,false)
         if y then
             local enemy=class.New(scene,world,terrain,self.combat,Vector3(x,y,z),id)
-            if not class.Config.ranged then enemy.attackGroup=self.attackGroup end
-            enemy:SetActive(false)
+            if not class.Config.ranged and class~=Beast then enemy.attackGroup=self.attackGroup end
+            enemy:SetActive(class==Beast)
             self.enemies[#self.enemies+1]=enemy
             self.placements[#self.placements+1]={id=id,x=x,y=y,z=z}
             if class==Beast then self.boss=enemy; self:BuildArena(enemy) end
@@ -157,7 +158,11 @@ function Spawner:SpawnTraining(modelName,spawnPosition)
     enemy:SetActive(true)
     self.enemies[#self.enemies+1]=enemy
     self.placements[#self.placements+1]={id=id,x=spawnPosition.x,y=spawnPosition.y,z=spawnPosition.z,model=cfg.model}
-    if enemy.boss then self.boss=enemy; enemy.obstacles=self.obstacles end
+    if enemy.boss then
+        self.boss=enemy
+        enemy.obstacles=self.obstacles
+        enemy:Wake()
+    end
     self.trainingEnemy=enemy
     return enemy
 end
@@ -166,22 +171,17 @@ end
 -- are inserted into the puzzle world. EnemyBase sweeps against these circles.
 function Spawner:BuildArena(boss)
     local x,z=boss.home.x,boss.home.z
-    local offsets={{-2,1},{2,2},{3,-3}}
+    local offsets={{-12,5},{11,8},{-9,-11}}
     for _,o in ipairs(offsets) do
         local px,pz=x+o[1],z+o[2]
-        local y=self:ValidPosition(px,pz,.5,true)
-        if y then
-            self.obstacles[#self.obstacles+1]={x=px,y=y,z=pz,radius=.5,height=2.5}
-            self:ArenaVoxel(px,y,pz,.5,2.5,true)
+        local y=self.terrain.GroundHeight(px,pz)
+        if y and math.abs(y-boss.home.y)<.5 then
+            local obstacle={x=px,y=y,z=pz,radius=.9,height=2.5}
+            self.obstacles[#self.obstacles+1]=obstacle
+            obstacle.volume=self:ArenaVoxel(px,y,pz,.9,2.5,true)
         end
     end
     boss.obstacles=self.obstacles
-    for i=1,20 do
-        local a=i*math.pi*2/20
-        local px,pz=x+math.cos(a)*5.2,z+math.sin(a)*5.2
-        local y=self:ValidPosition(px,pz,.25,true)
-        if y then self:ArenaVoxel(px,y,pz,.25,.3,false) end
-    end
 end
 function Spawner:ArenaVoxel(x,y,z,radius,height,pillar)
     if not self.world then return end
@@ -201,6 +201,7 @@ function Spawner:ArenaVoxel(x,y,z,radius,height,pillar)
     vol.collisionLayer,vol.collisionMask=0,0
     vol:RebuildGeometry()
     self.arenaVolumes[#self.arenaVolumes+1]=vol
+    return vol
 end
 
 function Spawner:SetCombat(combat)
@@ -212,12 +213,10 @@ function Spawner:EnableModelEncounters()
     if self.modelEncounterEnabled then return 0 end
     self.modelEncounterEnabled = true
     local seeds = {
-        -- Keep each encounter outside the living boss's 18m exclusion
-        -- circle.  These authored points were sampled against the real
-        -- RuinsTerrain, including footprint probes and puzzle clearances.
+        -- 小怪留在中央首领场外；生成前仍由 ValidPosition 检查地形与谜题净空。
         {WoodSpirit, -22, 8, 'wood_spirit_w'},
         {NestWeaver, 23, 7, 'nest_weaver_e'},
-        {RockColossus, 0, -16, 'rock_colossus_n'},
+        {RockColossus, 18, -28, 'rock_colossus_n'},
         {RuinConstruct, -13, 24, 'ruin_construct_w'},
         {TimeWraith, 30, 7, 'time_wraith_e'},
     }
@@ -253,11 +252,12 @@ function Spawner:Update(dt,playerPos)
     if not target then return end
     for i=1,Spawner.MAX_ACTIVE do self.nearest[i]=false; self.distances[i]=math.huge end
     local boss=self.boss
+    local worldScale=boss and boss.GetWorldTimeScale and boss:GetWorldTimeScale() or 1
     local firstMinorSlot=1
     if boss and not boss.dead then
         local distance=d2(target.x,target.z,boss.position.x,boss.position.z)
-        if distance<=Spawner.ACTIVE_DISTANCE^2 and (d2(target.x,target.z,boss.home.x,boss.home.z)<=Spawner.ARENA_DISTANCE^2
-            or (boss.aggro and distance<=boss.config.leash^2)) then
+        if boss.dormant or ((boss.awakening or 0)>0 and boss.awakening<3.5) or (distance<=Spawner.ACTIVE_DISTANCE^2 and (d2(target.x,target.z,boss.home.x,boss.home.z)<=Spawner.ARENA_DISTANCE^2
+            or (boss.aggro and distance<=boss.config.leash^2))) then
             self.nearest[1]=boss
             firstMinorSlot=2
         end
@@ -294,7 +294,7 @@ function Spawner:Update(dt,playerPos)
             enemy:Update(dt,target) -- death visuals only, no AI or position queries
         elseif enemy.selected then
             if not enemy.active then enemy:SetActive(true) end
-            enemy:Update(dt,target)
+            enemy:Update(enemy==boss and dt or dt*worldScale,target)
             self.activeCount,self.aiUpdates=self.activeCount+1,self.aiUpdates+1
         elseif enemy.active then
             enemy.aggro=false; enemy:SetActive(false)
@@ -305,7 +305,10 @@ end
 
 -- Reset survivors on player respawn; defeated actors remain defeated for this session.
 function Spawner:Reset()
-    for _,enemy in ipairs(self.enemies) do enemy:Reset(); enemy:SetActive(false) end
+    for _,enemy in ipairs(self.enemies) do
+        enemy:Reset()
+        enemy:SetActive(enemy.boss and not enemy.dead)
+    end
 end
 -- Read-only reused snapshot. Faces/draw submissions are conservative estimates;
 -- rebuildCpuMs measures synchronous construction CPU time, not GPU work or Web FPS.

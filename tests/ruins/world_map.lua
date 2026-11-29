@@ -46,6 +46,7 @@ local visualsReady=false
 M.dragonWorld={
     StepVisuals=function() return visualsReady end,
     Dock=function(_,nest) assert(nest==pin, 'travel should dock at the landing point') end,
+    SetCourtHidden=noop,
 }
 -- Scene physics and on-disk furniture are exercised in home_furniture.lua.
 -- The map route still has to restore the layout on every successful arrival.
@@ -296,6 +297,9 @@ print('PASS tree island fast travel and dragon nest coordination')
 M.region='tree'
 ctl.safePos=tree.GuestRoomPosition()
 assert(ctl.safePos.y==tree.base+tree.GUEST_Y+.1)
+assert(not terrain.IsSafeGround(ctl.safePos.x,ctl.safePos.y,ctl.safePos.z))
+assert(env.TravelToRegion_test('ruins') and samePoint(ctl.safePos,ruinsEntry), 'first travel from the inn must use the ruins entrance')
+M.region='tree'
 local entries={ruins=ruinsEntry,home=home.EntrancePosition(),tree=tree.EntrancePosition()}
 for _,region in ipairs({'home','ruins','tree','ruins','home','tree'}) do
     if M.region=='ruins' then ctl.safePos=Vector3(3,6.04,-63) end

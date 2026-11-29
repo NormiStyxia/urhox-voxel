@@ -196,6 +196,12 @@ print('PASS unified hit event, material audio, group max/no restart, ordinary ar
 -- HUD histories use real hit time, not render count; bitmap scale never changes.
 package.loaded['ui.PixelDraw']={colors={}}
 local HUD=require('ui.CombatHUD')
+local colossus={kind='colossus_beast',active=true,qte={active=true}}
+HUD.Set({enemies={colossus},showBoss=false})
+assert(not HUD.HasBoss(),'the inn must hide the active Colossus')
+HUD.Set({enemies={colossus},showBoss=true})
+assert(HUD.HasBoss() and HUD.Hint()~=nil,'entering the ruins restores the Colossus HUD and prompt')
+HUD.Set(nil)
 local history={}
 S.near(HUD.HealthTrail(history,100,0),100)
 S.near(HUD.HealthTrail(history,90,.01),100)

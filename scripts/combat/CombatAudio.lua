@@ -46,6 +46,13 @@ local EVENTS = {
     stagger_land = { files = { 'audio/sfx/cmb_stagger_land.mp3' }, db = 0, interval = 0.10 },
     enemy_die = { files = { 'audio/sfx/cmb_enemy_die_1.mp3', 'audio/sfx/cmb_enemy_die_2.mp3' }, db = 0, gains = {0, -6} },
     boss_roar = { files = { 'audio/sfx/cmb_boss_roar.mp3' }, db = 2, priority = 4, interval = 0.20 },
+    colossus_break_seal = { files = { 'audio/sfx/cmb_colossus_break_seal.mp3' }, db = 0, priority = 4, interval = 0.20 },
+    colossus_rumble = { files = { 'audio/sfx/cmb_colossus_rumble.mp3' }, db = -6, priority = 3, interval = 0.30 },
+    colossus_stomp = { files = { 'audio/sfx/cmb_colossus_stomp.mp3' }, db = 1, impact = true, priority = 3, interval = 0.10 },
+    colossus_charge_hit = { files = { 'audio/sfx/cmb_colossus_charge_hit.mp3' }, db = 2, impact = true, priority = 4, interval = 0.10 },
+    colossus_roar = { files = { 'audio/sfx/cmb_boss_roar_climax.mp3' }, db = 2, priority = 4, interval = 0.20 },
+    colossus_slow = { files = { 'audio/sfx/cmb_needle_slow_field.mp3' }, db = -4, priority = 4, interval = 0.15 },
+    colossus_parry = { files = { 'audio/sfx/cmb_parry_rewind_climax.mp3' }, db = 2, impact = true, priority = 4, interval = 0.15 },
     victory = { files = { 'audio/sfx/cmb_victory.mp3' }, db = -4, interval = 0.50 },
 }
 
@@ -53,7 +60,8 @@ local ASSETS, ASSET_LOOPS, ASSET_CUES = {}, {}, {}
 local WARM_ORDER = {'sword_whoosh','hit_heavy','hit_soft','hit_armor','hit_core',
     'armor_break','deflect_stone','rock_burst','bow_draw','bow_fire','arrow_hit','bow_full',
     'blade_draw','blade_sheath','enemy_windup','player_hurt','run_step',
-    'stagger_land','enemy_die','boss_roar','victory'}
+    'stagger_land','enemy_die','boss_roar','colossus_break_seal','colossus_rumble',
+    'colossus_stomp','colossus_charge_hit','colossus_roar','colossus_slow','colossus_parry','victory'}
 for _, cue in ipairs(WARM_ORDER) do
     local definition = EVENTS[cue]
     for _, path in ipairs(definition.files) do
@@ -68,8 +76,10 @@ local function engineClock() return Time:GetSystemTime() end
 local function engineFrame() return time:GetFrameNumber() end
 local function listenerPosition(listener) return listener.node.worldPosition end
 local function positionNode(node, pos) node.worldPosition = pos end
-local function playSource(source, sound, pitch, gain)
-    source:Play(sound, sound:GetFrequency() * pitch, gain)
+local function playSource(source, sound, pitch, gain, timeScale)
+    local baseFrequency = sound:GetFrequency() * pitch
+    source:Play(sound, baseFrequency * timeScale, gain)
+    return baseFrequency
 end
 local function configurePooledSource(source, spatial)
     source:SetAutoRemoveMode(REMOVE_DISABLED or 0)
@@ -128,6 +138,7 @@ function Manager:Init(scene)
     self.scene = scene -- strong reference; caller owns the scene
     self.pool, self.sounds, self.lastVariant, self.lastPlay, self.warned = {}, {}, {}, {}, {}
     self.enabled, self.disposed, self.volume, self.limit = true, false, 1, LIMITS.mid
+    self.timeField = 1.0 -- only this manager's pooled effects; never the shared Effect bus
     self.time, self.frame, self.serial = 0, 0, 0
     self.preloadQueued, self.preloadCursor, self.loadedCount = true, 1, 0
     self.poolCursor, self.poolPhase, self.readySources = 1, 1, 0
@@ -293,6 +304,7 @@ local function stopVoice(self, slot)
     end
     slot.active, slot.handle, slot.fade = false, nil, nil
     slot.hitId, slot.pos = nil, nil
+    slot.baseFrequency, slot.basePitch, slot.pitch = nil, nil, nil
 end
 
 local function getListener(self)
@@ -429,7 +441,7 @@ function Manager:Play(eventName, opts)
     slot.baseGain = BUS_GAIN * 10 ^ (db / 20) * clamp(finite(opts.volume, 1), 0, 1)
     slot.pos, slot.fade = opts.pos, nil
     local attenuation = slot.spatial and 1 or distanceGain(slot.pos, listenerPos)
-    local ok = pcall(playSource, slot.source, sound, pitch, slot.baseGain * self.volume * attenuation)
+    local ok, baseFrequency = pcall(playSource, slot.source, sound, pitch, slot.baseGain * self.volume * attenuation, self.timeField)
     if not ok then
         stopVoice(self, slot)
         warnOnce(self, 'playback', '战斗音效播放接口失败，已静音降级。')
@@ -438,7 +450,8 @@ function Manager:Play(eventName, opts)
     self.serial = self.serial + 1
     slot.active, slot.serial, slot.handle = true, self.serial, { id = self.serial }
     slot.priority, slot.event, slot.hitId, slot.loop = priority, event, hitId, definition.loop
-    slot.loopTime, slot.pitch = 0, pitch
+    slot.baseFrequency, slot.basePitch = baseFrequency, pitch
+    slot.loopTime, slot.pitch = 0, pitch * self.timeField
     slot.bowFullEnd = event == 'bow_full' and self.time + .12 or nil
     self.lastPlay[event], self.lastVariant[event] = self.time, index
     return slot.handle
@@ -507,6 +520,27 @@ function Manager:SetEnabled(enabled)
     if not self.enabled then for _, slot in ipairs(self.pool) do if slot.active then stopVoice(self, slot) end end end
 end
 
+-- Pitch-only local time field. Keep immutable per-voice pitch/frequency so repeated
+-- calls never compound scaling; 1 (or nil) restores the original randomized pitch.
+-- Zero frequency has engine reset semantics, so freeze-like scales floor at .05.
+function Manager:SetTimeField(scale)
+    if self.disposed then return end
+    scale = clamp(finite(scale, 1), 0.05, 1)
+    if scale == self.timeField then return end
+    self.timeField = scale
+    for _, slot in ipairs(self.pool) do
+        if slot.active and slot.baseFrequency then
+            local ok = pcall(method, slot.source, 'SetFrequency', slot.baseFrequency * scale)
+            if ok then
+                slot.pitch = slot.basePitch * scale -- loop clock follows the actual playback rate
+            else
+                stopVoice(self, slot)
+                warnOnce(self, 'timeField', '减速音效频率更新失败，已停止该声源。')
+            end
+        end
+    end
+end
+
 function Manager:SetVolume(value)
     self.volume = clamp(finite(value, 1), 0, 1)
     local _, listenerPos = getListener(self)
@@ -534,6 +568,7 @@ function Manager:Dispose()
         pcall(method, slot.node, 'Dispose')
     end
     self.pool, self.sounds, self.scene, self.disposed = {}, {}, nil, true
+    self.timeField = 1.0
     self.loadedFrame, self.loadedCount, self.readySources = {}, 0, 0
     self.pendingPath = nil
     self.preloadQueued = false
@@ -558,7 +593,7 @@ function Audio.New(scene)
 end
 
 -- Module facade allows W2/W3 to share the scene-owned manager without globals.
-for _, name in ipairs({'Play', 'Stop', 'SetEnabled', 'SetVolume', 'SetQuality', 'Preload', 'PreloadProgress', 'IsReady', 'IsFirstStrikeReady', 'Update', 'Dispose', 'SetListenerPosition'}) do
+for _, name in ipairs({'Play', 'Stop', 'SetEnabled', 'SetVolume', 'SetTimeField', 'SetQuality', 'Preload', 'PreloadProgress', 'IsReady', 'IsFirstStrikeReady', 'Update', 'Dispose', 'SetListenerPosition'}) do
     Audio[name] = function(...)
         if defaultManager then return Manager[name](defaultManager, ...) end
         if name == 'IsReady' or name == 'IsFirstStrikeReady' then return false end

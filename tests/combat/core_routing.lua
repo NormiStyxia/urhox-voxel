@@ -17,7 +17,7 @@ local idle=function()return false end
 local env=setmetatable({WeaponWheel={IsBlocked=idle},ForgePanel={IsOpen=idle},SettingsMenu={IsBlocked=idle},
     Furniture={blocked=idle},Follower={ownsPresentation=idle},OpeningSequence={IsActive=idle},DialogueBox={IsActive=idle},
     Safe=function(_,fn,...)return pcall(fn,...)end,M={WEAPON_SKILL_COOLDOWN=4,mounted=false,debugOn=false,ride={mode='free'},ctrl={state='IDLE'}},
-    caster_=caster,animPreview_={index=0},voidInputBlocked=false,combatInputBlocked=false,time_=10,
+    caster_=caster,animPreview_={index=0},voidInputBlocked=false,combatInputBlocked=false,time_=10,time={frameNumber=0},
     KEY_1=1,KEY_2=2,KEY_3=3,KEY_E=4,KEY_Q=5,KEY_R=6,MOUSEB_LEFT=1,
     CombatState={CanUseTime=function() return state.allowed end,InCombat=function() return state.combat end,
         GetSelection=function() return state.combat and 'bow' or 'time' end},
@@ -45,7 +45,10 @@ env.combatMoves_={SkillActive=idle,Envelope=function()shake=shake+1 end,
     TryWeaponSkill=function(_,axis,onGround)
         assert(axis==controls.axis and onGround==controls.onGround);used=used+1;return weaponAccepts
     end}
-local function handle(dt,aim) sample(controls,touch);route(dt,aim,controls) end
+local function handle(dt,aim)
+    env.time.frameNumber=env.time.frameNumber+1
+    sample(controls,touch);route(dt,aim,controls)
+end
 for _,mobile in ipairs({false,true}) do
     touch=mobile
     env.time_=mobile and 30 or 10
@@ -195,6 +198,7 @@ Audio.New(audioMock.scene)
 local queued,updates,elapsed=0,0,0
 local exploring=true
 local audioEnv={CombatState={EXPLORE='explore',Get=function()return exploring and 'explore' or 'busy' end},Safe=function(_,fn,...)return pcall(fn,...)end,combatAudioWarmup_=0,CombatAudio={
+    SetTimeField=Audio.SetTimeField,
     Preload=function() queued=queued+1; return Audio.Preload() end,
     Update=function(dt,allowWarmup) assert(allowWarmup==exploring);updates=updates+1;elapsed=elapsed+dt;Audio.Update(dt,allowWarmup) end}}
 local warmupBody=assert(source:match('(local function UpdateCombatAudio.-)\nend'))..'\nend\nreturn UpdateCombatAudio'
@@ -204,7 +208,7 @@ assert(queued==0 and audioMock.readCount==1,'New schedules first swing before ol
 warmup(.02)
 assert(queued==1 and audioMock.readCount==2,'two-second hook is idempotent while priority preload already runs')
 local loaded,total=Audio.PreloadProgress()
-assert(loaded==1 and total==37 and not Audio.IsReady(),'second value is total, not missing')
+assert(loaded==1 and total==44 and not Audio.IsReady(),'second value includes the seven Colossus sounds')
 local before=audioMock.readCount
 local n,t=Audio.Preload() -- existing enter/draw call remains idempotent and performs zero IO
 assert(n==1 and t==total and audioMock.readCount==before)

@@ -14,7 +14,7 @@ function caster:Cast(id)casts[#casts+1]=id;self.lastCast=id;self.castAnim=.35 en
 
 local env=setmetatable({DialogueBox={IsActive=function()return false end},M={mounted=false},caster_=caster,CombatState=State,
     Follower={ownsPresentation=function()return false end},
-    animPreview_={index=0},time_=10,KEY_E='e',KEY_R='r',KEY_Q='q',MOUSEB_LEFT=1,
+    animPreview_={index=0},time_=10,time={frameNumber=0},KEY_E='e',KEY_R='r',KEY_Q='q',MOUSEB_LEFT=1,
     Press=function(key)local p=pressed[key];pressed[key]=nil;return p end,
     input={focus=true,GetMouseButtonDown=function()return mouse end},
     pointer={CanAttack=function()return true end,IsEnabled=function()return true end},
@@ -25,7 +25,10 @@ local env=setmetatable({DialogueBox={IsActive=function()return false end},M={mou
 local nl=string.char(10)
 local inputBody=assert(scene:match('(local function HandleSpells.-)'..nl..'function Ruins_HandleSceneUpdate'))
 local route=assert(load(inputBody..nl..'return HandleSpells','Scene spell input','t',env))()
-local function input(dt,aim) route(dt,aim,{allowed=true,primaryPressed=mouse}) end
+local function input(dt,aim)
+    env.time.frameNumber=env.time.frameNumber+1
+    route(dt,aim,{allowed=true,primaryPressed=mouse})
+end
 local function Shape()return {node={enabled=false}}end
 local sigils={age=0,target=Shape(),hand=Shape(),range=Shape(),impacts={},handReveal=0,rangeReveal=0,targetReveal=0}
 local S={}

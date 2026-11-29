@@ -95,13 +95,26 @@ function C.SelectMeleeTarget(position,intent,enemies,cast,opts)
     local origin=position+Vector3(0,.9,0)
     for _,enemy in ipairs(enemies) do
         if enemy.active~=false and not enemy.dead and enemy.position then
-            local delta=enemy.position-position --[[@as Vector3]]
+            local aimPoint=enemy.position+Vector3(0,.9,0)
+            if enemy.kind=='colossus_beast' and enemy.GetHurtShapes then
+                local nearest=math.huge
+                for _,shape in ipairs(enemy:GetHurtShapes()) do
+                    if shape.enabled and shape.radius>0 and shape.center.y-shape.radius<=position.y+2 then
+                        local toward=origin-shape.center --[[@as Vector3]]
+                        local length=toward:Length()
+                        local surface=shape.center+toward*(math.min(shape.radius,length)/math.max(.001,length))
+                        local distance2=(surface-origin):LengthSquared()
+                        if distance2<nearest then nearest,aimPoint=distance2,surface end
+                    end
+                end
+            end
+            local delta=aimPoint-origin --[[@as Vector3]]
             local distance=math.sqrt(delta.x*delta.x+delta.z*delta.z)
             if distance>.001 and distance<=range and math.abs(delta.y)<=2 then
                 local direction=Flat(delta,intent)
                 local dot=direction:DotProduct(intent)
                 local limit=distance<=near and 0 or cone
-                if dot>=limit and Hit.Visible(origin,enemy.position+Vector3(0,.9,0),cast) then
+                if dot>=limit and Hit.Visible(origin,aimPoint,cast) then
                     local score=(1-dot)*2+distance/range
                     if enemy==prefer then score=-1 end
                     if score<bestScore then best,bestDir,bestScore=enemy,direction,score end
@@ -669,7 +682,9 @@ function C:ApplyHit(info)
     -- Pulses from this particular cast can follow its first accepted hit.
     -- Other attackers, a new cast, rolls and respawn keep their normal protection.
     local followup=info.pulseGroup~=nil and info.pulseGroup==self.lastPulseGroup
-    if self.dead or (self.invuln>0 and not followup) or (self.protection and next(self.protection)) or (self.o.protected and self.o.protected()) then return {hit=false} end
+    if self.dead or (self.invuln>0 and not followup)
+        or (not info.jumpOnly and self.protection and next(self.protection))
+        or (self.o.protected and self.o.protected()) then return {hit=false} end
     self.state.OnPlayerHit()
     if self.o.absorbHit and self.o.absorbHit(info) then return {hit=true,damage=0,absorbed=true} end
     if not followup then self:Cancel('hit') end
@@ -838,7 +853,7 @@ function C:Update(dt,controls)
     else self.suspended=false end
     if self.blocked and not controls.attack then self.blocked=false end
     local canInput=controls.allowed and not self.blocked and not self.dead and self.state.InCombat()
-    local playerTimeScale=math.max(.5,math.min(1,controls.playerTimeScale or 1))
+    local playerTimeScale=math.max(.1,math.min(1,controls.playerTimeScale or 1))
     self.jumpLocked=controls.skillAccepted==true or self:SkillActive()
     local jumpReady=controls.jumpReady
     if jumpReady==nil then jumpReady=controls.jump and controls.onGround~=false end

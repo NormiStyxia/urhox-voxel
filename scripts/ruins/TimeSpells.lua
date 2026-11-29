@@ -114,7 +114,7 @@ M.SPELLS = {
                 if removed > 0 then return true, nil end
                 return false, "太坚硬了"
             end
-            if hitCount>0 then return true end
+            if hitCount>0 then return true, nil end
             ctx.fx:Burst(aim.pos, "fizzle", 0.6)
             return false, "古石太坚硬，只有带时之印记的物件和碎石能被打碎"
         end,
