@@ -70,7 +70,9 @@ local R = {}
 R.__index = R
 
 ---@param T table DragonTest 模块（cam、nomi、nomiNode、rig、ctrl）
-function M.New(T)
+---@param position? Vector3
+---@param yaw? number
+function M.New(T, position, yaw)
     local self = setmetatable({}, R)
     self.T = T
     self.ctrl = T.ctrl
@@ -78,8 +80,8 @@ function M.New(T)
     self:BindDragon(T)
     self.nomi = T.nomi
     self.node = T.nomiNode
-    self.pos = Vector3(4.5, 0, 3.0)
-    self.yaw = 200.0
+    self.pos = position or Vector3(4.5, 0, 3.0)
+    self.yaw = yaw or 200.0
     self.vy = 0.0
     self.speed = 0.0
     self.onGround = true
@@ -94,7 +96,7 @@ function M.New(T)
     self.hipY = hp.y
     -- 龙 AI
     self.ai = { mode = "idle", timer = 2.5, target = Vector3(0, 0, 0) }
-    self.node.position = self.pos
+    if position then self.node.worldPosition = position else self.node.position = self.pos end
     self.node.rotation = Quaternion(self.yaw, Vector3.UP)
     return self
 end

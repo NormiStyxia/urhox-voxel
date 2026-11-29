@@ -36,6 +36,10 @@ function M.LandingPerchPosition()
     return Vector3(M.x, M.base + Layout.PERCH_Y, M.z + Layout.PERCH_Z)
 end
 
+function M.GuestRoomPosition()
+    return Vector3(M.x, M.base + M.GUEST_Y + 0.1, M.z - 8)
+end
+
 function M.EntrancePosition()
     local ez = -28.0
     local ey = M.Height(M.x, M.z + ez) + 0.05

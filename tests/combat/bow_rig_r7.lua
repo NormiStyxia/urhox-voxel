@@ -3,7 +3,10 @@ local Mock=require('weapon_mock')
 local Rig=require('combat.WeaponRig')
 local scene=Mock.Node('scene');local world=Mock.World(scene);local nomi=Mock.Nomi(scene)
 local rig=Rig.New(scene,world,nomi)
-rig:SetActive('bow');rig:SetPose('hand');rig:Update(.3)
+rig:SetActive('bow');rig:SetPose('back');rig:Update(.5)
+rig:SetPose('hand');rig:FinishBowEquip()
+assert(rig.transition==nil and rig.entries.bow.pivot.parent==rig.sockets.hand_left,'instant Q launches at the hand socket')
+rig:Update(.3)
 local builds,writes,created=world.rebuilds,world.writes,world.created
 local source=rig.bowArrow.volume.grid
 assert(#rig.flightArrows==12 and #rig.bowStrings==2)

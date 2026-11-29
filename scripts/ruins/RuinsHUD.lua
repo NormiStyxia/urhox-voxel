@@ -28,7 +28,7 @@ local Layer=UI.Panel:Extend('RuinsLevelHUD')
 local function MobileText(text)
     if not Touch.IsEnabled() then return text end
     if mobileLast==text then return mobileResult end
-    local t=text:gsub('按左键施放','按住【碎时】蓄力，松手施放'):gsub('按 R 施放','点【回溯】施放')
+    local t=text:gsub('按左键施放','点【碎时】施放'):gsub('按 R 施放','点【回溯】施放')
         :gsub('按 E','点【冻结】'):gsub('按 F 骑乘，Space 起飞','点【上龙】骑乘，再点【起飞】')
         :gsub('%[R 回溯%]','【回溯】'):gsub('按 R','点【回溯】')
         :gsub('%[左键 碎时%]','【碎时】'):gsub('左键碎时','【碎时】')
@@ -81,7 +81,6 @@ local function RenderHUD(self,vg)
     S.trail=HealthTrail(S.moves)
     local actionHint,rarity=CombatHUD.Hint()
     S.hintInk=rarity and Draw.ImprintColor(rarity,true)
-    if not actionHint and charge>0 then actionHint=touch and '碎时蓄力 · 松开【碎时】释放' or '碎时蓄力 · 松开 左键 释放' end
     S.hint=M.SelectHint(actionHint,MobileText(target),touch and Controls.Hint() or hint)
     S.message=displayMessage
     S.help=help
@@ -123,11 +122,11 @@ end
 function M.HelpLines(mode)
     if M.helpLines then return M.helpLines[mode] or M.helpLines.explore end
     M.helpLines={
-    combat= {'WASD 移动 · Space 跳跃','左键五连/蓄力','剑 Q 重击 · 弓右键强射 · Shift 冲刺','Tab 切武器 / 长按轮盘 · 1/2/3 直选','E 冻结 · R 回溯 · Q 武技','G 锻造（脱战后）· H 隐藏说明'},
-    home= {'WASD 移动 · Space 跳跃','U 家具制作目录','瞄准房屋施放回溯 · 逐层修复','G 锻造 · M 地图','Esc 释放鼠标 · H 隐藏说明'},
-    tree= {'WASD 移动 · Space 跳跃','走到水车旁按 F 乘吊篮','吊篮可前往水榭 / 客房 / 茶楼','M 地图 · Esc 释放鼠标 · H 隐藏说明'},
+    combat= {'WASD 移动 · Space 跳跃','剑左键五连 · 弓左键速射 / 按住蓄力','剑 Q 突刺 · 弓 Q 瞬发贯通箭 · Shift 冲刺','Tab 切武器 / 长按轮盘 · 1/2/3 直选','E 冻结 · R 回溯 · Q 武技','G 锻造（脱战后）· H 隐藏说明'},
+    home= {'WASD 移动 · Space 跳跃','左键普攻 / 碎时 · Q 武技 · E 冻结 · R 回溯','U 家具制作目录','瞄准房屋施放回溯 · 逐层修复','G 锻造 · M 地图','Esc 释放鼠标 · H 隐藏说明'},
+    tree= {'WASD 移动 · Space 跳跃','左键普攻 / 碎时 · Q 武技 · E 冻结 · R 回溯','走到水车旁按 F 乘吊篮','吊篮可前往水榭 / 客房 / 茶楼','M 地图 · Esc 释放鼠标 · H 隐藏说明'},
     mounted= {'WASD 移动 · 左键/1 持续吐息','Space 起飞/上升 · C 下降','Shift 冲刺 · G 滑翔 · L 降落','B 大招 · F 下龙（着陆后）','Z 远景 · Esc 释放鼠标','H 隐藏说明'},
-    explore= {'WASD 移动 · Space 跳跃','按住 Shift 冲刺（耗体力）','左键蓄力碎时 · E 冻结 · R 回溯','Tab 切换 / 长按轮盘 · Q 武技 · G 锻造 · B 背包 · F 上龙','Z 远景','Esc 释放鼠标 · H 隐藏说明'}
+    explore= {'WASD 移动 · Space 跳跃','按住 Shift 冲刺（耗体力）','左键碎时 · Q 广域碎时 · E 冻结 · R 回溯','Tab 切换 / 长按轮盘 · Q 武技 · G 锻造 · B 背包 · F 上龙','Z 远景','Esc 释放鼠标 · H 隐藏说明'}
     }
     return M.helpLines[mode] or M.helpLines.explore
 end
@@ -150,7 +149,7 @@ function M.SetTarget(t,obj) target,targetGold=t or '',obj~=nil end
 function M.SetCrossVisible(v) crossVisible=v==true end
 function M.IsCrossVisible() return crossVisible end
 function M.UpdateSlots(c,q) cool,charge=c or EMPTY,q or 0 end
--- Sword Q cooldown for the bottom bar; dt drives the ready pulse.
+-- Shared Q cooldown for the bottom bar; dt drives the ready pulse.
 function M.SetWeaponSkillCooldown(left,total,dt)
     if skillCool>0 and left<=0 then skillFlash=SKILL_FLASH end
     skillCool,skillTotal=math.max(0,left),math.max(.001,total)

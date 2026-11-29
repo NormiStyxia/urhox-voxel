@@ -52,6 +52,7 @@ local function shorelineZ(x)
     end
     return (inside+outside)*.5
 end
+function H.EntrancePosition() return Vector3(H.x + 5, H.base + 0.1, H.z - 12) end
 function H.DragonLandingPosition() return Perch.SurfacePosition(H) end
 local function top(x,z)
     -- The water mesh occupies half-metre cells. Keep the submerged columns on that footprint.
@@ -1699,7 +1700,7 @@ function H.Build(world,scene,dayNight)
 end
 -- Build one bounded brush per update. Record only our volumes for interruption/retry.
 function H.BeginBuild(world,scene,dayNight)
-    local job={ids={},root=scene:CreateChild('HomeIslandScenery')}
+    local job={region='home',ids={},root=scene:CreateChild('HomeIslandScenery')}
     houseParts,houseReady={},false
     local thread=coroutine.create(function() H.Build(world,job.root,dayNight) end)
     function job:Cancel()

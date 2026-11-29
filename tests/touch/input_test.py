@@ -6,7 +6,7 @@ lua=LuaRuntime(unpack_returned_tuples=True)
 lua.globals().scripts=str(root/'scripts')
 lua.execute(r'''
 package.path=scripts..'/?.lua;'..package.path
-for _,key in ipairs({'SPACE','SHIFT','F','E','Q','C','G','L','B','TAB','T','F9'}) do _G['KEY_'..key]=key end
+for _,key in ipairs({'SPACE','SHIFT','F','E','R','Q','C','G','L','B','TAB','T','F9'}) do _G['KEY_'..key]=key end
 GetTime=function() return {GetElapsedTime=function() return 1 end} end
 local platform='Mac'
 GetPlatform=function() return platform end
@@ -29,13 +29,13 @@ C.BeginTouch(1,100,300);check(not T.IsEnabled(),'native desktop touch does not a
 platform='Web';C.BeginTouch(1,100,300);check(T.IsEnabled(),'web first touch permanently enables')
 C.MoveTouch(1,100,260)
 local f,r=T.MoveAxis();check(f==1 and r==0 and T.Down('runIntent') and not T.Down('sprint'),'joystick outer radius runs')
-C.BeginTouch(2,776,322);check(T.Down('shatter'),'second finger holds shatter')
+C.BeginTouch(2,776,322);check(T.Down('attack'),'second finger holds shatter')
 C.BeginTouch(3,460,150);C.MoveTouch(3,480,160)
 local dx,dy=T.ConsumeLook();check(dx==20 and dy==10,'third finger independently looks')
-check(T.Down('shatter') and T.MoveAxis()==1,'look does not steal joystick or charge')
-C.EndTouch(3);check(T.Down('shatter'),'look release does not release button')
-C.EndTouch(2);check(not T.Down('shatter') and T.Press('shatter'),'short tap remains edge triggered')
-check(not T.Press('shatter'),'press only once')
+check(T.Down('attack') and T.MoveAxis()==1,'look does not steal joystick or charge')
+C.EndTouch(3);check(T.Down('attack'),'look release does not release button')
+C.EndTouch(2);check(not T.Down('attack') and T.Press('attack'),'short tap remains edge triggered')
+check(not T.Press('attack'),'press only once')
 C.EndTouch(1);check(T.MoveAxis()==0 and not T.Down('sprint'),'joystick release clears sprint and axis')
 C.BeginTouch(4,100,300);C.MoveTouch(4,104,300);check(T.MoveAxis()==0,'dead zone')
 C.EndTouch(4)

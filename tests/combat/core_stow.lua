@@ -86,7 +86,7 @@ local base
 for line in src:gmatch('[^\n]+')do if line:find("Safe('Animation.Base'",1,true)then base=line;break end end
 assert(base)
 local armed
-local env=setmetatable({M={ride={mode='free'}},dt=.016,nomi_={Animate=function()end},
+local env=setmetatable({OnFoot=function()return true end,M={ride={mode='free'}},dt=.016,nomi_={Animate=function()end},
  caster_={charging=false,castAnim=0},combatMoves_={hitstop=0,BaseArmed=function()return false end},
  Safe=function(_,fn,obj,dt,value)armed=value end},{__index=_G})
 assert(load(base,'actual Scene base armed routing','t',env))();assert(armed==false)
@@ -94,8 +94,8 @@ env.combatMoves_.BaseArmed=function()return true end
 assert(load(base,'actual Scene base armed routing','t',env))();assert(armed==true)
 New('sword');State.Activity(true);assert(m:WeaponInHand() and not m:BaseArmed(),'sword IK never enables legacy arm raising')
 New('bow');State.Activity(true);assert(m:BaseArmed(),'bow still uses armed base')
-env.combatMoves_.BaseArmed=function()return false end;env.caster_.charging=true
-assert(load(base,'actual Scene casting routing','t',env))();assert(armed==true,'real spell charging keeps armed base')
+env.combatMoves_.BaseArmed=function()return false end;env.caster_.castAnim=.35
+assert(load(base,'actual Scene casting routing','t',env))();assert(armed==true,'instant spell cast keeps armed base')
 -- 真实 BlockCharacter 基础动画 + CombatAnim：全息收剑期间不能先前伸再放下。
 local Block=require('game.BlockCharacter')
 Clamp=function(x,a,b)return math.max(a,math.min(b,x))end

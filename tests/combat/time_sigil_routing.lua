@@ -7,13 +7,12 @@ end
 local scene=Read('scripts/ruins/RuinsScene.lua')
 local State=require('combat.CombatState')
 State.Configure{explicitSelection=true,log=function()end}
-local mouse,shatter,casts,charges=false,false,{},0
+local mouse,casts=false,{}
 local pressed={}
 local caster={charging=false,charge=0,castAnim=0}
-function caster:Ready()return true end
 function caster:Cast(id)casts[#casts+1]=id;self.lastCast=id;self.castAnim=.35 end
-function caster:HandleCharge(held)charges=charges+1;self.charging=held end
-local env=setmetatable({M={mounted=false},caster_=caster,CombatState=State,
+
+local env=setmetatable({DialogueBox={IsActive=function()return false end},M={mounted=false},caster_=caster,CombatState=State,
     Follower={ownsPresentation=function()return false end},
     animPreview_={index=0},time_=10,KEY_E='e',KEY_R='r',KEY_Q='q',MOUSEB_LEFT=1,
     Press=function(key)local p=pressed[key];pressed[key]=nil;return p end,
@@ -21,12 +20,12 @@ local env=setmetatable({M={mounted=false},caster_=caster,CombatState=State,
     pointer={CanAttack=function()return true end,IsEnabled=function()return true end},
     WeaponWheel={IsBlocked=function()return false end},ForgePanel={IsOpen=function()return false end},
     SettingsMenu={IsBlocked=function()return false end},TouchControls={IsBlocked=function()return false end},
-    TouchInput={IsEnabled=function()return false end,Down=function()return shatter end,Press=function()return false end}},
+    TouchInput={IsEnabled=function()return false end,Down=function()return false end,Press=function()return false end}},
     {__index=_G})
 local nl=string.char(10)
 local inputBody=assert(scene:match('(local function HandleSpells.-)'..nl..'function Ruins_HandleSceneUpdate'))
 local route=assert(load(inputBody..nl..'return HandleSpells','Scene spell input','t',env))()
-local function input(dt,aim) route(dt,aim,{allowed=true}) end
+local function input(dt,aim) route(dt,aim,{allowed=true,primaryPressed=mouse}) end
 local function Shape()return {node={enabled=false}}end
 local sigils={age=0,target=Shape(),hand=Shape(),range=Shape(),impacts={},handReveal=0,rangeReveal=0,targetReveal=0}
 local S={}
@@ -51,10 +50,10 @@ local present=assert(load(assert(sigilLine),'Scene sigil presentation','t',env))
 for _,weapon in ipairs({'sword','bow'})do
     State.SetBusy(false);State.FinishTransition();assert(State.SetWeapon(weapon))
     assert(State.Enter('loadout'));State.FinishTransition()
-    mouse,shatter=true,true;caster.charging,caster.charge=true,.7
+    mouse=true
     input(.016,aim)
-    assert(not caster.charging and caster.charge==0 and charges==0 and #casts==0,weapon..' cannot charge shatter')
-    mouse,shatter=false,false;caster.castAnim=0
+    assert(not caster.charging and caster.charge==0 and #casts==0,weapon..' cannot charge shatter')
+    mouse=false;caster.castAnim=0
     present()
     assert(not sigils.target.node.enabled,weapon..' must not display passive time targeting')
     assert(not sigils.hand.node.enabled and not sigils.range.node.enabled,weapon..' has no casting circles at rest')
@@ -73,6 +72,6 @@ for _,weapon in ipairs({'sword','bow'})do
     casts={}
 end
 State.Exit('loadout');mouse=true;input(.016,aim);present()
-assert(caster.charging and charges==1 and sigils.target.node.enabled and sigils.hand.node.enabled and sigils.range.node.enabled,
-    'time selection retains targeting, hand circle and charge range')
-print('PASS time sigil routing: sword/bow reject shatter and passive/stale circles; E/R feedback and time charge preserved')
+assert(not caster.charging and caster.charge==0 and casts[1]=='shatter' and sigils.target.node.enabled and sigils.hand.node.enabled and not sigils.range.node.enabled,
+    'instant cast shows target and hand feedback without a charge ring')
+print('PASS time sigil routing: sword/bow reject shatter and passive/stale circles; E/R feedback and instant shatter feedback')

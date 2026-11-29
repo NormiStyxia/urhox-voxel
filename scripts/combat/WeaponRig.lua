@@ -425,6 +425,13 @@ function Rig:GetBowNockLocal(u)
     return Vector3(0,self.entries.bow.mesh.blueprint.hit.origin[2],z)
 end
 
+-- Resolve the equip flight before sampling the launch point for an instant Q.
+function Rig:FinishBowEquip()
+    if self.active=='bow' and self.visualState=='fly_to_hand' and self.transition then
+        self:AdvanceTransition(self.transition.duration)
+    end
+end
+
 function Rig:GetBowArrowTip()
     local launch=self.entries.bow.mesh.blueprint.hit.origin
     local nock=self:GetBowNockLocal()

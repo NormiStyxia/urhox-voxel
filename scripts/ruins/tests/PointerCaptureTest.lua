@@ -79,6 +79,12 @@ V.atFrame(5, function()
     function mock:SetMouseGrabbed(v) self.mouseGrabbed = v end
     function mock:IsMouseLocked() return self.locked end
     function mock:GetMouseButtonDown(button) return button == MOUSEB_LEFT and self.left end
+    function mock:GetMouseButtonPress(button)
+        if button ~= MOUSEB_LEFT then return false end
+        local edge=self.leftPressed
+        self.leftPressed=false
+        return edge
+    end
     function mock:GetKeyDown(key) return held[key] == true end
     function mock:GetKeyPress(key)
         local value = pressed[key] == true
@@ -94,6 +100,7 @@ V.atFrame(5, function()
     local dt = VariantMap()
     dt["TimeStep"] = 0.05
     local function Tick()
+        Ruins_HandleSceneUpdate("SceneUpdate", dt)
         Ruins_HandleUpdate("Update", dt --[[@as UpdateEventData]])
     end
     local ok, err = pcall(function()
@@ -124,14 +131,14 @@ V.atFrame(5, function()
         V.assert(scene.caster.lastCast == "rewind", "真实输入 R 在未锁定时施放回溯")
         V.assert(mock.requests == 0, "键盘施法无需浏览器锁定")
         scene.caster.cool.shatter = 0
-        mock.left = true
+        local serial=scene.caster.castSerial
+        mock.left,mock.leftPressed=true,true
         Tick()
-        V.assert(scene.caster.charging, "真实左键开始碎时蓄力")
+        V.assert(scene.caster.castSerial==serial+1 and scene.caster.lastCast=='shatter', '左键按下瞬发碎时')
+        for _=1,10 do Tick() end
+        mock.left=false
         Tick()
-        V.assert(scene.caster.charge > 0, "真实输入推进蓄力")
-        mock.left = false
-        Tick()
-        V.assert(scene.caster.lastCast == "shatter" and not scene.caster.charging, "松开左键实际释放碎时")
+        V.assert(scene.caster.castSerial==serial+1 and not scene.caster.charging and scene.caster.charge==0, '长按与松开均不追加施法')
         -- 保持帧级 mouseMove=0，只发送真实形状的鼠标事件，覆盖此前 mock 掩盖的问题。
         mock.mouseMove = IntVector2(0, 0)
         local move = VariantMap()

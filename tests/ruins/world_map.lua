@@ -35,12 +35,13 @@ local map=require('ui.WorldMap')
 local home=require('ruins.HomeIsland');local terrain=require('ruins.RuinsTerrain')
 local tree=require('ruins.TreeIsland')
 local f=assert(io.open('scripts/ruins/RuinsScene.lua'));local source=f:read('*a');f:close()
-local spawn=Vector3(0,6.10,-64)
-local ctl={cc={onGround=true},safePos=spawn,TeleportToSafeGround=function(self,p)assert(terrain.IsSafeGround(p.x,p.y,p.z));self.safePos=p;return true end}
+local ruinsEntry=terrain.EntrancePosition()
+local function samePoint(a,b) return a.x==b.x and a.y==b.y and a.z==b.z end
+local ctl={cc={onGround=true},safePos=Vector3(3,6.04,-63),TeleportToSafeGround=function(self,p)assert(terrain.IsSafeGround(p.x,p.y,p.z));self.safePos=p;return true end}
 local builds,clears,pin,enemy,gateChecks=0,0,{},false,0
-local homePort=setmetatable({BeginBuild=function()builds=builds+1;return {Step=function()return true end} end},{__index=home})
+local homePort=setmetatable({BeginBuild=function()builds=builds+1;return {region='home',Step=function()return true end} end},{__index=home})
 local treePort=setmetatable({Build=function() return {field={},water={}} end},{__index=tree})
-local M={region='ruins',SPAWN=spawn,ride={mode='free',wander={}},dragonAwake=true,ctrl={loco={},input={},Teleport=function(_,pos)pin=pos end}}
+local M={region='ruins',ride={mode='free',wander={}},dragonAwake=true,ctrl={loco={},input={},Teleport=function(_,pos)pin=pos end}}
 local visualsReady=false
 M.dragonWorld={
     StepVisuals=function() return visualsReady end,
@@ -67,6 +68,9 @@ MOUSEB_LEFT,MOUSEB_RIGHT=1,4
 local held,restored=false,0
 env.pointer.SetBlocked=function(_,b) held=b end
 env.pointer.Resume=function() restored=restored+1 end
+env.Furniture={blocked=function()return false end,cancel=noop}
+env.OpeningSequence={IsActive=function()return false end}
+env.DialogueBox={IsActive=function()return false end}
 env.OnFoot=function() return not M.ride or M.ride.mode=='free' end
 env.Follower={open=function()return false end,ownsPresentation=function()return false end,close=noop}
 env.Training={blocked=function()return false end,leave=noop}
@@ -234,7 +238,7 @@ touchEvent('End',1,296,190)
 x,y=location('ruins');touchEvent('Begin',2,x,y);assert(M.region=='home');touchEvent('End',2,x,y)
 assert(M.region=='home' and map.IsOpen(),'touching the island must only select it')
 local tx,ty=travelPoint();touchEvent('Begin',2,tx,ty);touchEvent('End',2,tx,ty)
-assert(M.region=='ruins' and not map.IsOpen() and ctl.safePos==spawn and clears==2 and not held)
+assert(M.region=='ruins' and not map.IsOpen() and samePoint(ctl.safePos,ruinsEntry) and clears==2 and not held)
 print('PASS one-finger orbit, two-finger pan, selection, and explicit travel button')
 pixelToHud=1
 press(KEY_M);now=now+.3;press(KEY_RIGHT);press(KEY_RETURN);assert(builds==1 and M.region=='home' and not map.IsOpen());press(KEY_M);now=now+.3;press(KEY_ESCAPE)
@@ -287,6 +291,20 @@ end
 local okReturn, whyReturn = env.TravelToRegion_test('ruins')
 assert(okReturn and not M.dayNight.innAmbient and M.region=='ruins', 'travel back from tree to ruins must succeed')
 print('PASS tree island fast travel and dragon nest coordination')
+
+-- Recreate a new game at the inn, then exercise every directed island route.
+M.region='tree'
+ctl.safePos=tree.GuestRoomPosition()
+assert(ctl.safePos.y==tree.base+tree.GUEST_Y+.1)
+local entries={ruins=ruinsEntry,home=home.EntrancePosition(),tree=tree.EntrancePosition()}
+for _,region in ipairs({'home','ruins','tree','ruins','home','tree'}) do
+    if M.region=='ruins' then ctl.safePos=Vector3(3,6.04,-63) end
+    assert(env.TravelToRegion_test(region))
+    assert(M.region==region and samePoint(ctl.safePos,entries[region]) and samePoint(ctl.fallbackPos,entries[region]))
+end
+assert(not env.TravelToRegion_test('unknown') and M.region=='tree')
+print('PASS fixed entries and recovery points on all six routes from the inn')
+
 
 env.TouchInput=require('ui.TouchInput')
 env.TouchControls=touch

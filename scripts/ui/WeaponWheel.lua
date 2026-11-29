@@ -13,9 +13,9 @@ local DEFAULT_ITEMS = {
 local ACCENT = {sword={255,178,122}, bow={146,228,172}, time={172,188,255}}
 local ICON = {sword='sword', bow='bow', time='hourglass'}
 local VERBS = {
-    sword={{'左键','攻击','sword'},{'Q','武技','skill'}},
-    bow={{'左键','射箭','bow'},{'右键','强射','arrow_crystal'}},
-    time={{'左键','碎时','shatter'},{'E','冻结','freeze'},{'R','回溯','rewind'}},
+    sword={{'左键','连斩','sword'},{'Q','突刺','skill'}},
+    bow={{'左键','射箭','bow'},{'Q','贯通箭','arrow_crystal'}},
+    time={{'左键','碎时','shatter'},{'Q','广域碎时','skill'}},
 }
 local NUMBER_KEYS = {KEY_1, KEY_2, KEY_3, KEY_4}
 local session

@@ -8,7 +8,7 @@
 -- 只需要往表里加条目 / 在 Cast 里套一层 modifier 处理，不用改 TimeObject。
 --
 -- 三个基础法术：
---   碎时 Shatter（法器左键）：时之物件 → 碎成大小不一的块（按住蓄力 1.4s → 碎成最小单元）；
+--   碎时 Shatter（法器左键）：时之物件 → 碎成大小不一的块（Q 广域碎时 → 碎成最小单元）；
 --        普通可破坏体素（封门乱石等）→ 引擎弹坑 + 崩落碎块。
 --   冻结 Freeze（E）：范围 3.5m 内正在运动的时之碎块定格 10 秒，可当平台踩。
 --   回溯 Rewind（R）：被瞄准的时之物件（或它的任一碎块）沿轨迹倒放、重组为完整物件。
@@ -22,7 +22,6 @@ local Catalog = require("combat.WeaponCatalog")
 local ImpactFX = require("combat.WeaponImpactFX")
 
 local M = {}
-M.CHARGE_SECONDS = 1.4
 function M.ShatterRadius(charge)
     local t=math.max(0,math.min(1,charge))
     return .9+2.3*t*t*(3-2*t)
@@ -61,14 +60,14 @@ M.SPELLS = {
     {
         id = "shatter", name = "碎时", key = MOUSEB_LEFT, cooldown = 0.35, range = 40.0,
         color = M.RED, icon = "💥",
-        desc = "左键：打碎时之物件 / 碎石（按住蓄力扩大破坏范围）",
+        desc = "左键瞬发碎时，Q 瞬发最大范围的广域碎时",
         cast = function(ctx, aim, charge)
             if not aim.hit then return false, "没有目标" end
             local obj = aim.object
             local stats=ctx.catalystStats and ctx.catalystStats()
             local terrainRadius=M.ShatterRadius(charge)*(stats and stats.terrainRadius or 1)
             local level = (charge >= 1.0) and 3 or ((charge >= 0.5) and 2 or 1)
-            if charge >= 1 and not aim.enemy and (obj or aim.volume) then
+            if charge >= 1 then
                 ImpactFX.Play(ctx.scene, 'shatter', aim.pos, aim.normal, terrainRadius)
             end
             local echo=ctx.rewindPrimed and stats and stats.rewindShatter or 0
@@ -115,6 +114,7 @@ M.SPELLS = {
                 if removed > 0 then return true, nil end
                 return false, "太坚硬了"
             end
+            if hitCount>0 then return true end
             ctx.fx:Burst(aim.pos, "fizzle", 0.6)
             return false, "古石太坚硬，只有带时之印记的物件和碎石能被打碎"
         end,
@@ -200,24 +200,13 @@ function M.NewCaster(ctx)
     return self
 end
 
-function C:HandleCharge(down, aim, enabled)
-    if not enabled or (self.ctx.canCast and not self.ctx.canCast('shatter')) then
-        self.charging,self.charge=false,0; return
-    end
-    if down then
-        if not self.charging and self:Ready("shatter") then self.charging,self.charge=true,0 end
-    elseif self.charging then
-        self:Cast("shatter",aim)
-        self.charging,self.charge=false,0
-    end
-end
-
 function C:Ready(id) return (self.cool[id] or 0) <= 0 end
 
-function C:Cast(id, aim)
+function C:Cast(id, aim, overrideCharge)
     ---@type table|nil
     local sp = M.BY_ID[id]
-    if sp == nil or not self:Ready(id) then return false end
+    local skill=id=='shatter' and overrideCharge==1
+    if sp == nil or (not skill and not self:Ready(id)) then return false end
     -- Enforce equipment/lifecycle permission before damage, cooldown or any
     -- casting presentation. Input routing is not the authority for a spell.
     if self.ctx.canCast and not self.ctx.canCast(id) then return false end
@@ -226,16 +215,17 @@ function C:Cast(id, aim)
     self.castSerial=self.castSerial+1
     self.ctx.castSerial=self.castSerial
     if self.ctx.prepareCast then self.ctx.prepareCast(aim) end
-    local ok, msg = sp.cast(self.ctx, aim, self.charge)
+    local charge=overrideCharge or 0
+    local ok, msg = sp.cast(self.ctx, aim, charge)
     if id=='shatter' and ok then self.ctx.rewindPrimed=false end
-    self.cool[id] = sp.cooldown
+    if not skill then self.cool[id] = sp.cooldown end
     self.lastCast = id
     self.castAnim = 0.35
     if msg ~= nil then self:Say(msg) end
     -- 施法光束（手 → 目标）
     self.ctx.fx:Beam(self.ctx.handPos(), aim.hit and aim.pos or aim.far, sp.color)
     if self.ctx.sigils and aim.hit then
-        self.ctx.sigils:Pulse(aim.pos,aim.normal or Vector3.UP,sp.color,id=="shatter" and M.ShatterRadius(self.charge) or 2.0)
+        self.ctx.sigils:Pulse(aim.pos,aim.normal or Vector3.UP,sp.color,id=="shatter" and M.ShatterRadius(charge) or 2.0)
     end
     return ok
 end
@@ -246,14 +236,10 @@ function C:Say(msg, t)
 end
 
 function C:Update(dt)
-    if self.charging and self.ctx.canCast and not self.ctx.canCast('shatter') then
-        self.charging,self.charge=false,0
-    end
     for k, v in pairs(self.cool) do self.cool[k] = math.max(0, v - dt) end
     self.messageT = math.max(0, self.messageT - dt)
     if self.messageT <= 0 then self.message = nil end
     self.castAnim = math.max(0, self.castAnim - dt)
-    if self.charging then self.charge = math.min(1.0, self.charge + dt / M.CHARGE_SECONDS) end
 end
 
 -- ---------------------------------------------------------------- 法术特效

@@ -6,10 +6,10 @@ local function Read(path)
 end
 local nl=string.char(10)
 local body=assert(Read('scripts/ruins/TimeSpells.lua'):match('(function M.NewCaster.-)'..nl..'%-%-'))
-local spells={BY_ID={},CHARGE_SECONDS=1.4,ShatterRadius=function()return 1 end}
+local spells={BY_ID={},ShatterRadius=function()return 1 end}
 local effects={casts=0,beams=0,pulses=0,poses=0}
 for _,id in ipairs({'shatter','freeze','rewind'})do
-    spells.BY_ID[id]={cooldown=.1,color={},cast=function()effects.casts=effects.casts+1;return true end}
+    spells.BY_ID[id]={cooldown=.35,color={},cast=function(_,_,power) effects.casts=effects.casts+1;effects.power=power;return true end}
 end
 local casterEnv=setmetatable({M=spells,C={}}, {__index=_G})
 casterEnv.C.__index=casterEnv.C
@@ -27,9 +27,7 @@ assert(State.Enter('loadout'));State.FinishTransition()
 for _,weapon in ipairs({'sword','bow'})do
     State.SetBusy(false);State.FinishTransition();assert(State.SetWeapon(weapon));State.FinishTransition()
     local c=spells.NewCaster(ctx)
-    for _=1,180 do c:HandleCharge(true,aim,true);c:Update(1/60)end
-    assert(not c.charging and c.charge==0,weapon..' cannot start shatter through a stale input caller')
-    c:HandleCharge(false,aim,true)
+    assert(not c:Cast('shatter',aim,1),weapon..' cannot use catalyst Q')
     assert(not c:Cast('shatter',aim),weapon..' cannot bypass ownership through direct Cast')
     assert(c.castSerial==0 and c.lastCast==nil and c.castAnim==0 and c.cool.shatter==nil)
     assert(effects.casts==0 and effects.beams==0 and effects.pulses==0 and effects.poses==0,
@@ -39,22 +37,21 @@ local c=spells.NewCaster(ctx)
 for _,id in ipairs({'freeze','rewind'})do assert(c:Cast(id,aim),id..' remains portable')end
 local before=effects.casts
 State.Exit('loadout');c=spells.NewCaster(ctx)
-c:HandleCharge(true,aim,true);c:Update(1.4)
-assert(c.charging and c.charge==1,'time selection can fully charge')
-c:HandleCharge(false,aim,true)
-assert(effects.casts==before+1 and c.lastCast=='shatter' and not c.charging)
-c=spells.NewCaster(ctx);c:HandleCharge(true,aim,true);c:Update(.5)
-assert(c.charging)
-assert(State.Enter('loadout'));State.FinishTransition();c:Update(.1)
-assert(not c.charging and c.charge==0,'ownership loss cancels a live charge before release')
-before=effects.casts;c:HandleCharge(false,aim,true)
-assert(effects.casts==before,'switching to sword discards the held cast')
+assert(c:Cast('shatter',aim,0) and effects.power==0 and not c:Ready('shatter'))
+assert(not c:Cast('shatter',aim,0))
+c:Update(.1)
+assert(c:Cast('shatter',aim,1) and effects.power==1 and c.castSerial==2)
+S.near(c.cool.shatter,.25)
+assert(effects.casts==before+2 and not c.charging and c.charge==0)
+c:Update(.25);assert(c:Cast('shatter',aim) and effects.power==0)
+assert(State.Enter('loadout'));State.FinishTransition();c:Update(1)
+assert(not c:Cast('shatter',aim,0) and not c:Cast('shatter',aim,1))
 State.SetMounted(true);assert(not c:Cast('freeze',aim))
 State.SetMounted(false);State.SetDead(true);assert(not c:Cast('rewind',aim))
 -- Legacy standalone callers without an equipment policy remain supported.
 local standalone=spells.NewCaster{fx=ctx.fx,handPos=ctx.handPos}
-standalone:HandleCharge(true,aim,true);assert(standalone.charging)
-print('PASS caster ownership: sword/bow 3s hold and direct Cast rejected without effects; E/R, time charge and interruptions preserved')
+assert(standalone:Cast('shatter',aim) and effects.power==0 and not standalone.charging)
+print('PASS caster ownership: sword/bow 3s hold and direct Cast rejected without effects; E/R, independent primary cooldown and instant full shatter')
 
 -- Continuous held mouse through real Scene routing, sword moves and State.
 local Moves=require('combat.CombatMoves')
@@ -70,7 +67,7 @@ local moves=Moves.New{anim=Anim.New(S.anim.character(),nil),state=State,rig=rig,
 local heavy=false
 moves.observe=function(kind,e)if kind=='start' and e.clip=='sword_heavy_release'then heavy=true end end
 c=spells.NewCaster(ctx)
-local env=setmetatable({M={},caster_=c,CombatState=State,animPreview_={index=0},combatMoves_=moves,
+local env=setmetatable({DialogueBox={IsActive=function()return false end},M={},caster_=c,CombatState=State,animPreview_={index=0},combatMoves_=moves,
     nomi_={CanLaunchJump=function()return false end},
     time_=10,KEY_E='e',KEY_R='r',KEY_Q='q',MOUSEB_LEFT=1,
     Press=function()return false end,input={focus=true,GetMouseButtonDown=function()return true end},

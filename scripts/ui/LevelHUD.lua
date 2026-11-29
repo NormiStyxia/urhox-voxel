@@ -12,14 +12,14 @@ local L={}
 
 local SPELL_BUTTONS={
     {name='shatter',key='左键',main=true,accent=C.shatter,label='碎时'},
+    {name='skill',key='Q',accent=C.skill,label='广域碎时'},
     {name='freeze',key='E',accent=C.freeze,label='冻结'},
     {name='rewind',key='R',accent=C.rewind,label='回溯'},
 }
 local COMBAT_BUTTONS={
     {name='attack',icon='sword',key='左键',main=true,accent=C.gold,label='攻击'},
-    {name='heavy',icon='skill',key='Q',accent=C.skill,label='武技'},
-    {name='run',icon='sprint',key='Shift',accent=C.freeze,label='冲刺'},
-    {name='swap',icon='swap',key='Tab',accent=C.rewind,label='切换'},
+    {name='skill',icon='skill',key='Q',accent=C.skill,label='武技'},
+    SPELL_BUTTONS[3], SPELL_BUTTONS[4],
 }
 local MOUNT_GROUND={
     {name='breath',key='左键',main=true,accent={255,150,90},label='龙息'},
@@ -203,9 +203,8 @@ local function SkillBar(vg,S,w,h,s,k)
         list,combat=COMBAT_BUTTONS,true
         list[1].icon=CombatHUD.Weapon()
         local sword=CombatHUD.Weapon()~='bow'
-        list[2].key=sword and 'Q' or '右键'
         list[2].icon=sword and 'skill' or 'arrow_crystal'
-        list[2].label=sword and '武技' or '强射'
+        list[2].label=sword and '突刺' or '贯通箭'
     else list=SPELL_BUTTONS end
     local n=#list
     local r=27*k
@@ -221,14 +220,11 @@ local function SkillBar(vg,S,w,h,s,k)
         local o={main=b.main,accent=b.accent}
         if S.mounted then
             o.down=(b.name=='breath' and S.breathActive) or (b.name=='glide' and S.gliding)
-        elseif combat then
-            local skill=i==2 and CombatHUD.Weapon()~='bow'
-            o.cool,o.total=skill and S.skillCool or 0,skill and S.skillTotal or 1
-            o.charge=i==1 and CombatHUD.Charge() or 0
-            o.flash=skill and S.skillFlash or 0
+        elseif b.name=='skill' then
+            o.cool,o.total,o.flash=S.skillCool,S.skillTotal,S.skillFlash
         else
             o.cool,o.total=S.cool[b.name] or 0,S.cd[b.name] or 1
-            o.charge=b.name=='shatter' and S.charge or 0
+            o.charge=combat and b.name=='attack' and CombatHUD.Weapon()=='bow' and CombatHUD.Charge() or 0
         end
         local rr=b.main and r*1.12 or r
         K.SkillSlot(vg,cx,cy,rr,b.icon or b.name,.96,o)
@@ -273,10 +269,7 @@ local function Crosshair(vg,w,h,S)
         end end
         nvgStrokeColor(vg,K.Color(C.gold,.9));nvgStrokeWidth(vg,1.4);nvgStroke(vg)
     end
-    if S.charge>0 and not combat then
-        K.Ring(vg,x,y,gap+len+9,2,C.ink,.4)
-        K.Arc(vg,x,y,gap+len+9,2,S.charge,S.charge>=1 and C.goldHi or C.shatter,.95)
-    end
+
     if combat then CombatHUD.RenderHit(vg,x,y) end
 end
 

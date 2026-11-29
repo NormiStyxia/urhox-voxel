@@ -9,11 +9,11 @@ local lastShot
 local enemy={active=true,GetHurtShapes=function() return {{id='body',center=Vector3(.5,0,0),radius=.3}} end,
     ApplyHit=function() count=count+1; return {hit=true} end}
 local function New()
-    State.Configure{rig=rig}; State.Enter(); State.Update(.31); State.Activity(true)
+    State.Configure{rig=rig,explicitSelection=true}; State.Enter(); State.Update(.31); State.Activity(true)
     return C.New{anim=A.New(S.anim.character(),nil),state=State,rig=rig,
         forward=function() return Vector3(0,0,1) end,position=function() return Vector3.ZERO end,
         enemies=function() return {enemy} end,respawn=function() respawns=respawns+1 end,
-        fire=function(charge,stats,crystal) shots=shots+1; lastShot={charge=charge,crystal=crystal};return true end}
+        fire=function(charge,stats,crystal) shots=shots+1; lastShot={charge=charge,crystal=crystal,skill=stats.skill,pierce=stats.pierce,speed=stats.speedScale};return true end}
 end
 local m=New()
 local function Tick(t,c)
@@ -46,17 +46,41 @@ assert(respawns==1 and m.hp==100 and not m.dead)
 m=New(); State.SetBusy(false); State.SetWeapon('bow'); State.Update(.5); State.Activity(true)
 Tick(.01,{attack=true}); for i=1,40 do Tick(.02,{attack=true}) end
 Tick(.01,{attack=false}); Tick(.01)
-assert(shots==1,'bow releases exactly once via fire event')
+assert(shots==1 and lastShot.charge==1 and not lastShot.skill,'full primary releases one ordinary arrow')
 local function Bow()
     m=New(); State.SetBusy(false); State.SetWeapon('bow'); State.Update(.5); State.Activity(true)
 end
 Bow(); local before=shots
-Tick(.01,{heavy=true}); for i=1,15 do Tick(.02) end
-assert(shots==before,'Q bolt cannot fire before its snap draw completes')
-for i=1,10 do Tick(.02) end
-assert(shots==before+1 and lastShot.crystal and lastShot.charge>=1,'Q fires one full piercing bolt after a .4s draw')
-for i=1,45 do Tick(.02) end
-assert(shots==before+1,'automatic heavy never repeats without another press')
+Tick(.01,{heavy=true,heavyTap=true}); for i=1,40 do Tick(.02) end
+assert(shots==before and not m.clip,'right button never starts a bow action')
+for _,startingPose in ipairs({'back','draw','hold'}) do
+    Bow();before=shots
+    if startingPose=='back' then
+        State.SetBusy(false);State.Update(2);assert(State.GetPose()=='back')
+    else
+        Tick(.01,{attack=true})
+        for i=1,(startingPose=='hold' and 22 or 4) do Tick(.02,{attack=true}) end
+        assert(m.clip=='bow_'..startingPose)
+    end
+    local pool=require('combat.Projectile').New{}
+    local fire=m.o.fire
+    m.o.fire=function(u,stats,crystal,shot)
+        local ok,arrow=pool:Fire(Vector3.ZERO,shot.facing,u,stats)
+        assert(ok and arrow.critical and arrow.skill and arrow.pierce==C.SKILL_PIERCE)
+        S.near(arrow.vel:Length(),60*C.SKILL_SPEED)
+        return fire(u,stats,crystal,shot)
+    end
+    local stamina=m.stamina.value
+    assert(m:TryWeaponSkill(nil,true) and m.clip=='bow_release' and m:SkillActive() and m:WeaponInHand())
+    S.near(m.stamina.value,stamina-25)
+    m:AfterPose();m:AfterPose()
+    assert(shots==before+1 and lastShot.charge==1 and lastShot.crystal and lastShot.skill)
+    assert(lastShot.pierce==C.SKILL_PIERCE and lastShot.speed==C.SKILL_SPEED)
+    for i=1,55 do Tick(.02) end
+    assert(shots==before+1,'no duplicate release after '..startingPose)
+end
+Bow();Tick(.01,{attack=true});m.stamina.value=0
+assert(not m:TryWeaponSkill(nil,true) and m.clip=='bow_draw','unpaid skill preserves normal draw')
 for _,reason in ipairs({'touchcancel','menu','focus','death','mount','swap','mode'}) do
     Bow(); before=shots
     Tick(.01,{attack=true}); for i=1,20 do Tick(.02,{attack=true}) end
@@ -67,14 +91,9 @@ end
 Bow(); before=shots
 Tick(.01,{attack=true}); Tick(.01)
 for i=1,4 do Tick(.02) end
-assert(shots==before,'weak tap cancels immediately')
-for i=1,5 do Tick(.02) end
-assert(shots==before,'weak tap never queues a later shot')
-Bow(); before=shots
-Tick(.01,{heavy=true}); for i=1,10 do Tick(.02) end
-m:Cancel('menu')
-for i=1,50 do Tick(.02) end
-assert(shots==before and not m.autoFire,'menu discards automatic shot')
+assert(shots==before,'tap reaches minimum draw before release')
+for i=1,16 do Tick(.02) end
+assert(shots==before+1 and lastShot.charge>=C.QUICK_CHARGE and lastShot.charge<1 and not lastShot.skill)
 m=New(); assert(m:Swap()); assert(m.clip=='weapon_swap_sword_to_bow')
 Tick(.18); assert(not m:CanCancel(),'swap first .2 is not cancellable')
 Tick(.03); assert(m:CanCancel(),'swap cancel follows animation event')
@@ -82,7 +101,7 @@ m=New(); assert(m:Swap()); Tick(.41)
 assert(State.GetWeapon()=='bow' and State.TransitionRemaining()==0 and not m.clip,'weapon_ready completes swap')
 -- Sword heavy is Q only: attack is always a light stage; Q fires the cross slash at once.
 m=New(); Tick(.01,{attack=true}); assert(m.clip and m.clip:find('sword_light_',1,true),'attack stays a light stage')
-m=New(); assert(m:Action('heavy') and m.clip=='sword_heavy_release','Q fires the thrust directly')
+m=New(); assert(m:TryWeaponSkill(nil,true) and m.clip=='sword_heavy_release','Q fires the thrust directly')
 S.near(m.stamina.value,m.stamina.max-25,1e-6)
 Tick(.02); assert(m.clip=='sword_heavy_release','release after firing changes nothing')
 m=New(); m:Play('getup'); Tick(.46)
@@ -332,7 +351,7 @@ do
    Tick(.01)
    if (m.cancelOpen or not m.clip) and m.age>=(m.comboCooldownUntil or 0) then break end
   end
-  assert(m:Action('heavy') and m.clip=='sword_heavy_release')
+  assert(m:TryWeaponSkill(nil,true) and m.clip=='sword_heavy_release')
  end
  m=New();m.combo=4;assert(m:Action('light'));Tick(.56) -- past hit_off at .46 (sword clock .90)
  local untilTime=m.comboCooldownUntil;assert(untilTime and not m:Action('light'))

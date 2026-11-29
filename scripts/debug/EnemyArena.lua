@@ -163,7 +163,7 @@ local function buildHUD(s)
         UI.Panel{position='absolute',bottom=8+safe.bottom,left=8+safe.left,flexDirection='row',children={
             hold('左转','left'),hold('前进','up'),hold('后退','down'),hold('右转','right')}},
         UI.Panel{position='absolute',bottom=58+safe.bottom,right=8+safe.right,flexDirection='row',children={
-            hold('攻击','attack'),hold('重击','heavy')}}
+            hold('攻击','attack'),button('Q 武技',function() s.skillPressed=true end)}}
     }}
     s.content:SetVisible(not Menu.IsOpen())
     s.root=UI.Panel{width='100%',height='100%',pointerEvents='box-none',children={s.content}}
@@ -178,6 +178,7 @@ local function update(s,dt)
         s.content:SetVisible(not open)
     end
     if Menu.IsBlocked() then
+        s.skillPressed=false
         for key in pairs(s.held) do s.held[key]=nil end
         return
     end
@@ -200,10 +201,15 @@ local function update(s,dt)
     controls.axis=Vector3(math.sin(angle)*f+math.cos(angle)*r,0,math.cos(angle)*f-math.sin(angle)*r)
     controls.allowed=active
     controls.attack=active and (held.attack or (mouse and input:GetMouseButtonDown(MOUSEB_LEFT))) or false
-    controls.heavy=active and (held.heavy or (mouse and input:GetMouseButtonDown(MOUSEB_RIGHT))) or false
     controls.onGround,controls.playerTimeScale=n.cc.onGround,scale
     n:MeasureMotion(dt)
     s.state.Update(dt)
+    controls.skillAccepted=false
+    if active and (input:GetKeyPress(KEY_Q) or s.skillPressed) and s.moves.age>=(s.skillReadyAt or 0) then
+        controls.skillAccepted=s.moves:TryWeaponSkill(controls.axis,controls.onGround)
+        if controls.skillAccepted then s.skillReadyAt=s.moves.age+Moves.WEAPON_SKILL_COOLDOWN end
+    end
+    s.skillPressed=false
     s.moves:Update(dt,controls)
     n:Move(dt,f,r,false,active and input:GetKeyPress(KEY_SPACE),false,{
         motion=s.moves.motion,motionChecked=s.moves.motionChecked,facing=s.moves:Facing(),

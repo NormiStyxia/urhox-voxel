@@ -37,11 +37,10 @@ local SETS = {
         {name='jump',icon='jump',size=54,x=-44,y=-146},
         {name='freeze',icon='freeze',size=50,label='冻结',x=-118,y=-196},
         {name='rewind',icon='rewind',size=50,label='回溯',x=-198,y=-112},
-        {name='heavy',icon='arrow_crystal',size=52,x=-188,y=-178},
         {name='swap',icon='swap',size=44,x=-44,y=-212},
     },
     foot={
-        {name='shatter',icon='shatter',size=84,main=true,x=-52,y=-52},
+        {name='attack',icon='shatter',size=84,main=true,x=-52,y=-52},
         {name='skill',icon='skill',size=60,label='武技',x=-130,y=-126},
         {name='run',icon='sprint',size=56,label='冲',x=-148,y=-36},
         {name='jump',icon='jump',size=54,x=-44,y=-146},
@@ -66,7 +65,7 @@ local SETS = {
         {name='land',icon='land',size=48,label='降落',x=-118,y=-196},
     },
 }
-local HELP_LINES={'操作说明','左摇杆移动 · 右侧拖动看四周','推动摇杆奔跑 · 按住【冲】冲刺耗体力','按住碎时蓄力 · 松手释放碎时','按住【龙息】持续吐息 · 点【大招】施法','点【起飞】升空 · 摇杆控制方向','按住【上升】/【下降】· 点【滑翔】省力','轻触屏幕返回'}
+local HELP_LINES={'操作说明','左摇杆移动 · 右侧拖动看四周','推动摇杆奔跑 · 按住【冲】冲刺耗体力','主键挥剑、拉弓或碎时 · 点武技立即施放','按住【龙息】持续吐息 · 点【大招】施法','点【起飞】升空 · 摇杆控制方向','按住【上升】/【下降】· 点【滑翔】省力','轻触屏幕返回'}
 local TOP = {
     {name='worldMap',icon='map',label='地图'},
     {name='menu',icon='menu',label='菜单'},
@@ -142,7 +141,6 @@ end
 function M.IsBlocked() return Visibility.CompanionOwnsHUD() or SettingsMenu.IsBlocked() or M.menuOpen or state.blocked == true end
 function M.Hint()
     if current=='combat' then return state.weapon=='bow' and '点按速射 · 按住拉弓并拖动瞄准 · 松手射击' or '点按五连 · 空中下劈 · 按住冲键冲刺' end
-    if state.charging then return '拖动瞄准 · 松手释放碎时' end
     if current=='ground' then return '点【起飞】升空 · 摇杆控制方向' end
     if current=='air' then return '按住【上升】/【下降】· 点【滑翔】省力' end
     if state.canMount then return '靠近龙，点【上龙】' end
@@ -171,8 +169,6 @@ function M.Sync()
     end
 end
 local function Visible(b)
-    -- Sword heavy is a long press of attack; the heavy button is bow-only.
-    if b.name=='heavy' then return state.weapon=='bow' end
     return b.name~='mount' or state.canMount==true
 end
 local function Disabled(b)
@@ -182,7 +178,8 @@ local function Disabled(b)
         return disabled or (state.skillLeft or 0)>0
     end
     if b.name=='sheath' then return not state.unifiedSelection and state.combat and state.aggro end
-    if b.name=='shatter' or b.name=='freeze' or b.name=='rewind' then return (state.cool and (state.cool[b.name] or 0)>0) or state.noSpells end
+    if b.name=='attack' and current=='foot' then return state.noSpells or (state.cool and (state.cool.shatter or 0)>0) end
+    if b.name=='freeze' or b.name=='rewind' then return (state.cool and (state.cool[b.name] or 0)>0) or state.noSpells end
     return state.mounting==true or (state.disabled and state.disabled[b.name])
 end
 local function Position(b,top,index)
@@ -214,8 +211,7 @@ local function Hit(b,x,y,top,index)
 end
 -- 按住即蓄力/拉弓的键：手指按住后可以拖出按钮，拖动量直接转镜头；另一根手指仍可同时转。
 local function AimDrag(name)
-    if current=='combat' then return state.weapon=='bow' and (name=='attack' or name=='heavy') end
-    return current=='foot' and name=='shatter'
+    return current=='combat' and state.weapon=='bow' and name=='attack'
 end
 local function JoyMove(x,y)
     if not joy then return end
@@ -413,8 +409,12 @@ local ACCENT={shatter=Kit.C.shatter,freeze=Kit.C.freeze,rewind=Kit.C.rewind,skil
     breath={255,150,90},breathSpecial={255,120,80},attack=Kit.C.gold,dash=Kit.C.freeze,mount=Kit.C.goldHi}
 local function DrawSet(vg,mode,alpha,offset)
     for _,b in ipairs(SETS[mode]) do if Visible(b) then
-        if b.name=='attack' then b.icon=state.weapon=='bow' and 'bow' or 'sword' end
-        if b.name=='heavy' then b.icon=state.weapon=='bow' and 'arrow_crystal' or 'heavy' end
+        if b.name=='attack' then b.icon=mode=='foot' and 'shatter' or state.weapon=='bow' and 'bow' or 'sword' end
+        if b.name=='skill' then
+            if mode=='foot' then b.icon,b.label='shatter','广域碎时'
+            elseif state.weapon=='bow' then b.icon,b.label='arrow_crystal','贯通箭'
+            else b.icon,b.label='skill','突刺' end
+        end
         local szScale=LayoutScale()
         local size=math.floor((b.size or 64)*szScale)
         local x,y=Position(b)
@@ -423,16 +423,17 @@ local function DrawSet(vg,mode,alpha,offset)
         local active=(b.name=='glide' and state.gliding) or (b.name=='dash' and down) or (b.name=='run' and state.sprinting)
         local holding=state.combatCharge and state.combatCharge>0
         local a=(down and 1 or (idle>=6 and not holding and .72 or .95))*alpha
-        local cd=(b.name=='skill' and (state.skillLeft or 0)) or (state.cool and state.cool[b.name]) or 0
-        local total=(b.name=='skill' and 4) or (state.cooldown and state.cooldown[b.name]) or 1
-        local charge=b.name=='shatter' and (state.charge or 0) or (b.name=='attack' and (state.combatCharge or 0) or 0)
+        local spell=mode=='foot' and b.name=='attack' and 'shatter' or b.name
+        local cd=(b.name=='skill' and (state.skillLeft or 0)) or (state.cool and state.cool[spell]) or 0
+        local total=(b.name=='skill' and state.skillTotal) or (state.cooldown and state.cooldown[spell]) or 1
+        local charge=mode=='combat' and b.name=='attack' and state.weapon=='bow' and (state.combatCharge or 0) or 0
         local o=btnOpts
         o.main,o.active,o.down,o.disabled=b.main,active,down,Disabled(b)
         o.cool,o.total,o.charge,o.label=cd,total,charge,b.label
         o.accent=b.main and nil or ACCENT[b.name]
         o.gem=ACCENT[b.name] or Kit.C.freeze
         Kit.RoundButton(vg,x,y,size*.5,b.icon or b.name,a,o)
-        if state.readyFlash and (b.name=='shatter' or b.name=='freeze' or b.name=='rewind' or b.name=='skill') then
+        if (b.name=='skill' and state.skillFlash) or (state.readyFlash and (spell=='shatter' or b.name=='freeze' or b.name=='rewind')) then
             Kit.Ring(vg,x,y,size*.5+3,2,Kit.C.goldHi,.9*alpha)
             Kit.Glow(vg,x,y,size*.8,Kit.C.goldHi,.3*alpha)
         end

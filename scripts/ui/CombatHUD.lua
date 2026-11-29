@@ -146,7 +146,6 @@ function H.Hint()
     local moves=data.moves
     if moves and moves.bowFailedUntil and moves.age<moves.bowFailedUntil then return '未发出' end
     if moves and (moves.clip=='bow_draw' or moves.clip=='bow_hold') then
-        if moves.autoFire then return '自动蓄力中' end
         if moves.quickRelease then return '速射' end
         return BOW_HINT[moves.charge>=1 and 3 or (moves.charge>=.65 and 2 or 1)]
     end

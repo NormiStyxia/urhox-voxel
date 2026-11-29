@@ -20,6 +20,10 @@ M.RING_Y = 6.0          -- 内环 / 外环台面高度
 M.RAVINE_IN = 39.5
 M.RAVINE_OUT = 48.5
 M.RAVINE_Y = -14.0 -- 仅兼容旧配色参数，不是地面
+function M.EntrancePosition()
+    return Vector3(0, M.RING_Y + 0.1, -64)
+end
+
 M.WALL_R = 51.0         -- 外城墙
 M.RIM_R = 70.0
 M.STAIR_HALF = 3.5      -- 大阶梯半宽

@@ -55,8 +55,8 @@ local shots=0
 m.o.fire=function() shots=shots+1;return true end
 m:Update(.01,{allowed=true,attack=true});m:Update(.36,{allowed=true,attack=true})
 m:Update(.01,{allowed=true});assert(m.pendingFire)
-assert(m:TryWeaponSkill(nil,false) and not m.pendingFire)
-m:AfterPose();assert(shots==0)
+assert(m:TryWeaponSkill(nil,false) and m.pendingFire.stats.skill)
+m:AfterPose();assert(shots==1)
 for frame=1,75 do
     m:Update(.016,{allowed=true,attackTap=frame==2,jumpReady=frame==2})
     m:AfterPose()

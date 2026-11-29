@@ -35,7 +35,7 @@ local RuinsWarmLayout = require("ruins.RuinsWarmLayout")
 local WarmLights = require("ruins.WarmLights")
 local WorldMap = require("ui.WorldMap")
 local PixelDraw = require("ui.PixelDraw")
-local lastRuinsLanding,travelJob
+local travelJob
 local SettingsMenu = require("ui.SettingsMenu")
 local PerformanceHUD = require("ui.PerformanceHUD")
 local DebugLog = require("ruins.DebugLog")
@@ -138,7 +138,7 @@ Breath.Register(Controller)
 ---@field forceCamMode string|nil
 ---@field stream table|nil Ordinary breath owned by RuinsDragon.
 local M = {}
-M.WEAPON_SKILL_COOLDOWN=4
+M.WEAPON_SKILL_COOLDOWN=CombatMoves.WEAPON_SKILL_COOLDOWN
 ---@class RuinsStartupState
 ---@field job RuinsBuildJob|nil
 ---@field node Node|nil
@@ -178,10 +178,6 @@ function Ruins_HandleGCEndFrame()
     SwingPerf.EndFrame()
 end
 
-function M.startup.SpawnPoint()
-    return Vector3(0, Terrain.RING_Y + 0.1, -64.0)
-end
-M.SPAWN = M.startup.SpawnPoint()
 M.DRAGON_POS = Vector3(0, 0.5, 4.0)  -- 祭坛中心（台面 y=0.5）
 M.DRAGON_YAW = 180.0                 -- 头朝南（面向入口阶梯）
 
@@ -382,13 +378,7 @@ local function SetupDragon()
     -- DragonRide 从宿主读取 nomi、nomiNode、rig、ctrl、breath。
     M.nomi = nomi_.nomi
     M.nomiNode = nomi_.node
-    local ride = DragonRide.New(M)
-    -- DragonRide.New 会把诺米摆到测试场的默认位置，这里放回出生点
-    nomi_.node.worldPosition = M.SPAWN
-    nomi_.node.rotation = Quaternion(nomi_.yaw, Vector3.UP)
-    nomi_.cc:Teleport(M.SPAWN)
-    ride.pos = M.SPAWN
-    ride.yaw = nomi_.yaw
+    local ride = DragonRide.New(M, nomi_:Position(), nomi_.yaw)
     ride.external = true
     ride.aiOff = true
     ride.locked = true
@@ -415,7 +405,7 @@ local function SetupDragon()
         nomi_.cc:Teleport(pos + Vector3(0, 0.2, 0))
         nomi_.node.rotation = Quaternion(nomi_.yaw, Vector3.UP)
         M.mounted = false
-        -- 龙息仍按住的左键/1 不能落地后直接变成碎时蓄力或攻击：等松开再接收。
+        -- 龙息仍按住的左键/1 不能落地后直接变成碎时或攻击：等松开再接收。
         combatInputBlocked=true
         caster_.charging,caster_.charge=false,0
         if M.companion then M.companion.RequestForm('human') end
@@ -1171,7 +1161,7 @@ local function TravelToRegion(region)
             end
             return false,'正在展开家园小岛…'
         end
-        destination=Vector3(HomeIsland.x+5,HomeIsland.base+.1,HomeIsland.z-12)
+        destination=HomeIsland.EntrancePosition()
         yaw=-28
     elseif region=='tree' then
         local TreeIsland = Terrain.tree or require("ruins.TreeIsland")
@@ -1201,13 +1191,13 @@ local function TravelToRegion(region)
         end
         destination=TreeIsland.EntrancePosition()
         yaw=0
-    else
-        destination=lastRuinsLanding or M.SPAWN
+    elseif region=='ruins' then
+        destination=Terrain.EntrancePosition()
         yaw=0
+    else
+        return false,'未知的目的地'
     end
-    local departure=M.region=='ruins' and nomi_.safePos
     if not nomi_:TeleportToSafeGround(destination,yaw) then return false,'此落点暂不可用' end
-    if departure then lastRuinsLanding=departure end
     if M.companion then M.companion.morph:Cancel() end
     Follower.close()
     if M.treeIsland then HomeIsland.ClearRipples(M.treeIsland.water) end
@@ -1216,7 +1206,7 @@ local function TravelToRegion(region)
     if region~='home' then
         HomeIsland.SetWindowLightingActive(false)
     end
-    nomi_.fallbackPos=(region=='home' or region=='tree') and destination or M.SPAWN
+    nomi_.fallbackPos=destination
     if M.ride then
         M.ride.pos=destination
         M.ride.vy,M.ride.speed=0,0
@@ -1266,7 +1256,7 @@ local function TravelToRegion(region)
     return true
 end
 local function AdvanceIslandTravel()
-    local region=travelJob.region or "home"
+    local region=travelJob.region
     -- Complete the parked dragon behind the island loading screen.
     local ready,err=M.dragonWorld:StepVisuals()
     if not ready and not err then return end
@@ -1286,10 +1276,9 @@ local function AdvanceIslandTravel()
         end
         local ok,why=TravelToRegion(region)
         if M.startup and M.startup.loading and M.startup.loading.IsActive() then M.startup.loading.Stop() end
-        WorldMap.Close()
+        if ok then WorldMap.Close() else WorldMap.SetNotice(why) end
         TouchControls.Cancel()
         TouchControls.Sync()
-        if not ok and why then WorldMap.SetNotice(why) end
     else
         if M.startup and M.startup.loading and M.startup.loading.IsActive() then
             M.startup.loading.Set('building', 0.65, '正在生成' .. (region == 'tree' and '苍翠神木' or '家园浮岛') .. '…')
@@ -1332,6 +1321,8 @@ local function AttachTouchControls()
             or OpeningSequence.IsActive() or DialogueBox.IsActive()
         touchState.breathActive=M.stream and M.stream.active
         touchState.skillLeft=math.max(0,(M.weaponSkillReadyAt or 0)-time_)
+        touchState.skillTotal=M.WEAPON_SKILL_COOLDOWN
+        touchState.skillFlash=M.weaponSkillReadyAt and M.weaponSkillReadyAt>0 and time_>=M.weaponSkillReadyAt and time_-M.weaponSkillReadyAt<.25
         touchState.noSpells=not CombatState.CanUseTime()
         touchState.noSkill=touchState.noSpells and not CombatState.CanUseWeaponSkill(combatMoves_ and combatMoves_:BasicActive())
         touchState.readyFlash,touchState.aggro=CombatState.ReadyFlash(),CombatState.Engaged()
@@ -1426,8 +1417,7 @@ end
 do
 -- Startup-only closure leaves no additional locals alive in the module chunk.
 local function StartSceneNow(onReady)
-    M.SPAWN = M.startup.SpawnPoint()
-    M.region,lastRuinsLanding,Terrain.home='ruins',nil,nil
+    M.region,Terrain.home='tree',nil
     time_,stage_,farView=0,'gate',false
     M.mounted,M.roared,M.spread,M.settled,M.wakeT=false,false,false,false,0
     M.gateHover,M.gateHoverTarget,M.lastGateHover=0,0,nil
@@ -1440,7 +1430,7 @@ local function StartSceneNow(onReady)
     voidInputBlocked=false
     combatInputBlocked=false
     M.weaponSkillReadyAt=0
-    M.timeSkillCastSerial,M.shatterUntilRelease=nil,nil
+    M.timeSkillCastSerial,M.fakeShatterHeld=nil,nil
     TouchInput.Detect()
     -- 引擎的自动点击重锁没有 UI / pending 过滤；接管一次，避免两个管理者竞争。
     if not inputTakenOver then
@@ -1519,9 +1509,7 @@ local function StartSceneNow(onReady)
     TreeIsland.SetBurning(false)
 
     -- 开局初始地点切换为神木岛客栈二楼客房
-    M.region = 'tree'
-    M.SPAWN = Vector3(TreeIsland.x, TreeIsland.base + TreeIsland.GUEST_Y + 0.1, TreeIsland.z - 8)
-    nomi_ = Nomi.New(scene_, world_, M.SPAWN, 180) -- 初始面朝南方阳台大门
+    nomi_ = Nomi.New(scene_, world_, TreeIsland.GuestRoomPosition(), 180, Terrain, TreeIsland.EntrancePosition()) -- 初始面朝南方阳台大门
     M.dayNight:SetInnAmbient(true)
     -- 环境光专用天空只给 SkyLightCapture 看，主相机排除它。
     nomi_:Camera().viewMask = nomi_:Camera().viewMask & ~DayNight.IBL_VIEW
@@ -2086,9 +2074,9 @@ local function UpdateAim(presentation)
     M.gateHoverTarget = gateAimed and 1 or 0
     if obj ~= nil then
         obj.hoverTarget = 1
-        -- 蓄力碎时或物件完整（只能碎）时为红；已碎可回溯时为黄
+        -- 可回溯时为黄，其余为碎时红。
         local rewindable = obj.canRewind and (obj.state == "SHATTERED" or obj.state == "FROZEN")
-        obj.hoverColor = (caster_.charging or not rewindable) and Spells.SHATTER_COLOR or Spells.REWIND_COLOR
+        obj.hoverColor = not rewindable and Spells.SHATTER_COLOR or Spells.REWIND_COLOR
         local label=obj.title or obj.id
         local c=aimTextCache
         if c.object~=obj or c.state~=obj.state or c.label~=label or c.rubble~=obj.rubble
@@ -2114,10 +2102,7 @@ local function HandleSpells(dt, aim, controls)
     local touch=TouchInput.IsEnabled()
     local testInput=M.fake~=nil or M.fakePress~=nil
     local sprinting=foot_ and foot_:IsSprinting()
-    if sprinting then
-        caster_.castAnim=0
-        TouchInput.CancelAction('shatter')
-    end
+    if sprinting then caster_.castAnim=0 end
     local canInput=controls.allowed and not controls.selecting and not (combatMoves_ and combatMoves_.dead)
         and not sprinting and not (M.placement and M.placement.active) and animPreview_.index==0
         and not M.mounted and not voidInputBlocked and not combatInputBlocked and input.focus and not input.minimized
@@ -2133,13 +2118,14 @@ local function HandleSpells(dt, aim, controls)
     if canInput and Press(KEY_Q) and time_>=(M.weaponSkillReadyAt or 0) then
         if armed then
             accepted=combatMoves_:TryWeaponSkill(controls.axis,controls.onGround)
-        elseif canUseTime and caster_:Ready('shatter') then
-            local charge,serial=caster_.charge,caster_.castSerial
-            caster_.charge=1
-            caster_:Cast('shatter',aim)
-            caster_.charge=charge
+        elseif canUseTime and CombatState.GetSelection()=='time' then
+            local serial=caster_.castSerial
+            caster_:Cast('shatter',aim,1)
             accepted=caster_.castSerial~=serial
-            if accepted then M.timeSkillCastSerial=caster_.castSerial end
+            if accepted then
+                M.timeSkillCastSerial=caster_.castSerial
+                combatMoves_:Envelope('shatter:'..caster_.castSerial,.025,.16,0)
+            end
         end
         if accepted then
             M.weaponSkillReadyAt=time_+M.WEAPON_SKILL_COOLDOWN
@@ -2152,20 +2138,13 @@ local function HandleSpells(dt, aim, controls)
     controls.jumpReady=controls.allowed and not controls.selecting and not accepted and not controls.timeSkillActive
         and not (combatMoves_ and (combatMoves_.dead or combatMoves_:SkillActive()))
         and nomi_:CanLaunchJump(dt,controls.jump) or false
-    local mouseHeld=not touch and input:GetMouseButtonDown(MOUSEB_LEFT)
-    local touchHeld=TouchInput.Down('shatter')
     local fakeHeld=M.fake and M.fake.shatter
-    local shatterHeld=mouseHeld or touchHeld or fakeHeld
-    if accepted or (not armed and controls.jumpReady) or M.shatterUntilRelease then
-        M.shatterUntilRelease=shatterHeld or nil
-        caster_.charging,caster_.charge=false,0
-        TouchInput.Press('shatter')
-        return
+    local primary=controls.primaryPressed or (fakeHeld and not M.fakeShatterHeld)
+    M.fakeShatterHeld=fakeHeld
+    if primary and not accepted and not controls.jumpReady and not armed and canUseTime
+        and CombatState.GetSelection()=='time' then
+        caster_:Cast('shatter',aim,0)
     end
-    if armed or not canUseTime then caster_.charging,caster_.charge=false,0;return end
-    local held=fakeHeld or (mouseHeld and pointer:CanAttack()) or touchHeld
-    if TouchInput.Press('shatter') and not held then caster_:HandleCharge(true,aim,true) end
-    caster_:HandleCharge(held,aim,true)
 end
 
 function Ruins_HandleSceneUpdate(eventType, eventData)
@@ -2208,20 +2187,18 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
     if combatMoves_ then
         local touch=TouchInput.IsEnabled()
         local attack=TouchInput.Down('attack') or (not touch and pointer:CanAttack() and input:GetMouseButtonDown(MOUSEB_LEFT))
-        local heavy=TouchInput.Down('heavy') or (not touch and pointer:CanAttack() and input:GetMouseButtonDown(MOUSEB_RIGHT))
         local angle=math.rad(nomi_.camYaw)
         local axis=Vector3(math.sin(angle)*f+math.cos(angle)*r,0,math.cos(angle)*f-math.sin(angle)*r)
         if animPreview_.index==0 then
             local controls=combatControls
             controls.allowed,controls.selecting=allowed and not combatInputBlocked,weaponGesture_ and weaponGesture_:IsOpen()
-            controls.attack,controls.heavy=attack,heavy
-            controls.attackTap,controls.heavyTap=TouchInput.Press('attack') and not attack,TouchInput.Press('heavy') and not heavy
+            controls.attack=attack
+            controls.primaryPressed=TouchInput.Press('attack') or
+                (not touch and pointer:CanAttack() and input:GetMouseButtonPress(MOUSEB_LEFT))
+            controls.attackTap=controls.primaryPressed and not attack
             local keyHeld=M.fake and M.fake[KEY_SHIFT]
             if keyHeld==nil then keyHeld=input:GetKeyDown(KEY_SHIFT) end
             TouchInput.SampleRun(controls,keyHeld)
-            -- SampleRun 恒给 runIntent=true，起步即触发 foot_ start 端口清零法器蓄力：
-            -- 蓄力中只允许真正的冲刺(Shift/冲键)打断，普通走动不进入奔跑态。
-            if caster_.charging and not controls.sprintIntent then controls.runIntent=false end
             controls.axis=axis
             controls.jump=allowed and not combatInputBlocked and Press(KEY_SPACE)
             controls.onGround,controls.actualSpeed=nomi_.cc.onGround,nomi_.actualSpeed
@@ -2381,7 +2358,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     if combatInputBlocked then
         local held=input:GetMouseButtonDown(MOUSEB_LEFT) or input:GetMouseButtonDown(MOUSEB_RIGHT)
-            or TouchInput.Down('shatter') or TouchInput.Down('attack') or TouchInput.Down('heavy')
+            or TouchInput.Down('attack') or TouchInput.Down('skill')
         for _,key in ipairs({KEY_1,KEY_2,KEY_3,KEY_E,KEY_R,KEY_Q,KEY_TAB,KEY_SHIFT}) do held=held or Down(key) end
         if not held then combatInputBlocked=false end
     end
@@ -2931,7 +2908,7 @@ function M.Stop()
     end
     M.treeIsland=nil
     if Terrain.tree then Terrain.tree.field=nil end
-    HomeIsland.Stop(); HomeIsland.GetHouseOccupants=nil; Terrain.home=nil; Terrain.tree=nil; lastRuinsLanding=nil
+    HomeIsland.Stop(); HomeIsland.GetHouseOccupants=nil; Terrain.home=nil; Terrain.tree=nil
     if M.warm then M.warm:Release(false); M.warm=nil end
     SettingsMenu.Stop()
     PerformanceHUD.Stop()

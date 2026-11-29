@@ -130,7 +130,7 @@ local casterEnv=setmetatable({C=C,M=spell},{__index=_G})
 assert(load(assert(spellSource:match('(function M.NewCaster.-)\n%-%-')),'caster','t',casterEnv))()
 local caster=spell.NewCaster{fx={Beam=function()end},handPos=function()return Vector3.ZERO end}
 local key,held=nil,false
-local env=setmetatable({M={},caster_=caster,animPreview_={index=0},KEY_E='e',KEY_Q='q',KEY_R='r',
+local env=setmetatable({M={},DialogueBox={IsActive=function()return false end},caster_=caster,animPreview_={index=0},KEY_E='e',KEY_Q='q',KEY_R='r',
     CombatState={CanUseTime=function()return true end,InCombat=function()return false end},
     input={focus=true,GetMouseButtonDown=function()return held end},pointer={IsEnabled=function()return true end,CanAttack=function()return true end},
     TouchInput={Down=function()return false end,IsEnabled=function()return false end,Press=function()return false end},

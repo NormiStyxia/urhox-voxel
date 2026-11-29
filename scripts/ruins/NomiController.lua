@@ -56,7 +56,8 @@ N.__index = N
 
 ---@param scene Scene
 ---@param world VoxelPhysicsWorld
-function M.New(scene, world, spawn, spawnYaw, terrain)
+---@param recoveryPoint? Vector3 Safe ground for a scene that opens above terrain.
+function M.New(scene, world, spawn, spawnYaw, terrain, recoveryPoint)
     local self = setmetatable({}, N)
     self.scene, self.world = scene, world
     self.terrain = terrain
@@ -104,8 +105,9 @@ function M.New(scene, world, spawn, spawnYaw, terrain)
     self.stuckTime, self.stuckCooldown = 0, 0
     self.enabled = true
     self:ResetJump()
-    self.fallbackPos = Vector3(spawn.x,spawn.y,spawn.z)
-    self.safePos = Vector3(spawn.x,spawn.y,spawn.z)
+    local groundPoint = recoveryPoint or spawn
+    self.fallbackPos = Vector3(groundPoint.x,groundPoint.y,groundPoint.z)
+    self.safePos = Vector3(groundPoint.x,groundPoint.y,groundPoint.z)
     self.safeT = 0
     self.cam = ThirdPersonCamera.Create(scene, {
         modes = {

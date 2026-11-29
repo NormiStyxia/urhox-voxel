@@ -91,3 +91,19 @@ S.near(ringR, terrainR)
 S.near(ringR, spells.ShatterRadius(1)*1.30)
 assert(not cast(ctx, {hit=false}, 1) and rings == 1)
 print('PASS full-charge terrain footprint uses the actual modified destruction radius')
+
+-- A primary cast followed immediately by Q must reach different object levels.
+local levels={}
+aim.object={canShatter=true,Shatter=function(_,hit)
+    levels[#levels+1]=hit
+    return true
+end}
+ctx.puzzles={list={}}
+ctx.handPos=function()return p end
+ctx.fx.Beam=function()end
+local caster=spells.NewCaster(ctx)
+assert(caster:Cast('shatter',aim,0) and not caster:Ready('shatter'))
+assert(caster:Cast('shatter',aim,1) and rings==2)
+assert(#levels==2 and levels[1].level==1 and levels[2].level==3)
+S.near(levels[1].radius,spells.ShatterRadius(0)*1.30)
+S.near(levels[2].radius,ringR)

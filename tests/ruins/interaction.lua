@@ -38,18 +38,16 @@ assert(Spells.SPELLS[1].cast(spellCtx,spellAim,0)==true,'real damage with zero n
 spellWorld.hard=true
 local success,reason=Spells.SPELLS[1].cast(spellCtx,spellAim,0)
 assert(not success and reason=='太坚硬了','no deletion still fails')
-local count=0
-local caster=Spells.NewCaster({})
-caster.Cast=function(_,id,aim)count=count+1 end
+local caster=Spells.NewCaster({fx={Beam=function()end},handPos=function()return Vector3.ZERO end})
 local prev=0
 for i=0,100 do local r=Spells.ShatterRadius(i/100);assert(r>=prev);prev=r end
 assert(math.abs(Spells.ShatterRadius(0)-.9)<1e-6 and math.abs(prev-3.2)<1e-6)
-caster:HandleCharge(true,{},true);caster:Update(.7);assert(math.abs(caster.charge-.5)<1e-6)
-caster:Update(1);assert(caster.charge==1)
-caster:HandleCharge(false,{},true);caster:HandleCharge(false,{},true);assert(count==1)
-caster:HandleCharge(true,{},true);caster:Update(.4)
-caster:HandleCharge(false,{},false);caster:HandleCharge(false,{},true)
-assert(count==1 and not caster.charging and caster.charge==0,'focus/mount cancellation must not cast')
+local miss={hit=false,far=Vector3.FORWARD}
+caster:Cast('shatter',miss,0);caster:Cast('shatter',miss,0)
+assert(caster.castSerial==1 and not caster:Ready('shatter'))
+caster:Cast('shatter',miss,1)
+assert(caster.castSerial==2 and not caster.charging and caster.charge==0)
+caster:Update(.35);assert(caster:Ready('shatter'))
 local rig={size=1,root={worldPosition=Vector3.ZERO,worldRotation=Quaternion(0)},
  bones={chest={worldPosition=Vector3(0,2,0)},pelvis={worldPosition=Vector3(0,2,-1)}}}
 rig.spec=require('dragon.DragonSpec');rig.pivots={}
@@ -119,7 +117,7 @@ local breath=B.New(nil,rig,{world=world,time=0},'no-breath',nil)
 local hit={hit=true,position=Vector3(0,1,3),normal=Vector3(0,0,-1),distance=3,volume=vol}
 world.RaycastSingle=function(_,ray,d)assert(d==30 and ray.origin.y==1);return hit end
 assert(breath:TraceSurface(Vector3(0,1,0),Vector3.FORWARD,30)==hit,'breath preserves first wall hit')
-print('interaction PASS: charge/release/cancel, dragon push/motion/dismount, breath hit/damage/ice lifecycle')
+print('interaction PASS: instant primary/skill cooldowns, dragon push/motion/dismount, breath hit/damage/ice lifecycle')
 
 -- Exercise the frame-polling ride path even when the key-down event has already
 -- offered F to the panel. A hidden rig can be right on top of the player.

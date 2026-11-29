@@ -12,19 +12,29 @@ package.loaded['ruins.GameSettings']={TouchDetected=function() end}
 GetPlatform=function() return 'Web' end
 Node=function() return {CreateScriptObject=function() return {SubscribeToEvent=function(_,name,fn) callbacks[name]=fn end,
     UnsubscribeFromAllEvents=function() end} end,Remove=function() end} end
-for i,name in ipairs({'SPACE','SHIFT','F','E','Q','C','G','L','B','TAB','T'}) do _G['KEY_'..name]=i end
+for i,name in ipairs({'SPACE','SHIFT','F','E','R','Q','C','G','L','B','TAB','T'}) do _G['KEY_'..name]=i end
 local Input=require('ui.TouchInput')
 local Controls=require('ui.TouchControls')
 local state={combat=false}
 local cancelled=0
 Controls.Attach({AddChild=function() end},function() return state end,nil,function() cancelled=cancelled+1 end)
+for _,weapon in ipairs({'time','sword','bow'}) do
+    state.weapon,state.combat=weapon,weapon~='time'
+    Controls.Sync()
+    Controls.BeginTouch(30,694,244)
+    assert(Input.KeyPress(KEY_Q) and not Input.KeyPress(KEY_Q),weapon..' skill has one Q edge')
+    Controls.EndTouch(30)
+    Controls.BeginTouch(31,706,174);assert(Input.KeyPress(KEY_E));Controls.EndTouch(31)
+    Controls.BeginTouch(32,626,258);assert(Input.KeyPress(KEY_R));Controls.EndTouch(32)
+end
+state.weapon,state.combat='time',false;Controls.Sync()
 Controls.BeginTouch(1,100,290); Controls.MoveTouch(1,100,250)
-Controls.BeginTouch(2,776,322); assert(Input.Down('shatter'))
+Controls.BeginTouch(2,776,322); assert(Input.Down('attack'))
 Controls.BeginTouch(3,500,210); Controls.MoveTouch(3,510,220)
 local f=Input.MoveAxis(); local x,y=Input.ConsumeLook()
 assert(f>0 and x==10 and y==10,'three independent finger owners')
 state.combat=true; Controls.Sync()
-assert(not Input.Down('shatter') and not Input.Press('shatter'))
+assert(not Input.Down('attack') and not Input.Press('attack'))
 assert(Input.MoveAxis()>0,'mode change keeps stick owner')
 Controls.CancelActions(); assert(Input.MoveAxis()>0,'State transition also preserves joystick')
 Controls.EndTouch(2); Controls.BeginTouch(4,776,322); assert(Input.Down('attack'))
@@ -52,18 +62,18 @@ Controls.BeginTouch(5,776,222) -- jump, not attack
 assert(not Input.Down('attack'))
 Controls.Cancel()
 Controls.BeginTouch(6,776,322); assert(Input.Down('attack'))
-Controls.BeginTouch(7,792,52) -- menu
-assert(not Input.Down('attack') and menu)
+Controls.BeginTouch(7,808,22) -- menu
+assert(not Input.Down('attack') and Controls.menuOpen)
 assert(cancelled>=3)
 -- Forge IsOpen feeds the existing state.blocked port for the entire modal and
 -- release latch, independently of the visual fade's narrower HudHidden window.
-menu=false;state.blocked=true;Controls.Sync()
+Controls.menuOpen=false;menu=false;state.blocked=true;Controls.Sync()
 Controls.BeginTouch(20,776,322);Controls.BeginTouch(21,100,290);Controls.MoveTouch(21,100,250)
 assert(Controls.IsBlocked() and not Input.Down('attack') and Input.MoveAxis()==0,'forge blocks buttons and joystick')
 state.blocked=false;Controls.Sync();Controls.BeginTouch(22,776,322)
 assert(Input.Down('attack'),'fresh touch restores after forge closes');Controls.Cancel()
 local sf=assert(io.open('scripts/ruins/RuinsScene.lua'));local scene=sf:read('*a');sf:close()
-assert(scene:find('voidInputBlocked or ForgePanel.IsOpen()',1,true),'scene preserves the forge modal input gate')
+assert(scene:find('or ForgePanel.IsOpen() or WeaponWheel.IsBlocked()',1,true),'scene preserves the forge modal input gate')
 assert(not callbacks.KeyDown,'touch emulation has no keyboard listener')
 Controls.Stop()
 local file=assert(io.open('scripts/ruins/RuinsHUD.lua'));local hudSource=file:read('*a');file:close()
@@ -81,3 +91,29 @@ assert(table.concat(hud.HelpLines('mounted'),' '):find('持续吐息',1,true))
 assert(table.concat(hud.HelpLines('explore'),' '):find('E 冻结',1,true))
 print('PASS one hint slot priority, mode-specific help, no independent touch shortcut')
 print('PASS module ownership: stick+attack+look, group retirement, no combat sprint, TouchCancel/menu clear held and edge')
+
+-- Record the live desktop bar for each selection, including separate Q feedback.
+local file=assert(io.open('scripts/ui/LevelHUD.lua'))
+local level=file:read('*a');file:close()
+local definitions=assert(level:match('(local SPELL_BUTTONS=.-)local MOUNT_GROUND'))
+local bar=assert(level:match('(local function SkillBar.-\nend)'))
+for _,weapon in ipairs({'time','sword','bow'}) do
+    local keys,slots={},{}
+    local noop=function()end
+    local kit={Band=noop,Ornament=noop,Text=noop,
+        Keycap=function(_,key,_,_,_,_,_,measure)
+            if measure then keys[#keys+1]=key end
+            return 10
+        end,
+        SkillSlot=function(_,_,_,_,_,_,slot) slots[#slots+1]=slot end}
+    local env=setmetatable({K=kit,C={},CombatHUD={Active=function()return weapon~='time' end,
+        Weapon=function()return weapon end,Charge=function()return .6 end}},{__index=_G})
+    local draw=assert(load(definitions..bar..'\nreturn SkillBar','HUD weapon bar','t',env))()
+    local state={skillCool=2,skillTotal=4,skillFlash=0,cool={shatter=.35},cd={shatter=.35}}
+    draw(nil,state,1280,720,{bottom=0},1)
+    assert(table.concat(keys,',')=='左键,Q,E,R' and slots[2].cool==2 and slots[2].total==4)
+    assert(slots[1].charge==(weapon=='bow' and .6 or 0))
+    state.skillCool,state.skillFlash=0,1
+    draw(nil,state,1280,720,{bottom=0},1)
+    assert(slots[6].cool==0 and slots[6].flash==1)
+end

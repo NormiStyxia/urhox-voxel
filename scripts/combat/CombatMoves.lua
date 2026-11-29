@@ -167,7 +167,7 @@ function C.New(opts)
         motion=Vector3.ZERO,buffer=nil,bufferUntil=0,hitOpen=false,hitPending=false,
         cancelOpen=false,damaged={},dead=false,blocked=false,
         hitQueryDone=false,environmentActive=false,
-        lastAttack=false,lastHeavy=false,shake=0,shakeAge=0,shakeDuration=0,
+        lastAttack=false,shake=0,shakeAge=0,shakeDuration=0,
         eventPool={{},{},{},{},{},{},{},{}},eventWrite=0,swingSerial=0,feedbackGroups={},
         strikeZone={origin=Vector3(0,0,0),source=Vector3(0,0,0)},
         queryHits={},queryPool={},queryShapes={},playParams={},playOpts={}},C)
@@ -285,13 +285,13 @@ function C:Cancel(reason,keepProtection)
     self.pendingFire=nil
     self.drawElapsed,self.power=0,0
     self.trailUntil=0
-    self.autoFire,self.pendingReleased,self.quickRelease=false,false,false
+    self.pendingReleased,self.quickRelease=false,false
     if not keepProtection then self.protection={} end
     self.drawFullReached,self.fireCrystal,self.fireCharge,self.fullCharged=false,false,nil,false
     self.hitOpen,self.hitPending,self.cancelOpen=false,false,false
     self.hitQueryDone=false;self.environmentActive=false
     self.hold,self.charge,self.motion,self.knock=0,0,Vector3.ZERO,0
-    self.lastAttack,self.lastHeavy,self.blocked=false,false,true
+    self.lastAttack,self.blocked=false,true
     if keepProtection then
         if cancelledHandle then self.anim:Stop(cancelledHandle,0) end
     else self.anim:Stop(nil,0) end
@@ -309,7 +309,7 @@ function C:Cancel(reason,keepProtection)
 end
 function C:SkillActive()
     return self.clip=='sword_heavy_release' or self.pending=='heavy'
-        or ((self.clip=='bow_draw' or self.clip=='bow_hold' or self.clip=='bow_release') and self.autoFire==true)
+        or (self.clip=='bow_release' and self.fireCrystal==true)
 end
 function C:BasicActive()
     if self:SkillActive() then return false end
@@ -393,21 +393,27 @@ function C:TryWeaponSkill(axis,onGround)
     if self.dead or not self.state.CanUseWeaponSkill(basic) or self.state.TransitionRemaining()>0
         or (self.clip and not basic) or self:SkillActive() then return false end
     if self.comboCooldownUntil and self.age<self.comboCooldownUntil-1e-8 then return false end
-    local paid=self.state.GetWeapon()=='sword'
-    if paid then
-        if onGround==false and self.airThrustUsed then return false end
-        if not self.stamina:Spend('heavy') then return false end
-    end
+    local bow=self.state.GetWeapon()=='bow'
+    if not bow and onGround==false and self.airThrustUsed then return false end
+    if not self.stamina:Spend('heavy') then return false end
     self.onGround=onGround
     if onGround then self.airThrustUsed=false end
     self:InterruptBasic('skill')
-    return self:Action('heavy',axis,nil,paid)
+    if bow then
+        self.state.Activity(true)
+        if self.rig.FinishBowEquip then self.rig:FinishBowEquip() end
+        if self.o.locomotion and self.o.locomotion:IsRunning() then self.o.locomotion:Cancel('attack') end
+        self.charge,self.power=1,1
+        return self:ReleaseBow(true)
+    end
+    return self:Action('heavy',axis,nil,true)
 end
 function C:Action(kind,axis,entryFrom,prepaid)
     if self.dead then return false,'dead' end
     if self.comboCooldownUntil and self.age<self.comboCooldownUntil-1e-8 then return false,'recovery' end
     if kind~='light' and kind~='heavy' and kind~='hold' then return false,'unknown-action' end
     if not self.state.InCombat() then return false,'explore' end
+    if kind=='heavy' and self.state.GetWeapon()=='bow' then return false end
     if self.o.locomotion and self.o.locomotion:IsRunning() then self.o.locomotion:Cancel('attack') end
     if self.clip and self.cancelOpen and (self.clip:find('sword_light_',1,true) or self.clip=='sword_heavy_release') then
         if kind=='light' and Data.Clips[self.clip].comboEntry then entryFrom=self.handle end
@@ -421,7 +427,6 @@ function C:Action(kind,axis,entryFrom,prepaid)
         self.pending,self.pendingReleased=kind,false
         self.pendingPaid=prepaid
         self.hold,self.charge=0,0
-        self.autoFire=kind=='heavy' and self.state.GetWeapon()=='bow'
         if self.state.GetWeapon()=='bow' then
             -- Equip and draw begin together; no queued short tap after taking bow.
             self.pending=nil
@@ -448,7 +453,7 @@ function C:Action(kind,axis,entryFrom,prepaid)
     end
     local bow=self.state.GetWeapon()=='bow'
     if bow then
-        self.charge,self.autoFire,self.pendingReleased=0,kind=='heavy',kind=='light'
+        self.charge,self.pendingReleased=0,kind=='light'
         self.drawElapsed,self.power=0,0
         self.drawFullReached,self.fireCrystal,self.fireCharge=false,false,nil
         return self:Play('bow_draw')
@@ -457,7 +462,7 @@ function C:Action(kind,axis,entryFrom,prepaid)
         -- thrust does nothing (the bar flashes), so Q keeps its cooldown.
         if not prepaid and self.onGround==false and self.airThrustUsed then return false,'air-used' end
         if not prepaid and not self.stamina:Spend('heavy') then return false,'stamina' end
-        self.autoFire=false; self.combo=0
+        self.combo=0
         return self:Play('sword_heavy_release') and self:LimitLunge('sword_heavy_release')
     else
         -- Light stage.
@@ -470,11 +475,10 @@ end
 -- Dashes and leaps stop STOP_GAP short of the nearest target in front instead
 -- of carrying the player through it; with no target the full authored step plays.
 local STOP_GAP=1.0
--- Bow Q: a near-instant draw that looses a piercing bolt.
-C.SKILL_DRAW=.40
 -- 普通拉弓：满弓用时；点按（没拉到 QUICK_CHARGE 就松手）不取消，拉到这个程度自动放出一支速射箭。
 C.DRAW_TIME=.75
 C.QUICK_CHARGE=.35
+C.WEAPON_SKILL_COOLDOWN=4
 C.SKILL_PIERCE=99
 C.SKILL_SPEED=1.6
 function C:LimitLunge(id)
@@ -515,30 +519,34 @@ function C:LimitThrust(total)
     end
     return true
 end
+function C:ReleaseBow(skill)
+    self.quickRelease=false
+    local power=(self.charge*self.charge+2*self.charge)/3
+    if not self:WeaponInHand() then
+        self:Cancel('weak-release');return
+    end
+    self.fireCharge=self.charge
+    self.fireCrystal=skill
+    local shot=self.fireSnapshot
+    shot.u,shot.power,shot.critical=self.charge,power,self.charge>=1
+    shot.pitch=math.max(-35,math.min(35,self.o.aimPitch and self.o.aimPitch() or 0))
+    shot.facing=Flat(self.o.forward(),Vector3.FORWARD)
+    if self.o.captureBowShot then self.o.captureBowShot(shot) end
+    for key in pairs(shot.stats) do shot.stats[key]=nil end
+    for key,value in pairs(self.rig:GetStats()) do shot.stats[key]=value end
+    if self.fireCrystal then
+        -- Q 的贯穿箭：更快、不散布、穿过沿途所有非首领敌人，命中处仍有水晶溅射
+        shot.stats.crystalRadius,shot.stats.crystalDamageMultiplier=.8,.25
+        shot.stats.pierce,shot.stats.speedScale,shot.stats.skill=C.SKILL_PIERCE,C.SKILL_SPEED,true
+    end
+    if not self:Play('bow_release') then return false end
+    self.pendingFire=shot -- release authority; the clip's fire cue cannot create a second shot
+    return true
+end
 function C:Release()
     if self.clip=='bow_hold' or self.clip=='bow_draw' then
-        if self.charge<C.QUICK_CHARGE and not self.autoFire then self.quickRelease=true;return end
-        self.quickRelease=false
-        local power=(self.charge*self.charge+2*self.charge)/3
-        if not self:WeaponInHand() then
-            self:Cancel('weak-release');return
-        end
-        self.fireCharge=self.charge
-        self.fireCrystal=self.autoFire==true
-        local shot=self.fireSnapshot
-        shot.u,shot.power,shot.critical=self.charge,power,self.charge>=1
-        shot.pitch=math.max(-35,math.min(35,self.o.aimPitch and self.o.aimPitch() or 0))
-        shot.facing=Flat(self.o.forward(),Vector3.FORWARD)
-        if self.o.captureBowShot then self.o.captureBowShot(shot) end
-        for key in pairs(shot.stats) do shot.stats[key]=nil end
-        for key,value in pairs(self.rig:GetStats()) do shot.stats[key]=value end
-        if self.fireCrystal then
-            -- Q 的贯穿箭：更快、不散布、穿过沿途所有非首领敌人，命中处仍有水晶溅射
-            shot.stats.crystalRadius,shot.stats.crystalDamageMultiplier=.8,.25
-            shot.stats.pierce,shot.stats.speedScale,shot.stats.skill=C.SKILL_PIERCE,C.SKILL_SPEED,true
-        end
-        self:Play('bow_release')
-        self.pendingFire=shot -- release authority; the clip's fire cue cannot create a second shot
+        if self.charge<C.QUICK_CHARGE then self.quickRelease=true;return end
+        return self:ReleaseBow(false)
     elseif self.pending=='hold' then self.pending,self.pendingReleased='light',true end
 end
 -- Group envelopes start at FIRST contact: later targets raise the maximum,
@@ -745,7 +753,7 @@ function C:Events()
         elseif e.name=='recover_end' then
             if self.state.Log then self.state.Log('clip-finish:'..self.clip,'Combat: clip %s finish',self.clip) end
             self.anim:Stop(self.handle,0); self.clip,self.handle=nil,nil
-            self.charge,self.autoFire=0,false
+            self.charge=0
         elseif e.name=='fire' then
             self:StopDrawSound()
             -- Release owns a single snapshot; this animation cue never queues ammo.
@@ -771,7 +779,7 @@ function C:Events()
             elseif finished=='bow_draw' then self:Play('bow_hold')
             elseif finished=='knockdown' then self:Play('getup')
             elseif finished=='getup' then self.state.SetBusy(false)
-            else self.charge,self.autoFire=0,false; self.state.SetBusy(false) end
+            else self.charge=0; self.state.SetBusy(false) end
         end
     end end
     self.draining=false
@@ -784,7 +792,7 @@ function C:ConsumeBuffer(axis)
     if self:Action(kind,axis) and self.buffer==kind then self.buffer=nil end
 end
 ---@param dt number
----@param controls table attack/heavy held, attackTap edges, axis world-space, allowed
+---@param controls table attack held, attackTap edges, axis world-space, allowed
 function C:Update(dt,controls)
     local inputStart=Perf.Begin()
     Perf.Context(self.swingSerial,self.combo,self.clip)
@@ -819,19 +827,16 @@ function C:Update(dt,controls)
     if controls.sprintIntent and not self.stamina:CanSprint() then
         controls.sprintIntent=false
     end
-    local attack,heavy=controls.attack==true,controls.heavy==true
-    -- The sword's heavy is a long press of attack; the right button is bow-only.
-    local swordHeavy=self.state.GetWeapon()=='sword'
-    if swordHeavy then heavy=false end
+    local attack=controls.attack==true
     if not controls.allowed then
         if not self.suspended then
             -- A death/getup animation must finish while its input is disabled.
             if not controls.selecting and not self.dead and self.clip~='getup' then self:Cancel('blocked') end
             self.suspended=true
         end
-        self.blocked=true; attack,heavy=false,false
+        self.blocked=true; attack=false
     else self.suspended=false end
-    if self.blocked and not controls.attack and not controls.heavy then self.blocked=false end
+    if self.blocked and not controls.attack then self.blocked=false end
     local canInput=controls.allowed and not self.blocked and not self.dead and self.state.InCombat()
     local playerTimeScale=math.max(.5,math.min(1,controls.playerTimeScale or 1))
     self.jumpLocked=controls.skillAccepted==true or self:SkillActive()
@@ -845,10 +850,6 @@ function C:Update(dt,controls)
     end
     local animDt=math.max(0,dt-self.hitstop)
     if canInput then
-        if allowAttack and not swordHeavy and ((heavy and not self.lastHeavy) or controls.heavyTap) then
-            self.releaseFull=false;self.buffer,self.bufferAt,self.bufferUntil='heavy',self.age,self.age+BUFFER
-            self.holdSource=nil
-        end
         if allowAttack and ((attack and not self.lastAttack) or controls.attackTap) then
             self.buffer=self.state.GetWeapon()=='bow' and 'hold' or 'light'
             self.bufferAt,self.bufferUntil=self.age,self.age+BUFFER
@@ -860,13 +861,12 @@ function C:Update(dt,controls)
         end
         if allowAttack then self:ConsumeBuffer(controls.axis) end
         -- 触屏一帧内按下又抬起：没有后续的松手边沿，直接按速射处理，否则会一直拉着不放。
-        if allowAttack and controls.attackTap and not attack and self.clip=='bow_draw' and not self.autoFire then self.quickRelease=true end
+        if allowAttack and controls.attackTap and not attack and self.clip=='bow_draw' then self.quickRelease=true end
         if self.clip=='bow_hold' or self.clip=='bow_draw' then
             -- The draw clock shares the slowed animation clock, so full
             -- draw, release, and the emitted arrow remain phase-aligned.
             self.drawElapsed=self.drawElapsed+dt*playerTimeScale
-            -- Fixed full-draw time, not a per-weapon stat. Q (autoFire) draws in a snap.
-            local drawDuration=self.autoFire and C.SKILL_DRAW or C.DRAW_TIME
+            local drawDuration=C.DRAW_TIME
             self.charge=self.drawElapsed+1e-9>=drawDuration and 1 or self.drawElapsed/drawDuration
             self.power=(self.charge*self.charge+2*self.charge)/3
             self.anim:SetParam('p',self.charge)
@@ -875,18 +875,17 @@ function C:Update(dt,controls)
                 if self.rig.FlashBowFull then self.rig:FlashBowFull() end
             end
         end
-        if self.autoFire and self.drawFullReached and self.clip=='bow_hold' and self.charge>=1 then self:Release() end
         -- 速射排队中又按住：改回正常蓄力；否则拉到速射线就放。
         if self.quickRelease then
             if attack or not (self.clip=='bow_hold' or self.clip=='bow_draw') then self.quickRelease=false
             elseif self.charge>=C.QUICK_CHARGE then self:Release() end
         end
-        if self.lastAttack and not attack and not self.autoFire then self:Release() end
+        if self.lastAttack and not attack then self:Release() end
     end
     Perf.Context(self.swingSerial,self.combo,self.clip)
     Perf.Finish('input',inputStart)
     local motionStart=Perf.Begin()
-    self.lastAttack,self.lastHeavy=attack,heavy
+    self.lastAttack=attack
     self.hitstop=math.max(0,self.hitstop-dt)
     self.motionChecked=false
     if IsPlayerAttack(self.clip) then animDt=animDt*playerTimeScale end
