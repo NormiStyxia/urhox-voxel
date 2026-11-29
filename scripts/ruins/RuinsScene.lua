@@ -60,6 +60,7 @@ local DialogueBox = require('ui.DialogueBox')
 local OpeningSequence = require('ui.OpeningSequence')
 local prologueTriggered = false
 local prologueDone = false
+local openingWarmupFrames = 0
 -- Keep failed audio playback from aborting damage/projectile settlement.
 local combatAudioPort={}
 function combatAudioPort.Play(name,opts)
@@ -1328,6 +1329,7 @@ local function AttachTouchControls()
         touchState.furnitureBlocked=Furniture.blocked()
         touchState.blocked=touchState.furnitureBlocked or Follower.ownsPresentation() or voidInputBlocked
             or ForgePanel.IsOpen() or WeaponWheel.IsBlocked() or WorldMap.IsOpen()
+            or OpeningSequence.IsActive() or DialogueBox.IsActive()
         touchState.breathActive=M.stream and M.stream.active
         touchState.skillLeft=math.max(0,(M.weaponSkillReadyAt or 0)-time_)
         touchState.noSpells=not CombatState.CanUseTime()
@@ -1447,17 +1449,7 @@ local function StartSceneNow(onReady)
         inputTakenOver = true
     end
     pointer:Release("start")
-    pointer:SetBlocked(true) -- 开场序幕期间阻止鼠标锁定与提示条干扰
-
-    -- 启动极简电影感标题幕与冷开场黑屏序幕
-    OpeningSequence.Init(function()
-        -- 眨眼睁开入画结束！此时场景光影已完全烘焙就绪，启动第一幕剧情对话
-        DialogueBox.Start(DialogueBox.PROLOGUE, function()
-            prologueDone = true
-            pointer:SetBlocked(false) -- 对话结束后恢复鼠标锁定与正常玩法
-            RefreshObjective()
-        end)
-    end)
+    pointer:SetBlocked(OpeningSequence.IsActive() or DialogueBox.IsActive()) -- 开场序幕期间阻止鼠标锁定与提示条干扰
 
     local t0 = GetTime():GetElapsedTime()
     GroundContact.Reset()
@@ -1658,7 +1650,12 @@ local function StartSceneNow(onReady)
     AttachTouchControls()
     Resources.attach()
     SetStage("gate")
-    OpeningSequence.NotifySceneReady() -- 告知场景已全部生成完毕，可以安全睁眼
+    -- 预留 12 帧后台实机渲染预热（阴影级联、SkyLightCapture 环境光与暖灯就绪后再允许睁眼入画）
+    if OpeningSequence.IsActive() then
+        openingWarmupFrames = 12
+    else
+        OpeningSequence.NotifySceneReady()
+    end
     HUD.SetHint(resumeHint .. "  ·  M 地图 · F10 设置 · H 隐藏说明")
     if development then
         M.BindSceneCommands=function(module)
@@ -1690,6 +1687,7 @@ local function StartSceneNow(onReady)
     SubscribeToEvent("MouseButtonDown", "Ruins_HandleMouseDown")
     SubscribeToEvent("MouseButtonUp", "Ruins_HandleMouseUp")
     SubscribeToEvent("MouseMove", "Ruins_HandleMouseMove")
+    SubscribeToEvent("TouchBegin", "Ruins_HandleTouchBegin")
     SubscribeToEvent("MouseModeChanged", "Ruins_HandleMouseModeChanged")
     SubscribeToEvent("KeyDown", "Ruins_HandleKeyDown")
     SubscribeToEvent("InputFocus", "Ruins_HandleInputFocus")
@@ -1710,6 +1708,14 @@ end
 ---@param onReady? fun()
 function M.Start(onReady)
     if scene_ or M.startup.job or M.startup.loading.IsActive() then M.Stop() end
+    -- 首帧立即进入黑金主视觉标题幕，后台异步构建场景与预热光影
+    OpeningSequence.Init(function()
+        DialogueBox.Start(DialogueBox.PROLOGUE, function()
+            prologueDone = true
+            pointer:SetBlocked(false)
+            RefreshObjective()
+        end)
+    end)
     M.startup.loading.Start()
     M.startup.loading.Set("prepare", 0.0, "准备生成时之遗迹…")
     M.startup.job = M.startup.scheduler.New(function()
@@ -1719,7 +1725,9 @@ function M.Start(onReady)
     end, 0.024, 1024) -- Full-screen startup can spend more of each frame building.
     M.startup.node = Node()
     M.startup.receiver = M.startup.node:CreateScriptObject("LuaScriptObject")
-    M.startup.receiver:SubscribeToEvent("Update", function()
+    M.startup.receiver:SubscribeToEvent("Update", function(_, _, eventData)
+        local dt = eventData and eventData:GetFloat("TimeStep") or 0.016
+        if OpeningSequence.IsActive() then OpeningSequence.Update(dt) end
         local job = M.startup.job
         if not job then return end
         M.startup.scheduler.Step(job)
@@ -1731,6 +1739,29 @@ function M.Start(onReady)
             M.startup.loading.Error("场景生成失败，请重新打开预览")
         elseif job.done then
             M.CancelStartup()
+        end
+    end)
+    M.startup.receiver:SubscribeToEvent("MouseMove", function(_, _, eventData)
+        if OpeningSequence.IsActive() then
+            OpeningSequence.OnPointerMove(eventData:GetInt("X"), eventData:GetInt("Y"))
+        end
+    end)
+    M.startup.receiver:SubscribeToEvent("MouseButtonDown", function(_, _, eventData)
+        if OpeningSequence.IsActive() and eventData:GetInt("Button") == MOUSEB_LEFT then
+            OpeningSequence.Advance(eventData:GetInt("X"), eventData:GetInt("Y"))
+        end
+    end)
+    M.startup.receiver:SubscribeToEvent("TouchBegin", function(_, _, eventData)
+        if OpeningSequence.IsActive() then
+            OpeningSequence.Advance(eventData:GetInt("X"), eventData:GetInt("Y"))
+        end
+    end)
+    M.startup.receiver:SubscribeToEvent("KeyDown", function(_, _, eventData)
+        if OpeningSequence.IsActive() and not eventData:GetBool("Repeat") then
+            local k = eventData:GetInt("Key")
+            if k == KEY_SPACE or k == KEY_RETURN or k == KEY_E or k == KEY_F then
+                OpeningSequence.Advance()
+            end
         end
     end)
 end
@@ -1745,7 +1776,7 @@ function Ruins_HandleMouseDown(eventType, eventData)
     -- 开场标题幕与黑屏序幕优先推进
     if OpeningSequence.IsActive() then
         if eventData:GetInt('Button') == MOUSEB_LEFT then
-            OpeningSequence.Advance()
+            OpeningSequence.Advance(eventData:GetInt('X'), eventData:GetInt('Y'))
         end
         return
     end
@@ -1789,6 +1820,11 @@ end
 ---@param eventData MouseMoveEventData
 function Ruins_HandleMouseMove(eventType, eventData)
     if M.leaveArena or M.waitArenaRelease or Furniture.blocked() then return end
+    if OpeningSequence.IsActive() then
+        OpeningSequence.OnPointerMove(eventData:GetInt('X'), eventData:GetInt('Y'))
+        return
+    end
+    if DialogueBox.IsActive() then return end
     if Follower.open() then
         if not TouchInput.IsEnabled() then
             local k=PixelDraw.PixelToHUD()
@@ -1850,6 +1886,18 @@ function Ruins_HandleMouseUp(eventType, eventData)
     if DebugLog.enabled then DebugLog.Log("Ruins","RuinsInput: drag end samples=%d distance=%d", drag.samples, drag.distance) end
     -- 纯点击才申请锁定；拖动途中不切换模式，否则失败请求会破坏绝对坐标输入。
     if button == MOUSEB_LEFT and drag.distance < 4 then pointer:Click(false) end
+end
+
+function Ruins_HandleTouchBegin(eventType, eventData)
+    if M.leaveArena or M.waitArenaRelease or Furniture.blocked() then return end
+    if OpeningSequence.IsActive() then
+        OpeningSequence.Advance(eventData:GetInt('X'), eventData:GetInt('Y'))
+        return
+    end
+    if DialogueBox.IsActive() then
+        DialogueBox.Advance()
+        return
+    end
 end
 
 ---@param eventType string
@@ -2313,6 +2361,13 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     local dt = eventData["TimeStep"]:GetFloat()
     time_ = time_ + dt
+
+    if openingWarmupFrames > 0 then
+        openingWarmupFrames = openingWarmupFrames - 1
+        if openingWarmupFrames <= 0 then
+            OpeningSequence.NotifySceneReady()
+        end
+    end
 
     Furniture.update()
     Safe('Touch.Update',TouchControls.Update,dt)

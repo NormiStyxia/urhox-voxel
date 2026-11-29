@@ -7,6 +7,7 @@
 local UI = require("urhox-libs/UI")
 local Draw = require("ui.PixelDraw")
 local Model = require("ui.WorldMapModel")
+local OpeningSequence = require("ui.OpeningSequence")
 
 local M = {}
 
@@ -83,6 +84,12 @@ end
 local LoadingLayer = UI.Panel:Extend("RuinsBuildLoadingLayer")
 
 function LoadingLayer:Render(vg)
+    -- 初次开局：直接呈现黑金标题主视图与冷开场诗句，遮蔽后台加载；后续传送走常规加载页
+    if not isError and OpeningSequence.IsActive() then
+        OpeningSequence.Render(vg)
+        return
+    end
+
     local timer = GetTime()
     local clock = timer and timer:GetElapsedTime() or 0.0
 
