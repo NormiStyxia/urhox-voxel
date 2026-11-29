@@ -230,16 +230,30 @@ function Placement:Site(r,live)
     return true
 end
 
-local function tint(material,ok)
-    material:SetShaderParameter('MatDiffColor',Variant(ok and Color(.36,.84,.65,.49) or Color(.92,.31,.23,.49)))
+function Placement:Tint(ok)
+    local c=ok and Color(.36,.84,.65,1) or Color(.92,.31,.23,1)
+    if self.ghostShader then self.material:SetShaderParameter('tint_color',Variant(c))
+    else self.material:SetShaderParameter('MatDiffColor',Variant(Color(c.r,c.g,c.b,.49))) end
+    self.gridMaterial:SetShaderParameter('MatDiffColor',Variant(Color(c.r,c.g,c.b,.55)))
 end
 function Placement:Enter()
     if self.visiting or not self.ports.available() then return false end
     if self.active then return true end
     self.active=true
     if not self.material then
-        self.material=Material:new()
-        self.material:SetTechnique(0,cache:GetResource('Technique','Techniques/PBR/PBRNoTextureAlpha.xml'))
+        -- Voxel vertex colours carry palette indices, so the ghost must look up the palette.
+        local m=Material:new()
+        if m:SetSurfaceShader('Shaders/BLGL/HomeGhostVoxel.shader') then
+            m:SetSurfaceTexture('palette_tex',self.world:GetPaletteTexture())
+            self.ghostShader=true
+        else
+            print('HomePlacement: HomeGhostVoxel.shader failed, using flat ghost')
+            m:SetTechnique(0,cache:GetResource('Technique','Techniques/PBR/PBRNoTextureAlpha.xml'))
+        end
+        self.material=m
+        local g=Material:new()
+        g:SetTechnique(0,cache:GetResource('Technique','Techniques/PBR/PBRNoTextureAlpha.xml'))
+        self.gridMaterial=g
     end
     self:Update(1)
     return true
@@ -269,7 +283,7 @@ function Placement:Grid()
         g:DefineVertex(Vector3(-2,0,at));g:DefineVertex(Vector3(2,0,at))
     end
     g:Commit()
-    g:SetMaterial(0,self.material)
+    g:SetMaterial(0,self.gridMaterial)
     g.castShadows=false
 end
 function Placement:Update(dt)
@@ -304,7 +318,7 @@ function Placement:Update(dt)
     self.last,self.candidate=r,r
     local ok,why=self:Site(r,true)
     self.hint=label..(why or 'Enter 放置')
-    tint(self.material,ok)
+    self:Tint(ok)
     local q=self:World(r)
     if self.ghost and (self.ghostId~=r.id or self.ghostYaw~=r.yaw) then
         Furniture.Remove(self.world,self.ghost);self.ghost=nil

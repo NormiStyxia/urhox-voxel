@@ -1202,6 +1202,8 @@ local function AttachTouchControls()
         touchState.canMount=ride~=nil and not M.companion.morph.active and not ride.locked and ride.mode=="free" and ride.onGround and ride:NearDragon()<3.6
         touchState.cool,touchState.cooldown,touchState.charging=caster_.cool,cooldown,caster_.charging
         touchState.charge=caster_.charging and caster_.charge or 0
+        touchState.placing=M.region=='home' and M.placement~=nil and M.placement.active==true
+        touchState.placeHint=touchState.placing and M.placement.hint or nil
         return touchState
     end,function(on)
         pointer:Release("touch-mode")
@@ -1216,6 +1218,17 @@ local function AttachTouchControls()
         if M.stream then M.stream:Stop(true) end
     end)
     TouchControls.onMap=OpenWorldMap
+    -- ESC 菜单「家园布置」：进入家具摆放；触屏底部工具条映射到键盘同款操作。
+    TouchControls.onHome=function()
+        if M.region~='home' or not M.placement then CombatHUD.Say('回到家园小岛后才能布置家具',1.6);return end
+        if M.placement.active then return end
+        if not M.placement:Enter() then CombatHUD.Say('请脱离警戒、回到地面后再布置家具',1.6) end
+    end
+    local placeKeys={prev=KEY_LEFT,next=KEY_RIGHT,rotate=KEY_R,place=KEY_RETURN,remove=KEY_DELETE,exit=KEY_ESCAPE}
+    TouchControls.onPlacement=function(act)
+        local key=placeKeys[act]
+        if key and M.placement and M.placement.active then M.placement:Key(key,false) end
+    end
     local rideHUD={}
     HUD.SetRideState(function()
         local ctrl=M.ctrl
@@ -2503,7 +2516,8 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     if M.region=='home' and M.placement then
         M.placement:Update(dt)
         if M.placement.active then
-            HUD.SetTarget((M.placement.hint or '')..'　← → 选家具　R 旋转　U 退出')
+            HUD.SetTarget(TouchInput.IsEnabled() and '◇ 家具摆放 · 用底部工具条操作'
+                or (M.placement.hint or '')..'　← → 选家具　R 旋转　U 退出')
         end
     end
     Safe('Puzzles.Presentation',Puzzles.UpdatePresentation,dt)
@@ -2565,7 +2579,7 @@ function M.Stop()
     if M.atmosphere then M.atmosphere:Stop() end
     if M.dayNight then M.dayNight:SetInnAmbient(false) end
     DebugLog.RegisterProbe('Ruins',nil)
-    WorldMap.Close(); TouchControls.onMap=nil
+    WorldMap.Close(); TouchControls.onMap=nil; TouchControls.onHome,TouchControls.onPlacement=nil,nil
     if travelJob then travelJob:Cancel();travelJob=nil end
     HomeTrees.Stop()
     if M.treeIsland then
