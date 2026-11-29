@@ -6,7 +6,11 @@ local BlockCharacter = require("game.BlockCharacter")
 local scene
 local warm, feet
 local useShadow = true
-for _, a in ipairs(GetArguments()) do if a == "-no-near-shadow" then useShadow = false end end
+local noLights = false
+for _, a in ipairs(GetArguments()) do
+    if a == "-no-near-shadow" then useShadow = false end
+    if a == "-no-lights" then noLights = true end
+end
 local dn = { nightK = 1.0, dusk = 0.0, day = 0.0 }
 function Start()
     scene = Scene()
@@ -44,6 +48,20 @@ function Start()
 end
 function HandleUpdate(_, e)
     warm:Update(e["TimeStep"]:GetFloat(), dn)
+    if noLights then for _, l in ipairs(warm.lamps) do l.light.enabled = false end end
+    local fr = (warm.fr or 0) + 1; warm.fr = fr
+    if fr == 100 then
+        local on = 0
+        for _, l in ipairs(warm.lamps) do
+            if l.light.enabled and l.light.brightness > 0 then on = on + 1 end
+            local p = l.node.worldPosition
+            if (p - feet):Length() < 8 then
+                print(("InnShadow: f100 lamp %s enabled=%s b=%.2f w=%.2f cast=%s range=%.1f dist=%.1f"):format(l.kind,
+                    tostring(l.light.enabled), l.light.brightness, l.w, tostring(l.light.castShadows), l.light.range, (p - feet):Length()))
+            end
+        end
+        print("InnShadow: f100 lights on=" .. on)
+    end
     if not warm.printed then
         warm.printed = true
         for _, l in ipairs(warm.lamps) do
