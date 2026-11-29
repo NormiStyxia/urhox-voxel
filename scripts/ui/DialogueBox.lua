@@ -1,12 +1,13 @@
 -- ====================================================================
--- DialogueBox.lua — 剧情对话栏系统
--- 视觉规范：时之遗迹线上同款深海军蓝玻璃 (Navy Glass HUD)
+-- DialogueBox.lua — 剧情对话栏系统 (时之遗迹实机同款流光渐变底板)
+-- 视觉规范：完全对齐游戏左侧任务面板 (K.Scrim / 真实横向渐变流光)
 -- 特性：
---   1. 角色立绘紧贴屏幕底部 (bottom: 0 对齐截断)
---   2. 中央对话框收窄居中，绝对避开左右立绘，零文字遮挡
---   3. 平滑插入滑入与消散过渡动画 (Slide-in / Fade-out)
---   4. 打字机逐字显示，支持点击/按键快进与下一句
---   5. 对话完成后自动更新左侧任务目标框 (RuinsHUD.SetObjective)
+--   1. 角色立绘严格等比 (诺米 0.7012, 斯缇希娅 0.7792)，底边 100% 贴死屏幕底边，绝无拉伸与浮空
+--   2. 底板采用游戏实机同款“一边深一边淡”的横向渐变 Scrim，带金色时印竖线与微光发丝顶线
+--   3. 文字从说话角色身旁向外开阔排布，绝对不发生任何文字被立绘压住的现象
+--   4. 平滑插入与消散动画 (Slide-in / Fade-out)
+--   5. UTF-8 打字机逐字安全步进，点击/按键快进与下一句
+--   6. 对话完成后自动更新左侧任务目标框 (RuinsHUD.SetObjective)
 -- ====================================================================
 
 local K = require('ui.HudKit')
@@ -61,17 +62,16 @@ local state = {
     animTime = 0.0,
     animDuration = 0.35,
     alpha = 0.0,
-    slideY = 40.0,
+    slideY = 35.0,
 
     script = nil,
     index = 1,
     charIndex = 0,
     charTimer = 0.0,
-    charSpeed = 0.028, -- 每字间隔秒数
+    charSpeed = 0.028,
     fullyRevealed = false,
 
     onFinish = nil,
-    -- 材质缓存
     imgNomi = nil,
     imgStixia = nil,
     loadedImages = false,
@@ -79,15 +79,12 @@ local state = {
 
 local function loadImages(vg)
     if state.loadedImages then return end
-    -- UrhoX 资源根目录为 assets/，引用时直接从 ui/ 开始 (规则 #1.5)
     state.imgNomi = nvgCreateImage(vg, "ui/dialogue/portrait_nomi_thinking.png", NVG_IMAGE_GENERATE_MIPMAPS) or 0
     state.imgStixia = nvgCreateImage(vg, "ui/dialogue/portrait_longnu_confident.png", NVG_IMAGE_GENERATE_MIPMAPS) or 0
     state.loadedImages = true
 end
 
 --- 启动一段剧情对话
----@param script table? 对话脚本数组，为空时默认使用 M.PROLOGUE
----@param onFinish function? 对话结束回调
 function M.Start(script, onFinish)
     state.script = script or M.PROLOGUE
     state.onFinish = onFinish
@@ -99,7 +96,7 @@ function M.Start(script, onFinish)
     state.anim = 'enter'
     state.animTime = 0.0
     state.alpha = 0.0
-    state.slideY = 40.0
+    state.slideY = 35.0
 end
 
 --- 关闭对话
@@ -113,27 +110,24 @@ function M.IsActive()
     return state.active
 end
 
---- 推进台词 (点击或按键触发)
+--- 推进台词
 function M.Advance()
     if not state.active or state.anim == 'exit' then return end
     local line = state.script and state.script[state.index]
     if not line then return end
 
-    -- 若当前文本未打完，一击全显
     if not state.fullyRevealed then
         state.charIndex = utf8CharCount(line.text)
         state.fullyRevealed = true
         return
     end
 
-    -- 下一句
     if state.index < #state.script then
         state.index = state.index + 1
         state.charIndex = 0
         state.charTimer = 0.0
         state.fullyRevealed = false
     else
-        -- 全部播放完毕，启动退出消散动画
         M.Close()
     end
 end
@@ -142,7 +136,7 @@ end
 function M.Update(dt)
     if not state.active then return end
 
-    -- 输入响应 (鼠标左键 / 空格 / 回车 推进台词)
+    -- 输入响应 (鼠标点击 / 空格 / 回车 推进台词)
     local input = rawget(_G, 'input')
     if input and state.anim ~= 'exit' then
         if input:GetMouseButtonPress(MOUSEB_LEFT) or input:GetKeyPress(KEY_SPACE) or input:GetKeyPress(KEY_RETURN) then
@@ -150,14 +144,13 @@ function M.Update(dt)
         end
     end
 
-    -- 动画状态机 (插值进入与消散)
+    -- 动画过渡
     if state.anim == 'enter' then
         state.animTime = state.animTime + dt
         local t = math.min(1.0, state.animTime / state.animDuration)
-        -- Ease-Out Cubic
         local ease = 1 - (1 - t) ^ 3
         state.alpha = ease
-        state.slideY = (1 - ease) * 40.0
+        state.slideY = (1 - ease) * 35.0
         if t >= 1.0 then
             state.anim = 'active'
             state.alpha = 1.0
@@ -168,7 +161,7 @@ function M.Update(dt)
         local t = math.min(1.0, state.animTime / state.animDuration)
         local ease = t * t
         state.alpha = 1 - ease
-        state.slideY = ease * 40.0
+        state.slideY = ease * 35.0
         if t >= 1.0 then
             state.active = false
             state.anim = 'idle'
@@ -181,7 +174,7 @@ function M.Update(dt)
         end
     end
 
-    -- 打字机逐字步进 (支持 UTF-8 汉字)
+    -- 打字机步进
     if state.anim == 'active' or state.anim == 'enter' then
         local line = state.script and state.script[state.index]
         if line and not state.fullyRevealed then
@@ -200,7 +193,7 @@ function M.Update(dt)
     end
 end
 
---- 渲染对话栏主函数 (由 LevelHUD 在最后调用)
+--- 渲染对话栏 (由 LevelHUD 统一调用)
 ---@param vg userdata NanoVG 上下文
 function M.Render(vg)
     if not state.active or state.alpha <= 0.001 then return end
@@ -215,71 +208,115 @@ function M.Render(vg)
     local slideY = state.slideY
 
     -- ================================================================
-    -- 1. 角色立绘：紧贴屏幕底部对齐 (bottom: 0 对齐截断)
+    -- 1. 角色立绘：严格等比计算，底边 100% 贴死屏幕底边 (bottom: 0px)
     -- ================================================================
-    local portraitW = math.floor(270 * k)
-    local portraitH = math.floor(420 * k)
-    local portraitY = h - portraitH + math.floor(slideY * 0.5) -- 贴平底边
+    local portraitH = math.floor(430 * k)
+    local portraitY = h - portraitH + math.floor(slideY * 0.5)
 
-    -- 说话方高亮 (alpha*1.0)，非说话方暗沉 (alpha*0.35)
+    -- 严格按已裁剪原图的真实比例计算宽度 (诺米 718:1024, 斯缇希娅 766:983)
+    local nomiW = math.floor(portraitH * 0.7012)
+    local stixiaW = math.floor(portraitH * 0.7792)
+
     local isNomiSpeaking = (curLine.side == "left")
-    local alphaNomi = alpha * (isNomiSpeaking and 1.0 or 0.35)
-    local alphaStixia = alpha * (not isNomiSpeaking and 1.0 or 0.35)
+    local alphaNomi = alpha * (isNomiSpeaking and 1.0 or 0.32)
+    local alphaStixia = alpha * (not isNomiSpeaking and 1.0 or 0.32)
 
-    -- 左侧：诺米立绘
+    -- 左侧：诺米立绘 (贴死屏幕底边)
+    local nomiX = s.left + 15
     if state.imgNomi and state.imgNomi > 0 then
-        local nomiX = s.left + 15
         nvgBeginPath(vg)
-        nvgRect(vg, nomiX, portraitY, portraitW, portraitH)
-        nvgFillPaint(vg, nvgImagePattern(vg, nomiX, portraitY, portraitW, portraitH, 0, state.imgNomi, alphaNomi))
+        nvgRect(vg, nomiX, portraitY, nomiW, portraitH)
+        nvgFillPaint(vg, nvgImagePattern(vg, nomiX, portraitY, nomiW, portraitH, 0, state.imgNomi, alphaNomi))
         nvgFill(vg)
     end
 
-    -- 右侧：斯缇希娅立绘
+    -- 右侧：斯缇希娅立绘 (贴死屏幕底边)
+    local stixiaX = w - s.right - stixiaW - 15
     if state.imgStixia and state.imgStixia > 0 then
-        local stixiaX = w - s.right - portraitW - 15
         nvgBeginPath(vg)
-        nvgRect(vg, stixiaX, portraitY, portraitW, portraitH)
-        nvgFillPaint(vg, nvgImagePattern(vg, stixiaX, portraitY, portraitW, portraitH, 0, state.imgStixia, alphaStixia))
+        nvgRect(vg, stixiaX, portraitY, stixiaW, portraitH)
+        nvgFillPaint(vg, nvgImagePattern(vg, stixiaX, portraitY, stixiaW, portraitH, 0, state.imgStixia, alphaStixia))
         nvgFill(vg)
     end
 
     -- ================================================================
-    -- 2. 对话框主体：中央安全区收窄居中 (绝不遮挡文字)
+    -- 2. 对话底板：游戏实机同款横向渐变 Scrim (一边深一边淡，绝不挡字)
     -- ================================================================
-    local boxW = math.min(680 * k, w - (portraitW * 2 + 40))
-    local boxH = math.floor(175 * k)
-    local boxX = math.floor((w - boxW) * 0.5)
-    local boxY = h - s.bottom - boxH - 20 + slideY
+    local boxH = math.floor(155 * k)
+    local boxY = h - s.bottom - boxH - 20 * k + slideY
 
-    -- 绘制深海军蓝玻璃切角面板 (8px 八边切角 + 鎏金发丝边)
-    K.Glass(vg, boxX, boxY, boxW, boxH, 8, alpha, C.gold, 0.65)
+    local boxX, boxW, isLeftAlign
+    if isNomiSpeaking then
+        -- 诺米在左侧说话：底板从诺米右侧展开，左深右浅渐变！
+        boxX = nomiX + nomiW - 10 * k
+        boxW = math.min(740 * k, w - s.right - boxX - 20 * k)
+        isLeftAlign = true
+    else
+        -- 斯缇希娅在右侧说话：底板向左展开，右深左浅渐变！
+        local maxW = math.min(740 * k, stixiaX + 10 * k - (s.left + 20 * k))
+        boxX = stixiaX + 10 * k - maxW
+        boxW = maxW
+        isLeftAlign = false
+    end
+
+    -- 绘制实机同款横向渐变暗色底板 (HPaint: 深墨海蓝 -> 完全透明)
+    local colorDeep = {8, 14, 26}
+    local colorFade = {8, 14, 26, 0}
+    local paint
+    if isLeftAlign then
+        paint = Glass.HPaint(vg, boxX, boxY, boxW, colorDeep, colorFade, 0.95 * alpha)
+    else
+        paint = Glass.HPaint(vg, boxX, boxY, boxW, colorFade, colorDeep, 0.95 * alpha)
+    end
+
+    nvgBeginPath(vg)
+    nvgRect(vg, boxX, boxY, boxW, boxH)
+    if paint then nvgFillPaint(vg, paint) else nvgFillColor(vg, K.Color(C.ink, 0.8 * alpha)) end
+    nvgFill(vg)
+
+    -- 绘制金色时印竖向锚线 (与左侧任务栏同款 3px 金色小边)
+    local goldAlpha = 0.85 * alpha
+    if isLeftAlign then
+        nvgBeginPath(vg)
+        nvgRect(vg, boxX, boxY, 3 * k, boxH)
+        nvgFillColor(vg, K.Color(C.gold, goldAlpha))
+        nvgFill(vg)
+
+        -- 顶部金色微光渐淡线
+        local linePaint = Glass.HPaint(vg, boxX, boxY, boxW * 0.7, C.gold, {C.gold[1], C.gold[2], C.gold[3], 0}, 0.6 * alpha)
+        nvgBeginPath(vg); nvgRect(vg, boxX, boxY, boxW * 0.7, 1);
+        if linePaint then nvgFillPaint(vg, linePaint) end; nvgFill(vg)
+    else
+        nvgBeginPath(vg)
+        nvgRect(vg, boxX + boxW - 3 * k, boxY, 3 * k, boxH)
+        nvgFillColor(vg, K.Color(C.gold, goldAlpha))
+        nvgFill(vg)
+
+        local linePaint = Glass.HPaint(vg, boxX + boxW * 0.3, boxY, boxW * 0.7, {C.gold[1], C.gold[2], C.gold[3], 0}, C.gold, 0.6 * alpha)
+        nvgBeginPath(vg); nvgRect(vg, boxX + boxW * 0.3, boxY, boxW * 0.7, 1);
+        if linePaint then nvgFillPaint(vg, linePaint) end; nvgFill(vg)
+    end
 
     -- ================================================================
-    -- 3. 姓名铭牌：左上方独立切角标牌 + 冰蓝时间宝石
+    -- 3. 姓名标签：冰蓝时间菱形宝石 + 规范金色姓名
     -- ================================================================
-    local tagW = math.floor(125 * k)
-    local tagH = math.floor(34 * k)
-    local tagX = boxX + 16
-    local tagY = boxY - math.floor(tagH * 0.45)
+    local nameX = isLeftAlign and (boxX + 22 * k) or (boxX + 32 * k)
+    local nameY = boxY + 22 * k
 
-    K.Glass(vg, tagX, tagY, tagW, tagH, 6, alpha, C.gold, 0.75)
-    -- 冰蓝菱形时间宝石
-    K.Gem(vg, tagX + 14 * k, tagY + tagH * 0.5, 4 * k, C.freeze, alpha)
-    -- 名字文字 (规范金色 #E8C070)
-    K.Text(vg, curLine.speaker, tagX + 26 * k, tagY + tagH * 0.5, 14 * k, C.gold, NVG_ALIGN_LEFT, alpha, 'serif', 1.2)
+    -- 冰蓝时间宝石
+    K.Gem(vg, nameX, nameY, 4 * k, C.freeze, alpha)
+    -- 姓名文字 (游戏规范金色 #E8C070)
+    K.Text(vg, curLine.speaker, nameX + 10 * k, nameY, 15 * k, C.gold, NVG_ALIGN_LEFT, alpha, 'serif', 1.2)
 
     -- ================================================================
-    -- 4. 对话正文：象牙白 #F6F0E2 逐字打字机渲染 (UTF-8 字符安全截取)
+    -- 4. 对话正文：游戏规范象牙白 #F6F0E2 逐字显示 (绝不与立绘重叠！)
     -- ================================================================
     local displayedText = utf8Sub(curLine.text, state.charIndex)
-    local textPadX = 32 * k
-    local textPadY = 28 * k
-    local textX = boxX + textPadX
-    local textY = boxY + textPadY
-    local textMaxW = boxW - textPadX * 2
-    local fontSize = 16.5 * k
-    local lineH = fontSize * 1.55
+    local textX = isLeftAlign and (boxX + 22 * k) or (boxX + 32 * k)
+    local textY = boxY + 48 * k
+    local textMaxW = boxW - 55 * k
+    local fontSize = 17 * k
+    local lineH = fontSize * 1.6
 
     local wrapped = K.Wrap(vg, displayedText, fontSize, 'sans', textMaxW)
     for i, lineStr in ipairs(wrapped) do
@@ -287,14 +324,14 @@ function M.Render(vg)
     end
 
     -- ================================================================
-    -- 5. 继续提示符：金色菱形晶石指针
+    -- 5. 继续提示符：金色菱形指针
     -- ================================================================
     if state.fullyRevealed then
-        local nowTime = (GetTime and GetTime():GetElapsedTime() or (time and time:GetElapsedTime() or 0))
+        local nowTime = (GetTime and GetTime():GetElapsedTime() or 0)
         local pulse = 0.6 + 0.4 * math.sin(nowTime * 6)
-        local curX = boxX + boxW - 32 * k
-        local curY = boxY + boxH - 20 * k
-        K.Diamond(vg, curX, curY, 4.5 * k, C.gold, alpha * pulse)
+        local curX = isLeftAlign and (boxX + boxW - 35 * k) or (boxX + boxW - 25 * k)
+        local curY = boxY + boxH - 18 * k
+        K.Diamond(vg, curX, curY, 4 * k, C.gold, alpha * pulse)
         K.Text(vg, "点击继续", curX - 8 * k, curY, 11 * k, C.gold, NVG_ALIGN_RIGHT, alpha * pulse, 'sans', 1.0)
     end
 end
