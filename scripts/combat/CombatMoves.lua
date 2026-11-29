@@ -607,6 +607,15 @@ function C:Feedback(enemy,info,result,weak,arrow)
     if e.tier=='heavy' or e.tier=='third' then self:Sound('hit_heavy',soundOpts) end
     if self.o.feedback then self.o.feedback(e) end
 end
+-- Environmental heat isn't a weapon hit: no aggro, stagger, knockback or i-frames.
+function C:ApplyHeat(damage)
+    if self.dead then return end
+    self.hp=math.max(0,self.hp-damage)
+    self:Sound('player_hurt',{pos=self.o.position(),volume=.32})
+    if self.hp==0 then
+        self:Cancel('heat'); self.dead=true; self.state.SetDead(true); self:Play('death')
+    end
+end
 function C:ApplyHit(info)
     -- Pulses from this particular cast can follow its first accepted hit.
     -- Other attackers, a new cast, rolls and respawn keep their normal protection.

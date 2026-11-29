@@ -14,6 +14,9 @@ local Scheduler = require("ruins.BuildScheduler")
 local abs, floor, sin, cos, max = math.abs, math.floor, math.sin, math.cos, math.max
 local M = {}
 
+M.Burning = require('ruins.TreeIslandBurning')
+M.SetBurning, M.IsBurning = M.Burning.SetBurning, M.Burning.IsBurning
+
 M.palette, M.C = Voxels.palette, Voxels.C
 M.PORCHES, M.StairRise = Layout.PORCHES, Layout.stair
 M.GUEST_Y, M.ARENA_Y, M.PERCH_Y = Layout.GUEST_Y, Layout.ARENA_Y, Layout.PERCH_Y
@@ -39,8 +42,8 @@ function M.EntrancePosition()
     return Vector3(M.x, ey, M.z + ez)
 end
 
-function M.Contains(x, z)
-    local lx, lz = x - M.x, z - M.z
+function M.Contains(x, z, origin)
+    local lx, lz = x - (origin and origin.x or M.x), z - (origin and origin.z or M.z)
     return (lx/68)^2 + (lz/62)^2 < 1.0
 end
 
@@ -149,6 +152,7 @@ function M.Build(world,scene,origin,buildIds)
     assert(world and scene,"TreeIsland.Build requires the scene and its VoxelPhysicsWorld")
     local ctx={world=world,buildIds=buildIds,origin=origin or Vector3(0,0,0),chunks={},pending={},
         materials={},roomMaterials={},detailRooms={},sashBoxes={},sashes={},
+        contains=M.Contains,setBurningWood=Voxels.SetBurningWood,
         bank=Voxels.setupPalette(world),amber={},canopyHooks={},gardenTrees={}}
 
     -- Submit physical grids in their original ownership order, then decorations.

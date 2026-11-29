@@ -5,8 +5,8 @@ Construct.__index = Construct
 
 local bolt = {name='crystal_bolt', telegraph=.68, duration=.18, recover=1.0,
     range=12, warning='line', damage=9, poise=6}
-local beam = {name='locked_beam', telegraph=1.20, duration=.75, recover=2.30,
-    range=13, warning='line', damage=3, poise=2, tickInterval=.15, ticks=5, cooldown=7}
+local beam = {name='locked_beam', telegraph=1.20, duration=3.0, recover=2.30,
+    range=13, warning='line', damage=2, poise=2, tickInterval=.25, ticks=12, cooldown=10.0}
 local LOCK_TIME, BOLT_SPEED = beam.telegraph-.18, 12
 local function clamp(v) return math.max(0, math.min(1, v)) end
 
@@ -47,7 +47,7 @@ local function posePart(enemy, id, p)
     p.y = .032*math.sin(cycle)
     local charge, kick = 0, 0
     if enemy.state==Base.State.TELEGRAPH then charge=clamp(enemy.stateTime/enemy.attack.telegraph)
-    elseif enemy.state==Base.State.ATTACK then charge,kick=1,1-clamp(enemy.stateTime/enemy.attack.duration)
+    elseif enemy.state==Base.State.ATTACK then charge,kick=1,math.max(0,1-enemy.stateTime/.35)
     elseif enemy.state==Base.State.RECOVER then charge=1-clamp(enemy.stateTime/.45) end
     local both = enemy.attack==beam
     -- Wind the shoulders back, then drive the projector forward just before ignition.

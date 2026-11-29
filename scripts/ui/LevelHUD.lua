@@ -348,6 +348,13 @@ function L.Render(vg,S)
     local k=K.Scale(w,h,touch)
     local selecting=S.selecting
     local preview=S.preview
+    if S.heat and S.heat>0 then
+        local f=math.min(w,h)*.17
+        nvgBeginPath(vg); nvgRect(vg,0,0,w,h)
+        nvgFillPaint(vg,nvgBoxGradient(vg,f*.5,f*.5,w-f,h-f,f*.6,f,
+            nvgRGBA(118,15,9,0),nvgRGBA(118,15,9,math.floor(255*S.heat))))
+        nvgFill(vg)
+    end
     local margin=(touch and 14 or 22)*k
     local left,top=s.left+margin,s.top+margin*.8
     -- 左上：状态（战斗中或受伤后显示；探索满血时也常驻，体现角色）

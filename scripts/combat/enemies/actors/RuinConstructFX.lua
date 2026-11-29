@@ -257,10 +257,10 @@ local function drawEmitter(self,origin,length,progress,fire,fireProgress,wall)
         self.lampNode.position=Vector3(0,0,.04); self.lampNode.enabled=true;self.lamp.enabled=true
         self.lamp.brightness=fire and 1.8 or hot*1.15
     end
-    local burst=fire and fireProgress<.20 and length>.25
+    local burst=fire and fireProgress*3.0<.22 and length>.25
     self.starEdge.enabled,self.starburst.enabled,self.shock.enabled=burst,burst,burst
     if burst then
-        local t=fireProgress/.20
+        local t=math.min(1,fireProgress*3.0/.22)
         local radius=1.46*(1-t)^1.1
         self.starburst.position=Vector3(0,0,math.min(.57,length-.035))
         self.starburst.scale=Vector3(radius,radius,1)
@@ -272,7 +272,7 @@ local function drawEmitter(self,origin,length,progress,fire,fireProgress,wall)
         self.shock.position=Vector3(0,0,math.min(length-.04,.23+.38*t))
         self.shock.scale=Vector3(radius,radius,.42)
     end
-    local step=math.floor(fireProgress*.75*13+1e-8)
+    local step=math.floor(fireProgress*3.0*13+1e-8)
     for i,w in ipairs(self.wheels) do
         local track=i%2==0 and -1 or 1
         local a=(i-1)*math.pi*.5+track*step*math.pi/9
@@ -447,8 +447,8 @@ function FX:Draw(origin,dir,length,age,progress,locked,fire,wall,fireProgress)
         end
     end
     self.guide.enabled=not fire;self.axis.enabled=not fire
-    self.halo.enabled=fire;self.spine.enabled=fire and fireProgress<.84;self.tip.enabled=fire
-    local tear=math.min(1,math.max(0,(fireProgress-.84)/.16))
+    self.halo.enabled=fire;self.spine.enabled=fire and (fireProgress*3.0)<2.65;self.tip.enabled=fire
+    local tear=math.min(1,math.max(0,(fireProgress*3.0-2.65)/.35))
     if not fire then
         projectFloor(self,origin,dir,length)
         local lockPhase=math.max(0,(progress-.85)/.15)
@@ -471,7 +471,7 @@ function FX:Draw(origin,dir,length,age,progress,locked,fire,wall,fireProgress)
         self.spine.position=Vector3(0,0,length*.5);self.spine.scale=Vector3(.065,.065,length)
         if self.beamPass then
             self.beamPass:SetShaderParameter('span_m',Variant(length))
-            self.beamPass:SetShaderParameter('clock_s',Variant(fireProgress*.75))
+            self.beamPass:SetShaderParameter('clock_s',Variant(fireProgress*3.0))
             self.beamPass:SetShaderParameter('tear',Variant(tear))
         else
             self.halo.enabled=tear<.78

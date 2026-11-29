@@ -234,13 +234,14 @@ function Map.Close()
     local f=onClose;onClose,onTravel=nil,nil
     if f then f() end
 end
-function Map.Open(parent,area,travel,close,touch,exploration)
+function Map.Open(parent,area,travel,close,touch,exploration,destination)
     if layer then return end
-    current,selected,notice,touchMode=area,area,nil,touch==true
+    current,selected,notice,touchMode=area,destination or area,nil,touch==true
     ruinsProgress=exploration
     opened,closing=clock(),nil
     root,onTravel,onClose=parent,travel,close
     view=Model.New()
+    if destination=='home' then view.targetYaw=-2.094 end
     layer=Layer{position='absolute',left=0,top=0,width='100%',height='100%',pointerEvents='none'}
     root:AddChild(layer)
 end

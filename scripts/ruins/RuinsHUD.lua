@@ -130,6 +130,7 @@ function M.HelpLines(mode)
     }
     return M.helpLines[mode] or M.helpLines.explore
 end
+function M.SetHeat(alpha) S.heat=alpha end
 function M.SetClock(t) clockText=t or '' end
 function M.SetHelpVisible(v) help=v==true end
 --- 本帧布局快照（验收测试读取）：statusRight/statusBottom/questBottom/clockLeft，及 questLines。

@@ -247,6 +247,14 @@ local function RefreshObjective()
     end
     if M.region=="tree" then
         HUD.SetSite("苍翠神木")
+        if Terrain.tree and Terrain.tree.IsBurning() then
+            if M.treeIsland.fireClue then
+                HUD.SetObjective('西南航向 · 家园小岛', '打开地图，选择「家园小岛」并启程')
+            else
+                HUD.SetObjective('神木的永恒之火', '留意巨龙的感应，小心灼烧')
+            end
+            return
+        end
         HUD.SetObjective("探访神木客栈", "走到水车旁乘吊篮，前往水榭、客房与茶楼　 M 地图")
         return
     end
@@ -1038,7 +1046,6 @@ local function TravelToRegion(region)
         end
         destination=Vector3(HomeIsland.x+5,HomeIsland.base+.1,HomeIsland.z-12)
         yaw=-28
-        lastRuinsLanding=nomi_.safePos
     elseif region=='tree' then
         local TreeIsland = Terrain.tree or require("ruins.TreeIsland")
         if not Terrain.tree then
@@ -1052,24 +1059,28 @@ local function TravelToRegion(region)
             end
             M.treeIsland=M.treeIsland or TreeIsland.Build(world_,scene_,TreeIsland.origin)
             TreeIsland.field=M.treeIsland.field
-            -- 神木夜灯 + 草坪萤火虫
-            if scene_ and world_ then
-                local TreeWarm=require("ruins.TreeWarmLayout")
-                M.treeIsland.warm=TreeWarm.Build(scene_,world_,M.treeIsland)
-                local flies=CombatSettings.GetProfile().fireflies or 0
-                M.treeIsland.flies=TreeWarm.Fireflies(scene_,M.treeIsland,math.min(110,flies*2))
-            end
             Terrain.tree=TreeIsland
+            if scene_ and world_ then
+                local island=M.treeIsland
+                island.zone,island.onHeat,island.onObjective=M.zone,HUD.SetHeat,RefreshObjective
+                island.onDamage=function(n) combatMoves_:ApplyHeat(n) end
+                island.onClue=function(line) Banner('巨龙：'..line,10) end
+                local TreeWarm=require('ruins.TreeWarmLayout')
+                local flies=CombatSettings.GetProfile().fireflies or 0
+                island.flies=TreeWarm.Fireflies(scene_,island,math.min(110,flies*2))
+                TreeIsland.Burning.Init(scene_,island)
+            end
             RenderBudget.Apply(scene_)
         end
         destination=TreeIsland.EntrancePosition()
         yaw=0
-        lastRuinsLanding=nomi_.safePos
     else
         destination=lastRuinsLanding or M.SPAWN
         yaw=0
     end
+    local departure=M.region=='ruins' and nomi_.safePos
     if not nomi_:TeleportToSafeGround(destination,yaw) then return false,'此落点暂不可用' end
+    if departure then lastRuinsLanding=departure end
     if M.companion then M.companion.morph:Cancel() end
     Follower.close()
     if M.treeIsland then HomeIsland.ClearRipples(M.treeIsland.water) end
@@ -1172,7 +1183,8 @@ local function OpenWorldMap()
     WorldMap.Open(HUD.root,M.region,TravelToRegion,function()
         if travelJob then travelJob:Cancel();travelJob=nil end
         TouchControls.Cancel();combatInputBlocked=true;pointer:SetBlocked(false);pointer:Release('map-close');pointer:Resume()
-    end,TouchInput.IsEnabled(),('遗迹探索 %d/%d'):format(done,total))
+    end,TouchInput.IsEnabled(),('遗迹探索 %d/%d'):format(done,total),
+        M.region=='tree' and Terrain.tree.IsBurning() and M.treeIsland.fireClue and 'home' or nil)
 end
 local function CanOpenWeaponBag()
     if M.leaveArena then return false end
@@ -1696,6 +1708,10 @@ function Ruins_HandleKeyDown(eventType, eventData)
     if weaponGesture_ and WeaponWheel.IsBlocked() and eventData:GetInt("Key")~=KEY_F10 then return end
     if ForgePanel.IsOpen() then return end -- ForgePanel owns Escape and its release latch.
     local menuKey=eventData:GetInt("Key")
+    if development and menuKey==KEY_F8 and M.region=='tree' and not repeated then
+        Terrain.tree.SetBurning(not Terrain.tree.IsBurning())
+        return
+    end
     if menuKey==KEY_F10 then
         if not eventData:GetBool("Repeat") and not voidInputBlocked then SettingsMenu.Toggle() end
         return
@@ -2244,13 +2260,20 @@ function Ruins_HandleUpdate(eventType, eventData)
         HomeIsland.SetWindowLightingActive(M.region=='home',CombatSettings.GetProfile().quality)
         HomeIsland.Update(dt,walking and playerFeet or nil,dn)
     end
+    if Terrain.tree then
+        local exploring=not combatMoves_.dead and not voidInputBlocked and not SettingsMenu.IsBlocked()
+            and not ForgePanel.IsOpen() and not Follower.ownsPresentation() and input.focus and not input.minimized
+        Terrain.tree.Burning.Update(dt,exploring and playerFeet or nil,nomi_:CameraNode())
+    end
     if M.region=='tree' then
         local island=M.treeIsland
         HomeIsland.UpdateWater(dt,OnFoot() and not voidInputBlocked and playerFeet or nil,island.water)
         HomeIsland.UpdateWaterLight(dt,dn,island.water)
         Terrain.tree.UpdateLight(island,dn)
         Terrain.tree.UpdateLift(island,dt,OnFoot() and not combatMoves_.dead and nomi_ or nil)
-        if island.warm then
+        if not Terrain.tree.IsBurning() then
+            -- Do not allocate the inn's many legacy lamps unless testing the unburnt island.
+            island.warm=island.warm or require('ruins.TreeWarmLayout').Build(scene_,world_,island)
             -- 大厅与楼阁主光常驻；此额度单独分给街灯与栈道。
             local tier=CombatSettings.GetProfile().quality
             local budget=tier=='low' and 7 or (tier=='medium' and 9 or 12)
@@ -2562,6 +2585,7 @@ function M.Stop()
     local forceClose=rawget(ForgePanel,'ForceClose')
     if type(forceClose)=='function' then forceClose() end
     if ForgeShowroom then ForgeShowroom.Exit() end -- teardown between panel fades
+    if Terrain.tree then Terrain.tree.Burning.Dispose() end
     if M.atmosphere then M.atmosphere:Stop() end
     if M.dayNight then M.dayNight:SetInnAmbient(false) end
     DebugLog.RegisterProbe('Ruins',nil)
