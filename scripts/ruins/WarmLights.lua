@@ -263,7 +263,7 @@ local function Effect(path)
 end
 
 -- o = { kind, pos (Vector3 世界坐标，底部中心), yaw (度), height (路灯), priority (越小越优先拿点光), seed }
----@param o { kind: string, pos: Vector3, yaw: number?, height: number?, priority: number?, seed: number?, drop: number?, range: number?, brightness: number?, first: integer?, last: integer?, home: boolean?, flame: boolean?, room: string?, permanent: boolean?, shadows: boolean?, halo: boolean? }
+---@param o { kind: string, pos: Vector3, yaw: number?, height: number?, priority: number?, seed: number?, drop: number?, range: number?, brightness: number?, first: integer?, last: integer?, home: boolean?, flame: boolean?, room: string?, permanent: boolean?, shadows: boolean?, nearShadow: boolean?, halo: boolean? }
 function M:Add(o)
     local kind = KIND[o.kind]
     assert(kind, 'WarmLights: unknown kind ' .. tostring(o.kind))
@@ -327,6 +327,7 @@ function M:Add(o)
     local offset = rot * flame --[[@as Vector3]]
     node.position = base + offset
     local lamp = { kind = o.kind, def = kind, node = node, shell = lamp_shell, priority = o.priority or 5, room=o.room, permanent=o.permanent or false, light = nil, fx = {},
+        nearShadow = (o.nearShadow and not o.shadows) or false,
         phase = (#self.lamps + 1) * 2.1, first = o.first or 0, last = o.last or 99, shown = true }
     -- 火焰粒子：蜡烛每根一簇，其余一处
     -- flame=false：已有发光体（琥珀灯、灯盒）只补点光，不再塞火苗粒子
@@ -350,7 +351,7 @@ function M:Add(o)
     light.range = o.range or kind.range
     light.brightness = 0
     light.castShadows = o.shadows or false
-    if o.shadows then
+    if o.shadows or o.nearShadow then
         -- Clip the lantern housing out of its own cube shadow.
         light.shadowNearFarRatio = .045
         light.shadowResolution = .25
@@ -391,6 +392,27 @@ function M:SetLightBudget(n)
         return a.phase<b.phase
     end)
     for i, l in ipairs(order) do l.lit = i <= self.lightBudget end
+    self:AssignNearShadows()
+end
+
+-- 室内吊灯（nearShadow）只让玩家所在范围内最近的 nearShadowCount 盏投影：
+-- 角色在屋里时由身边的灯投下影子，又不必让每间屋的点光都画一遍立方体阴影。
+function M:AssignNearShadows()
+    local f = self.focus
+    ---@type table[]
+    local near = {}
+    for _, l in ipairs(self.lamps) do
+        if l.nearShadow then
+            l.shadowRank = f and (l.node.worldPosition - f):Length() or math.huge
+            if l.shown and l.lit and l.shadowRank < l.light.range then near[#near + 1] = l end
+        end
+    end
+    table.sort(near, function(a, b) return a.shadowRank < b.shadowRank end)
+    local count = self.nearShadowCount or 1
+    for _, l in ipairs(self.lamps) do
+        if l.nearShadow then l.light.castShadows = false end
+    end
+    for i = 1, math.min(count, #near) do near[i].light.castShadows = true end
 end
 
 -- 动态预算的焦点（玩家位置）；每 0.5 秒重排一次，换灯时点光淡入淡出

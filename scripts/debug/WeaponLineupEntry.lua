@@ -2,8 +2,11 @@
 -- -lineup-close 时只拍左侧四把的近景。
 local scene = Scene()
 local jobs = {}
-local close = false
-for _, a in ipairs(GetArguments()) do if a == "-lineup-close" then close = true end end
+local close, far = false, false
+for _, a in ipairs(GetArguments()) do
+    if a == "-lineup-close" then close = true end
+    if a == "-lineup-far" then far = true end
+end
 function Start()
     scene:CreateComponent("Octree")
     local zone = scene:CreateChild("Zone"):CreateComponent("Zone")
@@ -36,6 +39,9 @@ function Start()
     local w = assert(Warden.New(slot(.6), nil, nil)); w.node.position = Vector3(0,.35,0)
     jobs[#jobs+1] = function() return Warden.Step(w) end
     if not close then
+        local Wing = require("combat.WingSwordVisual")
+        local ws = assert(Wing.New(slot(1.9), 1.2, nil)); ws.node.position = Vector3(0,.35,0)
+        if Wing.SetVisible then Wing.SetVisible(ws, true) end
         local t = assert(Thorn.BeginShowroom(slot(1.3), 0xFFFFFFFF, false))
         t.node.scale = Vector3(1.7,1.7,1.7); t.node.position = Vector3(0,.85,0)
         jobs[#jobs+1] = function() return t.step(t) end
@@ -44,8 +50,11 @@ function Start()
     if close then
         cameraNode.position = Vector3(-.45, 1.25, -1.9)
         cameraNode:LookAt(Vector3(-.45, 1.0, 0))
+    elseif far then
+        cameraNode.position = Vector3(0, 1.0, -11)
+        cameraNode:LookAt(Vector3(0, .95, 0))
     else
-        cameraNode.position = Vector3(0, 1.0, -3.4)
+        cameraNode.position = Vector3(.2, 1.0, -3.9)
         cameraNode:LookAt(Vector3(0, .95, 0))
     end
     local camera = cameraNode:CreateComponent("Camera")

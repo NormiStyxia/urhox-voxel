@@ -53,7 +53,7 @@ function M.Definitions(ctx)
     local f=Island.GUEST_Y
     for i,x in ipairs({-5.75,.75,6.875}) do
         lamp(list,{kind='hanging',room='guest_rooms',priority=1,pos=Vector3(x,f+3.75,-9.25),
-            drop=i==1 and 1.15 or .95, permanent=true, shadows=i==1,
+            drop=i==1 and 1.15 or .95, permanent=true, nearShadow=true,
             range=i==2 and 12 or 10.5, brightness=i==2 and 8.8 or 9.6})
     end
     -- 三座树屋
@@ -68,7 +68,7 @@ function M.Definitions(ctx)
         end
         -- 屋内吊灯：从屋脊下垂到檐口高度，纸窗与后墙从里面透出暖光
         lamp(list, { kind = 'hanging', pos = porchPoint(p, i==2 and -1.8 or 1.4, f+3.75, 18.5), drop = 1.25, priority = 1, room=p.name,
-            permanent = true, range = 12, brightness = 10, seed = i })
+            permanent = true, nearShadow = true, range = 12, brightness = 10, seed = i })
     end
     for _,p in ipairs(ctx.railLamps) do
         -- 栏杆灯只照栈道本身：贴地光压低，不抢客栈主光（原 4.8 让台阶成为全画面最亮处）

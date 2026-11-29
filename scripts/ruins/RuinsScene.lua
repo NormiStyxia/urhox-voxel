@@ -2542,6 +2542,8 @@ function Ruins_HandleUpdate(eventType, eventData)
         -- 大厅与楼阁主光常驻；此额度单独分给街灯与栈道。
         local tier=CombatSettings.GetProfile().quality
         local budget=tier=='low' and 7 or (tier=='medium' and 9 or 12)
+        -- 屋内离玩家最近的吊灯投影（高档两盏，让相邻两灯的影子交叠）。
+        treeWarm.nearShadowCount=tier=='high' and 2 or 1
         treeWarm:SetFocus(playerFeet)
         if budget~=treeWarm.lightBudget then treeWarm:SetLightBudget(budget) end
         treeWarm:Update(dt,dn)
