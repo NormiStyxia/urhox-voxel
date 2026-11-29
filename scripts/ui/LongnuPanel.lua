@@ -273,6 +273,9 @@ end
 
 function Panel:Open()
     if self.open or not self.port.near() then return false end
+    if self.port.departurePrompt and self.port.departurePrompt() then
+        return self.port.startDeparture()
+    end
     self.openFrom=self:Progress()
     self.open=true
     self.opened=clock()
@@ -669,6 +672,8 @@ function Layer:Render(vg)
         K.Begin(vg)
         K.Glass(vg,b.x,b.y,b.w,b.h,6,.92,C.gold,.62)
         local prompt=Touch.IsEnabled() and '伙伴随行' or 'F  伙伴随行   ·   Shift+F  骑乘'
+        local story=p.port.departurePrompt and p.port.departurePrompt()
+        if story then prompt=(Touch.IsEnabled() and '' or 'F  ')..story end
         local shown,fs=fitText(vg,prompt,13,10.5,'sans',b.w-24)
         K.Text(vg,shown,b.x+b.w*.5,b.y+b.h*.5,fs,C.ivory,NVG_ALIGN_CENTER,1,'sans',1.2)
         K.Finish(vg)

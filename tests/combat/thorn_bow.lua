@@ -90,3 +90,59 @@ rig:SetPose('hidden');rig:Update(.1);assert(not thorn.node.enabled)
 rig:SetActive('sword');rig:Update(.1);assert(not thorn.node.enabled)
 rig:Dispose()
 print('thorn_bow OK tris='..m.body.triangles)
+
+-- Start directly on the hunter bow, then change bows while stowed. A previous
+-- thorn equip used to leave its correct back socket on the next bow by chance.
+local resource=cache.GetResource
+function cache:GetResource(kind,path)
+    if kind=='Material' and (path:match('/HunterBow%.xml$') or path:match('/SilverBow.*%.xml$')) then
+        return Material:new()
+    end
+    return resource(self,kind,path)
+end
+Store.Load=Store.Default
+local geometry=Mock.CustomGeometry
+Mock.CustomGeometry=function(node,...)
+    node.geometry=geometry(node,...)
+    return node.geometry
+end
+rawset(_G,'THORN_MATERIAL_MISSING',true)
+rig=NewRig()
+rawset(_G,'THORN_MATERIAL_MISSING',false)
+rig:SetActive('bow')
+local bows=rig.config.progress.slots.bow
+local profiles={}
+for _,id in ipairs({'field','silver','thorn','field'}) do
+    bows.levels[id]=1
+    bows.weapon=id
+    rig:SetPose('back')
+    for _=1,60 do rig:Update(.05) end
+    local entry=rig.entries.bow
+    local visual=entry.authoredVisual or entry.thorn
+    assert(visual.ready and visual.node.enabled and visual.stringNode.enabled,id)
+    local stringGeometry=visual.stringNode.geometry
+    local lo,hi=math.huge,-math.huge
+    for _,vertex in ipairs(stringGeometry.vertices) do
+        lo=math.min(lo,vertex.position.z)
+        hi=math.max(hi,vertex.position.z)
+    end
+    local rotation=visual.node.worldRotation
+    local stringSide=rotation*Vector3(0,0,(lo+hi)*.5)
+    local launch=rotation*Vector3.FORWARD
+    assert(stringSide.x<0 and stringSide.y>0 and math.abs(launch.z)<.02,id..' stowed string must sit upper-left')
+    rig:SetPose('hand')
+    for _=1,10 do rig:Update(.05) end
+    local rest=visual.node.rotation*Vector3.FORWARD
+    Mock.VectorNear(rest,Vector3.FORWARD)
+    rig:SetBowDraw(1)
+    rig:Update(.15)
+    local aim=visual.node.rotation*Vector3.FORWARD
+    assert(aim.x>.8 and aim.z>.55 and not visual.stringNode.enabled and rig.bowStrings[1].node.enabled,id..' drawn aim')
+    local arrow=(rig:GetBowArrowTip()-rig:GetBowNock()):Normalized()
+    profiles[id]={launch,rest,aim,arrow}
+end
+for _,id in ipairs({'field','silver'}) do
+    for i,axis in ipairs(profiles.thorn) do Mock.VectorNear(profiles[id][i],axis) end
+end
+rig:Dispose()
+print('PASS all three bow profiles, cold equip, stowed swaps, hand aim and arrow direction')

@@ -37,15 +37,15 @@ end
 function M.EdgeSpeed(L)
     local a=math.rad(L.travelYaw or L.yaw)
     local dx,dz=math.sin(a),math.cos(a)
-    local cap=1e6
-    for _,axis in ipairs({{L.pos.x-(L.arenaX or 0),dx},{L.pos.z-(L.arenaZ or 0),dz}}) do
-        local pos,dir=axis[1],axis[2]
-        if math.abs(dir)>0.001 then
-            local distance=(M.AIR_EDGE-4-(dir>0 and pos or -pos))/math.abs(dir)
-            cap=math.min(cap,math.sqrt(2*6*math.max(0,distance)))
-        end
-    end
-    return cap
+    local bounds=L.flightBounds
+    local cx,cz=L.arenaX or 0,L.arenaZ or 0
+    local edge=M.AIR_EDGE-4
+    local distance=math.huge
+    if dx>.001 then distance=((bounds and bounds.maxX or cx+edge)-L.pos.x)/dx
+    elseif dx<-.001 then distance=((bounds and bounds.minX or cx-edge)-L.pos.x)/dx end
+    if dz>.001 then distance=math.min(distance,((bounds and bounds.maxZ or cz+edge)-L.pos.z)/dz)
+    elseif dz<-.001 then distance=math.min(distance,((bounds and bounds.minZ or cz-edge)-L.pos.z)/dz) end
+    return math.sqrt(12*math.max(0,distance))
 end
 
 function M.Update(L,inp,prm,dt,flapping)

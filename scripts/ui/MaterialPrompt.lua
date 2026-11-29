@@ -20,6 +20,7 @@ function M.Set(candidate,material,verb,anchor,camera,cameraNode)
         caption=candidate.name and (candidate.source=='cache' or not candidate.count) and candidate.name or ('%s ×%d'):format(material.name,candidate.count)
     end
     active,action=candidate,verb
+    if not anchor then point,treePoint=nil,nil;return end
     local delta=anchor-cameraNode.worldPosition
     point=delta:DotProduct(cameraNode.worldDirection)>.1 and camera:WorldToScreenPoint(anchor) or nil
 end
@@ -42,6 +43,10 @@ local function Layout()
     local touch=Touch.IsEnabled()
     local w=math.min(touch and 224 or 212,width-safe.left-safe.right-12)
     local h=touch and 46 or 34
+    if active and active.houseStage~=nil then
+        w=math.min(238,width-safe.left-safe.right-12)
+        h=touch and 52 or 42
+    end
     local left,right=safe.left+6,width-safe.right-6-w
     local top,bottom=safe.top+6,height-safe.bottom-6-h
     if touch then
@@ -73,14 +78,17 @@ function Layer:Render(vg)
     if b and b.w>=116 then
         local x,y,w,h=b.x,b.y,b.w,b.h
         -- 交互胶囊：玻璃底 + 左侧物品宝石框 + 右侧动作键帽
-        Kit.Glass(vg,x,y,w,h,h*.5,1,Kit.C.gold,.6)
+        Kit.Glass(vg,x,y,w,h,h*.5,1,active.houseStage~=nil and Kit.C.goldHi or Kit.C.gold,.6)
         local ir=h*.5-4
         local icx,icy=x+h*.5,y+h*.5
         Kit.Circle(vg,icx,icy,ir,Kit.C.ink,.75)
         Kit.Ring(vg,icx,icy,ir,1.2,Kit.C.gold,.8)
         Draw.ImagePixels(vg,item.icon,icx-10,icy-10)
         Kit.Text(vg,caption,x+h+4,y+h*.5,12.5,Kit.C.ivory,NVG_ALIGN_LEFT,1,'sans',1)
-        if touch then
+        if touch and active.houseStage~=nil then
+            Kit.Round(vg,x+w-64,y+7,56,h-14,6,Kit.C.goldHi,.96)
+            Kit.Text(vg,action,x+w-36,y+h*.5,15,Kit.C.ink,NVG_ALIGN_CENTER,1,'sans')
+        elseif touch then
             Kit.Text(vg,action,x+w-14,y+h*.5,12.5,Kit.C.goldHi,NVG_ALIGN_RIGHT,1,'serif',1)
         else
             local kh=17

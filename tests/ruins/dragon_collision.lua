@@ -103,7 +103,8 @@ rig.bones.chest={worldPosition=Vector3(9,9,9)}
 check((C.Hull(rig)[1].offset-before):LengthSquared()==0,'animated bones cannot move the hard hull')
 local ctrl={rig=rig,loco={pos=Vector3.ZERO,yaw=0,alt=0,altTarget=0,airborne=false,speed=4,yawRate=0,vy=0},state='IDLE'}
 function ctrl:GroundHeight(x,z)return self.queryGround and self.queryGround(x,z) or world.floor or 0 end
-local terrain={RING_Y=0,Y_BASE=-20,HasGround=function()return not world.void end}
+local terrain={RING_Y=0,Y_BASE=-20,HasGround=function()return not world.void end,
+    IsSafeGround=function()return not world.unsafeFloor end}
 local host={rig=rig,ctrl=ctrl,ride={mode='mounted'},breath={OnHit=function()end}}
 world.planes={};world.volumes={};world.floor=0
 local adapter=require('ruins.RuinsDragon').New(host,world,{}, {},terrain)
@@ -154,6 +155,8 @@ local restored,_,recovered=adapter:Recover(ctrl,Vector3(3,0,0),0,.2)
 check(recovered and restored:LengthSquared()==0,'deep overlap restores revalidated clear safe position')
 check(ctrl.canLand(3,0)==false,'landing rejects occupied torso space')
 world.volumes={};check(ctrl.canLand(3,0)==true,'open supported landing remains available')
+world.unsafeFloor=true;check(not ctrl.canLand(3,0),'water or a roof above permanent ground is unsafe')
+world.unsafeFloor=false
 -- The real animation application must not move a collision-resolved root.
 package.loaded['dragon.DragonPose']={New=function()return {j={},body={0,0,0,0,0,0}}end,Apply=function()end}
 package.loaded['dragon.DragonRig']={}

@@ -6,12 +6,18 @@ local state={allowed=true,combat=false}
 local keys,press,touchDown,touchPress={},{},{},{}
 local touch=false
 local casts,powers={},{}
-local caster={charging=false,charge=0,castSerial=0,castAnim=0}
-function caster:Cast(id,aim,power)
-    casts[#casts+1]=id
-    powers[#casts]=power
-    self.castSerial,self.castAnim=self.castSerial+1,.35
-    return false -- even a miss commits an accepted cast
+require('combat.core_support')
+package.loaded['dragon.VoxelFX']={}
+package.loaded['ruins.VoxelDamage']={}
+Color=function(...)return {...}end
+local spells=require('ruins.TimeSpells')
+local caster=spells.NewCaster{fx={Beam=function()end},handPos=function()return Vector3.ZERO end}
+for id,spell in pairs(spells.BY_ID) do
+    spell.cast=function(_,aim,power)
+        casts[#casts+1]=id
+        powers[#casts]=power
+        return false -- even a miss commits an accepted cast
+    end
 end
 local idle=function()return false end
 local env=setmetatable({WeaponWheel={IsBlocked=idle},ForgePanel={IsOpen=idle},SettingsMenu={IsBlocked=idle},
@@ -36,7 +42,8 @@ local body=assert(source:match('(local function HandleSpells.-)\nfunction Ruins_
 local route=assert(load(body..'\nreturn HandleSpells','Scene.HandleSpells','t',env))()
 local controls={allowed=true}
 local edge=assert(source:match('(controls.primaryPressed=.-)\n            controls.attackTap'))
-local sample=assert(load('return function(controls,touch) '..edge..' end','Scene primary edge','t',env))()
+local held=assert(source:match('local attack=(TouchInput.Down.-)\n'))
+local sample=assert(load('return function(controls,touch) controls.attack='..held..'\n'..edge..' end','Scene primary input','t',env))()
 local interrupted,used,shake=0,0,0
 local weaponAccepts=true
 env.nomi_={CanLaunchJump=function(_,dt,pressed)return pressed==true end,
@@ -47,7 +54,7 @@ env.combatMoves_={SkillActive=idle,Envelope=function()shake=shake+1 end,
     end}
 local function handle(dt,aim)
     env.time.frameNumber=env.time.frameNumber+1
-    sample(controls,touch);route(dt,aim,controls)
+    sample(controls,touch);route(dt,aim,controls);caster:Update(dt)
 end
 for _,mobile in ipairs({false,true}) do
     touch=mobile
@@ -57,14 +64,46 @@ for _,mobile in ipairs({false,true}) do
     local function skill() if mobile then touchPress.skill=true else press[5]=true end end
     primary();handle(.016,{})
     assert(#casts==before+1 and casts[#casts]=='shatter' and powers[#casts]==0)
-    keys.mouse,touchDown.attack=true,true
-    handle(.5,{});assert(#casts==before+1 and not caster.charging and caster.charge==0)
-    primary();skill();controls.jump=true;handle(.016,{})
-    assert(#casts==before+2 and powers[#casts]==1 and controls.skillAccepted and not controls.jumpReady)
+    local function hold(down)
+        if mobile then touchDown.attack=down else keys.mouse=down end
+    end
+    handle(.4,{})
+    hold(true);primary();handle(.08,{})
+    assert(caster.charging and caster.charge==0)
+    hold(false);handle(.016,{})
+    assert(#casts==before+2 and powers[#casts]==0)
+    handle(.4,{})
+    hold(true);primary();handle(.4,{})
+    local partial=caster.charge
+    handle(.4,{});assert(caster.charge>partial and caster.charge<1 and #casts==before+2)
+    partial=caster.charge;hold(false);handle(.01,{})
+    assert(#casts==before+3 and powers[#casts]==partial)
+    handle(.4,{})
+    hold(true);primary();handle(2,{})
+    assert(caster.charge==1 and #casts==before+3)
+    hold(false);handle(.01,{})
+    assert(powers[#casts]==1 and #casts==before+4 and not caster:Ready('shatter'))
+    skill();controls.jump=true;handle(.016,{})
+    assert(#casts==before+5 and powers[#casts]==1 and controls.skillAccepted and not controls.jumpReady)
     assert(env.M.weaponSkillReadyAt==env.time_+4 and controls.timeSkillActive)
     caster.castAnim=0;skill();handle(.02,{})
-    assert(controls.jumpReady and not controls.skillAccepted and #casts==before+2)
-    controls.jump=false;keys.mouse,touchDown.attack=false,false
+    assert(controls.jumpReady and not controls.skillAccepted and #casts==before+5)
+    controls.jump=false
+    handle(.4,{})
+    hold(true);primary();handle(.2,{})
+    assert(caster.charging)
+    state.combat=true;handle(.02,{});state.combat=false;handle(.02,{})
+    hold(false);handle(.02,{})
+    assert(not caster.charging and #casts==before+5,'switching back cannot resume an old press')
+    hold(true);primary();handle(.5,{})
+    assert(caster.charging and caster.charge>0,'a fresh press after switching back charges')
+    controls.jump=true;handle(.01,{});controls.jump=false;hold(false);handle(.01,{})
+    assert(#casts==before+5 and not caster.charging,'jump cancels without release cast')
+    hold(true);primary();handle(.3,{})
+    env.time_=env.time_+5;skill();handle(.01,{})
+    assert(controls.skillAccepted and not caster.charging and caster:Ready('shatter'))
+    handle(.4,{});hold(false);handle(.01,{})
+    assert(#casts==before+6 and powers[#casts]==1,'Q cancels held primary without a second cast')
     state.combat=true
     env.time_=env.time_+5
     skill();handle(.016,{});assert(controls.skillAccepted)
@@ -72,7 +111,7 @@ for _,mobile in ipairs({false,true}) do
     assert(casts[#casts-1]=='freeze' and casts[#casts]=='rewind')
     state.combat=false
 end
-assert(used==2 and shake==2 and interrupted==4)
+assert(used==2 and shake==4 and interrupted==6)
 touch=false;env.time_=60;state.combat=true;weaponAccepts=false;controls.jump=true
 local prior=env.M.weaponSkillReadyAt
 press[5]=true;handle(.01,{});assert(controls.jumpReady and env.M.weaponSkillReadyAt==prior and not controls.skillAccepted)
@@ -83,6 +122,19 @@ for _,gate in ipairs({{env.WeaponWheel,'IsBlocked'},{env.ForgePanel,'IsOpen'},{e
     local before=#casts;owner[key]=function()return true end
     keys.edge,press[5]=true,true;handle(.016,{});assert(#casts==before)
     owner[key]=idle;press[5]=nil
+end
+for _,gate in ipairs({{env.input,'focus',false},{env.input,'minimized',true},{env.M,'mounted',true},
+    {controls,'selecting',true},{env.combatMoves_,'dead',true},{env,'combatInputBlocked',true},
+    {env,'voidInputBlocked',true},{env,'foot_',{IsSprinting=function()return true end}},
+    {env.M,'placement',{active=true}},{env.SettingsMenu,'IsBlocked',function()return true end}}) do
+    local owner,key=gate[1],gate[2]
+    local old,before=owner[key],#casts
+    keys.edge,keys.mouse=true,true;handle(.25,{})
+    assert(caster.charging and caster.charge>0,key)
+    owner[key]=gate[3];handle(.01,{})
+    owner[key]=old;handle(.01,{})
+    keys.mouse=false;handle(.01,{})
+    assert(#casts==before and not caster.charging and caster.charge==0,'cancelled hold resumed: '..key)
 end
 local arbitration=assert(source:find("Safe('Spells.Input',HandleSpells,dt,UpdateAim,controls)",1,true))
 local movesStep=assert(source:find("Safe('Combat.Moves'",arbitration,true))
@@ -97,7 +149,7 @@ env.KEY_F,env.KEY_SHIFT='f','shift'
 env.input.GetKeyDown=function(self,key) return key==env.KEY_SHIFT and shift end
 env.M.longnuPanel={Open=function() opened=opened+1 end}
 env.M.ride.Mount=function() mounted=mounted+1 end
-env.Follower={near=function() return true end,ownsPresentation=function() return false end}
+env.Follower={near=function() return true end,ownsPresentation=idle,departurePrompt=idle}
 env.Resources={nearest=function() return target end,interact=function(item) assert(item==target);collected=collected+1 end}
 local event={GetInt=function() return env.KEY_F end,GetBool=function() return repeated end}
 touch=false
@@ -139,7 +191,7 @@ assert(load(stop,'Scene forge disposal prefix','t',env))()
 env.M.Stop();assert(stopped==1,'forced close works without optional ForceClose API')
 env.ForgePanel.ForceClose=function() stopped=stopped+10 end
 env.M.Stop();assert(stopped==12,'Scene also invokes optional ForceClose')
-print('PASS core_routing: Scene instant primary/Q/freeze/rewind, combat+exit gates, mounted breath, pointer gate, special exclusivity')
+print('PASS core_routing: PC/touch tap, partial/full release, independent Q, weapon swap and jump cancellation, mounted breath, pointer gate')
 
 -- Particle integration borrows the Spawner pool; never emits a second enemy hit.
 local feedbackBody=assert(source:match('(local function CombatFeedback.-)\nend'))..'\nend\nreturn CombatFeedback'

@@ -88,32 +88,41 @@ function S:Shock(pos,normal,radius)
     end
     v:Draw()
 end
+-- Store only a world position: the impact can remove its voxel volume immediately.
+function S:MarkHit(pos)
+    self.hitPos=pos
+    self.hitUntil=self.age+.32
+end
+
 ---@param aim table
 ---@param hand Vector3
 ---@param camera Node
 ---@param caster table
----@param timeSelected boolean? Whether the time catalyst owns targeting/charge presentation.
-function S:Update(dt,aim,hand,camera,caster,radius,enabled,timeSelected)
+---@param timeSelected boolean? Whether the time catalyst owns charge presentation.
+---@param targetVisible boolean? Whether the on-foot player can see world interaction cues.
+function S:Update(dt,aim,hand,camera,caster,radius,enabled,timeSelected,targetVisible)
     self.age=self.age+dt
     if self.vfx then self.vfx:Update(dt) end
     local face=camera.worldRotation
-    -- E/R remain portable with sword/bow; their permission must not enable
-    -- the catalyst's passive target clock or resurrect a stale shatter charge.
     local catalyst=enabled and timeSelected~=false
     local charging=catalyst and caster.charging
     local charge=charging and caster.charge or 0
-    local selected=catalyst and aim.hit and (aim.object~=nil or aim.breakable==true)
+    if targetVisible==nil then targetVisible=enabled end
+    if self.hitPos and (self.age>=self.hitUntil or not targetVisible) then self.hitPos=nil end
+    local actionable=aim.hit and (aim.object~=nil or aim.breakable or aim.part=='seal')
+    local selected=targetVisible and (self.hitPos~=nil or actionable) or false
     self.target.node.enabled=selected
     if selected then
-        local hitPos = aim.pos --[[@as Vector3]]
+        local hitPos = self.hitPos or aim.pos --[[@as Vector3]]
         local pos=hitPos+(camera.worldPosition-hitPos):Normalized()*.16
         -- 目标钟面颜色跟随可施放的法术：蓄力/只能碎 = 红，可回溯 = 黄
         local obj=aim.object
-        local rewindable=obj~=nil and obj.canRewind and (obj.state=='SHATTERED' or obj.state=='FROZEN')
+        local rewindable=not self.hitPos and obj~=nil and obj.canRewind and (obj.state=='SHATTERED' or obj.state=='FROZEN')
         local col=(charging or not rewindable) and Color(.46,.045,.03,1) or Color(.578,.262,.032,1)
         -- 准星按时间缓慢逆转，像在倒拨时间；选中时从中心展开
         self.targetReveal=math.min(1,self.targetReveal+dt/.14)
-        Show(self.target,pos,face*Quaternion(self.age*12,Vector3.FORWARD),.65,col,1,EaseOut(self.targetReveal),self.age)
+        local fade=self.hitPos and not actionable and math.min(1,(self.hitUntil-self.age)/.10) or 1
+        Show(self.target,pos,face*Quaternion(self.age*12,Vector3.FORWARD),.65,col,fade,EaseOut(self.targetReveal),self.age)
     else
         self.targetReveal=0.0
     end

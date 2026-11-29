@@ -36,6 +36,7 @@ local WarmLights = require("ruins.WarmLights")
 local WorldMap = require("ui.WorldMap")
 local PixelDraw = require("ui.PixelDraw")
 local travelJob
+local IslandFlight = {}
 local SettingsMenu = require("ui.SettingsMenu")
 local PerformanceHUD = require("ui.PerformanceHUD")
 local DebugLog = require("ruins.DebugLog")
@@ -60,8 +61,7 @@ local DialogueBox = require('ui.DialogueBox')
 local OpeningSequence = require('ui.OpeningSequence')
 local MusicManager = require('ruins.MusicManager')
 local lastMusicRegion_ = nil
-local prologueTriggered = false
-local prologueDone = false
+local departureStage = "prologue"
 local openingWarmupFrames = 0
 -- Keep failed audio playback from aborting damage/projectile settlement.
 local combatAudioPort={}
@@ -195,7 +195,6 @@ local caster_ = nil
 ---@type TimeFX
 local fx_ = nil
 local time_ = 0
-local stage_ = "gate"
 local mouseLocked = false
 local farView = false
 local isWeb = PlatformUtils.IsWebPlatform()
@@ -240,53 +239,59 @@ local function Smooth(t) t = Clamp(t, 0, 1) return t * t * (3 - 2 * t) end
 
 -- ---------------------------------------------------------------- 目标文本
 local OBJECTIVES = {
-    gate = { "打通被封的城门", "南门被碎石堵住了。准星对准碎石，按左键施放「碎时」把它打碎。" },
-    bridge = { "修复断桥", "桥体残片悬在裂隙中。站在岸边，瞄准带金色符脉的悬空桥片，按 R 施放「回溯」。" },
-    key = { "取得时之钥", "时之碑被封印了。西侧塔台顶上有「时之钥」：打碎悬石，趁碎块下落时按 E「冻结」，踩着碎块爬上塔台。" },
+    key = { "取得时之钥", "前往西南塔台，打碎悬石，冻结碎块作踏脚石，登上塔顶取得时之钥。" },
     steles = { "复原四座时之碑", "带着时之钥回到内环，对倒塌的时之碑按 R 施放「回溯」。（%d / 4）" },
-    awake = { "调查中央圣像", "对准中央圣像的封印施放「碎时」。战斗中按 R 回溯弹反或碎岩；巨龙在北侧内环等候。" },
+    awake = { "打碎中央圣像", "四道锁链已解开。走进中央龙庭，用时间法器对准圣像胸前的蓝晶施放「碎时」。" },
+    waking = { "石甲巨兽苏醒", "脚下的祭台正在升起，退开几步。" },
     colossus = { "中央圣像 · 巨兽苏醒", "避开重踏与冲撞，抓住提示按 R「回溯」弹反，或回溯碎岩。" },
-    victory = { "中央圣像 · 封印解除", "圣像巨兽已被击败。继续复原遗迹；解锁巨龙后可前往北侧内环骑乘。" },
+    victory = { "返回神木岛", "遗迹的时间重新流动了。骑上斯缇希娅，返回西方的神木客栈。" },
 }
 
 local function RefreshObjective()
     if M.region=="home" then
         HUD.SetSite("家园小岛")
-        HUD.SetObjective("布置家园", "U 摆家具　 G 锻造　 M 地图")
+        local stage=HomeIsland.GetHouseStage()
+        Resources.shownHouseStage=stage
+        if stage==3 then
+            HUD.SetObjective("家园已建成 · 三层", "U 摆家具　 G 锻造　 M 地图")
+        else
+            HUD.SetObjective(("重建家园 · %d/3 层"):format(stage), "走近池边的房屋地基或残柱，选择「建造」复原下一层")
+        end
         return
     end
     if M.region=="tree" then
         HUD.SetSite("苍翠神木")
         if Terrain.tree and Terrain.tree.IsBurning() then
             if M.treeIsland.fireClue then
-                HUD.SetObjective('西南航向 · 家园小岛', '打开地图，选择「家园小岛」并启程')
+                HUD.SetObjective('前往家园小岛', '骑龙循航向飞往家园，或在地图上选择「家园小岛」')
             else
                 HUD.SetObjective('神木的永恒之火', '留意巨龙的感应，小心灼烧')
             end
             return
         end
-        if prologueDone then
-            HUD.SetObjective("【启程 · 异动之源】", "前往客栈阳台乘上巨龙，飞往冒着蓝光的时之遗迹")
+        if departureStage=="prologue" then
+            HUD.SetObjective("神木客栈初醒", "看看窗外那道蓝光")
+        elseif departureStage=="meet" then
+            HUD.SetObjective("赴约 · 溪边石台", "沿木梯下楼，过溪桥，在圆石台与斯缇希娅交谈")
+        elseif departureStage=="changing" or departureStage=="retry" then
+            HUD.SetObjective("展翼 · 时之遗迹", departureStage=="retry" and "靠近斯缇希娅，再次唤出龙形" or "退开半步，等斯缇希娅展开双翼")
+        elseif M.mounted then
+            HUD.SetObjective("启程 · 时之遗迹", "升空向东飞，朝遗迹岛上的蓝光前进")
         else
-            HUD.SetObjective("神木客栈初醒", "在二楼客房醒来，前往阳台查看")
+            HUD.SetObjective("启程 · 时之遗迹", "靠近龙身，按 F 骑乘，Space 起飞，向东飞往时之遗迹")
         end
         return
     end
     HUD.SetSite("时之遗迹")
     local boss=combatEnemies_ and combatEnemies_.boss
     local objectiveStage=boss and boss.dead and 'victory'
-        or (boss and not boss.dormant and boss.aggro and 'colossus') or stage_
+        or (boss and not boss.dormant and (boss.awakeDone and 'colossus' or 'waking'))
+        or (Puzzles.steps.awake and 'awake') or (Puzzles.steps.key and 'steles') or 'key'
     local o = OBJECTIVES[objectiveStage]
     if o == nil then return end
     local n = 0
     for i = 1, 4 do if Puzzles.steps["stele" .. i] then n = n + 1 end end
     HUD.SetObjective(o[1], string.format(o[2], n))
-end
-
-local function SetStage(s)
-    stage_ = s
-    RefreshObjective()
-    print("RuinsScene: stage -> " .. s)
 end
 
 local banner = { text = nil, t = 0 }
@@ -381,6 +386,10 @@ local function SetupDragon()
     local ctrl = Controller.New(rig, world_)
     M.rig, M.ctrl = rig, ctrl
     local initialNest = (M.region == 'tree' and Terrain.tree and Terrain.tree.DragonLandingPosition()) or M.DRAGON_POS
+    -- A single flight space covers the three physical islands along X. Leave room
+    -- to turn around their shores. The unloaded home approach has its own brake.
+    ctrl.loco.flightBounds={minX=Terrain.tree.x-140,maxX=HomeIsland.x-90,minZ=-140,maxZ=140}
+    if M.region=='tree' then ctrl.loco.arenaX,ctrl.loco.arenaZ=Terrain.tree.x,Terrain.tree.z end
     ctrl:Teleport(initialNest, M.DRAGON_YAW)
     M.breath = Breath.New(scene_, rig, ctrl, M.variant, nil)
     -- DragonRide 从宿主读取 nomi、nomiNode、rig、ctrl、breath。
@@ -400,12 +409,19 @@ local function SetupDragon()
     end
     ride.onNotice = function(text) caster_:Say(text) end
     ride.onMount = function()
+        IslandFlight.goal=nil
+        if M.region=='tree' then
+            IslandFlight.goal=Terrain.tree.IsBurning() and M.treeIsland.fireClue and 'home' or 'ruins'
+        elseif M.region=='ruins' and combatEnemies_ and combatEnemies_.boss and combatEnemies_.boss.dead then
+            IslandFlight.goal='tree'
+        end
         if M.companion then M.companion:Withdraw() end
         nomi_:ResetJump()
         CombatState.SetMounted(true)
         caster_.charging,caster_.charge=false,0
         nomi_.cc.enabled = false
         M.mounted = true
+        if M.region=='tree' then RefreshObjective() end
     end
     ride.onDismount = function(pos)
         nomi_:ResetJump()
@@ -413,6 +429,7 @@ local function SetupDragon()
         nomi_.cc:Teleport(pos + Vector3(0, 0.2, 0))
         nomi_.node.rotation = Quaternion(nomi_.yaw, Vector3.UP)
         M.mounted = false
+        if M.region=='tree' then RefreshObjective() end
         -- 龙息仍按住的左键/1 不能落地后直接变成碎时或攻击：等松开再接收。
         combatInputBlocked=true
         caster_.charging,caster_.charge=false,0
@@ -474,7 +491,6 @@ local function WakeDragon()
     M.wakeT = 0
     M.ride.locked = false
     M.dragonWorld:SetCourtHidden(false)
-    Banner("巨龙已在北侧内环显现 · 中央圣像的封印仍待解除", 4.0)
     print("RuinsScene: dragon awakening")
 end
 
@@ -487,22 +503,22 @@ local function OnPuzzle(name, data)
     end
     if name == "gate" then
         Banner("城门已打通", 2.5)
-        SetStage("bridge")
     elseif name == "bridge" then
         Banner("古桥 · 复原", 2.5)
-        SetStage(Puzzles.steps.key and "steles" or "key")
     elseif name == "key" then
         Banner("获得「时之钥」——时之碑的封印解除了", 3.5)
         fx_:Burst(Puzzles.KEY_POS, "restore", 1.5)
-        SetStage("steles")
+        RefreshObjective()
     elseif name == "stele" then
         Banner(string.format("时之碑 %d / 4", data.count), 2.5)
         M.runeTarget = data.count / 4 * 0.6
         RefreshObjective()
     elseif name == "awake" then
         M.runeTarget = 1.0
-        SetStage("awake")
+        if combatEnemies_ and combatEnemies_.boss then combatEnemies_.boss.sealUnlocked=true end
+        RefreshObjective()
         WakeDragon()
+        Banner("四碑归位 · 中央圣像的锁链已解开",4)
     end
 end
 
@@ -665,7 +681,27 @@ function Resources.liftAction()
     return Terrain.tree.LiftAction(M.treeIsland,nomi_:Position())
 end
 
+Resources.houseIcon={icon='ui/touch/home_s.png'}
+Resources.houseActions={
+    [0]={id='home-floor-1',name='重建一层',houseStage=0},
+    [1]={id='home-floor-2',name='加建二层',houseStage=1},
+    [2]={id='home-floor-3',name='加建三层',houseStage=2},
+}
+
+function Resources.homeAction()
+    if M.region~='home' or not Furniture.available() or Furniture.blocked() or M.placement.active
+        or not nomi_.cc.onGround then return end
+    local action=Resources.houseActions[HomeIsland.GetHouseStage()]
+    if not action then return end
+    local volume,x,y,z=HomeIsland.HouseRepairTarget(nomi_:Position())
+    if volume then
+        action.volume,action.x,action.y,action.z=volume,x,y,z
+        return action
+    end
+end
+
 function Resources.nearest()
+    if M.region=='home' then return Resources.homeAction() end
     if M.region=='tree' then return Resources.liftAction() end
     if Resources.available() then return Resources.live:Nearest(nomi_:Position()) end
 end
@@ -687,6 +723,21 @@ function Resources.grant(item)
 end
 
 function Resources.interact(target)
+    if target and target.houseStage~=nil then
+        Resources.consumed=true
+        if Resources.homeAction()~=target then return end
+        if not caster_:Ready('rewind') then caster_:Say('等回溯印记亮起再建造',1);return end
+        if not CombatState.CanUseTime() then caster_:Say('请先收招，再复原房屋',1);return end
+        local ok=caster_:Cast('rewind',{hit=true,house=true,volume=target.volume,
+            pos=Vector3(target.x,target.y,target.z),normal=Vector3.UP})
+        if ok then
+            local stage=HomeIsland.GetHouseStage()
+            caster_:Say(stage==3 and '三层房屋已全部复原，可以布置家具了' or ('已复原第 %d 层'):format(stage))
+            Resources.prompt.Clear()
+            RefreshObjective()
+        end
+        return
+    end
     if target and target.dest then
         local current=Resources.liftAction()
         if current and current.id==target.id and Terrain.tree.UseLift(M.treeIsland,nomi_:Position(),target.id) then
@@ -718,8 +769,13 @@ function Resources.present(cameraNode,dt)
         end
         Resources.live:Refresh()
     end
+    if M.region=='home' and Resources.shownHouseStage~=HomeIsland.GetHouseStage() then RefreshObjective() end
     local target=Resources.nearest()
-    if Resources.live then Resources.live:Update(dt,target and not target.dest and target or nil) end
+    if Resources.live then Resources.live:Update(dt,target and not target.dest and target.houseStage==nil and target or nil) end
+    if target and target.houseStage~=nil then
+        Resources.prompt.Set(target,Resources.houseIcon,'建造')
+        return
+    end
     if target and target.dest then
         Resources.prompt.Set(target,Resources.catalog.ById.timber,target.verb,target.position,nomi_:Camera(),cameraNode)
         return
@@ -746,15 +802,16 @@ end
 
 function Resources.attach()
     TouchControls.onGatherHit=function(x,y)
-        if Resources.available() or Resources.liftAction() then return Resources.prompt.Hit(x,y) end
+        if Resources.available() or Resources.liftAction() or Resources.homeAction() then return Resources.prompt.Hit(x,y) end
     end
     TouchControls.onGather=Resources.interact
-    Resources.prompt.Attach(HUD.root,function() return Resources.available() or Resources.liftAction() end)
+    Resources.prompt.Attach(HUD.root,function() return Resources.available() or Resources.liftAction() or Resources.homeAction() end)
     Follower.attach()
 end
 
 function Follower.available()
-    return M.companion and M.companion.position and not (M.companion.morph and M.companion.morph.active) and input.focus and not input.minimized
+    return not DialogueBox.IsActive() and not OpeningSequence.IsActive()
+        and M.companion and M.companion.position and not (M.companion.morph and M.companion.morph.active) and input.focus and not input.minimized
         and OnFoot() and nomi_.cc.onGround and not combatMoves_.dead and not CombatState.Engaged()
         and not voidInputBlocked and not VoidRewind.IsActive() and animPreview_.index==0
         and not WorldMap.IsOpen() and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen()
@@ -763,11 +820,41 @@ function Follower.available()
         and not (M.placement and M.placement.active)
 end
 function Follower.near()
-    if not Follower.available() then return false end
+    if not Follower.available() or (M.region=='home' and Resources.homeAction()) then return false end
     local p,q=nomi_:Position(),M.companion.position
     local dx,dz=p.x-q.x,p.z-q.z
     return dx*dx+dz*dz<=2.7^2 and math.abs(p.y-q.y)<=1.25
 end
+function Follower.departurePrompt()
+    if M.region~='tree' then return end
+    if departureStage=='meet' then return '与斯缇希娅交谈' end
+    if departureStage=='retry' then return '唤出龙形' end
+end
+
+function Follower.startDeparture()
+    if not Follower.near() or not Follower.departurePrompt() then return false end
+    Resources.consumed=true
+    local function changeForm()
+        pointer:SetBlocked(false)
+        pointer:Resume()
+        M.ride.locked=false
+        local p,dest=M.companion.position,Terrain.EntrancePosition()
+        local yaw=math.deg(math.atan(dest.x-p.x,dest.z-p.z))
+        departureStage=M.companion.RequestForm('dragon',false,yaw) and 'changing' or 'retry'
+        RefreshObjective()
+    end
+    if departureStage=='retry' then
+        changeForm()
+    else
+        TouchControls.Cancel()
+        drag.buttons=0
+        combatInputBlocked=true
+        pointer:SetBlocked(true)
+        DialogueBox.Start(DialogueBox.DEPARTURE,changeForm)
+    end
+    return true
+end
+
 function Follower.ownsPresentation()
     return Follower.open() or (nomi_ and nomi_.companionShot~=nil) or false
 end
@@ -812,6 +899,7 @@ function Follower.attach()
     if not M.companion then return end
     if not Follower.port then
         Follower.port=require('ui.LongnuRules').Bind(M.companion)
+        Follower.port.departurePrompt,Follower.port.startDeparture=Follower.departurePrompt,Follower.startDeparture
         Follower.port.near,Follower.port.available,Follower.port.changed=Follower.near,Follower.available,Follower.changed
     end
     M.longnuPanel=require('ui.LongnuPanel').Attach(HUD.root,Follower.port)
@@ -973,6 +1061,7 @@ local function StartCombat()
     end
     combatEnvironment_=EnvironmentDamage.New({world=world_,cast=CombatCast,timeObject=Puzzles.FindByVolume,
         feedback=CombatFeedback,trace=CombatEnvironmentTrace,
+        markHit=function(pos) M.sigils:MarkHit(pos) end,
         hitTree=function(hit,feet,serial)
             if not Resources.available() then return false end
             local handled,message=Resources.live:HitTree(hit,feet,serial)
@@ -1020,6 +1109,7 @@ local function StartCombat()
     local bossCueNames={T0='break_seal',stomp_active='stomp',slam_impact='slam',
         charge_crash='charge_hit',spear='slow',spear_parry='parry'}
     combatEnemies_=EnemySpawner.NewMainline(scene_,world_,Terrain,{
+        CanBreakSeal=function() return Puzzles.steps.awake==true end,
         BossCue=function(name,boss)
             -- Attack names mark telegraphs; impact feedback belongs to contact cues.
             if name=='stomp' or name=='slam' then return end
@@ -1036,6 +1126,8 @@ local function StartCombat()
             if name=='break_seal' then
                 RefreshObjective()
                 Banner('中央圣像 · 封印破碎，巨兽正在苏醒',4)
+            elseif name=='awake' or name=='reset' then
+                RefreshObjective()
             elseif name=='victory' then
                 RefreshObjective()
                 Banner('中央圣像 · 巨兽已被击败',6)
@@ -1187,6 +1279,115 @@ function Furniture.key(key,repeated)
     return true
 end
 
+function IslandFlight.BuildHome(inFlight)
+    HomeIsland.GetHouseOccupants=function()
+        if not M.rig or (M.companion and M.companion.position) then return nomi_:Position(),{} end
+        local root=M.rig.root.worldPosition
+        local bounds={{base=root,radius=.65*M.rig.size,height=.2}}
+        local rotation=Quaternion(M.ctrl.loco.yaw,Vector3.UP)
+        for _,ball in ipairs(M.dragonWorld.hull) do
+            local center=root+rotation*ball.offset
+            bounds[#bounds+1]={base=Vector3(center.x,center.y-ball.radius,center.z),
+                radius=ball.radius,height=2*ball.radius}
+        end
+        return nomi_:Position(),bounds
+    end
+    travelJob=HomeIsland.BeginBuild(world_,scene_,M.dayNight)
+    travelJob.inFlight=inFlight
+    if M.startup and M.startup.loading then
+        M.startup.loading.Start('home')
+        M.startup.loading.Set('expand', 0.25, '正在展开家园小岛…')
+    end
+end
+
+function IslandFlight.EnterRegion(region,destination)
+    if M.treeIsland then HomeIsland.ClearRipples(M.treeIsland.water) end
+    HomeIsland.ClearRipples()
+    if region~=M.region then HomeIsland.ReleaseReflection() end
+    if region~='home' then
+        HomeIsland.SetWindowLightingActive(false)
+    end
+    M.region=region
+    nomi_.fallbackPos,nomi_.safePos=destination,destination
+    nomi_.safeT=0
+    if region=='tree' and combatEnemies_ and combatEnemies_.boss and combatEnemies_.boss.dead then
+        Terrain.tree.SetBurning(true)
+    end
+    if region=='home' then
+        if not M.placement then
+            M.placement=require('ruins.HomePlacement').New(world_,scene_,HomeIsland,{
+                available=Furniture.available,
+                rig=function() return combatRig_ end,
+                touch=TouchInput.IsEnabled,
+                occupants=function()
+                    local player,others=HomeIsland.GetHouseOccupants()
+                    if M.companion and M.companion.position then
+                        others[#others+1]={base=M.companion.position,radius=.36,height=1.7}
+                    end
+                    return player,others
+                end,
+                player=function() return nomi_:Position() end,
+                aim=function()
+                    local camera=nomi_:CameraNode()
+                    return world_:RaycastSingle(Ray(camera.worldPosition,camera.worldDirection),28,1)
+                end,
+                say=function(s) CombatHUD.Say(s,1.6) end,
+            })
+        end
+        M.placement:Restore()
+    end
+    M.dayNight:SetInnAmbient(region=="tree")
+    RefreshObjective()
+end
+
+-- Check the collision-resolved root. Keep the rider, altitude and velocity
+-- intact when another island's HUD, lighting and respawn point take over.
+function IslandFlight.Update()
+    local loco=M.ctrl.loco
+    local x,z=loco.pos.x,loco.pos.z
+    if not Terrain.home then
+        if x<HomeIsland.x-175 then IslandFlight.homeFailed=false end
+        if x>=HomeIsland.x-155 and not IslandFlight.homeFailed and not travelJob then
+            IslandFlight.BuildHome(true)
+        end
+    end
+    local region,entrance,nest
+    if M.region~='ruins' and x*x+z*z<=Terrain.HALF^2 then
+        region,entrance,nest='ruins',Terrain.EntrancePosition(),M.DRAGON_POS
+    elseif M.region~='tree' and Terrain.tree.Contains(x,z) then
+        region,entrance,nest='tree',Terrain.tree.EntrancePosition(),Terrain.tree.DragonLandingPosition()
+    elseif M.region~='home' and Terrain.home and HomeIsland.Contains(x,z) then
+        region,entrance,nest='home',HomeIsland.EntrancePosition(),HomeIsland.DragonLandingPosition()
+    end
+    if region then
+        M.ride.wander.center=nest
+        IslandFlight.EnterRegion(region,entrance)
+    end
+    if IslandFlight.goal then
+        local home=IslandFlight.goal=='home'
+        local dest,label
+        if home then dest,label=HomeIsland.DragonLandingPosition(),'家园龙台'
+        elseif IslandFlight.goal=='tree' then dest,label=Terrain.tree.DragonLandingPosition(),'神木石台'
+        else dest,label=Terrain.EntrancePosition(),'遗迹南门' end
+        local dx,dz=dest.x-x,dest.z-z
+        local distance=math.sqrt(dx*dx+dz*dz)
+        -- Skirt the southern edge of the ruins on the longer homeward leg.
+        if home and x<Terrain.HALF then dx,dz=Terrain.HALF+16-x,-110-z end
+        local angle=(math.deg(math.atan(dx,dz))-loco.yaw+180)%360-180
+        local heading=angle>12 and '向右转' or angle< -12 and '向左转' or '直飞'
+        if not loco.airborne and distance<12 then
+            heading=TouchInput.IsEnabled() and '落稳后点下龙' or '落稳后按 F 下龙'
+        elseif not loco.airborne then
+            heading=TouchInput.IsEnabled() and '点起飞' or '按 Space 起飞'
+        elseif distance<45 and loco.speed>7 then
+            heading=TouchInput.IsEnabled() and '下拉摇杆减速' or '按住 S 减速'
+        elseif distance<10 then
+            heading=TouchInput.IsEnabled() and '点降落' or '按 L 降落'
+        end
+        return ('%s · %d 米 · %s'):format(label,math.floor(distance+.5),heading)
+    end
+end
+
 local function TravelToRegion(region)
     if not OnFoot() then return false,'先下龙，再启程' end
     if CombatState.Engaged() or combatMoves_.dead then return false,'脱离战斗后可启程' end
@@ -1196,23 +1397,7 @@ local function TravelToRegion(region)
     local destination,yaw
     if region=='home' then
         if not Terrain.home then
-            HomeIsland.GetHouseOccupants=function()
-                if not M.rig or (M.companion and M.companion.position) then return nomi_:Position(),{} end
-                local root=M.rig.root.worldPosition
-                local bounds={{base=root,radius=.65*M.rig.size,height=.2}}
-                local rotation=Quaternion(M.ctrl.loco.yaw,Vector3.UP)
-                for _,ball in ipairs(M.dragonWorld.hull) do
-                    local center=root+rotation*ball.offset
-                    bounds[#bounds+1]={base=Vector3(center.x,center.y-ball.radius,center.z),
-                        radius=ball.radius,height=2*ball.radius}
-                end
-                return nomi_:Position(),bounds
-            end
-            travelJob=HomeIsland.BeginBuild(world_,scene_,M.dayNight)
-            if M.startup and M.startup.loading then
-                M.startup.loading.Start('home')
-                M.startup.loading.Set('expand', 0.25, '正在展开家园小岛…')
-            end
+            IslandFlight.BuildHome(false)
             return false,'正在展开家园小岛…'
         end
         destination=HomeIsland.EntrancePosition()
@@ -1254,13 +1439,6 @@ local function TravelToRegion(region)
     if not nomi_:TeleportToSafeGround(destination,yaw) then return false,'此落点暂不可用' end
     if M.companion then M.companion.morph:Cancel() end
     Follower.close()
-    if M.treeIsland then HomeIsland.ClearRipples(M.treeIsland.water) end
-    HomeIsland.ClearRipples()
-    if region~=M.region then HomeIsland.ReleaseReflection() end
-    if region~='home' then
-        HomeIsland.SetWindowLightingActive(false)
-    end
-    nomi_.fallbackPos=destination
     if M.ride then
         M.ride.pos=destination
         M.ride.vy,M.ride.speed=0,0
@@ -1272,46 +1450,27 @@ local function TravelToRegion(region)
         M.ctrl.loco.arenaX=region=='home' and HomeIsland.x or (region=='tree' and Terrain.tree.x or 0)
         M.ctrl.loco.arenaZ=region=='home' and HomeIsland.z or (region=='tree' and Terrain.tree.z or 0)
         M.ctrl:Teleport(nest,M.DRAGON_YAW)
-        M.dragonWorld:Dock(nest, M.DRAGON_YAW)
+        if region=='tree' and (departureStage=='meet' or departureStage=='retry' or departureStage=='changing') then
+            if departureStage=='changing' then departureStage='retry' end
+            M.ride.locked=departureStage=='meet'
+            M.companion:Appear(nest,0)
+        else
+            M.dragonWorld:Dock(nest, M.DRAGON_YAW)
+        end
         M.ride.wander.center=nest
         M.ride.aiOff=region=='home' or region=='tree' or not M.settled
         M.ctrl.input.move,M.ctrl.input.turn=0,0
         if M.ctrl.state=='WALK' then M.ctrl:Request('IDLE') end
     end
     combatArrows_:Clear()
-    M.region=region
     if M.dragonWorld then M.dragonWorld:SetCourtHidden(region=='ruins' and not M.dragonAwake) end
-    if region=='home' then
-        if not M.placement then
-            M.placement=require('ruins.HomePlacement').New(world_,scene_,HomeIsland,{
-                available=Furniture.available,
-                rig=function() return combatRig_ end,
-                touch=TouchInput.IsEnabled,
-                occupants=function()
-                    local player,others=HomeIsland.GetHouseOccupants()
-                    if M.companion and M.companion.position then
-                        others[#others+1]={base=M.companion.position,radius=.36,height=1.7}
-                    end
-                    return player,others
-                end,
-                player=function() return nomi_:Position() end,
-                aim=function()
-                    local camera=nomi_:CameraNode()
-                    return world_:RaycastSingle(Ray(camera.worldPosition,camera.worldDirection),28,1)
-                end,
-                say=function(s) CombatHUD.Say(s,1.6) end,
-            })
-        end
-        M.placement:Restore()
-    end
-    M.dayNight:SetInnAmbient(region=="tree")
-    RefreshObjective()
+    IslandFlight.EnterRegion(region,destination)
     TouchControls.Cancel()
     TouchControls.Sync()
     return true
 end
 local function AdvanceIslandTravel()
-    local region=travelJob.region
+    local region,inFlight=travelJob.region,travelJob.inFlight
     -- Complete the parked dragon behind the island loading screen.
     local ready,err=M.dragonWorld:StepVisuals()
     if not ready and not err then return end
@@ -1320,18 +1479,25 @@ local function AdvanceIslandTravel()
     if err then
         travelJob=nil
         if M.startup and M.startup.loading and M.startup.loading.IsActive() then M.startup.loading.Stop() end
-        print(region..' island build failed: '..tostring(err));WorldMap.SetNotice('载入中断，点小岛重试')
+        print(region..' island build failed: '..tostring(err))
+        if inFlight then
+            IslandFlight.homeFailed=true
+            caster_:Say('家园载入中断，飞离后再靠近可重试',4)
+        else WorldMap.SetNotice('载入中断，点小岛重试') end
     elseif done then
         travelJob=nil
         if region=='tree' then
             M.treeIsland=result
         else
             Terrain.home=HomeIsland
+            M.ctrl.loco.flightBounds.maxX=HomeIsland.x+140
             RenderBudget.Apply(scene_)
         end
-        local ok,why=TravelToRegion(region)
+        if not inFlight then
+            local ok,why=TravelToRegion(region)
+            if ok then WorldMap.Close() else WorldMap.SetNotice(why) end
+        end
         if M.startup and M.startup.loading and M.startup.loading.IsActive() then M.startup.loading.Stop() end
-        if ok then WorldMap.Close() else WorldMap.SetNotice(why) end
         TouchControls.Cancel()
         TouchControls.Sync()
     else
@@ -1342,6 +1508,7 @@ local function AdvanceIslandTravel()
 end
 M.TravelToRegion=TravelToRegion -- 验证脚本直达区域
 local function OpenWorldMap()
+    if travelJob then return end
     if Furniture.blocked() or (M.placement and M.placement.active) or Follower.ownsPresentation() then return end
     if voidInputBlocked or combatMoves_.dead or SettingsMenu.IsBlocked() or ForgePanel.IsOpen()
         or WeaponWheel.IsBlocked() or animPreview_.index>0 then return end
@@ -1475,7 +1642,8 @@ do
 -- Startup-only closure leaves no additional locals alive in the module chunk.
 local function StartSceneNow(onReady)
     M.region,Terrain.home='tree',nil
-    time_,stage_,farView=0,'gate',false
+    IslandFlight.goal,IslandFlight.homeFailed=nil,nil
+    time_,farView=0,false
     M.mounted,M.roared,M.spread,M.settled,M.wakeT=false,false,false,false,0
     M.gateHover,M.gateHoverTarget,M.lastGateHover=0,0,nil
     M.runeK,M.runeTarget,M.lastRuneQ=0,0,nil
@@ -1644,6 +1812,7 @@ local function StartSceneNow(onReady)
         say=function(message) CombatHUD.Say(message,1.7) end
     })
     M.companion.mode=4
+    M.companion:Appear(TreeIsland.DragonLandingPosition(),0)
     StartCombat()
     nomi_.onVoidReturn=function(pos)
         if weaponGesture_ then weaponGesture_:ForceClose('void') end
@@ -1694,7 +1863,7 @@ local function StartSceneNow(onReady)
     HUD.Build(Spells.SPELLS)
     AttachTouchControls()
     Resources.attach()
-    SetStage("gate")
+    RefreshObjective()
     -- 预留 12 帧后台实机渲染预热（阴影级联、SkyLightCapture 环境光与暖灯就绪后再允许睁眼入画）
     if OpeningSequence.IsActive() then
         openingWarmupFrames = 12
@@ -1756,8 +1925,9 @@ function M.Start(onReady)
     -- 首帧立即进入黑金主视觉标题幕，后台异步构建场景与预热光影
     OpeningSequence.Init(function()
         DialogueBox.Start(DialogueBox.PROLOGUE, function()
-            prologueDone = true
+            departureStage = "meet"
             pointer:SetBlocked(false)
+            pointer:Resume()
             RefreshObjective()
         end)
     end)
@@ -1987,10 +2157,11 @@ function Ruins_HandleKeyDown(eventType, eventData)
     if M.placement and M.placement.active and Furniture.key(mapKey,repeated) then return end
     if mapKey==KEY_F and M.longnuPanel and Follower.near() then
         if not repeated then
-            if input:GetKeyDown(KEY_SHIFT) then M.ride:Mount()
+            if Follower.departurePrompt() then Follower.startDeparture()
+            elseif input:GetKeyDown(KEY_SHIFT) then M.ride:Mount()
             else
                 local target=not TouchInput.IsEnabled() and Resources.nearest()
-                if type(target)=='table' and target.cacheKey then Resources.interact(target)
+                if type(target)=='table' and (target.cacheKey or target.houseStage~=nil) then Resources.interact(target)
                 else M.longnuPanel:Open() end
             end
         end
@@ -2226,9 +2397,22 @@ local function HandleSpells(dt, aim, controls)
     local fakeHeld=M.fake and M.fake.shatter
     local primary=controls.primaryPressed or (fakeHeld and not M.fakeShatterHeld)
     M.fakeShatterHeld=fakeHeld
-    if primary and not accepted and not controls.jumpReady and not armed and canUseTime
-        and CombatState.GetSelection()=='time' then
-        caster_:Cast('shatter',aim,0)
+    if accepted or controls.jumpReady or armed or not canUseTime
+        or not (touch or pointer:CanAttack() or testInput) then
+        caster_.charging,caster_.charge=false,0
+        return
+    end
+    local held=controls.attack or fakeHeld
+    if primary and not caster_.charging and CombatState.GetSelection()=='time' then
+        if held then caster_:BeginCharge() else caster_:Cast('shatter',aim,0) end
+    end
+    if caster_.charging then
+        if not held then
+            caster_:Cast('shatter',aim)
+            caster_.charging,caster_.charge=false,0
+        elseif not controls.sprintIntent then
+            controls.runIntent=false
+        end
     end
 end
 
@@ -2260,6 +2444,7 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
     f,r=Clamp(f+tf,-1,1),Clamp(r+tr,-1,1)
     if M.placement and M.placement.active then
         local canMove=Furniture.available() and (TouchInput.IsEnabled() or pointer:IsEnabled())
+        caster_.charging,caster_.charge=false,0
         nomi_:Move(dt,canMove and f or 0,canMove and r or 0,false,false,false,
             {baseSpeed=4.2,jumpAllowed=false,playerTimeScale=playerTimeScale})
         return
@@ -2448,7 +2633,12 @@ function Ruins_HandleUpdate(eventType, eventData)
             local reg = M.region or 'ruins'
             MusicManager.SetScene(reg)
         end
-        if CombatState and CombatState.InCombat() then
+        local boss=combatEnemies_ and combatEnemies_.boss
+        if M.region=='ruins' and boss and not boss.dead and not boss.dormant and boss.aggro then
+            MusicManager.EnterBoss()
+        elseif MusicManager.GetCurrentTrack()=='boss' then
+            MusicManager.LeaveBoss()
+        elseif CombatState.Engaged() then
             MusicManager.EnterCombat()
         else
             MusicManager.LeaveCombat()
@@ -2521,6 +2711,10 @@ function Ruins_HandleUpdate(eventType, eventData)
                 Safe('Dragon.Morph',morph.Update,morph,dt)
             end
         end
+        if M.region=='tree' and departureStage=='changing' and not morph.active then
+            departureStage=M.companion.position and 'retry' or 'board'
+            RefreshObjective()
+        end
         local grounded=nomi_.cc.onGround
         if M.companion.pending then grounded=grounded and Terrain.IsSafeGround(p.x,p.y,p.z) end
         Safe('Dragon.Companion',M.companion.Update,M.companion,dt,grounded,
@@ -2545,7 +2739,9 @@ function Ruins_HandleUpdate(eventType, eventData)
         if M.mounted then
             local a=nomi_:Aim(100)
             M.breath.aimTarget=a.hit and a.pos or a.far
-            if TouchInput.IsEnabled() then HUD.SetTarget("按住【龙息】持续吐息 · 朝准星方向喷射")
+            local flightHint=IslandFlight.Update()
+            if flightHint then HUD.SetTarget(flightHint)
+            elseif TouchInput.IsEnabled() then HUD.SetTarget("按住【龙息】持续吐息 · 朝准星方向喷射")
             else HUD.SetTarget("长按破坏键持续吐息（左键/1）") end
         else M.breath.aimTarget=nil end
         Safe('Dragon.Breath',M.breath.Update,M.breath)
@@ -2743,7 +2939,9 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     if mouseLocked and M.ride then
         local h = M.ride.hint
-        if Follower.near() then h = "F 伙伴随行 · Shift+F 骑乘"
+        if Follower.near() then
+            local story=Follower.departurePrompt()
+            h=story and ('F '..story) or "F 伙伴随行 · Shift+F 骑乘"
         elseif M.ride.locked or OnFoot() and (h == nil or h:find("WASD")) then h = "" end
         HUD.SetHint(h)
     end
@@ -2959,7 +3157,11 @@ function Ruins_HandlePostUpdate(eventType, eventData)
         end
     end
     Safe('Puzzles.Presentation',Puzzles.UpdatePresentation,dt)
-    Safe('FX.Sigils',M.sigils.Update,M.sigils,dt,aim,nomi_:HandPos(),nomi_:CameraNode(),caster_,Spells.ShatterRadius(caster_.charge),not M.mounted and not Follower.ownsPresentation() and CombatState.CanUseTime(),CombatState.GetSelection()=='time')
+    local targetVisible=not M.mounted and not Follower.ownsPresentation() and not (combatMoves_ and combatMoves_.dead)
+        and not (M.placement and M.placement.active) and not furnitureBlocked and not voidInputBlocked
+        and not WorldMap.IsOpen() and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked()
+        and not OpeningSequence.IsActive() and not DialogueBox.IsActive() and not WeaponWheel.IsBlocked()
+    Safe('FX.Sigils',M.sigils.Update,M.sigils,dt,aim,nomi_:HandPos(),cn,caster_,Spells.ShatterRadius(caster_.charge),targetVisible and CombatState.CanUseTime(),CombatState.GetSelection()=='time',targetVisible)
     if combatMoves_ then
         -- Placement and tree visibility can change the world since the camera read.
         nomi_:BeginQueryScope()
@@ -3031,9 +3233,8 @@ function M.Stop()
     WorldMap.Close(); TouchControls.onMap=nil; TouchControls.onHome,TouchControls.onPlacement=nil,nil
     if travelJob then travelJob:Cancel();travelJob=nil end
     HomeTrees.Stop()
-    prologueTriggered = false
-    prologueDone = false
-    DialogueBox.Close()
+    departureStage = "prologue"
+    DialogueBox.Cancel()
     if M.treeIsland then
         if M.treeIsland.warm then M.treeIsland.warm:Release(false) end
         if M.treeIsland.flies then M.treeIsland.flies:Dispose() end

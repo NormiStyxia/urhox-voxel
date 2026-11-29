@@ -41,7 +41,7 @@ local ctl={cc={onGround=true},safePos=Vector3(3,6.04,-63),TeleportToSafeGround=f
 local builds,clears,pin,enemy,gateChecks=0,0,{},false,0
 local homePort=setmetatable({BeginBuild=function()builds=builds+1;return {region='home',Step=function()return true end} end},{__index=home})
 local treePort=setmetatable({Build=function() return {field={},water={}} end},{__index=tree})
-local M={region='ruins',ride={mode='free',wander={}},dragonAwake=true,ctrl={loco={},input={},Teleport=function(_,pos)pin=pos end}}
+local M={region='ruins',ride={mode='free',wander={}},dragonAwake=true,ctrl={loco={flightBounds={}},input={},Teleport=function(_,pos)pin=pos end}}
 local visualsReady=false
 M.dragonWorld={
     StepVisuals=function() return visualsReady end,
@@ -75,7 +75,8 @@ env.DialogueBox={IsActive=function()return false end}
 env.OnFoot=function() return not M.ride or M.ride.mode=='free' end
 env.Follower={open=function()return false end,ownsPresentation=function()return false end,close=noop}
 env.Training={blocked=function()return false end,leave=noop}
-local fn=assert(source:match('(local function TravelToRegion.-)local function AttachTouchControls'))
+env.IslandFlight={}
+local fn=assert(source:match('(function IslandFlight.BuildHome.-)local function AttachTouchControls'))
 local handlers={fn,'TravelToRegion_test = TravelToRegion','step=AdvanceIslandTravel'}
 for _,name in ipairs({'KeyDown','MouseDown','MouseMove','MouseUp'}) do
     handlers[#handlers+1]=assert(source:match('(function Ruins_Handle'..name..'.-\nend)'))
@@ -324,3 +325,67 @@ touchEvent('Begin',9,mapX,mapY);touchEvents.TouchCancel();touchEvent('End',9,map
 touchEvent('Begin',9,mapX,mapY);touchEvent('End',9,mapX+2,mapY);assert(map.IsOpen())
 print('PASS mobile map button tap opens once; drag and cancellation do not open')
 map.Close()
+
+-- Follow real powered flight across the old arena edge. The scene ports below
+-- fail immediately if physical arrival tries to relocate either passenger.
+do
+    local vec={}
+    function vec.__add(a,b) return Vector3(a.x+b.x,a.y+b.y,a.z+b.z) end
+    function vec.__mul(a,b) return Vector3(a.x*b,a.y*b,a.z*b) end
+    Vector3=function(x,y,z) return setmetatable({x=x,y=y,z=z},vec) end
+    local function unexpected() error('flight used map teleport/dock') end
+    ctl.TeleportToSafeGround,M.ctrl.Teleport,M.dragonWorld.Dock=unexpected,unexpected,unexpected
+    M.ride.mode,M.mounted='mounted',true
+    terrain.home=nil
+    local function depart(goal,yaw)
+        local p=tree.DragonLandingPosition()
+        M.region,env.IslandFlight.goal='tree',goal
+        local L={pos=p,yaw=yaw,speed=8,bank=0,yawRate=0,airborne=true,
+            flightBounds={minX=tree.x-140,maxX=home.x-90,minZ=-140,maxZ=140}}
+        flight.Reset(L,yaw)
+        M.ctrl.loco=L
+        return L
+    end
+    local function advance(L,untilX)
+        for i=1,6000 do
+            flight.Update(L,{move=1,turn=0,sprint=true,free=true},{flySpeed=8},1/60,true)
+            flight.Move(L,1/60,true)
+            env.IslandFlight.Update()
+            if L.pos.x>=untilX then return end
+        end
+        error('edge brake stopped the crossing')
+    end
+    local L=depart('ruins',math.deg(math.atan(-tree.x,ruinsEntry.z-tree.DragonLandingPosition().z)))
+    advance(L,-1)
+    assert(M.region=='ruins' and samePoint(ctl.safePos,ruinsEntry) and M.mounted and L.airborne)
+    assert(math.abs(L.pos.z-ruinsEntry.z)<1)
+    print('PASS powered flight from tree perch to ruins entrance with the rider still aboard')
+
+    env.combatEnemies_={boss={dead=true}}
+    env.IslandFlight.EnterRegion('tree',tree.EntrancePosition())
+    assert(tree.IsBurning(),'returning after the boss must activate the refuge clue')
+    env.combatEnemies_=nil
+    L=depart('home',90)
+    L.pos=Vector3(tree.x,L.pos.y,home.DragonLandingPosition().z)
+    local buildsBefore=builds
+    advance(L,home.x-154)
+    assert(builds==buildsBefore+1 and not terrain.home and M.region~='home')
+    env.caster_={Say=noop}
+    env.travelJob.Step=function() return false,'simulated load interruption' end
+    env.step()
+    env.IslandFlight.Update()
+    assert(builds==buildsBefore+1 and L.flightBounds.maxX<home.x)
+    L.pos=Vector3(home.x-180,L.pos.y,L.pos.z)
+    env.IslandFlight.Update()
+    advance(L,home.x-154)
+    assert(builds==buildsBefore+2 and not terrain.home)
+    local before=L.pos
+    env.step()
+    assert(terrain.home and L.pos==before and L.flightBounds.maxX>home.x)
+    advance(L,home.DragonLandingPosition().x)
+    assert(M.region=='home' and samePoint(ctl.fallbackPos,home.EntrancePosition()) and M.mounted and L.airborne)
+    assert(L.edgeBrake==0 and L.speed>17 and not map.IsOpen())
+    local perch=home.DragonLandingPosition()
+    assert(terrain.HasGround(perch.x,perch.z,2.5) and terrain.IsSafeGround(perch.x,perch.y,perch.z))
+    print('PASS home approach, failed load with bounded retry, loaded arrival without teleporting')
+end

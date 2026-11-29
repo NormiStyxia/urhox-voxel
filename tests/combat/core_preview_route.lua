@@ -67,7 +67,11 @@ assert(#Commands.Actions({})==0)
 local f=assert(io.open('scripts/ruins/RuinsScene.lua'));local source=f:read('*a');f:close()
 local route=assert(load(assert(source:match('(local function HandleSpells.-)\nfunction Ruins_HandleSceneUpdate'))..'\nreturn HandleSpells','actual spell routing','t',env))()
 env.nomi_={CanLaunchJump=function()return false end}
-local function spells(dt,aim,primary) route(dt,aim,{allowed=true,primaryPressed=primary}) end
+env.time={frameNumber=0}
+local function spells(dt,aim,primary)
+    env.time.frameNumber=env.time.frameNumber+1
+    route(dt,aim,{allowed=true,primaryPressed=primary})
+end
 run('进入动画预览')
 assert(env.animPreview_.index==1 and state.InCombat())
 for _,key in ipairs({'1','2','3','E','Q'})do

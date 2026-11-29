@@ -40,6 +40,8 @@ function TC.CancelActions()TC.Cancel()end
 local env=setmetatable({WeaponSelectGesture=G,WeaponWheel=wheel,CombatState=State,combatRig_=rig,
  pointer=pointer,TouchControls=TC,TouchInput=TouchInput,input={focus=true,minimized=false},
  M={ride={mode='free'},ctrl={loco={}},debugOn=false},nomi_={nomi=character,node=root},
+ OnFoot=function()return true end,Furniture={blocked=function()return false end},
+ Follower={ownsPresentation=function()return false end},
  caster_={charging=true,charge=1,castAnim=1},drag={buttons=3},animPreview_={index=0},
  ForgePanel={IsOpen=function()return false end},SettingsMenu={IsBlocked=function()return false end,Attach=function(_,fn)env.settings=fn end},
  HUD={root={},AttachHouse=function()return {open=false}end},HomeIsland={},WorldMap={IsOpen=function()return false end},time_=0,
@@ -53,7 +55,7 @@ local moves=C.New{anim=A.New(character,nil),rig=rig,state=State,position=functio
  forward=function()return Vector3.FORWARD end,enemies=function()return {}end,
  clear=function(reason)if env.weaponGesture_ then env.weaponGesture_:Interrupt(reason)end end}
 env.combatMoves_=moves
-chunk(assert(source:match('(local function AttachTouchControls.-)\nend'))..'\nend\nAttachTouchControls()',env)
+chunk(assert(source:match('(local function AttachTouchControls.-)\n    TouchControls.onMap'))..'\nend\nAttachTouchControls()',env)
 chunk(assert(source:match('(    weaponGesture_=WeaponSelectGesture.New.-)\n    local tailMaterial')),env)
 local gesture=assert(env.weaponGesture_)
 local function ResetPose()character.bones.arm_right.rotation=Quaternion();if character.bones.forearm_right then character.bones.forearm_right.rotation=Quaternion()end end
@@ -188,7 +190,7 @@ print('PASS real Scene + three-slot wheel: explore Tab, cancel, sword/bow/time, 
 -- before the wheel is constructed, and the invisible release-guard frame.
 local cameraBlock=assert(source:match('(    if not WeaponWheel.IsBlocked%(%) and not Down%(KEY_TAB%).-)\n    %-%- 龙'))
 local lookCalls,held,blocked,combat=0,false,false,true
-local ce=setmetatable({WeaponWheel={IsBlocked=function()return blocked end},
+local ce=setmetatable({Furniture=env.Furniture,WeaponWheel={IsBlocked=function()return blocked end},
  CombatState={InCombat=function()return combat end},Down=function()return held end,
  TouchInput={IsEnabled=function()return false end},pointer={CanLook=function()return true end},
  mouseLocked=true,input={mouseMove={x=15,y=-5}},animPreview_={index=0},combatLookScale_=1,

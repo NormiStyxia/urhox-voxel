@@ -27,6 +27,8 @@ assert(State.Enter('loadout'));State.FinishTransition()
 for _,weapon in ipairs({'sword','bow'})do
     State.SetBusy(false);State.FinishTransition();assert(State.SetWeapon(weapon));State.FinishTransition()
     local c=spells.NewCaster(ctx)
+    c:BeginCharge();c:Update(3)
+    assert(not c.charging and c.charge==0,weapon..' cannot start a catalyst charge')
     assert(not c:Cast('shatter',aim,1),weapon..' cannot use catalyst Q')
     assert(not c:Cast('shatter',aim),weapon..' cannot bypass ownership through direct Cast')
     assert(c.castSerial==0 and c.lastCast==nil and c.castAnim==0 and c.cool.shatter==nil)
@@ -79,9 +81,9 @@ local env=setmetatable({DialogueBox={IsActive=function()return false end},M={},c
 local inputBody=assert(scene:match('(local function HandleSpells.-)'..nl..'function Ruins_HandleSceneUpdate'))
 local input=assert(load(inputBody..nl..'return HandleSpells','actual Scene held mouse','t',env))()
 before=effects.casts
-for _=1,180 do
+for frame=1,180 do
     moves:Update(1/60,{allowed=true,attack=true,onGround=true})
-    State.Update(1/60);input(1/60,aim,{allowed=true});c:Update(1/60);moves:AfterPose()
+    State.Update(1/60);input(1/60,aim,{allowed=true,primaryPressed=frame==1,attack=true});c:Update(1/60);moves:AfterPose()
     assert(State.GetSelection()=='sword' and not c.charging and c.castAnim==0)
 end
 assert(effects.casts==before,'held mouse fires no time spell')

@@ -5,7 +5,7 @@ local burning = true
 ---@type table?
 local run
 local function noop() end
-local CLUE = '诺米，神木的火带着古老的时间诅咒，根本扑不灭……但我感应到西南方还有一处干净的无火小岛，我们先去那里落脚吧！'
+local CLUE = '诺米，神木的火带着古老的时间诅咒，根本扑不灭……但我感应到遗迹的另一侧还有一处干净的无火小岛，我们先去那里落脚吧！'
 
 local function resetExposure(s)
     if s.last then

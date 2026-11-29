@@ -115,6 +115,8 @@ local houseStage=0
 local houseParts
 local houseReady=false
 local houseVolumes={}
+local foundationVolume,relicVolume
+local relicColumns={{-22.75,4.5,5.25},{2.5,11.5,6},{.75,17,4.5}}
 local rewindFX
 local function inStage(p,n) return n>=p.first and n<=p.last end
 local function setHouseVisual(p,on)
@@ -149,6 +151,24 @@ function H.GetHouseStage() return houseStage end
 function H.IsHouseVolume(volume)
     return houseReady and houseVolumes[volume]==true
 end
+-- Choose a real rewind target from the footprint, front step, arch and surviving columns.
+function H.HouseRepairTarget(feet)
+    if not houseReady or feet.y<H.base-1 or feet.y>H.base+9 then return end
+    local x,z=feet.x-H.x,feet.z-H.z
+    local ax=math.max(HOUSE.x0,math.min(HOUSE.x1,x))
+    local az=math.max(HOUSE.z0,math.min(HOUSE.z1,z))
+    local distance=(ax-x)^2+(az-z)^2
+    local volume,height=foundationVolume,.75
+    local function nearer(px,pz,v,h)
+        local d=(px-x)^2+(pz-z)^2
+        if d<distance then ax,az,distance,volume,height=px,pz,d,v,h end
+    end
+    nearer(-4.25,3.75,foundationVolume,.5)
+    nearer(-18.75,9,relicVolume,2)
+    for _,pillar in ipairs(relicColumns) do nearer(pillar[1],pillar[2],relicVolume,1.5) end
+    if volume and distance<=4.5^2 then return volume,H.x+ax,H.base+height,H.z+az end
+end
+
 function H.RewindHouse(volume)
     if not H.IsHouseVolume(volume) then return false end
     if houseStage>=3 then return false,'房屋已完全复原' end
@@ -284,6 +304,7 @@ function H.Stop()
     if landingPerch then landingPerch:Stop(); landingPerch=nil end
     if rewindFX then rewindFX:Stop();rewindFX=nil end
     houseParts,houseReady,houseVolumes=nil,false,{}
+    foundationVolume,relicVolume=nil,nil
     outerRampParts,stairRamps={},{}
     H.ReleaseReflection()
     H.poolBounds=nil
@@ -1272,9 +1293,10 @@ local function house(world,scene)
     local columns={}
     -- The west relic leans on the outside of the gable wall; its pier stays out of the hall.
     arch(old,columns,-18.75,9,2.05,3.25,3.1)
-    for _,p in ipairs({{-22.75,4.5,5.25},{2.5,11.5,6},{.75,17,4.5}}) do column(old,columns,p[1],p[2],0,p[3]) end
+    for _,p in ipairs(relicColumns) do column(old,columns,p[1],p[2],0,p[3]) end
     trimGround(old)
     local ruin=old:Finish({masonry='ashlar'})
+    relicVolume=ruin
     houseVolumes={}
     if ruin then houseVolumes[ruin]=true end
     local b=forge(world,old)
@@ -1293,6 +1315,7 @@ local function house(world,scene)
         if not v then return end
         local node=v:GetNode()
         node.name=options.nodeName or ('HomeHouse-'..name)
+        if name=='foundation' then foundationVolume=v end
         local entry={volume=v,node=node,brush=part,masonry=true,first=first,last=last,mask=v.collisionMask,layer=v.collisionLayer}
         if rewindFX then HomeRewindFX.Measure(entry) end
         houseParts[#houseParts+1]=entry

@@ -44,7 +44,6 @@ local activeSource = nil
 local fadeTimer = 0.0
 local fadeDuration = 1.5
 local fadeFromVol = 1.0
-local fadeToVol = 1.0
 local isFading = false
 local masterVolume = 0.75
 
@@ -74,7 +73,7 @@ end
 ---@param fadeTime? number 交叉淡入淡出秒数，默认 1.5s
 function M.Play(trackKey, fadeTime)
     if not TRACKS[trackKey] or not musicNode then return end
-    if currentTrack == trackKey and not isFading then return end
+    if currentTrack == trackKey then return end
 
     local path = TRACKS[trackKey]
     local sound = cache:GetResource("Sound", path)
@@ -85,7 +84,7 @@ function M.Play(trackKey, fadeTime)
 
     fadeTime = fadeTime or 1.5
     local nextSource = (activeSource == sourceA) and sourceB or sourceA
-    local prevSource = activeSource
+    fadeFromVol = activeSource.gain
 
     -- 启动下一音轨
     nextSource:Stop()
@@ -170,7 +169,7 @@ function M.Update(dt)
 
     local prevSource = (activeSource == sourceA) and sourceB or sourceA
     if prevSource then
-        prevSource.gain = (1.0 - smooth) * masterVolume
+        prevSource.gain = (1.0 - smooth) * fadeFromVol
         if progress >= 1.0 then
             prevSource:Stop()
         end

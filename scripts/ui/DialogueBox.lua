@@ -35,26 +35,16 @@ local M = {}
 
 -- 第一幕对话脚本 (名称规范：诺米 / 斯缇希娅)
 M.PROLOGUE = {
-    {
-        speaker = "诺米",
-        side = "left",
-        text = "头好痛……这里是客栈？我为什么会躺在客房里……之前到底发生了什么？"
-    },
-    {
-        speaker = "斯缇希娅",
-        side = "right",
-        text = "哼，你终于醒啦！刚才睡得跟小猪一样。我都把翅膀热好身了，快出来看阳台！"
-    },
-    {
-        speaker = "诺米",
-        side = "left",
-        text = "阳台？……那是……远方的孤岛正朝天空喷薄出一束奇怪的蓝光？"
-    },
-    {
-        speaker = "斯缇希娅",
-        side = "right",
-        text = "没错！听说那是「时之遗迹」的镇时圣像有异动。走吧诺米，乘上我的龙背，我们过去瞧瞧！"
-    }
+    {speaker="诺米", side="left", text="嘶……我睡了多久？窗外怎么还亮着，天要白了吗？"},
+    {speaker="斯缇希娅", side="right", text="离天亮还早呢。你看远处那座岛，蓝光就是从那儿冒出来的。"},
+    {speaker="诺米", side="left", text="时之遗迹？那里的圣像……刚才好像响了一声。"},
+    {speaker="斯缇希娅", side="right", text="你也听见了？带上东西，下楼过溪来找我。我在圆石台上等你。"},
+}
+
+M.DEPARTURE = {
+    {speaker="斯缇希娅", side="right", text="这边，诺米！听，风一停，那钟声就格外清楚。"},
+    {speaker="诺米", side="left", text="又响了。每响一声，岛上的蓝光就亮一下……我们得过去看看。"},
+    {speaker="斯缇希娅", side="right", text="那就上来吧。等我展好翅膀，你坐稳了，我们就朝那束蓝光飞！"},
 }
 
 -- 运行时状态
@@ -108,6 +98,10 @@ function M.Close()
     state.animTime = 0.0
 end
 
+function M.Cancel()
+    state.active, state.anim, state.onFinish = false, 'idle', nil
+end
+
 function M.IsActive()
     return state.active
 end
@@ -137,14 +131,6 @@ end
 --- 每帧逻辑更新
 function M.Update(dt)
     if not state.active then return end
-
-    -- 输入响应 (鼠标点击 / 空格 / 回车 推进台词)
-    local input = rawget(_G, 'input')
-    if input and state.anim ~= 'exit' then
-        if input:GetMouseButtonPress(MOUSEB_LEFT) or input:GetKeyPress(KEY_SPACE) or input:GetKeyPress(KEY_RETURN) then
-            M.Advance()
-        end
-    end
 
     -- 动画过渡
     if state.anim == 'enter' then

@@ -134,11 +134,12 @@ V.atFrame(5, function()
         local serial=scene.caster.castSerial
         mock.left,mock.leftPressed=true,true
         Tick()
-        V.assert(scene.caster.castSerial==serial+1 and scene.caster.lastCast=='shatter', '左键按下瞬发碎时')
+        V.assert(scene.caster.castSerial==serial and scene.caster.charging, '左键按下开始蓄力')
         for _=1,10 do Tick() end
+        V.assert(scene.caster.charge>0 and scene.caster.charge<1 and scene.caster.castSerial==serial, '按住渐进蓄力')
         mock.left=false
         Tick()
-        V.assert(scene.caster.castSerial==serial+1 and not scene.caster.charging and scene.caster.charge==0, '长按与松开均不追加施法')
+        V.assert(scene.caster.castSerial==serial+1 and scene.caster.lastCast=='shatter' and not scene.caster.charging and scene.caster.charge==0, '松开仅施放一次碎时')
         -- 保持帧级 mouseMove=0，只发送真实形状的鼠标事件，覆盖此前 mock 掩盖的问题。
         mock.mouseMove = IntVector2(0, 0)
         local move = VariantMap()

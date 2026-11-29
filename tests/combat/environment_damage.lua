@@ -96,19 +96,30 @@ for _,size in ipairs({.0625,.125,.25,1}) do
 end
 local v=volume(Vector3.ZERO,.25,{x=4,y=8,z=4})
 local damage=new();local h=hit(v,1,4,1)
+local marks=0
+damage.o.markHit=function(pos)
+    assert((pos-h.position):Length()<.001)
+    marks=marks+1
+end
 for _,field in ipairs({'destructible','enabled'}) do
     v[field]=false;assert(damage:Arrow({worldHit=h})==0);v[field]=true
 end
 v:GetNode().enabled=false;assert(damage:Arrow({worldHit=h})==0);v:GetNode().enabled=true
 v.collisionLayer=2;assert(damage:Arrow({worldHit=h})==0);v.collisionLayer=1
-v.timeObject=true;assert(damage:Arrow({worldHit=h})==0);v.timeObject=false
+assert(marks==0,'protected walls and disabled geometry stay unmarked')
+v.timeObject,v.destructible=true,false
+assert(damage:Arrow({worldHit=h})==0 and marks==1,'an arrow identifies a scripted time object without carving its volume')
+v.timeObject,v.destructible=false,true
 v.hardness=4;assert(damage:Arrow({worldHit=h})==0 and v:GetGrid():IsSolid(1,4,1));v.hardness=1
 assert(damage:Arrow({})==0 and damage:Arrow({worldHit={hit=true}})==0,'missing target cannot dig')
 assert(damage:Arrow({worldHit=hit(v,-1,0,0)})==0,'invalid cell rejected')
+assert(damage:Arrow({worldHit=h})==1 and marks==2,'only confirmed contact marks ordinary rubble')
 print('PASS arrow exact cell: size/rotation/scale, masks, protected/time objects, hardness, stale cells')
 
 for _,fps in ipairs({30,60,120}) do
     reset();v=volume(Vector3.ZERO,.25,{x=8,y=12,z=8});damage=new()
+    local swordMarks=0
+    damage.o.markHit=function()swordMarks=swordMarks+1 end
     local feet=Vector3(-.8,0,.5)
     for frame=0,fps/5 do
         local t=frame/fps
@@ -119,7 +130,7 @@ for _,fps in ipairs({30,60,120}) do
         assert(#calls==n,'same-frame/hitstop repeat cannot deepen cut')
     end
     assert(#calls>=1 and #calls<=7 and castCount<=E.MAX_RAYS,'one bounded wide cut at 30/60/120Hz')
-    assert(effects>0)
+    assert(effects>0 and swordMarks==1,'one impact marker per sword swing')
     for _,c in ipairs(calls) do assert(c.radius<=E.CUT_RADIUS and c.radius>E.LIGHT_RADIUS and c.center.y>feet.y+.15+c.radius*2) end
     for x=0,7 do for z=0,7 do assert(v:GetGrid():IsSolid(x,0,z),'floor intact')end end
     local n=#calls

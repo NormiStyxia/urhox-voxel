@@ -469,8 +469,9 @@ local function BuildBoulderTower(world, scene)
     obj:On(function(self, ev)
         if ev == "freeze" then
             for _, p in ipairs(self.pieces) do p.aimSlot = nil end
-        elseif ev == "shatter" and M.chain ~= nil then
-            M.chain:GetNode().enabled = false
+        elseif ev == "shatter" then
+            M.steps.boulder = true
+            if M.chain then M.chain:GetNode().enabled = false end
         elseif ev == "restored" and M.chain ~= nil then
             M.chain:GetNode().enabled = true
         end
@@ -542,7 +543,7 @@ local function BuildSteles(world, scene)
         obj.title = "时之碑 · " .. ({ "一", "二", "三", "四" })[i]
         obj.lockedHint = "碑身被封印——需要先取得「时之钥」"
         obj:On(function(self, ev)
-            if ev == "restored" then
+            if ev == "restored" and M.steps.key and not M.steps["stele" .. i] then
                 M.steps["stele" .. i] = true
                 local n = 0
                 for k = 1, 4 do if M.steps["stele" .. k] then n = n + 1 end end
@@ -620,9 +621,9 @@ function M.UpdateKey(t, playerPos)
     if n == nil or M.steps.key then return end
     n.position = M.KEY_POS + Vector3(0, 0.25 * sin(t * 2.2), 0)
     n.rotation = Quaternion(t * 60, Vector3.UP) * Quaternion(35, Vector3.RIGHT)
-    if playerPos ~= nil and (playerPos + Vector3(0, 0.8, 0) - n.position):Length() < 1.6 then
+    if M.steps.boulder and playerPos ~= nil and (playerPos + Vector3(0, 0.8, 0) - n.position):Length() < 1.6 then
         M.steps.key = true
-        n.enabled = false
+        n:SetDeepEnabled(false)
         for i = 1, 4 do M.steles[i].canRewind = true end
         Emit("key", {})
     end

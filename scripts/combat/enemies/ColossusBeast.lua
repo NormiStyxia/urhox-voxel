@@ -104,6 +104,7 @@ function Beast.New(scene,world,terrain,combat,position,id)
     self.hazards,self.brokenObstacles={},{}
     self.hazardSerial,self.hitSerial=0,0
     self.destroyed=false
+    self.sealUnlocked=not self.combat.CanBreakSeal or self.combat.CanBreakSeal()==true
     self:_ResetState()
     if scene then
         self.visual=require('combat.enemies.ColossusVisual').New(scene,world,self.config)
@@ -143,7 +144,7 @@ function Beast:Cue(name,hint)
 end
 
 function Beast:Wake()
-    if self.destroyed or not self.active or self.dead or not self.dormant then return false end
+    if not self.sealUnlocked or self.destroyed or not self.active or self.dead or not self.dormant then return false end
     self.dormant,self.aggro=false,true
     self.awakening,self.awakeningStage=0,'T0'
     self:SetState(S.ALERT)
@@ -171,7 +172,7 @@ end
 
 function Beast:PartEnabled(spec)
     if not self.active or self.dead then return false end
-    if self.dormant then return spec.id=='seal' end
+    if self.dormant then return self.sealUnlocked and spec.id=='seal' end
     if not self.awakeDone or self.roaring or self.qte.active or self.spearPending then return false end
     if spec.id=='seal' then return false end
     if spec.id=='core' then return self.down or (self.attack==spin and self.state==S.ATTACK) end
@@ -408,10 +409,11 @@ function Beast:ApplyHit(info)
     if self.destroyed or self.dead or not self.active then return result end
     local partId=info.part or self.config.defaultPart
     if self.dormant then
-        if partId~='seal' or info.kind~='time_shatter' then return result end
+        if not self.sealUnlocked or partId~='seal' or info.kind~='time_shatter' then return result end
+        if self.combat.CanBreakSeal and info.sealTarget~=self then return result end
         self:PrepareImpact(info,self.parts.seal)
+        if not self:Wake() then return result end
         result.hit,result.part,result.material,result.weak=true,'seal','core',true
-        self:Wake()
         self:StageHitPresentation(info,result)
         return result
     end

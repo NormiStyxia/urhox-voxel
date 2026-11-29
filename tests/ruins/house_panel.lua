@@ -98,7 +98,7 @@ package.preload['debug.SceneCommands']=function()
 end
 mouse('怪物');assert(package.loaded['debug.EnemyArena'] and not package.loaded['debug.SceneCommands'])
 mouse('木灵');assert(not game.spawn);mouse('进入试怪场');mouse('木灵');assert(game.spawn=='WoodSpirit')
-mouse('下一页');mouse('石甲兽');assert(game.spawn=='StoneBeast');mouse('清除怪物');assert(not game.spawn)
+mouse('下一页');mouse('石甲巨兽');assert(game.spawn=='ColossusBeast');mouse('清除怪物');assert(not game.spawn)
 mouse('上一页');mouse('离开试怪场');assert(not package.loaded['debug.EnemyArena'].IsActive())
 mouse('场景');assert(package.loaded['debug.SceneCommands']);mouse('指令 1');assert(not game.command)
 mouse('下一页');mouse('指令 7');assert(game.command==7)

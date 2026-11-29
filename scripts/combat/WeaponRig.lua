@@ -1443,7 +1443,7 @@ function Rig:UpdateFlash(dt)
     Alpha(self,flash,math.ceil(self.flashLeft/FLASH_TIME*4)/4*.75)
 end
 
-function Rig:UpdateBowVisual()
+function Rig:UpdateBowVisual(dt)
     local drawn=self.active=='bow' and self.visualState=='hand' and self.bowDraw>.05
     local vibrating=self.bowReleaseAt and self.visualClock-self.bowReleaseAt<.05
     local showString=self.active=='bow' and self.visualState=='hand' and (drawn or vibrating)
@@ -1453,7 +1453,7 @@ function Rig:UpdateBowVisual()
         nock=nock+Vector3(.03*math.cos(t*math.pi*60)*(1-t/.05),0,0)
     end
     local bow=self.entries.bow
-    local thorn=bow.authoredVisual or bow.thorn
+    local thorn=bow.authoredVisual or (bow.mesh.blueprint.config.modelId=='thorn' and bow.thorn)
     local bowVisual=bow.authored or ThornVisual
     local thornOn=thorn and thorn.ready and true or false
     -- Thorn bow: limb tips pull toward the archer while drawn; the voxel string follows them.
@@ -1461,7 +1461,15 @@ function Rig:UpdateBowVisual()
     local tipZ=thornOn and (bowVisual.StringZ(thorn)-bend) or (-2-self.bowStage)*.03
     if thornOn then
         bowVisual.SetBend(thorn,bend);bowVisual.SetStringVisible(thorn,not showString)
-        self.thornAim=(drawn or vibrating) and 1 or 0
+        -- Rotate the limbs before sampling their tips for this frame's drawn string.
+        local target=showString and 1 or 0
+        local k=thorn.aimK or 0
+        local step=(dt or 0)/.15
+        local nextK=k<target and math.min(target,k+step) or math.max(target,k-step)
+        if nextK~=thorn.aimK then
+            thorn.aimK=nextK
+            bowVisual.SetAim(thorn,nextK)
+        end
     end
     for i,mesh in ipairs(self.bowStrings) do
         mesh.node.enabled=showString
@@ -1572,7 +1580,7 @@ function Rig:UpdateCore(dt)
         HandRotation(self,self.poseRotation)
         entry.pivot.rotation=self.poseRotation
     end
-    self:UpdateBowVisual()
+    self:UpdateBowVisual(dt)
     -- Sample after the hand pivot and drawn nock have been applied this frame,
     -- so grains follow movement and aim without a frame of launch-point lag.
     self:UpdateBowChargeFx(dt)
@@ -1717,10 +1725,12 @@ function Rig:AttachThorn(entry,blueprint)
     if modelId=='field' or modelId=='silver' then
         if entry.authored and entry.authoredId==modelId then return end
         DisposeAuthored(entry)
-        local visual,err=(modelId=='field' and HunterVisual or SilverVisual).New(entry.pivot,Catalog.Definitions.bow.halfHeight)
-        if not visual then print('WeaponRig: '..modelId..' bow unavailable, voxel bow kept: '..tostring(err));return end
-        entry.authored=(modelId=='field' and HunterVisual or SilverVisual);entry.authoredVisual=visual;entry.authoredId=modelId
         ThornVisual.SetVisible(entry.thorn,false)
+        local bowVisual=modelId=='field' and HunterVisual or SilverVisual
+        local visual,err=bowVisual.New(entry.pivot,Catalog.Definitions.bow.halfHeight)
+        self.sockets.back_bow.rotation=visual and bowVisual.BackRotation() or Quaternion(0,180,35)
+        if not visual then print('WeaponRig: '..modelId..' bow unavailable, voxel bow kept: '..tostring(err));return end
+        entry.authored=bowVisual;entry.authoredVisual=visual;entry.authoredId=modelId
         return
     end
     DisposeAuthored(entry)
@@ -1732,17 +1742,20 @@ function Rig:AttachThorn(entry,blueprint)
     if not entry.thorn then
         local thorn,err=ThornVisual.New(entry.pivot,half)
         if not thorn then
+            self.sockets.back_bow.rotation=Quaternion(0,180,35)
             if not Rig.thornWarned then Rig.thornWarned=true;print('WeaponRig: thorn bow unavailable, voxel bow kept: '..tostring(err)) end
             return
         end
         entry.thorn,entry.thornHalf=thorn,half
-        self.sockets.back_bow.rotation=ThornVisual.BackRotation()
     end
+    self.sockets.back_bow.rotation=ThornVisual.BackRotation()
 end
----@param dt number?
-function Rig:SyncThorn(dt)
+function Rig:SyncThorn()
     local entry=self.entries.bow
-    if SyncAuthored(self,entry,self.active=='bow' and entry.mesh.alpha>=.5) then return end
+    if entry.authoredVisual then
+        if SyncAuthored(self,entry,self.active=='bow' and entry.mesh.alpha>=.5) then return end
+        self.sockets.back_bow.rotation=Quaternion(0,180,35)
+    end
     if entry.mesh.blueprint.config.modelId~='thorn' then
         BuildFallback(self,entry)
         return
@@ -1760,13 +1773,6 @@ function Rig:SyncThorn(dt)
     end
     if not thorn.ready then return end
     ThornVisual.SetVisible(thorn,self.active=='bow' and entry.mesh.alpha>=.5)
-    -- Aim stance eases in/out (~.15s); the voxel string tips follow the rotated limbs (UpdateBowVisual).
-    local target=(self.visualState=='hand' and self.thornAim) or 0
-    local k=thorn.aimK or 0
-    local step=(dt or 0)/.15
-    k=k<target and math.min(target,k+step) or math.max(target,k-step)
-    thorn.aimK=k
-    ThornVisual.SetAim(thorn,k)
 end
 -- Builder caches blueprints and shares them between rigs: a model swap must
 -- copy the blueprint, never write modelId into the cached table.
@@ -1820,7 +1826,7 @@ function Rig:SetPresentationHidden(hidden)
         self:HideWeapon('sword')
         self:HideWeapon('bow')
         self:SyncWing(0)
-        self:SyncThorn(0)
+        self:SyncThorn()
         self:PopEvents()
     else
         self.pose,self.coveredPose=self.coveredPose,nil
@@ -1839,7 +1845,7 @@ function Rig:Update(dt)
     self:SyncEquipmentModels()
     self:UpdateCore(dt)
     self:SyncWing(dt)
-    self:SyncThorn(dt)
+    self:SyncThorn()
     self:ApplyNightFill()
 end
 

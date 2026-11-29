@@ -107,3 +107,17 @@ assert(caster:Cast('shatter',aim,1) and rings==2)
 assert(#levels==2 and levels[1].level==1 and levels[2].level==3)
 S.near(levels[1].radius,spells.ShatterRadius(0)*1.30)
 S.near(levels[2].radius,ringR)
+
+local marks=0
+ctx.sigils={Pulse=function()end,MarkHit=function(_,pos)
+    assert(pos==p)
+    marks=marks+1
+end}
+assert(cast(ctx,aim,.6) and marks==1 and levels[3].level==2)
+aim.object.Shatter=function()return false end
+assert(not cast(ctx,aim,.6) and marks==1)
+aim.object=nil
+assert(cast(ctx,aim,0) and marks==2)
+package.loaded['ruins.VoxelDamage'].AtWorldPoint=function()return 0 end
+assert(not cast(ctx,aim,0) and marks==2)
+print('PASS catalyst marks only successful object or terrain destruction')

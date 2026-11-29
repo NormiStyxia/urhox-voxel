@@ -256,7 +256,7 @@ function Spawner:Update(dt,playerPos)
     local firstMinorSlot=1
     if boss and not boss.dead then
         local distance=d2(target.x,target.z,boss.position.x,boss.position.z)
-        if boss.dormant or ((boss.awakening or 0)>0 and boss.awakening<3.5) or (distance<=Spawner.ACTIVE_DISTANCE^2 and (d2(target.x,target.z,boss.home.x,boss.home.z)<=Spawner.ARENA_DISTANCE^2
+        if boss.dormant or boss.awakeDone==false or (distance<=Spawner.ACTIVE_DISTANCE^2 and (d2(target.x,target.z,boss.home.x,boss.home.z)<=Spawner.ARENA_DISTANCE^2
             or (boss.aggro and distance<=boss.config.leash^2))) then
             self.nearest[1]=boss
             firstMinorSlot=2
@@ -275,7 +275,7 @@ function Spawner:Update(dt,playerPos)
                 end
             end
         end
-        if not enemy.dead and distance>Spawner.RESET_DISTANCE^2
+        if not enemy.dead and not (enemy==boss and not boss.dormant and boss.awakeDone==false) and distance>Spawner.RESET_DISTANCE^2
             and d2(target.x,target.z,enemy.home.x,enemy.home.z)>Spawner.RESET_DISTANCE^2
             and (enemy.aggro or enemy.hp~=enemy.maxHP or enemy.poise~=0 or enemy.state~='IDLE'
                 or d2(enemy.position.x,enemy.position.z,enemy.home.x,enemy.home.z)>.000001) then

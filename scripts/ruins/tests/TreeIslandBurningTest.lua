@@ -53,7 +53,7 @@ V.atFrame(5,function()
     end
     V.assert(high,'embers above crown')
     fire.Update(1.9,feet); V.assert(clues==0,'no early clue')
-    fire.Update(.11,feet); V.assert(clues==1 and ctx.fireClue and line:find('西南方',1,true)~=nil,'5s clue')
+    fire.Update(.11,feet); V.assert(clues==1 and ctx.fireClue and line:find('遗迹的另一侧',1,true)~=nil,'5s clue')
     fire.Update(20,Vector3.ZERO,nil,true)
     V.assert(heat==0 and not lights[1].enabled and not root:GetChild('Fire_Terrace').enabled,'off-island fire sleeps and clears heat')
     fire.Update(2,feet); V.assert(player.hp==96,'exit clears exposure, no catch-up')

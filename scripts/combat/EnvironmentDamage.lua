@@ -40,13 +40,13 @@ end
 function E:Eligible(hit)
     if not hit or not hit.hit or not hit.volume then return false,'no-hit' end
     local v=hit.volume
-    if not v.destructible then return false,'protected' end
     if not v:IsEnabledEffective() then return false,'disabled-volume' end
     if (v.collisionLayer & 1)==0 then return false,'non-world-layer' end
     local node=v:GetNode()
     if not node or not node:IsEnabled() then return false,'disabled-node' end
     -- Includes intact objects, frozen platforms and visual rewind fragments.
     if self.o.timeObject and self.o.timeObject(v) then return false,'time-object' end
+    if not v.destructible then return false,'protected' end
     return true
 end
 
@@ -88,11 +88,17 @@ end
 function E:Arrow(event)
     local hit=event.worldHit
     local eligible,reason=self:Eligible(hit)
-    if not eligible then self:Report('arrow',reason,hit);return 0 end
+    if not eligible then
+        if reason=='time-object' and self.o.markHit then self.o.markHit(hit.position) end
+        self:Report('arrow',reason,hit)
+        return 0
+    end
+    local impact=hit.position
     local center,edge=E.Cell(hit)
     if not center or not edge then self:Report('arrow','invalid-cell',hit);return 0 end
     local start=Perf.Begin()
     local removed=self:Carve(hit,center,edge*.2,'arrow')
+    if removed>0 and self.o.markHit then self.o.markHit(impact) end
     Perf.Finish('VoxelArrow',start)
     return removed
 end
@@ -152,6 +158,7 @@ function E:WideCut(hit,center,feet,heavy)
             end
         end
     end
+    if total>0 and self.o.markHit then self.o.markHit(impact) end
     if total>0 and self.o.feedback then
         self.o.feedback({kind='hit',material='stone',tier='environment',pos=impact,
             normal=impactNormal,dir=-normal,removed=total})
@@ -167,7 +174,18 @@ function E:Slice(a,b,feet,radius)
     local _,hit=self:Cast(a,b)
     if hit and hit.hit and hit.volume and self.o.hitTree and self.o.hitTree(hit,feet,self.serial) then return end
     local eligible,reason=self:Eligible(hit)
-    if not eligible then self:Report('sword',reason,hit);return end
+    if not eligible then
+        if reason=='time-object' and self.o.markHit and self.markedSwing~=self.serial then
+            local target=hit.position
+            local _,front=self:Cast(feet+Vector3(0,.9,0),target-hit.normal*.04)
+            if front and front.hit and front.volume==hit.volume then
+                self.o.markHit(target)
+                self.markedSwing=self.serial
+            end
+        end
+        self:Report('sword',reason,hit)
+        return
+    end
     local center=E.Cell(hit)
     if not center then self:Report('sword','invalid-cell',hit);return end
     -- Never cut an upward-facing support surface, nor the band below the feet.
@@ -292,6 +310,7 @@ function E:Breach(feet,dir,step,serial)
         local ok=obj:Shatter({level=2,point=entry,dir=dir,power=1.8,radius=1.8})
         Perf.Invalidate()
         if not ok then return nil end
+        if self.o.markHit then self.o.markHit(entry) end
         self.o.world:ApplyRadialImpulse(entry-dir*.6,4.0,E.BREACH_IMPULSE)
         return {kind='time',pos=entry,normal=normal,dir=dir,exit=entry+dir*1.2,radius=1.4,removed=0}
     end
@@ -318,6 +337,7 @@ function E:Breach(feet,dir,step,serial)
     Perf.Finish('VoxelBreach',start)
     self:Report('thrust',removed>0 and 'breach' or 'breach-zero',best,entry,E.BREACH_RADIUS,removed)
     if removed<=0 then return nil end
+    if self.o.markHit then self.o.markHit(entry) end
     return {kind='stone',pos=entry,normal=normal,dir=dir,exit=exit,radius=E.BREACH_EXIT,removed=removed}
 end
 return E

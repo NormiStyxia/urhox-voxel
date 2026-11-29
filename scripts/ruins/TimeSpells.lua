@@ -8,7 +8,7 @@
 -- 只需要往表里加条目 / 在 Cast 里套一层 modifier 处理，不用改 TimeObject。
 --
 -- 三个基础法术：
---   碎时 Shatter（法器左键）：时之物件 → 碎成大小不一的块（Q 广域碎时 → 碎成最小单元）；
+--   碎时 Shatter（法器左键）：按住扩大范围，松开施放；Q 瞬发最大范围。
 --        普通可破坏体素（封门乱石等）→ 引擎弹坑 + 崩落碎块。
 --   冻结 Freeze（E）：范围 3.5m 内正在运动的时之碎块定格 10 秒，可当平台踩。
 --   回溯 Rewind（R）：被瞄准的时之物件（或它的任一碎块）沿轨迹倒放、重组为完整物件。
@@ -22,6 +22,8 @@ local Catalog = require("combat.WeaponCatalog")
 local ImpactFX = require("combat.WeaponImpactFX")
 
 local M = {}
+M.CHARGE_SECONDS = 1.4
+M.TAP_SECONDS = 0.12
 function M.ShatterRadius(charge)
     local t=math.max(0,math.min(1,charge))
     return .9+2.3*t*t*(3-2*t)
@@ -60,7 +62,7 @@ M.SPELLS = {
     {
         id = "shatter", name = "碎时", key = MOUSEB_LEFT, cooldown = 0.35, range = 40.0,
         color = M.RED, icon = "💥",
-        desc = "左键瞬发碎时，Q 瞬发最大范围的广域碎时",
+        desc = "轻点碎时，长按蓄力扩大范围，松开施放；Q 瞬发广域碎时",
         cast = function(ctx, aim, charge)
             if not aim.hit then return false, "没有目标" end
             local obj = aim.object
@@ -74,6 +76,7 @@ M.SPELLS = {
             local hitCount=SpellAOE(ctx,aim.pos,M.ShatterRadius(charge),{
                 dmg=(stats and stats.attack or 8)*(1+.5*charge)*(1+echo)*Catalog.Passive(stats and stats.passive,{shatter=true}),poise=stats and stats.poise or 3,armorBreak=0,pos=aim.pos,dir=aim.dir,
                 material='core',tier='light',kind='time_shatter',clip='time_shatter',
+                sealTarget=aim.part=='seal' and aim.enemy or nil,
                 swingId='spell:shatter:'..tostring(ctx.castSerial or 0),combo=0,heavy=false})
             if hitCount>0 then
                 if ctx.fx then ctx.fx:Burst(aim.pos,"shatter",1.0+charge) end
@@ -83,6 +86,7 @@ M.SPELLS = {
                 if not obj.canShatter then return hitCount>0, obj.title .. "无法被打碎" end
                 local ok = obj:Shatter({ level = level, point = aim.pos, dir = aim.dir, power = 1.0 + 0.6 * charge, radius = terrainRadius })
                 if ok then
+                    if ctx.sigils and ctx.sigils.MarkHit then ctx.sigils:MarkHit(aim.pos) end
                     if ctx.fx then ctx.fx:Burst(aim.pos, "shatter", 1.0 + charge) end
                     if ctx.sigils then ctx.sigils:Pulse(aim.pos,aim.normal or Vector3.UP,M.SHATTER_COLOR,terrainRadius) end
                     local radius=terrainRadius
@@ -111,7 +115,10 @@ M.SPELLS = {
                 ctx.world:ApplyRadialImpulse(aim.pos, r * 1.8, 1200.0 * (1 + charge))
                 if ctx.fx then ctx.fx:Burst(aim.pos, "shatter", 0.8 + charge) end
                 if ctx.sigils then ctx.sigils:Pulse(aim.pos,aim.normal or Vector3.UP,M.SHATTER_COLOR,r) end
-                if removed > 0 then return true, nil end
+                if removed > 0 then
+                    if ctx.sigils and ctx.sigils.MarkHit then ctx.sigils:MarkHit(aim.pos) end
+                    return true, nil
+                end
                 return false, "太坚硬了"
             end
             if hitCount>0 then return true, nil end
@@ -192,6 +199,7 @@ function M.NewCaster(ctx)
     self.castSerial=0
     self.cool = {}
     self.charge = 0
+    self.tapRemaining = 0
     self.charging = false
     self.message = nil
     self.messageT = 0
@@ -201,6 +209,12 @@ function M.NewCaster(ctx)
 end
 
 function C:Ready(id) return (self.cool[id] or 0) <= 0 end
+
+function C:BeginCharge()
+    if self.charging or not self:Ready('shatter') then return end
+    if self.ctx.canCast and not self.ctx.canCast('shatter') then return end
+    self.charging,self.charge,self.tapRemaining=true,0,M.TAP_SECONDS
+end
 
 function C:Cast(id, aim, overrideCharge)
     ---@type table|nil
@@ -215,7 +229,9 @@ function C:Cast(id, aim, overrideCharge)
     self.castSerial=self.castSerial+1
     self.ctx.castSerial=self.castSerial
     if self.ctx.prepareCast then self.ctx.prepareCast(aim) end
-    local charge=overrideCharge or 0
+    -- Q supplies an explicit full-power override. A fully charged primary still
+    -- goes through the ordinary cooldown and uses the power stored on the caster.
+    local charge=overrideCharge or (id=='shatter' and self.charge or 0)
     local ok, msg = sp.cast(self.ctx, aim, charge)
     if id=='shatter' and ok then self.ctx.rewindPrimed=false end
     if not skill then self.cool[id] = sp.cooldown end
@@ -236,6 +252,15 @@ function C:Say(msg, t)
 end
 
 function C:Update(dt)
+    if self.charging then
+        if self.ctx.canCast and not self.ctx.canCast('shatter') then
+            self.charging,self.charge=false,0
+        else
+            local tapTime=math.min(dt,self.tapRemaining)
+            self.tapRemaining=self.tapRemaining-tapTime
+            self.charge=math.min(1,self.charge+(dt-tapTime)/(M.CHARGE_SECONDS-M.TAP_SECONDS))
+        end
+    end
     for k, v in pairs(self.cool) do self.cool[k] = math.max(0, v - dt) end
     self.messageT = math.max(0, self.messageT - dt)
     if self.messageT <= 0 then self.message = nil end

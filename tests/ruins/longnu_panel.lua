@@ -252,3 +252,41 @@ Controls.menuOpen=true
 touch('Begin',52,300,208);touch('End',52,2,2)
 assert(not Controls.menuOpen and not T.Down('fastTime') and not T.Press('fastTime'))
 print('PASS ordinary touch menu has no hold-to-fast-forward action')
+
+-- Use scene key events and real touch release hit-testing for the first meeting.
+env.DialogueBox=require('ui.DialogueBox')
+env.RefreshObjective=noop
+env.Terrain={EntrancePosition=function()return {x=0,z=-70} end}
+run(src:match('(function Ruins_HandleTouchBegin.-\nend)'))
+M.region='tree'
+at.x,at.y,at.z=-720,8,-42
+companion.position=at
+local shapeRequests=0
+companion.RequestForm=function(target,mount,yaw)
+    assert(target=='dragon' and not mount and yaw>90 and yaw<95 and not M.ride.locked)
+    shapeRequests=shapeRequests+1
+    return true
+end
+for n,device in ipairs({'keyboard','touch'}) do
+    T.SetEnabled(device=='touch')
+    M.ride.locked,env.departureStage=true,'meet'
+    if device=='keyboard' then
+        inputKeys.SHIFT=true
+        key(KEY_F)
+        inputKeys.SHIFT=false
+    else
+        local x,y=w/2,Draw.Snap(h*.64)+22
+        touch('Begin',19,x,y)
+        touch('End',19,x,y)
+    end
+    assert(env.DialogueBox.IsActive() and not panel.open and M.ride.locked)
+    for _=1,#env.DialogueBox.DEPARTURE do
+        env.DialogueBox.Update(2)
+        if device=='keyboard' then key(KEY_RETURN)
+        else env.Ruins_HandleTouchBegin(nil,event{TouchID=20}) end
+    end
+    env.DialogueBox.Update(.4)
+    assert(not env.DialogueBox.IsActive() and env.departureStage=='changing')
+    assert(shapeRequests==n and pointer:IsEnabled())
+end
+print('PASS first departure by F and touch, modal dialogue, ride unlock, facing ruins and restored gameplay input')

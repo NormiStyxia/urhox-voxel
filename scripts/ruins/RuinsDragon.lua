@@ -49,7 +49,7 @@ function M.New(host,world,nomi,puzzles,terrain)
         -- 大龙需完整永久岛面；修桥残块不构成降落坪。
         if not terrain.HasGround(x,z,2.5*host.rig.size) then return false end
         local y=host.ctrl.queryGround(x,z)
-        if y==nil then return false end
+        if y==nil or not terrain.IsSafeGround(x,y,z) then return false end
         -- Certify the torso at the proposed landing point. Unknown is unsafe.
         return Collision.Clear(world,self.hull,Vector3(x,y,z),host.ctrl.loco.yaw,{left=6000})==true
     end
@@ -232,7 +232,7 @@ function D:ResolveMotion(c,oldPos,oldYaw,oldAlt,dt)
     L.pos,L.yaw=Vector3(pos.x,0,pos.z),yaw
     if landing then
         local ground=c.queryGround(pos.x,pos.z)
-        if ground==nil or math.abs(pos.y-ground)>.08 then
+        if ground==nil or math.abs(pos.y-ground)>.08 or not c.canLand(pos.x,pos.z) then
             -- LAND may have marked touchdown before the sweep hit an obstacle.
             L.airborne=true; c.touchT=nil; c.impactS=nil; c.ikTarget=0; c.ikFrontTarget=0
         end
@@ -345,13 +345,13 @@ function D:BindCompanion(scene,ports)
     end
 
     companion.GetForm=function() return companion.position and 'human' or 'dragon' end
-    companion.RequestForm=function(target,mount)
+    companion.RequestForm=function(target,mount,facingYaw)
         if companion.pending or self.docking or (self.visualJob and self.visualJob.error) then return false end
         if target~='dragon' and target~='human' then return false end
         if morph.active or ride.locked or ride.mode~='free' or ctrl.loco.airborne then return false end
         local current=companion.GetForm()
         if target==current and not mount then return false end
-        local yaw=ports.yaw()
+        local yaw=facingYaw or ports.yaw()
         local origin=host.rig.root.worldPosition
         if target=='dragon' and current=='human' then origin=placeDragon(yaw)
         elseif target=='human' then origin=self:CompanionGround(origin,origin) or companion:FollowPoint() end

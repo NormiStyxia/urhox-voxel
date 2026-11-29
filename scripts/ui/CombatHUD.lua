@@ -14,13 +14,14 @@ local function IsColossus(enemy)
     return enemy.kind=='colossus_beast' or enemy.id=='colossus_beast'
         or (enemy.config and enemy.config.kind=='colossus_beast')
 end
-local function CurrentBoss()
+local function CurrentBoss(includeAwakening)
     if data.showBoss==false then return nil end
     local fallback
     for _,enemy in ipairs(data.enemies or EMPTY) do
         if not enemy.dead then
-            if IsColossus(enemy) and enemy.active~=false then return enemy end
-            if enemy.boss and enemy.aggro then fallback=fallback or enemy end
+            if IsColossus(enemy) then
+                if enemy.active~=false and (includeAwakening or (enemy.awakeDone==true and not enemy.dormant)) then return enemy end
+            elseif enemy.boss and enemy.aggro then fallback=fallback or enemy end
         end
     end
     return fallback
@@ -160,7 +161,7 @@ end
 function H.Mounted() return data.mounted==true end
 -- Only RuinsHUD renders this text: combat and pointer hints share one slot.
 function H.Hint()
-    local boss=CurrentBoss()
+    local boss=CurrentBoss(true)
     if boss and IsColossus(boss) then
         local qte=boss.qte
         if qte and qte.success then return '回溯成功',nil end
@@ -183,6 +184,53 @@ function H.Moves() return data.moves end
 local Kit=require('ui.HudKit')
 local K=Kit.C
 local FORELEGS={'foreleg_l','foreleg_r'}
+local function RenderCompactBoss(vg,boss,w,s,objective,k,intro)
+    -- The clock shares the top row with the two 44px touch navigation buttons.
+    local left=math.max(s.left,objective.statusRight or 0)+8*k
+    local right=math.min(w-s.right-112,objective.clockLeft or w)-8*k
+    local top=s.top+3*k
+    local titleY,barY,detailY=top+8*k,top+18*k,top+37*k
+    if right-left<90*k then
+        -- Above the clock there is room for the gauges; the labels fit below it.
+        left=math.max(left,s.left+14*k+math.min(230*k,w*.34)+8*k)
+        right=w-s.right-112-8*k
+        barY=top
+        titleY,detailY=s.top+52*k,s.top+68*k
+    end
+    local width=math.min(326*k,right-left)
+    if width<=4*k then return end
+    local x=math.max(left,math.min(w*.5-width*.5,right-width))
+    local hp=boss.hp/boss.maxHP
+    local trail=trails[boss] and trails[boss].shown/boss.maxHP or hp
+    local pct=string.format('%d%%',math.max(0,math.ceil(hp*100)))
+    local name=boss.config and boss.config.name or boss.name or '石甲兽'
+    local pctW=Kit.TextWidth(vg,pct,10*k,'latin')+6*k
+    nvgSave(vg);nvgIntersectScissor(vg,x,titleY-8*k,math.max(0,width-pctW),17*k)
+    Kit.Text(vg,name,x+1,titleY,13*k,K.ivory,NVG_ALIGN_LEFT,intro,'serif',1.5)
+    nvgRestore(vg)
+    Kit.Text(vg,pct,x+width,titleY,10*k,K.goldHi,NVG_ALIGN_RIGHT,intro,'latin',1)
+    Kit.SlantBar(vg,x,barY,width,6*k,hp,trail,K.boss,K.bossDeep,intro,0)
+    Kit.SlantBar(vg,x,barY+8*k,width,2*k,(boss.poise or 0)/(boss.maxPoise or 100),nil,K.poise,K.poiseDeep,intro,0)
+    if not IsColossus(boss) or width<82*k then return end
+    local qte=boss.qte
+    if qte and (qte.active or qte.success) then
+        local open=qte.window==true or (type(qte.window)=='number' and qte.window>0)
+        local label=qte.success and '回溯成功' or (open and '点回溯' or '等待时机')
+        Kit.Text(vg,label,x,detailY,10*k,K.goldHi,NVG_ALIGN_LEFT,intro,'sans',1)
+        Kit.SlantBar(vg,x+48*k,detailY-2*k,width-48*k,4*k,qte.success and 1 or (qte.progress or 0),nil,K.goldHi,K.poiseDeep,intro,0)
+    else
+        local partW=(width-33*k)*.5
+        Kit.Text(vg,'阶段 '..tostring(boss.phase or 1),x,detailY,10*k,K.goldHi,NVG_ALIGN_LEFT,intro,'sans',1)
+        for i,id in ipairs(FORELEGS) do
+            local part=boss.parts and boss.parts[id]
+            if part then
+                local px=x+33*k+(i-1)*partW
+                Kit.Text(vg,i==1 and '左足' or '右足',px,detailY,9*k,K.ivory,NVG_ALIGN_LEFT,intro,'sans',1)
+                Kit.SlantBar(vg,px+20*k,detailY-2*k,partW-23*k,3*k,(part.armor or 0)/math.max(1,part.maxArmor or 1),nil,K.freeze,K.poiseDeep,intro,0)
+            end
+        end
+    end
+end
 local function RenderColossus(vg,boss,cx,by,bw,h,k,intro,isTouch)
     Kit.Text(vg,'阶段 '..tostring(boss.phase or 1),cx,by+28*k,10*k,K.goldHi,NVG_ALIGN_CENTER,intro,'serif',1.5,1)
     local aw=math.min(142*k,bw*.36)
@@ -281,35 +329,39 @@ function H.Render(vg,w,h,s,objective)
     if boss then
         if bossIntro.enemy~=boss then bossIntro.enemy,bossIntro.at=boss,now end
         local intro=Kit.EaseOut((now-bossIntro.at)/.7)
-        -- 首领条居中，宽度避开左上状态区与右上时钟；放不下时整体下移到状态区下方。
-        local cx=w*.5
-        local room=math.min(cx-(objective.statusRight or 0),(objective.clockLeft or w)-cx)-34*k
-        local bw=math.min(520*k,room*2)
-        local by=s.top+(isTouch and 50 or 44)*k
-        if bw<300*k then bw=math.min(520*k,w-s.left-s.right-160*k);by=(objective.statusBottom or 0)+(isTouch and 30 or 36)*k end
-        local name=boss.config and boss.config.name or boss.name or '石甲兽'
-        local half=bw*.5*intro
-        Kit.Band(vg,cx,by-42*k,half+60*k,62*k,.55*intro)
-        Kit.Text(vg,name,cx,by-15*k,(isTouch and 15 or 18)*k,K.ivory,NVG_ALIGN_CENTER,intro,'serif',2,3*k)
-        Kit.Text(vg,'RUIN GUARDIAN',cx,by-32*k,9*k,K.gold,NVG_ALIGN_CENTER,.9*intro,'latin',1,2.5*k)
-        local nameHalf=Kit.TextWidth(vg,name,(isTouch and 15 or 18)*k,'serif',3*k)*.5
-        Kit.Ornament(vg,cx,by-15*k,nameHalf+70*k*intro,.85*intro,K.gold,nameHalf+10*k)
-        local barH=9*k
-        local x0=cx-half
-        local trail=(trails[boss] and trails[boss].shown or boss.hp)/boss.maxHP
-        Kit.SlantBar(vg,x0,by,half*2,barH,boss.hp/boss.maxHP,trail,K.boss,K.bossDeep,intro,0)
-        -- 端头菱形
-        Kit.Gem(vg,x0-7*k,by+barH*.5,4.5*k,K.boss,intro)
-        Kit.Gem(vg,x0+half*2+7*k,by+barH*.5,4.5*k,K.boss,intro)
-        -- 25% 分段
-        nvgBeginPath(vg)
-        for i=1,3 do local sx=x0+half*2*i/4;nvgMoveTo(vg,sx,by+1);nvgLineTo(vg,sx,by+barH-1) end
-        nvgStrokeColor(vg,Kit.Color(K.ink,.5*intro));nvgStrokeWidth(vg,1);nvgStroke(vg)
-        local pr=(boss.poise or 0)/(boss.maxPoise or 100)
-        Kit.SlantBar(vg,x0+half*.25,by+barH+4*k,half*1.5,3.5*k,pr,nil,K.poise,K.poiseDeep,.95*intro,0)
-        local pct=string.format('%d%%',math.max(0,math.ceil(boss.hp/boss.maxHP*100)))
-        Kit.Text(vg,pct,x0+half*2+18*k,by+barH*.5+1,10.5*k,K.ivory,NVG_ALIGN_LEFT,.95*intro,'latin',1.5)
-        if IsColossus(boss) then RenderColossus(vg,boss,cx,by,bw,h,k,intro,isTouch) end
+        if isTouch and w>h then
+            RenderCompactBoss(vg,boss,w,s,objective,k,intro)
+        else
+            -- 首领条居中，宽度避开左上状态区与右上时钟；放不下时整体下移到状态区下方。
+            local cx=w*.5
+            local room=math.min(cx-(objective.statusRight or 0),(objective.clockLeft or w)-cx)-34*k
+            local bw=math.min(520*k,room*2)
+            local by=s.top+(isTouch and 50 or 44)*k
+            if bw<300*k then bw=math.min(520*k,w-s.left-s.right-160*k);by=(objective.statusBottom or 0)+(isTouch and 30 or 36)*k end
+            local name=boss.config and boss.config.name or boss.name or '石甲兽'
+            local half=bw*.5*intro
+            Kit.Band(vg,cx,by-42*k,half+60*k,62*k,.55*intro)
+            Kit.Text(vg,name,cx,by-15*k,(isTouch and 15 or 18)*k,K.ivory,NVG_ALIGN_CENTER,intro,'serif',2,3*k)
+            Kit.Text(vg,'RUIN GUARDIAN',cx,by-32*k,9*k,K.gold,NVG_ALIGN_CENTER,.9*intro,'latin',1,2.5*k)
+            local nameHalf=Kit.TextWidth(vg,name,(isTouch and 15 or 18)*k,'serif',3*k)*.5
+            Kit.Ornament(vg,cx,by-15*k,nameHalf+70*k*intro,.85*intro,K.gold,nameHalf+10*k)
+            local barH=9*k
+            local x0=cx-half
+            local trail=(trails[boss] and trails[boss].shown or boss.hp)/boss.maxHP
+            Kit.SlantBar(vg,x0,by,half*2,barH,boss.hp/boss.maxHP,trail,K.boss,K.bossDeep,intro,0)
+            -- 端头菱形
+            Kit.Gem(vg,x0-7*k,by+barH*.5,4.5*k,K.boss,intro)
+            Kit.Gem(vg,x0+half*2+7*k,by+barH*.5,4.5*k,K.boss,intro)
+            -- 25% 分段
+            nvgBeginPath(vg)
+            for i=1,3 do local sx=x0+half*2*i/4;nvgMoveTo(vg,sx,by+1);nvgLineTo(vg,sx,by+barH-1) end
+            nvgStrokeColor(vg,Kit.Color(K.ink,.5*intro));nvgStrokeWidth(vg,1);nvgStroke(vg)
+            local pr=(boss.poise or 0)/(boss.maxPoise or 100)
+            Kit.SlantBar(vg,x0+half*.25,by+barH+4*k,half*1.5,3.5*k,pr,nil,K.poise,K.poiseDeep,.95*intro,0)
+            local pct=string.format('%d%%',math.max(0,math.ceil(boss.hp/boss.maxHP*100)))
+            Kit.Text(vg,pct,x0+half*2+18*k,by+barH*.5+1,10.5*k,K.ivory,NVG_ALIGN_LEFT,.95*intro,'latin',1.5)
+            if IsColossus(boss) then RenderColossus(vg,boss,cx,by,bw,h,k,intro,isTouch) end
+        end
     end
     local partNotice=moves.partNotice --[[@as {part:string,untilTime:number}|nil]]
     if partNotice and now<partNotice.untilTime then

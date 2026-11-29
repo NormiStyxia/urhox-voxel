@@ -42,7 +42,7 @@ function Visual.Measure(config)
             end
         end
         measured = { voxelCount = count, surfaceFacesEstimate = faces,
-            drawSubmissionsEstimate = submissions + #data.beast.crystalSockets * 6,
+            drawSubmissionsEstimate = submissions + #data.beast.crystalSockets * 6 + 1,
             volumeCount = submissions, crystalCount = #data.beast.crystalSockets }
     end
     -- Callers may keep/mutate their metrics without corrupting the shared cache.
@@ -223,6 +223,70 @@ end
 local function resetPose(p)
     p.x, p.y, p.z, p.pitch, p.yaw, p.roll = 0, 0, 0, 0, 0, 0
     p.sx, p.sy, p.sz = 1, 1, 1
+end
+
+-- One closed rectangular link. The four contours are its outer/inner rims
+-- on the front and back. Each edge of the rectangle contributes four quads.
+local function chainLink(mesh, center, axis, width, halfLength, tint)
+    local depth = axis:CrossProduct(width) * .055
+    local function rim(length, breadth, offset)
+        local a, b, c = axis * length, width * breadth, center + offset
+        return { c-a-b, c+a-b, c+a+b, c-a+b }
+    end
+    local front, back = rim(halfLength,.22,depth), rim(halfLength,.22,-depth)
+    local inner, rear = rim(halfLength-.09,.13,depth), rim(halfLength-.09,.13,-depth)
+    local function quad(a,b,c,d)
+        local normal=(b-a):CrossProduct(c-a):Normalized()
+        for _,v in ipairs({a,b,c,a,c,d}) do
+            mesh:DefineVertex(v)
+            mesh:DefineNormal(normal)
+            mesh:DefineColor(tint)
+        end
+    end
+    for i=1,4 do
+        local j=i%4+1
+        quad(front[i],front[j],inner[j],inner[i])
+        quad(back[j],back[i],rear[i],rear[j])
+        quad(back[i],back[j],front[j],front[i])
+        quad(inner[i],inner[j],rear[j],rear[i])
+    end
+end
+
+local function buildSealChains(shell)
+    local node=shell:CreateChild('SealChains')
+    node.position=Vector3(0,Beast.SEAT_Y,0)
+    local mesh=node:CreateComponent('CustomGeometry')
+    mesh:BeginGeometry(0,TRIANGLE_LIST)
+    local gold,blue=Color(.96,.62,.14),Color(.12,.58,1)
+    for side=-1,1,2 do
+        for face=-1,1,2 do
+            local shoulder=Vector3(side*.68,4.72,face*.18)
+            local x,z=side*3.2,face*1.75
+            local anchor=Vector3(x,Beast.DomeHeight(x,z)-Beast.SEAT_Y,z)
+            local span=anchor-shoulder
+            local count=9
+            local function point(t)
+                return shoulder+span*t-Vector3.UP*(.9*t*(1-t))
+            end
+            for i=1,count do
+                local start,finish=point((i-1)/count),point(i/count)
+                local segment=finish-start
+                local axis=segment:Normalized()
+                local tangent=axis:CrossProduct(Vector3.UP):Normalized()
+                local width=Quaternion(i%2==0 and -40 or 40,axis)*tangent
+                chainLink(mesh,(start+finish)*.5,axis,width,segment:Length()*.63,i%2==0 and blue or gold)
+            end
+        end
+    end
+    mesh:Commit()
+    local material=Material:new()
+    material:SetTechnique(0,cache:GetResource('Technique','Techniques/PBR/PBRNoTexture.xml'))
+    material.vertexShaderDefines,material.pixelShaderDefines='VERTEXCOLOR','VERTEXCOLOR'
+    material:SetShaderParameter('Metallic',Variant(.45))
+    material:SetShaderParameter('Roughness',Variant(.34))
+    mesh:SetMaterial(material)
+    mesh.castShadows=false
+    return node
 end
 
 -- Horizontal alpha-blended markers. Circle UVs use the existing shader's
@@ -536,6 +600,9 @@ function Visual:Update(enemy)
     local waking = not dormant and hasWakeTime and wakeTime < 3.5
     local unfold = ease(wakeTime, .25, 3.5)
     local dead, deathTime = enemy.dead == true, math.max(0, enemy.deathTime or 0)
+    local bound = dormant and not dead and enemy.sealUnlocked == false
+    if bound and not self.sealChains then self.sealChains=buildSealChains(self.shellRoot) end
+    if self.sealChains then self.sealChains.enabled=bound end
     if dead then unfold = self.lastUnfold else self.lastUnfold = unfold end
     local collapse = dead and ease(deathTime, .05, .85) or 0
     local down = enemy.down and 1 or 0
@@ -665,6 +732,7 @@ function Visual:Destroy()
     if self.warningRoot then self.warningRoot:Remove() end
     self.warningRoot, self.warningRing, self.warningBand, self.warningLine = nil, nil, nil, nil
     if self.root then self.root:Remove() end
+    self.sealChains=nil
     self.parts, self.byId, self.bones, self.volumes, self.crystals, self.warnings = {}, {}, {}, {}, {}, {}
     self.hitGroups, self.hitTemplate, self.hiddenCollisionMaterial = {}, nil, nil
     self.root, self.node, self.body, self.shellRoot, self.statueRoot, self.plinthRoot = nil, nil, nil, nil, nil, nil

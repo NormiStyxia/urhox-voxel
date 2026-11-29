@@ -141,7 +141,7 @@ end
 function M.IsBlocked() return Visibility.CompanionOwnsHUD() or SettingsMenu.IsBlocked() or M.menuOpen or state.blocked == true end
 function M.Hint()
     if state.bossQTE==true then return '点【回溯】· 逆转巨兽攻势' end
-    if current=='combat' then return state.weapon=='bow' and '点按速射 · 按住拉弓并拖动瞄准 · 松手射击' or '点按五连 · 空中下劈 · 按住冲键冲刺' end
+    if current=='combat' then return state.weapon=='bow' and '点按速射 · 按住拉弓并拖动瞄准 · 松手射击' or '' end
     if current=='ground' then return '点【起飞】升空 · 摇杆控制方向' end
     if current=='air' then return '按住【上升】/【下降】· 点【滑翔】省力' end
     if state.canMount then return '靠近龙，点【上龙】' end
@@ -249,7 +249,15 @@ function M.BeginTouch(id,x,y)
     if SettingsMenu.IsOpen() then SettingsMenu.Click(x,y); return end
     if SettingsMenu.IsBlocked() then return end
     if not Input.IsEnabled() or owners[id] or Visibility.ForgeHidden('TouchControls') then return end
+    local target
     if not M.menuOpen then
+        if not state.blocked and not state.placing and M.onGatherHit then
+            target=M.onGatherHit(x,y)
+            if target and target.houseStage~=nil then
+                owners[id]={kind='gather',target=target.id}
+                return
+            end
+        end
         if M.longnuPanel and (M.longnuPanel.open or not state.blocked) and M.longnuPanel:Down(id,x,y) then
             owners[id]={kind='longnu',x=x,y=y};return
         end
@@ -293,7 +301,6 @@ function M.BeginTouch(id,x,y)
             return
         end
     end
-    local target=not state.placing and M.onGatherHit and M.onGatherHit(x,y)
     if target then owners[id]={kind='gather',target=target.id}; return end
     for i,b in ipairs(state.placing and EMPTY or TopButtons()) do
         if Hit(b,x,y,true,i) then

@@ -41,11 +41,24 @@ local isolated=env.Safe
 local perf=require('combat.SwingPerf')
 env.Safe=function(name,fn,...)record(name);return isolated(name,fn,...)end
 env.Commands={Draw=function()end}
+local function closed()return false end
+env.Furniture={blocked=closed}
+env.Follower={ownsPresentation=closed,updateCamera=function()end}
+env.HomeTrees={UpdateView=function()end}
+env.ForgeShowroom={Active=closed}
+env.WorldMap={IsOpen=closed}
+env.ForgePanel={IsOpen=closed}
+env.SettingsMenu={IsBlocked=closed}
+env.WeaponWheel={IsBlocked=closed}
+env.DialogueBox={IsActive=closed}
+env.OpeningSequence={IsActive=closed}
+env.Resources={present=function()end}
+env.Vector3=function()return 0 end
 env.SwingPerf={Invalidate=function()record('invalidate');perf.Invalidate()end}
 env.UpdateBaseCamera=bad;env.UpdateCombatCamera=bad
 local presentedAim
 local function finalAim()
-    record('aim');assert(scope==2,'display aim belongs to final-camera query scope')
+    record('aim');assert(scope==1,'display aim follows the combat camera and precedes the HUD query scope')
     presentedAim=camera.revision;return aim
 end
 env.UpdateAim=finalAim
@@ -53,6 +66,7 @@ env.Puzzles={UpdatePresentation=function(dt)assert(dt==.016);tick('presentation'
 env.UpdateCombatHUD=function(cn,dt)assert(cn==camera and dt==.016 and scope==2);tick('hud')end
 env.M={sigils={Update=bad}}
 env.nomi_={BeginQueryScope=function()scope=scope+1;record('begin'..scope)end,
+ Position=function()return 0 end,
  EndQueryScope=function()record('end'..scope)end,HandPos=function()return 0 end,
  CameraNode=function()return camera end,Camera=function()return camera end}
 env.weaponGesture_={Update=function(_,dt,cam)assert(dt==.016 and cam==camera);tick('anchor')end}
@@ -63,7 +77,7 @@ env.fx_={motesB={Draw=function()tick('b')end},motesG={Draw=function()tick('g')en
 env.handMotes_={Draw=function()tick('hand')end}
 assert(load(post,'actual Scene PostUpdate','t',env))()
 local event={TimeStep={GetFloat=function()return .016 end}}
-local expected='begin1,Camera.Base,end1,invalidate,begin2,Camera.Combat,aim,Puzzles.Presentation,FX.Sigils,HUD.Update,end2,WeaponSelect.Anchor,FX.MotesB,FX.MotesG,FX.HandMotes'
+local expected='begin1,Camera.Base,end1,invalidate,Camera.Combat,aim,Puzzles.Presentation,FX.Sigils,begin2,HUD.Update,end2,HUD.Material,WeaponSelect.Anchor,FX.MotesB,FX.MotesG,FX.HandMotes'
 env.Ruins_HandlePostUpdate(nil,event)
 assert(table.concat(order,',')==expected,'camera/final aim/puzzles/sigils/HUD/anchor ordering must survive isolated failures')
 assert(count.hud==1 and count.b==1 and count.g==1 and count.hand==1 and count.presentation==1 and count.anchor==1)
@@ -78,7 +92,7 @@ env.nomi_.BeginQueryScope=function()
     if scope==1 then baseScopeRevision=perf.revision else aimScopeRevision=perf.revision end
 end
 env.UpdateBaseCamera=function()assert(scope==1);camera.revision=1 end
-env.UpdateCombatCamera=function(_,cn)assert(scope==2 and cn==camera);camera.revision=2 end
+env.UpdateCombatCamera=function(_,cn)assert(scope==1 and cn==camera);camera.revision=2 end
 env.M.sigils.Update=function(_,dt,selected)assert(dt==.016 and selected==aim and presentedAim==2)end
 env.Ruins_HandlePostUpdate(nil,event)
 assert(table.concat(order,',')==expected and presentedAim==2)
