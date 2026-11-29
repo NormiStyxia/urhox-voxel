@@ -152,7 +152,7 @@ function V.SetVisible(visual,visible)
     if visual.stringNode then visual.stringNode.enabled=visible and not visual.stringHidden end
 end
 
-local finishes={{.385,.267,.220},{.44,.30,.23},{.50,.36,.27}}
+local finishes={{.300,.190,.140},{.34,.22,.16},{.39,.26,.19}}
 function V.SetGrade(visual,grade)
     if not (visual and visual.material) or visual.grade==grade then return end
     local c=finishes[grade]

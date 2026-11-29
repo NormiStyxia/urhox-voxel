@@ -3,9 +3,12 @@
 local scene = Scene()
 local jobs = {}
 local close, far = false, false
+local view = nil
 for _, a in ipairs(GetArguments()) do
     if a == "-lineup-close" then close = true end
     if a == "-lineup-far" then far = true end
+    if a == "-lineup-swords" then view = "swords" end
+    if a == "-lineup-bows" then view = "bows" end
 end
 function Start()
     scene:CreateComponent("Octree")
@@ -47,7 +50,13 @@ function Start()
         jobs[#jobs+1] = function() return t.step(t) end
     end
     local cameraNode = scene:CreateChild("Camera")
-    if close then
+    if view == "swords" then
+        cameraNode.position = Vector3(.3, 1.05, -1.75)
+        cameraNode:LookAt(Vector3(.3, .95, 0))
+    elseif view == "bows" then
+        cameraNode.position = Vector3(-1.12, .95, -1.95)
+        cameraNode:LookAt(Vector3(-1.12, .85, 0))
+    elseif close then
         cameraNode.position = Vector3(-.45, 1.25, -1.9)
         cameraNode:LookAt(Vector3(-.45, 1.0, 0))
     elseif far then

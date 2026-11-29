@@ -6,9 +6,9 @@ render_mode shading_model_pbr, cull_back;
 uniform float night_fill = 0.0;
 // Binary RGB selects wood, bone, or cord. The remaining channel is leather.
 // Alpha is a continuous growth coordinate across the swept cross-section.
-uniform vec4 wood_color : source_color = vec4(0.385,0.267,0.220,1.0);
+uniform vec4 wood_color : source_color = vec4(0.300,0.190,0.140,1.0);
 uniform vec4 bone_color : source_color = vec4(0.835,0.714,0.604,1.0);
-uniform vec4 leather_color : source_color = vec4(0.314,0.220,0.196,1.0);
+uniform vec4 leather_color : source_color = vec4(0.200,0.130,0.110,1.0);
 uniform vec4 string_color : source_color = vec4(0.600,0.522,0.471,1.0);
 uniform float bend = 0.0;
 varying vec3 rest;
@@ -41,7 +41,10 @@ void fragment() {
     float drift=sin(22.0*rest.y+2.2*sin(9.0*height));
     float rings=sin(grain*122.0+3.1*runout);
     float fibres=sin(285.0*grain+0.6*drift+2.0*runout);
-    vec3 wood=wood_color.rgb*(0.956+0.088*runout+0.032*rings+0.013*fibres);
+    float streak=0.5+0.5*sin(grain*31.0+1.8*runout+0.9*drift);
+    vec3 heart=wood_color.rgb*vec3(0.62,0.58,0.56);
+    vec3 sap=wood_color.rgb*vec3(1.28,1.18,1.06);
+    vec3 wood=mix(heart,sap,smoothstep(0.25,0.85,streak))*(0.90+0.16*runout+0.05*rings+0.03*fibres);
     // Perturb the normal across the local lamination direction and preserve unit length.
     vec3 axis=normalize(MODEL_NORMAL_MATRIX*vec3(0.26,0.0,1.0));
     vec3 tangent=axis-dot(axis,NORMAL)*NORMAL;
@@ -51,14 +54,20 @@ void fragment() {
     vec3 bone = bone_color.rgb*(0.96+0.09*striae+0.04*pores);
     float hide = sin(1510.0*rest.x+127.0*rest.y)*sin(1190.0*rest.z-711.0*rest.y);
     float crease = sin(220.0*rest.y+6.283185*grain);
+    float lace_a = abs(fract(rest.y*34.0+grain*2.0)-0.5);
+    float lace_b = abs(fract(rest.y*34.0-grain*2.0)-0.5);
+    float lace = 1.0-smoothstep(0.05,0.11,min(lace_a,lace_b));
     vec3 strap = leather_color.rgb*(0.92+0.07*hide+0.12*crease);
+    strap = mix(strap*0.55, leather_color.rgb*vec3(1.55,1.40,1.25), lace);
     float ply = sin(2250.0*rest.y+6.283185*grain);
     vec3 flax = string_color.rgb*(0.93+0.13*ply);
     vec3 v = CAMERA_POSITION_WORLD-VERTEX;
     float ndv = clamp(dot(normalize(NORMAL),v/max(length(v),0.00001)),0.0,1.0);
     float fres = pow(1.0-ndv,3.0);
-    ALBEDO = (wood*w.r+bone*w.g+strap*leather+flax*cord)*(1.0+fres*(0.09*w.r+0.13*w.g+0.04*leather+0.07*cord));
-    ROUGHNESS = (0.42+0.008*fibres)*w.r+(0.60+0.03*striae)*w.g+(0.81+0.035*hide)*leather+(0.87+0.02*ply)*cord;
+    // Dark silhouette edge (painted-outline read of the concept art) instead of a bright fresnel wash.
+    float ink = smoothstep(0.55,0.95,1.0-ndv);
+    ALBEDO = (wood*w.r+bone*w.g+strap*leather+flax*cord)*(1.0-0.5*ink*(1.0-cord));
+    ROUGHNESS = (0.48+0.06*streak)*w.r+(0.60+0.03*striae)*w.g+(0.81+0.035*hide)*leather+(0.87+0.02*ply)*cord;
     // All four partitions are dielectrics, including the pale ferrules.
     METALLIC = 0.0;
     SPECULAR = 0.21*w.r+0.32*w.g+0.14*leather+0.09*cord;

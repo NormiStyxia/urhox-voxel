@@ -28,6 +28,8 @@ uniform float moon_sheen = 1.0;
 uniform vec3 moon_tint = vec3(0.0);
 // 从表面指向月亮的世界空间方向。
 uniform vec3 moon_dir = vec3(0.0, 1.0, 0.0);
+// 神火燃烧程度（0 = 未燃，1 = 全冠起火）：叶色烧红/焦黑，团块状跳动的火光自发光。
+uniform float crown_burn = 0.0;
 varying vec3 leaf_local;
 
 vec3 srgb_to_linear(vec3 c) {
@@ -147,6 +149,23 @@ void fragment() {
         vec3 moon=vec3(.014,.033,.054)*(.65+.35*n.y);
         vec3 sap=srgb_to_linear(leafColor)*vec3(.34,.24,.065)*(.52+.60*vein)*breath;
         EMISSION=mix(moon,sap,gold)*crown_night*occlusion;
+    }
+    if (crown_burn > 0.0) {
+        // 大团火光在叶冠上缓慢上爬，细火舌高频闪烁；焦黑斑块不再发光，读出烧穿的层次。
+        float lobe = crown_noise(VERTEX * 0.22 + vec3(0.0, -TIME * 0.35, 0.0));
+        float lick = crown_noise(VERTEX * 1.1 + vec3(TIME * 0.4, -TIME * 1.6, 0.0));
+        float heat = smoothstep(0.40, 0.78, lobe * 0.65 + lick * 0.35);
+        float ash = smoothstep(0.58, 0.82, crown_noise(VERTEX * 0.5 + 17.0));
+        float flick = 0.75 + 0.25 * sin(TIME * 7.0 + VERTEX.x * 0.8 + VERTEX.z * 0.6);
+        // 叶冠底面被下方火焰照亮，比顶面更红更亮。
+        float under = 0.65 + 0.55 * clamp(-NORMAL.y, 0.0, 1.0);
+        vec3 redLeaf = mix(vec3(0.30, 0.035, 0.008), vec3(0.025, 0.016, 0.014), ash);
+        ALBEDO = mix(ALBEDO, redLeaf, crown_burn * 0.88);
+        BACKLIGHT = BACKLIGHT * (1.0 - crown_burn);
+        ROUGHNESS = mix(ROUGHNESS, 0.95, crown_burn);
+        vec3 glow = mix(vec3(1.0, 0.10, 0.015), vec3(1.0, 0.42, 0.05), lick);
+        EMISSION = EMISSION * (1.0 - crown_burn)
+            + glow * (0.30 + 3.4 * heat * flick) * under * (1.0 - ash * 0.8) * crown_burn;
     }
 
     vec3 ray = foliage_target.xyz - foliage_eye.xyz;

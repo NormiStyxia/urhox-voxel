@@ -1,0 +1,5 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/ParticleFireSoft.shader"/>
+    <parameter name="edge_noise" value="0.08"/>
+    <parameter name="core_power" value="1.8"/>
+</material>

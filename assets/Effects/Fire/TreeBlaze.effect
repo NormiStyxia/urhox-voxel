@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 神木岛大火：三簇高窄火舌（错开的 emitterOrigin 形成分簇轮廓）+ 底部炽热团 + 上扬火星 + 黑烟柱。
+     单位尺度 1 ≈ 2m 宽的火堆，由 Lua 按点位整体缩放。 -->
+<ParticleSystem version="2" warmupTime="1.5" warmupTickRate="20" secondsBeforeInactive="0.5">
+    <Emitter emitterName="Heart">
+        <Required material="Effects/Fire/BlazeAdd.material" screenAlignment="Square" emitterDuration="1" emitterLoops="0"/>
+        <Spawn>
+            <Rate type="Constant" constant="7"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime">
+                <Lifetime type="Uniform" min="0.7" max="1.1"/>
+            </Module>
+            <Module type="Location">
+                <StartLocation type="Uniform" min="-0.7 0.05 -0.7" max="0.7 0.35 0.7"/>
+            </Module>
+            <Module type="Size">
+                <StartSize type="Uniform" min="1.4 1.4 1.4" max="2.0 2.0 2.0"/>
+            </Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="Constant" constant="1 0.28 0.05"/>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0"/>
+                    <Point inVal="0.35" outVal="0.45"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+            <Module type="ColorScaleOverLife">
+                <ColorScaleOverLife type="Constant" constant="1.6 1.6 1.6"/>
+            </Module>
+        </Modules>
+    </Emitter>
+    <Emitter emitterName="TongueA">
+        <Required material="Effects/Fire/BlazeTongue.material" emitterOrigin="-0.45 0 0.1" screenAlignment="Rectangle" emitterDuration="1" emitterLoops="0"/>
+        <Spawn>
+            <Rate type="Constant" constant="22"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime">
+                <Lifetime type="Uniform" min="0.45" max="0.8"/>
+            </Module>
+            <Module type="Location">
+                <StartLocation type="Uniform" min="-0.25 0 -0.2" max="0.25 0.1 0.2"/>
+            </Module>
+            <Module type="Velocity">
+                <StartVelocity type="Uniform" min="-0.15 1.6 -0.15" max="0.15 2.6 0.15"/>
+            </Module>
+            <Module type="Size">
+                <StartSize type="Uniform" min="0.45 1.0 0.45" max="0.7 1.6 0.7"/>
+            </Module>
+            <Module type="SizeMultiplyLife">
+                <LifeMultiplier type="ConstantCurve">
+                    <Point inVal="0" outVal="0.6 0.5 0.6"/>
+                    <Point inVal="0.3" outVal="1.1 1.2 1.1"/>
+                    <Point inVal="1" outVal="0.25 0.7 0.25"/>
+                </LifeMultiplier>
+            </Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1 0.9 0.55"/>
+                    <Point inVal="0.3" outVal="1 0.52 0.1"/>
+                    <Point inVal="1" outVal="0.85 0.1 0.02"/>
+                </ColorOverLife>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0"/>
+                    <Point inVal="0.12" outVal="0.95"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+            <Module type="ColorScaleOverLife">
+                <ColorScaleOverLife type="Constant" constant="3 3 3"/>
+            </Module>
+        </Modules>
+    </Emitter>
+    <Emitter emitterName="TongueB">
+        <Required material="Effects/Fire/BlazeTongue.material" emitterOrigin="0.4 0 -0.25" screenAlignment="Rectangle" emitterDuration="1" emitterLoops="0"/>
+        <Spawn>
+            <Rate type="Constant" constant="18"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime">
+                <Lifetime type="Uniform" min="0.5" max="0.95"/>
+            </Module>
+            <Module type="Location">
+                <StartLocation type="Uniform" min="-0.2 0 -0.2" max="0.2 0.1 0.2"/>
+            </Module>
+            <Module type="Velocity">
+                <StartVelocity type="Uniform" min="-0.1 2.0 -0.1" max="0.2 3.2 0.1"/>
+            </Module>
+            <Module type="Size">
+                <StartSize type="Uniform" min="0.5 1.3 0.5" max="0.8 2.0 0.8"/>
+            </Module>
+            <Module type="SizeMultiplyLife">
+                <LifeMultiplier type="ConstantCurve">
+                    <Point inVal="0" outVal="0.6 0.5 0.6"/>
+                    <Point inVal="0.3" outVal="1.1 1.25 1.1"/>
+                    <Point inVal="1" outVal="0.2 0.75 0.2"/>
+                </LifeMultiplier>
+            </Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1 0.92 0.6"/>
+                    <Point inVal="0.35" outVal="1 0.45 0.08"/>
+                    <Point inVal="1" outVal="0.75 0.08 0.02"/>
+                </ColorOverLife>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0"/>
+                    <Point inVal="0.12" outVal="0.95"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+            <Module type="ColorScaleOverLife">
+                <ColorScaleOverLife type="Constant" constant="3.2 3.2 3.2"/>
+            </Module>
+        </Modules>
+    </Emitter>
+    <Emitter emitterName="TongueC">
+        <Required material="Effects/Fire/BlazeTongue.material" emitterOrigin="0.05 0.15 0.5" screenAlignment="Rectangle" emitterDuration="1" emitterLoops="0"/>
+        <Spawn>
+            <Rate type="Constant" constant="14"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime">
+                <Lifetime type="Uniform" min="0.35" max="0.7"/>
+            </Module>
+            <Module type="Location">
+                <StartLocation type="Uniform" min="-0.18 0 -0.18" max="0.18 0.1 0.18"/>
+            </Module>
+            <Module type="Velocity">
+                <StartVelocity type="Uniform" min="-0.15 1.3 -0.1" max="0.1 2.1 0.15"/>
+            </Module>
+            <Module type="Size">
+                <StartSize type="Uniform" min="0.35 0.8 0.35" max="0.55 1.2 0.55"/>
+            </Module>
+            <Module type="SizeMultiplyLife">
+                <LifeMultiplier type="ConstantCurve">
+                    <Point inVal="0" outVal="0.6 0.5 0.6"/>
+                    <Point inVal="0.3" outVal="1.1 1.2 1.1"/>
+                    <Point inVal="1" outVal="0.25 0.7 0.25"/>
+                </LifeMultiplier>
+            </Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1 0.85 0.5"/>
+                    <Point inVal="0.3" outVal="1 0.4 0.08"/>
+                    <Point inVal="1" outVal="0.7 0.06 0.02"/>
+                </ColorOverLife>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0"/>
+                    <Point inVal="0.12" outVal="0.9"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+            <Module type="ColorScaleOverLife">
+                <ColorScaleOverLife type="Constant" constant="2.8 2.8 2.8"/>
+            </Module>
+        </Modules>
+    </Emitter>
+    <Emitter emitterName="Embers">
+        <Required material="Effects/Forge/Spark.material" screenAlignment="Velocity" emitterDuration="1" emitterLoops="0"/>
+        <Spawn>
+            <Rate type="Uniform" min="8" max="16"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime">
+                <Lifetime type="Uniform" min="1.0" max="2.2"/>
+            </Module>
+            <Module type="Location">
+                <StartLocation type="Uniform" min="-0.7 0.4 -0.7" max="0.7 1.4 0.7"/>
+            </Module>
+            <Module type="Velocity">
+                <StartVelocity type="Uniform" min="-0.8 1.8 -0.8" max="0.8 3.6 0.8"/>
+            </Module>
+            <Module type="Acceleration" alwaysInWorldSpace="true">
+                <Acceleration type="Uniform" min="0.2 -0.4 -0.3" max="0.9 0.3 0.3"/>
+            </Module>
+            <Module type="Size">
+                <StartSize type="Uniform" min="0.03 0.03 0.03" max="0.07 0.07 0.07"/>
+            </Module>
+            <Module type="SizeScaleBySpeed" speedScale="1 3" maxScale="1 5"/>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1 0.85 0.45"/>
+                    <Point inVal="1" outVal="1 0.22 0.03"/>
+                </ColorOverLife>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1"/>
+                    <Point inVal="0.75" outVal="1"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+            <Module type="ColorScaleOverLife">
+                <ColorScaleOverLife type="Constant" constant="5 5 5"/>
+            </Module>
+        </Modules>
+    </Emitter>
+    <Emitter emitterName="Smoke">
+        <Required material="Effects/Forge/Smoke.material" emitterOrigin="0 1.6 0" screenAlignment="Square" emitterDuration="1" emitterLoops="0"/>
+        <Spawn>
+            <Rate type="Constant" constant="4"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime">
+                <Lifetime type="Uniform" min="3.5" max="5"/>
+            </Module>
+            <Module type="Location">
+                <StartLocation type="Uniform" min="-0.5 0 -0.5" max="0.5 0.4 0.5"/>
+            </Module>
+            <Module type="Velocity">
+                <StartVelocity type="Uniform" min="-0.15 1.0 -0.15" max="0.15 1.6 0.15"/>
+            </Module>
+            <Module type="Acceleration" alwaysInWorldSpace="true">
+                <Acceleration type="Uniform" min="0.25 -0.05 0.0" max="0.5 0.05 0.15"/>
+            </Module>
+            <Module type="Size">
+                <StartSize type="Uniform" min="0.9 0.9 0.9" max="1.3 1.3 1.3"/>
+            </Module>
+            <Module type="SizeMultiplyLife">
+                <LifeMultiplier type="ConstantCurve">
+                    <Point inVal="0" outVal="0.6 0.6 0.6"/>
+                    <Point inVal="1" outVal="3.6 3.6 3.6"/>
+                </LifeMultiplier>
+            </Module>
+            <Module type="Rotation">
+                <StartRotation type="Uniform" min="0" max="360"/>
+            </Module>
+            <Module type="RotationRate">
+                <StartRotationRate type="Uniform" min="-25" max="25"/>
+            </Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0.09 0.07 0.06"/>
+                    <Point inVal="1" outVal="0.26 0.24 0.24"/>
+                </ColorOverLife>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0"/>
+                    <Point inVal="0.15" outVal="0.55"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+        </Modules>
+    </Emitter>
+</ParticleSystem>
