@@ -5,7 +5,7 @@
     "id": "1838934907"
   },
   "entry": "ruins_main.lua",
-  "version": "1.0.29",
+  "version": "1.0.30",
   "taptap_publish": {
     "title": "urhox-voxel",
     "category": "casual",
@@ -44,7 +44,7 @@
     "baseGameplayDemoVideoId": 0
   },
   "metadata": {
-    "updated_at": "2026-11-29T12:09:11.515Z"
+    "updated_at": "2026-11-29T12:22:14.581Z"
   },
   "test_qrcode": {
     "url": "https://img-tc.tapimg.com/market/images/FtJ6So0nfpQ2RMLJH6VZXsObrXF8.png",
