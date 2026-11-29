@@ -33,12 +33,14 @@ function Panel:Metrics()
     local k=pixel*math.max(1,math.floor(1/pixel+.5))
     local room=math.floor(aw/k)
     local height=math.floor(ah/k)
-    local scale=math.max(2,math.floor(math.min((height-24)/224,room*.72/126)))
-    -- 严格使用原生卷轴 126x224 的整数倍率，确保每一个像素点绝对对齐！
-    local width=126*scale
+    local scale=math.max(2,math.floor(math.min((height-24)/224,room*.72/175)))
+    -- 横向拉宽至 340~360dp，内部空间充裕大气
+    local baseW=math.min(175,math.floor(room*.48/scale))
+    local width=baseW*scale
     local h=math.min(224*scale,2*math.floor((height-16)/2))
-    local right=math.min(10*scale,math.max(4,math.floor((room-width)/2)))
-    local left=math.floor((sw-safe.right-(width+right)*k)/pixel+.5)*pixel
+    -- 往左移：留出舒适的右侧安全呼吸边距 (至少 48dp)，绝不贴在屏幕最右边缘！
+    local rightMargin=math.max(48,math.floor(room*.08))
+    local left=math.floor((sw-safe.right-(width+rightMargin)*k)/pixel+.5)*pixel
     local top=math.floor((safe.top+(ah-h*k)/2)/pixel+.5)*pixel
     local target=Touch.IsEnabled() and math.ceil(48/(Draw.Zoom()*k)) or 28
     return left,top,k,width,h,sw,sh,target,width<230 or h<200
@@ -71,32 +73,33 @@ function Panel:Layout()
     self.buttons={}
     local _,_,_,w,h,_,_,q,tiny=self:Metrics()
     self.width,self.height,self.target,self.tiny=w,h,q,tiny
-    self.paperScale=math.max(2,math.floor(w/126))
-    local rim=self.paperScale*12+6
-    local PAD=w>=300 and 38 or 22
+    self.paperScale=math.max(2,math.ceil(w/175))
+    local rim=self.paperScale*14+6
+    local PAD=w>=320 and 42 or 30
     self.padding=PAD
     local inner=w-2*PAD
     local half=snap((inner-8)/2)
     self.sections={}
-    self.listX,self.listTop=PAD,rim+math.max(38,q)+6
-    local cursor=self.listTop+8
+    self.listX,self.listTop=PAD,rim+math.max(34,q)+4
+    local cursor=self.listTop+4
     local function row(kind,id,x,width,height,title)
         local b=button(self,kind,id,x,cursor,width,height,title)
         b.row=b.y
     end
     local function section(label)
-        cursor=cursor+12
-        self.sections[#self.sections+1]={label=label,y=cursor+8}
-        cursor=cursor+26
+        cursor=cursor+6
+        self.sections[#self.sections+1]={label=label,y=cursor+6}
+        cursor=cursor+20
     end
     local function triple(kind,data)
         local width=(inner-12)/3
-        local height=math.max(38,q)
+        local height=math.max(34,q)
         for i,v in ipairs(data) do row(kind,v[1],PAD+(i-1)*(width+6),width,height,v[2]) end
         cursor=cursor+height+4
     end
-    local footer=math.max(44,q)
-    self.listBottom=h-rim-footer-12
+    local footer=math.max(40,q)
+    local footerY=h-rim-footer-4
+    self.listBottom=footerY-8
     self.limit=0
     if tiny then
         self.buttons={}
@@ -105,19 +108,19 @@ function Panel:Layout()
         return
     end
     if self.page=='main' then
-        local modeH=math.max(q,48)
+        local modeH=math.max(q,44)
         row('mode',nil,PAD,inner,modeH,'随行伴战状态')
-        cursor=cursor+modeH+8
+        cursor=cursor+modeH+4
         section('行为配置')
-        local toggleH=math.max(q,50)
+        local toggleH=math.max(q,42)
         row('toggle','pickup',PAD,inner,toggleH,'自动代捡素材')
-        cursor=cursor+toggleH+6
+        cursor=cursor+toggleH+4
         row('toggle','assist',PAD,inner,toggleH,'协同作战支援')
-        cursor=cursor+toggleH+8
+        cursor=cursor+toggleH+6
         section('拾取过滤与单品规则')
-        row('filters',nil,PAD,inner,82,'过滤规则设定')
-        cursor=cursor+82
-        local footerY=math.min(h-rim-footer,cursor+20)
+        local filterH=74
+        row('filters',nil,PAD,inner,filterH,'过滤规则设定')
+        cursor=cursor+filterH
         button(self,'recall',nil,PAD,footerY,half,footer,'回到身边')
         button(self,'morph',nil,PAD+half+8,footerY,inner-half-8,footer,'化身巨龙')
     else
@@ -128,7 +131,7 @@ function Panel:Layout()
         triple('category',categories)
         section('单品例外')
         local first=(self.sheet-1)*4+1
-        local itemH=math.max(q,42)
+        local itemH=math.max(q,38)
         for i=first,math.min(first+3,#Catalog.Items) do
             local item=Catalog.Items[i]
             row('item',item.id,PAD,inner,itemH,item.name)
@@ -139,8 +142,8 @@ function Panel:Layout()
             button(self,'next',nil,w-PAD-66,h-rim-footer,66,footer,'下页')
         end
     end
-    button(self,'close',nil,w-PAD-math.max(q,28),rim,math.max(q,28),self.listTop-rim-6,'关闭')
-    self.limit=math.max(0,snap(cursor+6-self.listBottom))
+    button(self,'close',nil,w-PAD-math.max(q,24),rim,math.max(q,24),self.listTop-rim-6,'关闭')
+    self.limit=math.max(0,snap(cursor+4-self.listBottom))
     self.compact=self.limit>0
     self:SetScroll(self.scroll or 0)
     self.focus=math.min(self.focus or 1,#self.buttons)
@@ -450,6 +453,13 @@ local function scroll(vg,w,h,scale)
         curX=curX+spanX
     end
     
+    -- 6. 纯净平涂整片中央纸面，彻底覆盖贴图带来的全部杂色横纹和噪点斑点！
+    rect(vg,edgeW,rollerH,w-2*edgeW,h-2*rollerH,PAPER)
+    
+    -- 7. 雅致暗金与黄铜双线边框
+    local inset=scale*6
+    frame(vg,inset,scale*12,w-2*inset,h-scale*24,GOLD)
+    frame(vg,inset+2,scale*12+2,w-2*inset-4,h-scale*24-4,BRASS)
 end
 
 local settings={pickup='拾取附近的地面掉落物',assist='遇敌时释放灵蝶协助牵制'}
@@ -567,8 +577,8 @@ function Layer:Render(vg)
         if p.page=='main' then
             local compact=w<300
             text(vg,'伙伴设置 · 龙娘',PAD+4,hy,compact and 16 or 18,INK)
-            local size=compact and 16 or 18
-            local sx=PAD+4+math.ceil(Draw.TextWidth(vg,'伙伴设置 · 龙娘',size))+10
+            local closeBtn=p.buttons[#p.buttons]
+            local sx=closeBtn and (closeBtn.x-52) or (PAD+160)
             frame(vg,sx,hy-9,44,18,WINE,CRIMSON)
             text(vg,cfg.stay and '待命中' or '随行中',sx+22,hy,12,CREAM,NVG_ALIGN_CENTER)
         else
