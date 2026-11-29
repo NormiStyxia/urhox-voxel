@@ -154,7 +154,7 @@ function M.Build()
     local function add(id, pivot, fn)
         local g = Sculpt.New(M.SIZE)
         fn(g)
-        local part = g:Part(id, pivot)
+        local part = g:Hollow():Part(id, pivot)
         part.space = 'seat'
         parts[#parts + 1] = part
     end

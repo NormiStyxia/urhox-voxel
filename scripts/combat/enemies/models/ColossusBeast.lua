@@ -277,7 +277,7 @@ local function bodyPart()
         if d < .46 then return CORE end
         if d < .72 then return GOLD end
     end)
-    return g:Part('body', { 0, 0, 0 })
+    return g:Hollow():Part('body', { 0, 0, 0 })
 end
 
 local NECK = M.STANCE.neck
@@ -336,7 +336,7 @@ local function headPart()
     end)
     -- 鼻梁与颧上的金甲线
     g:Paint(-.21, 1.2, 7.6, .21, 2.4, 9.5, function() return GOLD end)
-    return g:Part('head', { nx, ny, nz })
+    return g:Hollow():Part('head', { nx, ny, nz })
 end
 
 local JAW = { 0, .55, 7.2 }
@@ -427,7 +427,7 @@ end
 local function legPart(id, sx, front)
     local g = Sculpt.New(M.SIZE)
     local hip = sculptLeg(g, sx, front)
-    local part = g:Part(id, hip)
+    local part = g:Hollow():Part(id, hip)
     part.space = 'ground'
     part.hip = front and HIPS.front or HIPS.hind
     part.side = sx
@@ -439,7 +439,7 @@ end
 function M.BuildCarapace()
     local g = Sculpt.New(M.SIZE)
     local sockets = sculptShell(g)
-    local part = g:Part('shell', { 0, 0, 0 })
+    local part = g:Hollow():Part('shell', { 0, 0, 0 })
     part.space = 'shell'
     return part, sockets
 end

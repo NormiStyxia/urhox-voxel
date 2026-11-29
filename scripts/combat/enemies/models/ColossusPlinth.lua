@@ -46,7 +46,7 @@ function M.Build()
             end)
         end
     end
-    local part = g:Part('plinth', { 0, 0, 0 })
+    local part = g:Hollow():Part('plinth', { 0, 0, 0 })
     part.space = 'ground'
     return { size = Beast.SIZE, palette = Beast.PALETTE, parts = { part } }
 end
