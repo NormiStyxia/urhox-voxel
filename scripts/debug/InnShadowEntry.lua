@@ -4,7 +4,7 @@ local TreeWarm = require("ruins.TreeWarmLayout")
 local BlockCharacter = require("game.BlockCharacter")
 ---@type Scene
 local scene
-local warm, feet
+local warm, feet, contact
 local useShadow = true
 local noLights = false
 for _, a in ipairs(GetArguments()) do
@@ -30,11 +30,7 @@ function Start()
         for _, l in ipairs(warm.lamps) do l.nearShadow = false end
     end
     warm.nearShadowCount = 2
-    if useShadow then
-        renderer:SetClusterLocalShadowsEnabled(true)
-        renderer:SetClusterLocalShadowMaxLights(4)
-        renderer:SetClusterLocalShadowMaxFaces(24)
-    end
+    if useShadow then contact = require("ruins.ContactShadow").New(scene) end
     local o = Island.origin
     feet = Vector3(o.x + 1.9, o.y + Island.GUEST_Y + .05, o.z - 8.6)
     local nomi = scene:CreateChild("Nomi")
@@ -54,6 +50,7 @@ end
 function HandleUpdate(_, e)
     warm:Update(e["TimeStep"]:GetFloat(), dn)
     if noLights then for _, l in ipairs(warm.lamps) do l.light.enabled = false end end
+    if contact then contact:Update(warm:NearShadowLamps(), feet, true) end
     local fr = (warm.fr or 0) + 1; warm.fr = fr
     if fr == 20 then
         local on = 0

@@ -2602,8 +2602,13 @@ function Ruins_HandleUpdate(eventType, eventData)
         treeWarm:SetFocus(playerFeet)
         if budget~=treeWarm.lightBudget then treeWarm:SetLightBudget(budget) end
         treeWarm:Update(dt,dn)
+        -- Web / 手机没有点光阴影：室内灯下给诺米补一张贴地软影。
+        local island=M.treeIsland
+        island.contactShadow=island.contactShadow or require('ruins.ContactShadow').New(scene_)
+        island.contactShadow:Update(treeWarm:NearShadowLamps(),playerFeet,OnFoot() and nomi_.cc.onGround==true)
     elseif treeWarm then
         treeWarm:Sleep()
+        if M.treeIsland.contactShadow then M.treeIsland.contactShadow:Hide() end
     end
     Build.UpdateFloaters(time_, 1.0)
     -- 特效 / 手光
@@ -2928,6 +2933,7 @@ function M.Stop()
     if M.treeIsland then
         if M.treeIsland.warm then M.treeIsland.warm:Release(false) end
         if M.treeIsland.flies then M.treeIsland.flies:Dispose() end
+        if M.treeIsland.contactShadow then M.treeIsland.contactShadow:Dispose() end
     end
     M.treeIsland=nil
     if Terrain.tree then Terrain.tree.field=nil end
