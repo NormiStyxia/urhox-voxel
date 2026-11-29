@@ -57,6 +57,7 @@ local Hit = CombatHit
 local CombatAudio = require('combat.CombatAudio')
 local BowArrowTrailFx = require('combat.BowArrowTrailFx')
 local DialogueBox = require('ui.DialogueBox')
+local OpeningSequence = require('ui.OpeningSequence')
 local prologueTriggered = false
 local prologueDone = false
 -- Keep failed audio playback from aborting damage/projectile settlement.
@@ -1329,6 +1330,18 @@ local function StartSceneNow(onReady)
         inputTakenOver = true
     end
     pointer:Release("start")
+    pointer:SetBlocked(true) -- 开场序幕期间阻止鼠标锁定与提示条干扰
+
+    -- 启动极简电影感标题幕与冷开场黑屏序幕
+    OpeningSequence.Init(function()
+        -- 眨眼睁开入画结束！此时场景光影已完全烘焙就绪，启动第一幕剧情对话
+        DialogueBox.Start(DialogueBox.PROLOGUE, function()
+            prologueDone = true
+            pointer:SetBlocked(false) -- 对话结束后恢复鼠标锁定与正常玩法
+            RefreshObjective()
+        end)
+    end)
+
     local t0 = GetTime():GetElapsedTime()
     GroundContact.Reset()
     scene_ = Scene()
@@ -1527,6 +1540,7 @@ local function StartSceneNow(onReady)
     AttachTouchControls()
     Resources.attach()
     SetStage("gate")
+    OpeningSequence.NotifySceneReady() -- 告知场景已全部生成完毕，可以安全睁眼
     HUD.SetHint(resumeHint .. "  ·  M 地图 · F10 设置 · H 隐藏说明")
     if development then
         M.BindSceneCommands=function(module)
@@ -1610,6 +1624,13 @@ end -- startup closure scope
 ---@param eventData MouseButtonDownEventData
 function Ruins_HandleMouseDown(eventType, eventData)
     if M.leaveArena or M.waitArenaRelease then return end
+    -- 开场标题幕与黑屏序幕优先推进
+    if OpeningSequence.IsActive() then
+        if eventData:GetInt('Button') == MOUSEB_LEFT then
+            OpeningSequence.Advance()
+        end
+        return
+    end
     -- 剧情对话优先响应推进
     if DialogueBox.IsActive() then
         if eventData:GetInt('Button') == MOUSEB_LEFT then
@@ -1727,6 +1748,13 @@ function Ruins_HandleKeyDown(eventType, eventData)
     if M.leaveArena or M.waitArenaRelease then return end
     local mapKey=eventData:GetInt('Key')
     local repeated=eventData:GetBool('Repeat')
+    -- 开场标题幕与黑屏序幕按键推进
+    if OpeningSequence.IsActive() then
+        if not repeated and (mapKey == KEY_SPACE or mapKey == KEY_RETURN or mapKey == KEY_E or mapKey == KEY_F) then
+            OpeningSequence.Advance()
+        end
+        return
+    end
     -- 剧情对话按键推进 (空格/回车/E/F)
     if DialogueBox.IsActive() then
         if not repeated and (mapKey == KEY_SPACE or mapKey == KEY_RETURN or mapKey == KEY_E or mapKey == KEY_F) then
@@ -2158,17 +2186,6 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     local dt = eventData["TimeStep"]:GetFloat()
     time_ = time_ + dt
-
-    -- 首次进入场景触发开局第一幕剧情对话与实机演出
-    if not prologueTriggered and time_ >= 0.8 then
-        prologueTriggered = true
-        pointer:SetBlocked(true) -- 对话期间屏蔽鼠标锁定与干扰提示
-        DialogueBox.Start(DialogueBox.PROLOGUE, function()
-            prologueDone = true
-            pointer:SetBlocked(false) -- 对话结束恢复正常玩法鼠标锁定
-            RefreshObjective()
-        end)
-    end
 
     Safe('Touch.Update',TouchControls.Update,dt)
     if Follower.open() and not Follower.near() then Follower.close() end

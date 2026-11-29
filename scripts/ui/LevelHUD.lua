@@ -6,6 +6,7 @@ local K=require('ui.HudKit')
 local Draw=require('ui.PixelDraw')
 local CombatHUD=require('ui.CombatHUD')
 local DialogueBox=require('ui.DialogueBox')
+local OpeningSequence=require('ui.OpeningSequence')
 local C=K.C
 local L={}
 
@@ -44,6 +45,7 @@ local now=0.0
 function L.Tick(dt)
     now=now+(dt or 0)
     DialogueBox.Update(dt)
+    OpeningSequence.Update(dt)
 end
 
 -- ---------------------------------------------------------------- 状态：头像 + 生命 + 体力
@@ -397,8 +399,10 @@ function L.Render(vg,S)
     if S.help and not touch and not selecting and not preview then
         Help(vg,S.helpLines,w-s.right-margin,top+48*k,k)
     end
-    -- 剧情对话栏渲染 (最高层级)
+    -- 剧情对话栏渲染 (高层级)
     DialogueBox.Render(vg)
+    -- 电影感开场标题幕与黑屏序幕 (绝对顶层全屏遮罩，遮蔽加载)
+    OpeningSequence.Render(vg)
     K.Finish(vg)
 end
 --- 横幅动画时刻由 RuinsHUD.SetMessage 驱动。
