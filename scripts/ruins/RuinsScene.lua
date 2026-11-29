@@ -58,6 +58,7 @@ local CombatAudio = require('combat.CombatAudio')
 local BowArrowTrailFx = require('combat.BowArrowTrailFx')
 local DialogueBox = require('ui.DialogueBox')
 local prologueTriggered = false
+local prologueDone = false
 -- Keep failed audio playback from aborting damage/projectile settlement.
 local combatAudioPort={}
 function combatAudioPort.Play(name,opts)
@@ -257,7 +258,11 @@ local function RefreshObjective()
             end
             return
         end
-        HUD.SetObjective("探访神木客栈", "走到水车旁乘吊篮，前往水榭、客房与茶楼　 M 地图")
+        if prologueDone then
+            HUD.SetObjective("【启程 · 异动之源】", "前往客栈阳台乘上巨龙，飞往冒着蓝光的时之遗迹")
+        else
+            HUD.SetObjective("神木客栈初醒", "在二楼客房醒来，前往阳台查看")
+        end
         return
     end
     HUD.SetSite("时之遗迹")
@@ -281,7 +286,7 @@ local function Banner(text, dur)
 end
 
 -- ---------------------------------------------------------------- 光照 / 氛围
-M.START_HOUR = 12.0   -- 正午开场，常速约 12 分钟后日落。
+M.START_HOUR = 23.5   -- 开局神木岛深夜静谧，挂灯笼客栈氛围。
 local function SetupLighting()
     local lg = scene_:CreateChild("LightGroup")
     lg:LoadXML(cache:GetResource("XMLFile", "LightGroup/RuinsDay.xml"):GetRoot())
@@ -364,7 +369,8 @@ local function SetupDragon()
     build()
     local ctrl = Controller.New(rig, world_)
     M.rig, M.ctrl = rig, ctrl
-    ctrl:Teleport(M.DRAGON_POS, M.DRAGON_YAW)
+    local initialNest = (M.region == 'tree' and Terrain.tree and Terrain.tree.DragonLandingPosition()) or M.DRAGON_POS
+    ctrl:Teleport(initialNest, M.DRAGON_YAW)
     M.breath = Breath.New(scene_, rig, ctrl, M.variant, nil)
     -- DragonRide 从宿主读取 nomi、nomiNode、rig、ctrl、breath。
     M.nomi = nomi_.nomi
@@ -380,7 +386,7 @@ local function SetupDragon()
     ride.aiOff = true
     ride.locked = true
     ride.lockedHint = ""
-    ride.wander = { center = M.DRAGON_POS, min = 3, max = 11 }
+    ride.wander = { center = initialNest, min = 3, max = 11 }
     ride.node = nomi_.node
     ride.controlsEnabled = function() return not (M.companion and M.companion.morph.active) and GameplayInputAllowed()
         and not (combatMoves_ and combatMoves_.dead) and animPreview_.index==0 end
@@ -1374,7 +1380,27 @@ local function StartSceneNow(onReady)
     world_:OptimizeBroadPhase()
     Puzzles.On(OnPuzzle)
 
-    nomi_ = Nomi.New(scene_, world_, M.SPAWN, 0)
+    -- 同步生成开局首个探索地点：苍翠神木空岛 (神木客栈)
+    local TreeIsland = require("ruins.TreeIsland")
+    M.treeIsland = TreeIsland.Build(world_, scene_, TreeIsland.origin)
+    TreeIsland.field = M.treeIsland.field
+    Terrain.tree = TreeIsland
+    local island = M.treeIsland
+    island.zone, island.onHeat, island.onObjective = M.zone, HUD.SetHeat, RefreshObjective
+    island.onDamage = function(n) combatMoves_:ApplyHeat(n) end
+    island.onClue = function(line) Banner('巨龙：'..line, 10) end
+    local TreeWarm = require('ruins.TreeWarmLayout')
+    local flies = CombatSettings.GetProfile().fireflies or 0
+    island.flies = TreeWarm.Fireflies(scene_, island, math.min(110, flies * 2))
+    TreeIsland.Burning.Init(scene_, island)
+    -- 开局处于静谧夜晚客栈，未发生神火灾难
+    TreeIsland.SetBurning(false)
+
+    -- 开局初始地点切换为神木岛客栈二楼客房
+    M.region = 'tree'
+    M.SPAWN = Vector3(TreeIsland.x, TreeIsland.base + TreeIsland.GUEST_Y + 0.1, TreeIsland.z - 8)
+    nomi_ = Nomi.New(scene_, world_, M.SPAWN, 180) -- 初始面朝南方阳台大门
+    M.dayNight:SetInnAmbient(true)
     -- 环境光专用天空只给 SkyLightCapture 看，主相机排除它。
     nomi_:Camera().viewMask = nomi_:Camera().viewMask & ~DayNight.IBL_VIEW
     if not ForgeShowroom.Active() then renderer:SetViewport(0, Viewport:new(scene_, nomi_:Camera())) end
@@ -2122,7 +2148,8 @@ function Ruins_HandleUpdate(eventType, eventData)
     if not prologueTriggered and time_ >= 0.8 then
         prologueTriggered = true
         DialogueBox.Start(DialogueBox.PROLOGUE, function()
-            HUD.SetObjective("【启程 · 异动之源】", "前往客栈阳台乘上巨龙，飞往冒着蓝光的时之遗迹")
+            prologueDone = true
+            RefreshObjective()
         end)
     end
 
@@ -2668,6 +2695,7 @@ function M.Stop()
     if travelJob then travelJob:Cancel();travelJob=nil end
     HomeTrees.Stop()
     prologueTriggered = false
+    prologueDone = false
     DialogueBox.Close()
     if M.treeIsland then
         if M.treeIsland.warm then M.treeIsland.warm:Release(false) end
