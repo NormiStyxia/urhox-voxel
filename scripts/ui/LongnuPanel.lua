@@ -1,4 +1,4 @@
--- 伙伴随行面板：左侧实景 3D 聚焦龙娘 + 右侧半屏模糊暗色遮罩（与关卡 HUD 同源视觉语言）。
+-- 伙伴随行面板：左侧实景 3D 聚焦斯缇希娅 + 右侧半屏模糊暗色遮罩（与关卡 HUD 同源视觉语言）。
 -- 无卷轴底板、无像素锯齿贴图：统一采用 ui.HudKit 矢量字体（HudSerif / HudSans / HudCinzel）
 -- 与 assets/ui/hud/*.png 高清矢量风图标，自适应全分辨率弹性纵向排布，绝不溢出或留白断层。
 local UI=require('urhox-libs/UI')
@@ -731,7 +731,7 @@ function Layer:Render(vg)
 
             K.Gem(vg,PAD+5,hy,3.6,C.gold,1)
             local maxTitleW=math.max(60,badgeX-(PAD+16)-10)
-            local tShown,tSize=fitText(vg,'伙伴 · 龙娘',20,14,'serif',maxTitleW)
+            local tShown,tSize=fitText(vg,'伙伴 · 斯缇希娅',20,14,'serif',maxTitleW)
             K.Text(vg,tShown,PAD+16,hy,tSize,C.ivory,NVG_ALIGN_LEFT,1,'serif',1.6)
             local tw=K.TextWidth(vg,tShown,tSize,'serif')
             local subW=K.TextWidth(vg,'COMPANION',8.5,'latin',1.6)

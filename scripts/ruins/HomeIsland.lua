@@ -117,6 +117,8 @@ local houseReady=false
 local houseVolumes={}
 local foundationVolume,relicVolume
 local relicColumns={{-22.75,4.5,5.25},{2.5,11.5,6},{.75,17,4.5}}
+local repairPoints={{-4.25,3.75,.5},{-18.75,9,2}}
+for _,column in ipairs(relicColumns) do repairPoints[#repairPoints+1]={column[1],column[2],1.5} end
 local rewindFX
 local function inStage(p,n) return n>=p.first and n<=p.last end
 local function setHouseVisual(p,on)
@@ -159,13 +161,13 @@ function H.HouseRepairTarget(feet)
     local az=math.max(HOUSE.z0,math.min(HOUSE.z1,z))
     local distance=(ax-x)^2+(az-z)^2
     local volume,height=foundationVolume,.75
-    local function nearer(px,pz,v,h)
-        local d=(px-x)^2+(pz-z)^2
-        if d<distance then ax,az,distance,volume,height=px,pz,d,v,h end
+    for i,point in ipairs(repairPoints) do
+        local d=(point[1]-x)^2+(point[2]-z)^2
+        if d<distance then
+            ax,az,height,distance=point[1],point[2],point[3],d
+            volume=i==1 and foundationVolume or relicVolume
+        end
     end
-    nearer(-4.25,3.75,foundationVolume,.5)
-    nearer(-18.75,9,relicVolume,2)
-    for _,pillar in ipairs(relicColumns) do nearer(pillar[1],pillar[2],relicVolume,1.5) end
     if volume and distance<=4.5^2 then return volume,H.x+ax,H.base+height,H.z+az end
 end
 
