@@ -109,6 +109,23 @@ function G:Subtract(other)
     for k in pairs(other.cells) do self.cells[k] = nil end
 end
 
+-- Drop cells whose six neighbours are all solid. Rigid parts never expose them.
+function G:Hollow()
+    local cells, drop = self.cells, {}
+    for k in pairs(cells) do
+        if cells[k - 1] and cells[k + 1] and cells[k - 512] and cells[k + 512]
+            and cells[k - 262144] and cells[k + 262144] then drop[#drop + 1] = k end
+    end
+    for _, k in ipairs(drop) do cells[k] = nil end
+    return self
+end
+
+function G:Count()
+    local n = 0
+    for _ in pairs(self.cells) do n = n + 1 end
+    return n
+end
+
 -- Flat runs {x, z, y0, y1, material, ...} in grid cells, shifted so min corner is 0,0,0.
 -- Returns the part table consumed by the runtime builder and the preview.
 ---@param id string
