@@ -25,7 +25,7 @@ local TRAINING_CLASSES={
     wood_spirit=WoodSpirit, nest_weaver=NestWeaver, rock_colossus=RockColossus,
     ruin_construct=RuinConstruct, time_wraith=TimeWraith,
 }
-Spawner.MAX_ACTIVE=4 -- minors only; a live Boss arena selects the Boss exclusively
+Spawner.MAX_ACTIVE=4
 Spawner.ARENA_DISTANCE=18
 Spawner.ACTIVE_DISTANCE=38
 Spawner.RESET_DISTANCE=40
@@ -42,7 +42,14 @@ local function d2(x,z,a,b) return (x-a)^2+(z-b)^2 end
 ---@param combat table?
 function Spawner.New(scene,world,terrain,combat)
     local self=setmetatable({},Spawner)
-    self:Init(scene,world,terrain,combat,false)
+    self:Init(scene,world,terrain,combat,'legacy')
+    return self
+end
+
+function Spawner.NewMainline(scene,world,terrain,combat)
+    local self=setmetatable({},Spawner)
+    self:Init(scene,world,terrain,combat,'mainline')
+    self:EnableModelEncounters()
     return self
 end
 
@@ -51,7 +58,7 @@ end
 -- authored encounters, the Boss arena, and every terrain blocker.
 function Spawner.NewTraining(scene,world,terrain,combat)
     local self=setmetatable({},Spawner)
-    self:Init(scene,world,terrain,combat,true)
+    self:Init(scene,world,terrain,combat,'training')
     self.trainingPool=EnemyParticles.Acquire(scene,world,self.combat)
     self.trainingPoolReleased=false
     self.trainingEnemy=nil
@@ -78,7 +85,7 @@ function Spawner:ValidPosition(x,z,radius,arena)
     end
     return y
 end
-function Spawner:Init(scene,world,terrain,combat,training)
+function Spawner:Init(scene,world,terrain,combat,roster)
     self.scene,self.world,self.terrain,self.combat=scene,world,terrain,combat or {}
     self.enemies,self.placements,self.rejected,self.obstacles,self.arenaVolumes={},{},{},{},{}
     self.nearest,self.distances={},{ }
@@ -88,15 +95,13 @@ function Spawner:Init(scene,world,terrain,combat,training)
         particleCapacity=64,surfaceFacesEstimate=0,drawSubmissionsEstimate=0,rebuildCpuMs=0,
         aiUpdates=0,actualDrawCalls=false,actualFrameMs=false,scope='enemies_and_hit_death_particles'}
     self.attackGroup={count=0,limit=2} -- at most two melee windups/active attacks, held until recovery
-    if training then return end
+    if roster=='training' then return end
     local r=terrain.ISLAND.mainRadius
-    -- Each authored encounter is two melee beetles and one ranged sentry.
-    -- These clearings derive from mainRadius and are individually terrain-validated.
-    local seeds={
+    local seeds=roster=='legacy' and {
         {Beetle,-r*.70,-12,'moss_w1'}, {Beetle,-r*.70-1.5,-14,'moss_w2'}, {Sentry,-r*.70+1.5,-10,'sentry_w'},
         {Beetle,r*.70,-12,'moss_e1'}, {Beetle,r*.70-1.5,-14,'moss_e2'}, {Sentry,r*.70+1.5,-10,'sentry_e'},
-        {Beast,10,r*.69,'stone_beast'},
-    }
+    } or {}
+    seeds[#seeds+1]={Beast,10,r*.69,'stone_beast'}
     for _,seed in ipairs(seeds) do
         local class,x,z,id=seed[1],seed[2],seed[3],seed[4]
         local y=self:ValidPosition(x,z,class.Config.radius,class==Beast)
@@ -203,10 +208,6 @@ function Spawner:SetCombat(combat)
     for _,enemy in ipairs(self.enemies) do enemy:SetCombat(combat) end
 end
 
--- Opt-in ordinary encounters. The legacy New() route deliberately keeps its
--- original roster for tests and existing callers. RuinsScene enables this set
--- after constructing the default spawner. Every candidate is terrain checked
--- before it becomes reachable combat content.
 function Spawner:EnableModelEncounters()
     if self.modelEncounterEnabled then return 0 end
     self.modelEncounterEnabled = true
@@ -252,15 +253,21 @@ function Spawner:Update(dt,playerPos)
     if not target then return end
     for i=1,Spawner.MAX_ACTIVE do self.nearest[i]=false; self.distances[i]=math.huge end
     local boss=self.boss
-    local bossArena=boss and not boss.dead and (d2(target.x,target.z,boss.home.x,boss.home.z)<=Spawner.ARENA_DISTANCE^2
-        or (boss.aggro and d2(target.x,target.z,boss.position.x,boss.position.z)<=boss.config.leash^2))
+    local firstMinorSlot=1
+    if boss and not boss.dead then
+        local distance=d2(target.x,target.z,boss.position.x,boss.position.z)
+        if distance<=Spawner.ACTIVE_DISTANCE^2 and (d2(target.x,target.z,boss.home.x,boss.home.z)<=Spawner.ARENA_DISTANCE^2
+            or (boss.aggro and distance<=boss.config.leash^2)) then
+            self.nearest[1]=boss
+            firstMinorSlot=2
+        end
+    end
     -- A fixed four-entry insertion list avoids sorting or temporary tables every frame.
     for _,enemy in ipairs(self.enemies) do
         enemy.selected=false
         local distance=d2(target.x,target.z,enemy.position.x,enemy.position.z)
-        if not enemy.dead and distance<=Spawner.ACTIVE_DISTANCE^2
-            and ((bossArena and enemy==boss) or (not bossArena and not enemy.boss)) then
-            for i=1,Spawner.MAX_ACTIVE do
+        if not enemy.dead and not enemy.boss and distance<=Spawner.ACTIVE_DISTANCE^2 then
+            for i=firstMinorSlot,Spawner.MAX_ACTIVE do
                 if distance<self.distances[i] then
                     for j=Spawner.MAX_ACTIVE,i+1,-1 do self.nearest[j]=self.nearest[j-1]; self.distances[j]=self.distances[j-1] end
                     self.nearest[i],self.distances[i]=enemy,distance

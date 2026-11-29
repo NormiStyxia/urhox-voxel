@@ -41,5 +41,15 @@ local invalid={ISLAND=Terrain.ISLAND,VOID_Y=-128,GroundHeight=function() return 
     HasGround=function() return false end,IsSafeGround=function() return false end}
 local rejected=Spawner.New(nil,nil,invalid,combat)
 assert(#rejected.enemies==0 and #rejected.rejected==7)
+local mainline=Spawner.NewMainline(nil,nil,Terrain,combat)
+local expected={stone_beast=true,wood_spirit=true,nest_weaver=true,rock_colossus=true,ruin_construct=true,time_wraith=true}
+assert(#mainline.enemies==6 and #mainline.rejected==0 and mainline.boss,'mainline keeps the boss and five authored encounters')
+local before,after=sp.boss.home,mainline.boss.home
+assert(before.x==after.x and before.y==after.y and before.z==after.z,'boss placement is unchanged')
+for _,actor in ipairs(mainline.enemies) do
+    assert(expected[actor.kind],'unexpected or duplicate mainline enemy: '..actor.kind)
+    expected[actor.kind]=nil
+end
+assert(not next(expected) and mainline:EnableModelEncounters()==0)
 print('PASS terrain-verified placement, spawn/bridge/dragon exclusion, four AI cap, survivor reset/no revival')
 print('PASS enemy_spawner complete')

@@ -32,7 +32,7 @@ local function MobileText(text)
         :gsub('按 E','点【冻结】'):gsub('按 F 骑乘，Space 起飞','点【上龙】骑乘，再点【起飞】')
         :gsub('%[R 回溯%]','【回溯】'):gsub('按 R','点【回溯】')
         :gsub('%[左键 碎时%]','【碎时】'):gsub('左键碎时','【碎时】')
-        :gsub('U 摆家具　 G 锻造　 M 地图','点右上【菜单】打开地图')
+        :gsub('U 摆家具　 G 锻造　 M 地图','点右上【菜单】→【家园布置】摆家具')
         :gsub('走到水车旁乘吊篮，前往水榭、客房与茶楼　 M 地图','走到水车旁点吊篮，前往水榭、客房与茶楼')
     mobileLast,mobileResult=text,t
     return t

@@ -80,7 +80,33 @@ local ESC_MENU_ITEMS = {
     {id='bag',icon='sheath_s',title='随身行囊',desc='材料道具背包'},
     {id='farview',icon='farview_s',title='远景广角',desc='风景广角机位'},
     {id='settings',icon='menu_s',title='系统设置',desc='画质·灵敏度·布局'},
+    {id='home',icon='home_s',title='家园布置',desc='摆放·旋转·收回家具'},
 }
+-- 家具摆放模式的底部工具条（仅家园岛、摆放中显示）
+local PLACE_BAR={
+    {id='prev',label='上一件'},
+    {id='next',label='下一件'},
+    {id='rotate',label='旋转'},
+    {id='place',label='放置',main=true},
+    {id='remove',label='收回'},
+    {id='exit',label='退出'},
+}
+local function PlaceBarLayout()
+    local bw,bh,gap=48,44,6
+    local total=#PLACE_BAR*bw+(#PLACE_BAR-1)*gap
+    local x0=Draw.Snap((width-total)/2)
+    local y0=Draw.Snap(height-safe.bottom-bh-14)
+    return x0,y0,bw,bh,gap
+end
+local function PlaceBarHit(x,y)
+    local x0,y0,bw,bh,gap=PlaceBarLayout()
+    if y<y0-22 or y>y0+bh then return nil end
+    for i,b in ipairs(PLACE_BAR) do
+        local bx=x0+(i-1)*(bw+gap)
+        if x>=bx and x<bx+bw then return b.id end
+    end
+    return nil
+end
 local function LayoutScale()
     local layout = Settings.GetTouchLayout and Settings.GetTouchLayout() or 'standard'
     if layout == 'compact' then return 0.88, 0.90 end
@@ -141,7 +167,11 @@ local function Visible(b)
     return b.name~='mount' or state.canMount==true
 end
 local function Disabled(b)
-    if b.name=='skill' then return state.noSpells or (state.skillLeft or 0)>0 end
+    if b.name=='skill' then
+        local disabled=state.noSkill
+        if disabled==nil then disabled=state.noSpells end
+        return disabled or (state.skillLeft or 0)>0
+    end
     if b.name=='sheath' then return not state.unifiedSelection and state.combat and state.aggro end
     if b.name=='shatter' or b.name=='freeze' or b.name=='rewind' then return (state.cool and (state.cool[b.name] or 0)>0) or state.noSpells end
     return state.mounting==true or (state.disabled and state.disabled[b.name])
@@ -243,8 +273,18 @@ function M.BeginTouch(id,x,y)
             Input.Set('farview',true)
         elseif hitCard=='settings' then
             SettingsMenu.Open()
+        elseif hitCard=='home' then
+            if M.onHome then M.onHome() end
         end
         return
+    end
+    if state.placing then
+        local act=PlaceBarHit(x,y)
+        if act then
+            owners[id]={kind='retired'}
+            if M.onPlacement then M.onPlacement(act) end
+            return
+        end
     end
     local target=M.onGatherHit and M.onGatherHit(x,y)
     if target then owners[id]={kind='gather',target=target.id}; return end
@@ -258,7 +298,7 @@ function M.BeginTouch(id,x,y)
             return
         end
     end
-    for _,b in ipairs(SETS[current]) do
+    for _,b in ipairs(state.placing and EMPTY or SETS[current]) do
         if Visible(b) and Hit(b,x,y) then
             owners[id]={kind='retired'}
             if not Disabled(b) and buttons[b.name]==nil then
@@ -417,9 +457,24 @@ local function RenderControls(self,vg)
         end
         Kit.Joystick(vg,gx,gy,jr,gx,gy,.5,false,false)
     end
+    if state.placing then
+        Kit.Finish(vg)
+        local x0,y0,bw,bh,gap=PlaceBarLayout()
+        local ink,paper,green,light={49,62,68},{244,241,228},{46,82,75},{250,244,222}
+        Draw.Text(vg,state.placeHint or '',width/2,y0-12,10,light,NVG_ALIGN_CENTER)
+        for i,b in ipairs(PLACE_BAR) do
+            local bx=x0+(i-1)*(bw+gap)
+            Draw.Rect(vg,bx,y0,bw,bh,{137,151,143},.95)
+            Draw.Rect(vg,bx+1,y0+1,bw-2,bh-2,b.main and green or paper,.95)
+            local fg=b.main and light or ink
+            Draw.Text(vg,b.label,bx+bw/2,y0+bh/2,11,fg,NVG_ALIGN_CENTER)
+        end
+        Kit.Begin(vg)
+    else
     if previous and transition<2 then DrawSet(vg,previous,transition==0 and 1 or .65,0) end
     local a=transition<2 and 0 or math.min(1,(transition-1)/3)
     if a>0 then DrawSet(vg,current,a,transition<4 and (4-transition)*2 or 0) end
+    end
     for i,b in ipairs(TopButtons()) do
         local x,y=Position(b,true,i)
         local down=Input.Down(b.name) or (buttons[b.name]~=nil)

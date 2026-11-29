@@ -70,7 +70,8 @@ local moves=Moves.New{anim=Anim.New(S.anim.character(),nil),state=State,rig=rig,
 local heavy=false
 moves.observe=function(kind,e)if kind=='start' and e.clip=='sword_heavy_release'then heavy=true end end
 c=spells.NewCaster(ctx)
-local env=setmetatable({M={},caster_=c,CombatState=State,animPreview_={index=0},
+local env=setmetatable({M={},caster_=c,CombatState=State,animPreview_={index=0},combatMoves_=moves,
+    nomi_={CanLaunchJump=function()return false end},
     time_=10,KEY_E='e',KEY_R='r',KEY_Q='q',MOUSEB_LEFT=1,
     Press=function()return false end,input={focus=true,GetMouseButtonDown=function()return true end},
     pointer={CanAttack=function()return true end,IsEnabled=function()return true end},
@@ -83,7 +84,7 @@ local input=assert(load(inputBody..nl..'return HandleSpells','actual Scene held 
 before=effects.casts
 for _=1,180 do
     moves:Update(1/60,{allowed=true,attack=true,onGround=true})
-    State.Update(1/60);input(1/60,aim);c:Update(1/60);moves:AfterPose()
+    State.Update(1/60);input(1/60,aim,{allowed=true});c:Update(1/60);moves:AfterPose()
     assert(State.GetSelection()=='sword' and not c.charging and c.castAnim==0)
 end
 assert(effects.casts==before,'held mouse fires no time spell')

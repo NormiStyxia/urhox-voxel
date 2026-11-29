@@ -2,7 +2,8 @@
 -- Exercises the real catalog, terrain, models and resource lifecycle with engine doubles.
 package.path='scripts/?.lua;'..package.path
 local Vec={}; Vec.__index=Vec
-function Vector3(x,y,z) return setmetatable({x=x,y=y,z=z},Vec) end
+Vector3=setmetatable({},{__call=function(_,x,y,z) return setmetatable({x=x,y=y,z=z},Vec) end})
+Vector3.RIGHT=Vector3(1,0,0)
 function Vec.__sub(a,b) return Vector3(a.x-b.x,a.y-b.y,a.z-b.z) end
 function Vec.__add(a,b) return Vector3(a.x+b.x,a.y+b.y,a.z+b.z) end
 function Vec.__div(a,n) return Vector3(a.x/n,a.y/n,a.z/n) end
@@ -76,6 +77,34 @@ local function build(options)
 end
 local function unexpectedGrant() error('unexpected inventory grant') end
 local safe=Vector3(3,0,-5.4)
+
+local Store=require('combat.WeaponStore')
+local freshProgress=Store.Default().progress
+local caches=build({cacheState=function(key)
+    return freshProgress.imprintCaches[key]==true,Store.CacheReady(freshProgress,key)
+end})
+local bridgeId='cache:old_bridge'
+local bridgeBox=assert(caches.entries[bridgeId])
+assert(bridgeBox.node.enabled and not bridgeBox.locked,'bridge approach cache hidden on first visit')
+assert(not caches.entries['cache:four_steles'].node.enabled,'legendary cache still needs four steles')
+local approach
+for routeZ=-64,-54,.25 do
+    local feet=Vector3(0,assert(Terrain.GroundHeight(0,routeZ)),routeZ)
+    local focus=caches:Nearest(feet)
+    if focus and focus.id==bridgeId then
+        assert(focus.verb=='开启' and focus.itemId=='ruishi')
+        approach=feet
+        break
+    end
+end
+assert(approach,'no open prompt along the road before gate rubble')
+assert(not caches:Claim(bridgeId,Vector3(0,6,-64),unexpectedGrant),'cannot open from spawn')
+caches.cast=function() return .3,{volume=wall} end
+assert(not caches:Nearest(approach) and not caches:Claim(bridgeId,approach,unexpectedGrant))
+caches.cast=function() return .8,{volume=bridgeBox.baseCollider} end
+assert(caches:Claim(bridgeId,approach,function(item) return item.cacheKey=='old_bridge' end))
+assert(not caches:Nearest(approach) and not caches:Claim(bridgeId,approach,unexpectedGrant))
+caches:Destroy()
 
 -- Restore one receipt and collect every other standing site.
 local restored='site:'..Catalog.Sites[#Catalog.Sites][1]

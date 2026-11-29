@@ -135,11 +135,13 @@ function M.FinishTransition()
     transition=0
     if M.InCombat() and not mounted and not dead and lastPose=='hidden' then Pose('back') end
 end
-function M.CanUseTime()
+local function CanUseTime(interruptBasic)
     return (not mounted and not dead and spellDelay<=0
         and (state==M.EXPLORE or (state~=M.EXPLORE and options.explicitSelection))
-        and (not options.explicitSelection or not busy)) and true or false
+        and (not options.explicitSelection or not busy or interruptBasic)) and true or false
 end
+function M.CanUseTime() return CanUseTime(false) end
+function M.CanUseWeaponSkill(interruptBasic) return M.InCombat() and CanUseTime(interruptBasic==true) end
 function M.Glow() return (mounted or dead) and 0 or glow end
 function M.ReadyFlash() return readyFlash>0 end
 function M.HasAggro() return options.aggro and options.aggro()==true or false end

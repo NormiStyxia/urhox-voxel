@@ -135,6 +135,7 @@ local env=setmetatable({M={},caster_=caster,animPreview_={index=0},KEY_E='e',KEY
     input={focus=true,GetMouseButtonDown=function()return held end},pointer={IsEnabled=function()return true end,CanAttack=function()return true end},
     TouchInput={Down=function()return false end,IsEnabled=function()return false end,Press=function()return false end},
     Press=function(k)return key==k end,Safe=function(_,fn,...)return fn(...)end,dt=1/60,
+    controls={allowed=true},nomi_={CanLaunchJump=function()return false end},
     UpdateAim=function()return n:GridHit(sight,40)end},{__index=_G})
 for _,name in ipairs({'TouchControls','SettingsMenu','ForgePanel','WeaponWheel'}) do env[name]={IsBlocked=function()return false end} end
 env.ForgePanel.IsOpen=function()return false end

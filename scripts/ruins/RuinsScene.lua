@@ -985,7 +985,7 @@ local function StartCombat()
                 end
             end
         end})
-    combatEnemies_=EnemySpawner.New(scene_,world_,Terrain,{
+    combatEnemies_=EnemySpawner.NewMainline(scene_,world_,Terrain,{
         PlayerPos=function() return nomi_:Position() end,
         CompanionPos=function() return M.companion and M.companion.mode==3 and M.companion.position end,
         DamageCompanion=function(info) if M.companion then M.companion:Protect('companion',info) end end,
@@ -1008,7 +1008,6 @@ local function StartCombat()
             local _,message=WeaponStore.RewardKill(combatRig_)
             CombatHUD.Say(message,2.5)
         end})
-    combatEnemies_:EnableModelEncounters()
     M.combat={state=CombatState,moves=combatMoves_,enemies=combatEnemies_,anim=combatAnim_,arrows=combatArrows_}
     combatParticles_=combatEnemies_:GetParticlePool()
     CombatSettings.RegisterQuality('combat-presentation',function(profile)
@@ -1206,6 +1205,7 @@ local function AttachTouchControls()
         touchState.breathActive=M.stream and M.stream.active
         touchState.skillLeft=math.max(0,(M.weaponSkillReadyAt or 0)-time_)
         touchState.noSpells=not CombatState.CanUseTime()
+        touchState.noSkill=touchState.noSpells and not CombatState.CanUseWeaponSkill(combatMoves_ and combatMoves_:BasicActive())
         touchState.readyFlash,touchState.aggro=CombatState.ReadyFlash(),CombatState.Engaged()
         touchState.unifiedSelection=true
         touchState.combat,touchState.weapon=CombatState.InCombat(),CombatState.GetWeapon()
@@ -1214,6 +1214,8 @@ local function AttachTouchControls()
         touchState.canMount=ride~=nil and not M.companion.morph.active and not ride.locked and ride.mode=="free" and ride.onGround and ride:NearDragon()<3.6
         touchState.cool,touchState.cooldown,touchState.charging=caster_.cool,cooldown,caster_.charging
         touchState.charge=caster_.charging and caster_.charge or 0
+        touchState.placing=M.region=='home' and M.placement~=nil and M.placement.active==true
+        touchState.placeHint=touchState.placing and M.placement.hint or nil
         return touchState
     end,function(on)
         pointer:Release("touch-mode")
@@ -1228,6 +1230,17 @@ local function AttachTouchControls()
         if M.stream then M.stream:Stop(true) end
     end)
     TouchControls.onMap=OpenWorldMap
+    -- ESC 菜单「家园布置」：进入家具摆放；触屏底部工具条映射到键盘同款操作。
+    TouchControls.onHome=function()
+        if M.region~='home' or not M.placement then CombatHUD.Say('回到家园小岛后才能布置家具',1.6);return end
+        if M.placement.active then return end
+        if not M.placement:Enter() then CombatHUD.Say('请脱离警戒、回到地面后再布置家具',1.6) end
+    end
+    local placeKeys={prev=KEY_LEFT,next=KEY_RIGHT,rotate=KEY_R,place=KEY_RETURN,remove=KEY_DELETE,exit=KEY_ESCAPE}
+    TouchControls.onPlacement=function(act)
+        local key=placeKeys[act]
+        if key and M.placement and M.placement.active then M.placement:Key(key,false) end
+    end
     local rideHUD={}
     HUD.SetRideState(function()
         local ctrl=M.ctrl
@@ -1299,6 +1312,7 @@ local function StartSceneNow(onReady)
     voidInputBlocked=false
     combatInputBlocked=false
     M.weaponSkillReadyAt=0
+    M.timeSkillCastSerial,M.shatterUntilRelease=nil,nil
     TouchInput.Detect()
     -- 引擎的自动点击重锁没有 UI / pending 过滤；接管一次，避免两个管理者竞争。
     if not inputTakenOver then
@@ -1374,6 +1388,8 @@ local function StartSceneNow(onReady)
         handPos = function() return nomi_:HandPos() end,
         prepareCast = function(aim) nomi_:PrepareCast(aim) end }) -- 同帧转身与抬手
     combatRig_=WeaponRig.New(scene_,world_,nomi_)
+    M.startup.scheduler.Checkpoint(true)
+    combatRig_:PrepareInitialVisuals(M.startup.scheduler.Checkpoint)
     Resources.live=Resources.world.New(scene_,world_,{cast=CombatCast,trees=Build.trees,
         fx=require('ruins.RuinsResourceFX').New(scene_),cacheState=Resources.cacheState,
         treeState=function(key) return WeaponStore.TreeStock(combatRig_.config.progress,key) end,
@@ -1385,7 +1401,11 @@ local function StartSceneNow(onReady)
     world_:OptimizeBroadPhase()
     do
         local catalyst,err=TimeCatalyst.New(scene_,nomi_:CameraNode())
-        if catalyst then timeCatalyst_=catalyst
+        if catalyst then
+            timeCatalyst_=catalyst
+            repeat
+                M.startup.scheduler.Checkpoint(true)
+            until TimeCatalyst.Step(catalyst) or catalyst.failed
         else print('TimeCatalyst unavailable: '..tostring(err)) end
     end
     nomi_.ignoreAimVolume=IsCombatVisualVolume
@@ -1686,7 +1706,11 @@ function Ruins_HandleKeyDown(eventType, eventData)
     if mapKey==KEY_F and M.longnuPanel and Follower.near() then
         if not repeated then
             if input:GetKeyDown(KEY_SHIFT) then M.ride:Mount()
-            else M.longnuPanel:Open() end
+            else
+                local target=not TouchInput.IsEnabled() and Resources.nearest()
+                if target and target.cacheKey then Resources.interact(target)
+                else M.longnuPanel:Open() end
+            end
         end
         return
     end
@@ -1846,41 +1870,60 @@ local function UpdateAim(presentation)
     return aim
 end
 
-local function HandleSpells(dt, aim)
-    if M.placement and M.placement.active then caster_.charging,caster_.charge=false,0;return end
-    if foot_ and foot_:IsSprinting() then
-        caster_.charging,caster_.charge,caster_.castAnim=false,0,0
+local function HandleSpells(dt, aim, controls)
+    local touch=TouchInput.IsEnabled()
+    local testInput=M.fake~=nil or M.fakePress~=nil
+    local sprinting=foot_ and foot_:IsSprinting()
+    if sprinting then
+        caster_.castAnim=0
         TouchInput.CancelAction('shatter')
-        return
     end
-    -- Animation preview owns player input; do not emit rejected-spell banners.
-    if animPreview_.index>0 or M.mounted or voidInputBlocked then caster_.charging,caster_.charge=false,0; return end
-    if not CombatState.CanUseTime() then
-        caster_.charging,caster_.charge=false,0
-        return
+    local canInput=controls.allowed and not controls.selecting and not (combatMoves_ and combatMoves_.dead)
+        and not sprinting and not (M.placement and M.placement.active) and animPreview_.index==0
+        and not M.mounted and not voidInputBlocked and not combatInputBlocked and input.focus and not input.minimized
+        and not WeaponWheel.IsBlocked() and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked()
+        and not TouchControls.IsBlocked() and (touch or pointer:IsEnabled() or testInput)
+    local canUseTime=canInput and CombatState.CanUseTime()
+    if canUseTime then
+        if Press(KEY_E) then caster_:Cast('freeze',aim) end
+        if Press(KEY_R) then caster_:Cast('rewind',aim) end
     end
-    if combatInputBlocked then caster_.charging,caster_.charge=false,0; return end
-    local testInput = M.fake ~= nil or M.fakePress ~= nil
-    if not input.focus or input.minimized or WeaponWheel.IsBlocked() or ForgePanel.IsOpen() or SettingsMenu.IsBlocked()
-        or TouchControls.IsBlocked() or (not TouchInput.IsEnabled() and not pointer:IsEnabled() and not testInput) then
-        caster_.charging,caster_.charge=false,0; return
-    end
-    if Press(KEY_E) then caster_:Cast('freeze',aim) end
-    if Press(KEY_R) then caster_:Cast('rewind',aim) end
     local armed=CombatState.InCombat()
-    if Press(KEY_Q) and time_>=(M.weaponSkillReadyAt or 0) then
+    local accepted=false
+    if canInput and Press(KEY_Q) and time_>=(M.weaponSkillReadyAt or 0) then
         if armed then
-            if combatMoves_:Action('heavy') then M.weaponSkillReadyAt=time_+M.WEAPON_SKILL_COOLDOWN end
-        elseif caster_:Ready('shatter') then
+            accepted=combatMoves_:TryWeaponSkill(controls.axis,controls.onGround)
+        elseif canUseTime and caster_:Ready('shatter') then
+            local charge,serial=caster_.charge,caster_.castSerial
             caster_.charge=1
             caster_:Cast('shatter',aim)
-            caster_.charging,caster_.charge=false,0
-            M.weaponSkillReadyAt=time_+M.WEAPON_SKILL_COOLDOWN
+            caster_.charge=charge
+            accepted=caster_.castSerial~=serial
+            if accepted then M.timeSkillCastSerial=caster_.castSerial end
         end
+        if accepted then
+            M.weaponSkillReadyAt=time_+M.WEAPON_SKILL_COOLDOWN
+            nomi_:InterruptJump()
+        end
+    end
+    controls.skillAccepted=accepted==true
+    controls.timeSkillActive=M.timeSkillCastSerial~=nil and M.timeSkillCastSerial==caster_.castSerial and caster_.castAnim>0
+    if not controls.timeSkillActive then M.timeSkillCastSerial=nil end
+    controls.jumpReady=controls.allowed and not controls.selecting and not accepted and not controls.timeSkillActive
+        and not (combatMoves_ and (combatMoves_.dead or combatMoves_:SkillActive()))
+        and nomi_:CanLaunchJump(dt,controls.jump) or false
+    local mouseHeld=not touch and input:GetMouseButtonDown(MOUSEB_LEFT)
+    local touchHeld=TouchInput.Down('shatter')
+    local fakeHeld=M.fake and M.fake.shatter
+    local shatterHeld=mouseHeld or touchHeld or fakeHeld
+    if accepted or (not armed and controls.jumpReady) or M.shatterUntilRelease then
+        M.shatterUntilRelease=shatterHeld or nil
+        caster_.charging,caster_.charge=false,0
+        TouchInput.Press('shatter')
         return
     end
-    if armed then caster_.charging,caster_.charge=false,0;return end
-    local held=(M.fake and M.fake.shatter) or (not TouchInput.IsEnabled() and pointer:CanAttack() and input:GetMouseButtonDown(MOUSEB_LEFT)) or TouchInput.Down('shatter')
+    if armed or not canUseTime then caster_.charging,caster_.charge=false,0;return end
+    local held=fakeHeld or (mouseHeld and pointer:CanAttack()) or touchHeld
     if TouchInput.Press('shatter') and not held then caster_:HandleCharge(true,aim,true) end
     caster_:HandleCharge(held,aim,true)
 end
@@ -1891,12 +1934,14 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     if nomi_ == nil then return end
     if M.mounted or not OnFoot() then
+        caster_.charging,caster_.charge=false,0
         nomi_:SetPlayerTimeScale(1,dt)
         nomi_:ResetJump()
         if foot_ then foot_:Cancel('mounted') end
         return
     end
     if Follower.ownsPresentation() then
+        caster_.charging,caster_.charge=false,0
         nomi_:SetPlayerTimeScale(1,dt)
         nomi_:Move(dt,0,0,false,false,false,{scale=0,motion=Vector3.ZERO,playerTimeScale=1})
         return
@@ -1910,6 +1955,7 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
     local tf,tr=TouchInput.MoveAxis()
     f,r=Clamp(f+tf,-1,1),Clamp(r+tr,-1,1)
     if animPreview_.index>0 then
+        caster_.charging,caster_.charge=false,0
         if foot_ then foot_:Cancel('preview') end
         nomi_:Move(dt,0,0,false,false,false,{scale=0,motion=Vector3.ZERO}); return
     end
@@ -1937,6 +1983,8 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
             controls.actualForwardSpeed=foot_ and foot_.direction and nomi_.actualVelocity:DotProduct(foot_.direction) or nil
             controls.normalSpeed=CombatState.Engaged() and 5 or 4.2
             controls.playerTimeScale=playerTimeScale
+            controls.skillAccepted,controls.timeSkillActive,controls.jumpReady=false,false,false
+            Safe('Spells.Input',HandleSpells,dt,UpdateAim,controls)
             if not Safe('Combat.Moves',combatMoves_.Update,combatMoves_,dt,controls) then
                 -- Do not repeat a stale lunge/hit window while moves are disabled.
                 combatMoves_.motion=Vector3.ZERO
@@ -1946,6 +1994,7 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
         if foot_ or CombatState.InCombat() or combatMoves_.dead or combatMoves_.clip=='getup' then
             local options=combatMoveOptions
             options.jumpAllowed=allowed and not combatInputBlocked and not combatMoves_.dead
+                and not combatMoves_.jumpLocked and not combatControls.timeSkillActive
             options.scale=allowed and not combatMoves_.motionChecked and combatMoves_:MoveScale() or 0
             options.motion=allowed and combatMoves_.motion or Vector3.ZERO
             options.explore=not CombatState.InCombat()
@@ -2185,7 +2234,6 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     if M.dragonWorld then Safe('Dragon.World',M.dragonWorld.Update,M.dragonWorld,dt) end
     -- 谜题 / 法术
-    Safe('Spells.Input',HandleSpells,dt,UpdateAim)
     Safe('Spells.Update',caster_.Update,caster_,dt)
     -- 法阵、手光读取本帧骨骼；不再先画特效再更新手臂。
     if OnFoot() then Safe('Animation.Base',nomi_.Animate,nomi_,combatMoves_.hitstop>0 and 0 or dt,caster_.charging or caster_.castAnim > 0 or combatMoves_:BaseArmed()) end
@@ -2526,7 +2574,8 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     if M.region=='home' and M.placement then
         M.placement:Update(dt)
         if M.placement.active then
-            HUD.SetTarget((M.placement.hint or '')..'　← → 选家具　R 旋转　U 退出')
+            HUD.SetTarget(TouchInput.IsEnabled() and '◇ 家具摆放 · 用底部工具条操作'
+                or (M.placement.hint or '')..'　← → 选家具　R 旋转　U 退出')
         end
     end
     Safe('Puzzles.Presentation',Puzzles.UpdatePresentation,dt)
@@ -2589,7 +2638,7 @@ function M.Stop()
     if M.atmosphere then M.atmosphere:Stop() end
     if M.dayNight then M.dayNight:SetInnAmbient(false) end
     DebugLog.RegisterProbe('Ruins',nil)
-    WorldMap.Close(); TouchControls.onMap=nil
+    WorldMap.Close(); TouchControls.onMap=nil; TouchControls.onHome,TouchControls.onPlacement=nil,nil
     if travelJob then travelJob:Cancel();travelJob=nil end
     HomeTrees.Stop()
     if M.treeIsland then
