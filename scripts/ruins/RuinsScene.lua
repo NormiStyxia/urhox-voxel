@@ -2319,16 +2319,13 @@ function Ruins_HandleUpdate(eventType, eventData)
         HomeIsland.UpdateWaterLight(dt,dn,island.water)
         Terrain.tree.UpdateLight(island,dn)
         Terrain.tree.UpdateLift(island,dt,OnFoot() and not combatMoves_.dead and nomi_ or nil)
-        if not Terrain.tree.IsBurning() then
-            -- Do not allocate the inn's many legacy lamps unless testing the unburnt island.
-            island.warm=island.warm or require('ruins.TreeWarmLayout').Build(scene_,world_,island)
-            -- 大厅与楼阁主光常驻；此额度单独分给街灯与栈道。
-            local tier=CombatSettings.GetProfile().quality
-            local budget=tier=='low' and 7 or (tier=='medium' and 9 or 12)
-            island.warm:SetFocus(playerFeet)
-            if budget~=island.warm.lightBudget then island.warm:SetLightBudget(budget) end
-            island.warm:Update(dt,dn)
-        end
+        island.warm=island.warm or require('ruins.TreeWarmLayout').Build(scene_,world_,island)
+        -- 大厅与楼阁主光常驻；此额度单独分给街灯与栈道。
+        local tier=CombatSettings.GetProfile().quality
+        local budget=tier=='low' and 7 or (tier=='medium' and 9 or 12)
+        island.warm:SetFocus(playerFeet)
+        if budget~=island.warm.lightBudget then island.warm:SetLightBudget(budget) end
+        island.warm:Update(dt,dn)
         if island.flies then island.flies:Update(dn.nightK or 0,time_,playerFeet) end
     end
     Build.UpdateFloaters(time_, 1.0)

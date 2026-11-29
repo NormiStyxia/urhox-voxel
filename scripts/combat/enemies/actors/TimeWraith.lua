@@ -76,10 +76,11 @@ end
 
 function Wraith:ClearExtras()
     self.fieldStage, self.fieldCenter, self.fieldAge = nil, nil, 0
-    Field.Draw(self.fieldFx, nil, nil, 0)
+    if self.fieldFx then Field.Hide(self.fieldFx) end
     Field.HideNeedleEcho(self.needleEcho)
     -- The shared death animation later removes the body that owns these nodes.
     if self.dead and self.needleEcho then self.needleEcho.root:Remove(); self.needleEcho=nil end
+    if self.dead and self.fieldFx then Field.Destroy(self.fieldFx); self.fieldFx=nil end
     self.hoverUntil, self.sweepRecovery = nil, false
     self.warning.visible = false
 end
@@ -140,7 +141,7 @@ end
 function Wraith:Destroy()
     if self.needleEcho then self.needleEcho.root:Remove(); self.needleEcho=nil end
     Base.Destroy(self)
-    if self.fieldFx then self.fieldFx.root:Remove(); self.fieldFx=nil end
+    if self.fieldFx then Field.Destroy(self.fieldFx); self.fieldFx=nil end
 end
 
 function Wraith:SetActive(active)

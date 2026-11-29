@@ -130,10 +130,29 @@ function Field.New(scene)
     f.motes.mat:SetShaderParameter('MatEmissiveColor',Variant(Color(1.25,1.75,1.43)))
     return f
 end
+function Field.Hide(f)
+    if not f then return end
+    f.root.enabled=false
+    if f.floor and f.floor.node then f.floor.node.enabled=false end
+    if f.rim and f.rim.node then f.rim.node.enabled=false end
+    if f.ticks and f.ticks.node then f.ticks.node.enabled=false end
+    if f.hand and f.hand.node then f.hand.node.enabled=false end
+    if f.dust and f.dust.node then f.dust.node.enabled=false end
+    if f.gold and f.gold.node then f.gold.node.enabled=false end
+    if f.motes and f.motes.node then f.motes.node.enabled=false end
+end
+function Field.Destroy(f)
+    if not f then return end
+    Field.Hide(f)
+    if f.root then f.root:Remove(); f.root=nil end
+end
 function Field.Draw(f,center,stage,t)
     if not f then return end
-    f.root.enabled=stage~=nil
-    if not stage then return end
+    if not stage then
+        Field.Hide(f)
+        return
+    end
+    f.root.enabled=true
     f.root.position=center
     local fade,speedAngle,spread,height,fill=1,0,1,1,.24
     local phase,progress,handAngle=0,0,0

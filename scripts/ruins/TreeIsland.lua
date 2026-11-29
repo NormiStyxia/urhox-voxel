@@ -152,7 +152,7 @@ function M.Build(world,scene,origin,buildIds)
     assert(world and scene,"TreeIsland.Build requires the scene and its VoxelPhysicsWorld")
     local ctx={world=world,buildIds=buildIds,origin=origin or Vector3(0,0,0),chunks={},pending={},
         materials={},roomMaterials={},detailRooms={},sashBoxes={},sashes={},
-        contains=M.Contains,setBurningWood=Voxels.SetBurningWood,
+        contains=M.Contains,
         bank=Voxels.setupPalette(world),amber={},canopyHooks={},gardenTrees={}}
 
     -- Submit physical grids in their original ownership order, then decorations.

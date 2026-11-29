@@ -11,7 +11,7 @@ uniform sampler2D palette_tex : filter_nearest, repeat_disable;
 #include "res://Shaders/BLGL/Voxel/VoxelPalette.shaderinc"
 uniform float palette_leaves = 0.0;
 uniform float crown_night = 0.0;
-uniform float crown_burning = 0.0;
+// Nearby firelights warm leaves through the same PBR normals as lanterns.
 uniform float leaf_cell = 0.1875;
 // 神木岛原点（世界坐标，w=1 生效）：夜间叶冠的深度、暖光下染都以树干为中心计算。
 uniform vec4 crown_frame = vec4(0.0);
@@ -110,10 +110,7 @@ void fragment() {
         backlight = leafLin * leaf_translucency;
         // crown_night is uniform and quantized to zero in daylight. All three
         // emission terms vanish then, including the eight-hash moon patch.
-        if (crown_burning > 0.5) {
-            float under = 0.55 - 0.45 * bn.y;
-            crownEmission += vec3(0.95, 0.16, 0.018) * (0.16 + under * (0.42 + 0.38 * g));
-        } else if (crown_night > 0.0) {
+        if (crown_night > 0.0) {
             float under = clamp(0.55 - 0.45 * NORMAL.y, 0.0, 1.0);
             crownEmission += leafLin * vec3(0.040, 0.046, 0.040) * under * crown_night;
             // 4) 月光光泽（夜里、克制）：迎月的叶团叠一层「带冷调的叶色」，不替换本色，饱和度只被稀释约三成；

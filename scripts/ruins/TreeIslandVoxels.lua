@@ -64,18 +64,6 @@ local function setupPalette(world)
     return bank
 end
 
--- Only these private-bank slots glow; neighbouring islands and stone stay untouched.
-function M.SetBurningWood(ctx, on)
-    for _,name in ipairs({'board','boardLight','cedarPost','cedarBeamZ','ridge'}) do
-        local slot = C[name]
-        local rgb = swatches[slot][2]
-        local base = Color((rgb >> 16)/255, ((rgb >> 8) & 255)/255, (rgb & 255)/255, 0)
-        local surface = SURFACE[name] or {.85,0,.45}
-        ctx.world:SetPaletteEntryPBR(ctx.bank*256+slot, surface[1],surface[2],surface[3],
-            on and Color(.96,.32,.06,name=='ridge' and .09 or .035) or base)
-    end
-end
-
 -- All materials in this cache belong to one island and its palette bank.
 local roomSurfaces={guest_rooms=true,west_lodge=true,east_tea_house=true,north_study=true}
 local function surfaceFor(ctx,name,size,yaw)
