@@ -348,12 +348,62 @@ local state = {
     clickY = 360,
 }
 
+-- 开屏背景音乐控制
+local audioNode = nil
+local audioSource = nil
+local audioVolume = 0.0
+local targetAudioVol = 0.72
+
+local function startOpeningMusic()
+    if audioNode or rawget(_G, 'V') ~= nil then return end
+    local sound = cache:GetResource("Sound", "audio/bgm_opening_title.mp3")
+    if not sound then return end
+    sound.looped = true
+    audioNode = Node()
+    audioSource = audioNode:CreateComponent("SoundSource")
+    if rawget(_G, "SOUND_MUSIC") then
+        audioSource.soundType = SOUND_MUSIC
+    end
+    audioSource.gain = 0.0
+    audioSource:Play(sound)
+    audioVolume = 0.0
+end
+
+local function updateOpeningMusic(dt, isFadingOut, fadeOutRatio)
+    if not audioSource then return end
+    if isFadingOut then
+        audioVolume = math.max(0.0, targetAudioVol * (fadeOutRatio or 0.0))
+        audioSource.gain = audioVolume
+        if audioVolume <= 0.001 then
+            audioSource:Stop()
+        end
+    else
+        if audioVolume < targetAudioVol then
+            audioVolume = math.min(targetAudioVol, audioVolume + dt * 0.5)
+            audioSource.gain = audioVolume
+        end
+    end
+end
+
+local function stopOpeningMusic()
+    if audioSource then
+        audioSource:Stop()
+        audioSource = nil
+    end
+    if audioNode then
+        audioNode:Remove()
+        audioNode = nil
+    end
+    audioVolume = 0.0
+end
+
 function M.Init(onComplete)
     if M.hasShown or rawget(_G, 'V') ~= nil then
         M.hasShown = true
         if onComplete then onComplete() end
         return
     end
+    startOpeningMusic()
     state.mode = 'title'
     state.active = true
     state.clock = 2.4
@@ -590,7 +640,9 @@ function M.Update(dt)
         local t = clamp(state.timer / 1.25, 0.0, 1.0)
         local ease = t < 0.5 and (2 * t * t) or (1 - (-2 * t + 2) ^ 2 / 2)
         state.eyelidRatio = 1.0 - ease
+        updateOpeningMusic(step, true, 1.0 - t)
         if t >= 1.0 then
+            stopOpeningMusic()
             state.mode = 'done'
             state.active = false
             M.hasShown = true
@@ -600,6 +652,8 @@ function M.Update(dt)
                 cb()
             end
         end
+    else
+        updateOpeningMusic(step, false)
     end
 end
 

@@ -12,19 +12,21 @@
 local M = {}
 
 local TRACKS = {
-    ruins  = "audio/bgm_ruins_explore.mp3",
-    tree   = "audio/bgm_tree_island.mp3",
-    home   = "audio/bgm_home_island.mp3",
-    combat = "audio/bgm_combat_normal.mp3",
-    boss   = "audio/bgm_boss_colossus.mp3",
+    opening = "audio/bgm_opening_title.mp3",
+    ruins   = "audio/bgm_ruins_explore.mp3",
+    tree    = "audio/bgm_tree_island.mp3",
+    home    = "audio/bgm_home_island.mp3",
+    combat  = "audio/bgm_combat_normal.mp3",
+    boss    = "audio/bgm_boss_colossus.mp3",
 }
 M.TRACKS = TRACKS
 
 -- 优先级定义（越高越优先打断）
 local PRIORITY = {
-    scene  = 1, -- 场景探索 (ruins, tree, home)
-    combat = 2, -- 普通小怪战 (combat)
-    boss   = 3, -- 首领战 (boss)
+    scene   = 1, -- 场景探索 (ruins, tree, home)
+    combat  = 2, -- 普通小怪战 (combat)
+    boss    = 3, -- 首领战 (boss)
+    opening = 4, -- 开屏序章 (opening)
 }
 
 local currentTrack = nil
@@ -101,12 +103,26 @@ function M.Play(trackKey, fadeTime)
         currentPriority = PRIORITY.combat
     elseif trackKey == "boss" then
         currentPriority = PRIORITY.boss
+    elseif trackKey == "opening" then
+        currentPriority = PRIORITY.opening
     end
 
     -- 启动交叉淡变计时器
     fadeDuration = math.max(0.1, fadeTime)
     fadeTimer = 0.0
     isFading = true
+end
+
+--- 进入开屏序章模式
+function M.EnterOpening()
+    M.Play("opening", 1.0)
+end
+
+--- 离开开屏序章，平滑交接至场景探索曲
+function M.LeaveOpening(targetSceneTrack)
+    currentPriority = 0
+    local target = targetSceneTrack or activeSceneTrack or "ruins"
+    M.Play(target, 2.0)
 end
 
 --- 进入普通战斗模式
