@@ -21,7 +21,7 @@ assert(marks[3].frame~=marks[4].frame and marks[3].runs==marks[4].runs)
 local hit=e.beamWall
 assert((marks[5].node.position-(hit.position+normal*.018)):Length()<.00001)
 assert((marks[5].node.lookAt-marks[5].node.position-normal):Length()<.00001)
-H.T.Tick(e,.80,target);assert(marks[6].node.enabled and e:PartEnabled(e.parts.core.spec))
+H.T.Tick(e,3.05,target);assert(marks[6].node.enabled and e:PartEnabled(e.parts.core.spec))
 assert(not marks[5].node.enabled and not marks[3].node.enabled)
 assert(e:Stagger(.5,false));for _,m in ipairs(marks) do assert(not m.node.enabled) end
 assert(not e:PartEnabled(e.parts.core.spec));e:SetActive(false);e:Destroy()
@@ -57,7 +57,7 @@ for _,exit in ipairs({'normal','frozen','death','disabled','clear','destroy'}) d
     actor.aggro=true;actor.lastTarget=target;actor:Face(target);actor.attackIndex=1;actor:StartAttack()
     H.T.Tick(actor,.8,target);assert(fx.guide.enabled and fx.axis.enabled)
     H.T.Tick(actor,.5,target);assert(fx.halo.enabled and fx.spine.enabled and fx.tip.enabled and fx.sparks[1].enabled)
-    if exit=='normal' then H.T.Tick(actor,.65,target)
+    if exit=='normal' then H.T.Tick(actor,3.05+2.35,target)
     elseif exit=='frozen' then assert(actor:Stagger(.4,false))
     elseif exit=='death' then assert(actor:ApplyHit({dmg=9999,part='torso',kind='arrow'}).killed)
     elseif exit=='disabled' then actor:SetActive(false)
@@ -110,7 +110,7 @@ do
         H.T.Tick(actor,.08,target)
         assert((fx.wheels[1].rim.rotation.angle-a)*(fx.wheels[2].rim.rotation.angle-b)<0)
         assert(fx.audio.impact.src.plays==1 and fx.audio.beam.src.plays==1)
-        if exit=='finish' then H.T.Tick(actor,.62,target)
+        if exit=='finish' then H.T.Tick(actor,5.2,target)
         elseif exit=='freeze' then actor:Stagger(.5,false)
         elseif exit=='death' then actor:ApplyHit({dmg=9999,kind='arrow',part='torso'})
         elseif exit=='disable' then actor:SetActive(false)
@@ -164,8 +164,8 @@ do
         local pos=w.rim.position
         local radius=math.sqrt(pos.x^2+pos.y^2);assert(radius>=.60 and radius<=.85)
     end
-    H.T.Tick(actor,.72,target)
+    H.T.Tick(actor,2.92,target)
     assert(not fx.starburst.enabled and not fx.spine.enabled and fx.beamPass.tear>.70)
-    H.T.Tick(actor,.03,target);hidden(fx);actor:Destroy()
+    H.T.Tick(actor,.18+2.35,target);hidden(fx);actor:Destroy()
 end
 print('PASS construct: full clipped 0.68 m floor projection over a step, two lock flashes, ignition recoil, plates, late tear')

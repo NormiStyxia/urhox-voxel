@@ -44,8 +44,8 @@ for _,sample in ipairs({{0,0,1},{.64,0,1},{.67,0,0},{2,0,0},{0,1.9,0}}) do
     T.Tick(e,.16,after)
     assert(c.hits==0 and e.beamDir.x==0 and e.beamDir.z==1)
     assert(e.beamOrigin.x==lockedX and e.beamOrigin.z==lockedZ)
-    T.Tick(e,.79,after)
-    assert(c.hits==5*sample[3] and c.damage==15*sample[3] and not e.beamOrigin)
+    T.Tick(e,3.05,after)
+    assert(c.hits==12*sample[3] and c.damage==24*sample[3] and not e.beamOrigin)
     e:Destroy()
 end
 
@@ -103,7 +103,7 @@ local function frontShot(e)
 end
 for _,open in ipairs({false,true}) do
     local e=encounter(2)
-    if open then T.Tick(e,2.10,target) end
+    if open then T.Tick(e,4.35,target) end
     local part,factor=frontShot(e)
     assert(open and part=='core' or not open and part:find('plate_',1,true))
     T.Near(factor,open and 2.4 or .35)
@@ -139,13 +139,13 @@ do
         return {hit=t and t>=0 and t<=d or false,distance=t or 0}
     end}
     T.Tick(e,1.22,target);assert(c.hits==1)
-    T.Tick(e,.16,Vector3(2,0,8));assert(c.hits==1)
-    wall=true;T.Tick(e,.15,target);assert(c.hits==1)
-    wall=false;T.Tick(e,.33,target);assert(c.hits==3 and c.damage==9)
-    T.Tick(e,.2,target);assert(c.hits==3);e:Destroy()
+    T.Tick(e,.25,Vector3(2,0,8));assert(c.hits==1)
+    wall=true;T.Tick(e,.25,target);assert(c.hits==1)
+    wall=false;T.Tick(e,.55,target);assert(c.hits==3 and c.damage==6)
+    T.Tick(e,2.5,target);assert(c.hits==10 and c.damage==20);e:Destroy()
     e,c=encounter(2);T.Tick(e,1.2,target)
-    for _=1,4 do e:Update(.2,target) end
-    assert(c.hits==5 and c.damage==15);e:Destroy()
+    for _=1,16 do e:Update(.2,target) end
+    assert(c.hits==12 and c.damage==24);e:Destroy()
 end
 
 -- Exercise actual player iframes/HP/knock through the normal Hit.Apply bridge.
@@ -159,11 +159,11 @@ do
         player.age=e.age
         return Hit.Apply(player,info)
     end
-    T.Tick(e,1.22,target);assert(player.hp==97 and player.knock==.1)
+    T.Tick(e,1.22,target);assert(player.hp==98 and player.knock==.1)
     assert(not Hit.Apply(player,{dmg=1,pulseGroup={}}).hit)
     assert(not Hit.Apply(player,{dmg=1}).hit)
-    player.protection={roll=true};T.Tick(e,.16,target);assert(player.hp==97)
-    player.protection={};T.Tick(e,.58,target);assert(player.hp==88)
+    player.protection={roll=true};T.Tick(e,.25,target);assert(player.hp==98)
+    player.protection={};T.Tick(e,.55,target);assert(player.hp==94)
     e:Destroy()
 end
 
@@ -172,15 +172,15 @@ end
 do
     local e=encounter(2)
     local S=require('combat.enemies.EnemyBase').State
-    assert(e.beamReadyAt==7)
+    assert(e.beamReadyAt==10)
     assert(e:Stagger(.25,false))
     T.Tick(e,.26+2.30+.02,target);assert(e.state==S.CHASE)
     T.Tick(e,.84,target);assert(e.state==S.CHASE)
     T.Tick(e,.10,target);assert(e.attack.name=='crystal_bolt' and e.state==S.TELEGRAPH)
     T.Tick(e,.68+.18+1.0,target);assert(e.state==S.CHASE)
     T.Tick(e,.58,target);assert(e.state==S.CHASE)
-    while e.age<6.99 do e:Update(.01,target);assert(e.attack.name=='crystal_bolt') end
-    T.Tick(e,3,target);assert(e.beamReadyAt>=14)
+    while e.age<9.99 do e:Update(.01,target);assert(e.attack.name=='crystal_bolt') end
+    T.Tick(e,3,target);assert(e.beamReadyAt>=20)
     assert(e:Reset() and not e.beamReadyAt and not e.chaseReadyAt);e:Destroy()
 end
 print('PASS construct pulse cadence, changing cover, player HP/iframes, cooldown and chase intervals')
