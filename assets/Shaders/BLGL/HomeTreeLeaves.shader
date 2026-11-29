@@ -159,13 +159,13 @@ void fragment() {
         float flick = 0.75 + 0.25 * sin(TIME * 7.0 + VERTEX.x * 0.8 + VERTEX.z * 0.6);
         // 叶冠底面被下方火焰照亮，比顶面更红更亮。
         float under = 0.65 + 0.55 * clamp(-NORMAL.y, 0.0, 1.0);
-        vec3 redLeaf = mix(vec3(0.30, 0.035, 0.008), vec3(0.025, 0.016, 0.014), ash);
-        ALBEDO = mix(ALBEDO, redLeaf, crown_burn * 0.88);
-        BACKLIGHT = BACKLIGHT * (1.0 - crown_burn);
+        vec3 redLeaf = mix(vec3(0.34, 0.07, 0.02), vec3(0.07, 0.05, 0.04), ash * 0.7);
+        ALBEDO = mix(ALBEDO, redLeaf, crown_burn * 0.6);
+        BACKLIGHT = BACKLIGHT * (1.0 - 0.6 * crown_burn);
         ROUGHNESS = mix(ROUGHNESS, 0.95, crown_burn);
         vec3 glow = mix(vec3(1.0, 0.10, 0.015), vec3(1.0, 0.42, 0.05), lick);
         EMISSION = EMISSION * (1.0 - crown_burn)
-            + glow * (0.30 + 3.4 * heat * flick) * under * (1.0 - ash * 0.8) * crown_burn;
+            + glow * (0.10 + 1.3 * heat * flick) * under * (1.0 - ash * 0.8) * crown_burn;
     }
 
     vec3 ray = foliage_target.xyz - foliage_eye.xyz;

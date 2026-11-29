@@ -627,36 +627,24 @@ void fragment() {
     }
     if (fire_burn > 0.0) {
         vec3 fp = VERTEX - home_stone_origin;
-        float pulse = 0.65 + 0.35 * sin(TIME * 2.3 + fp.y * 0.45 + fp.x * 0.2);
-        float flick = 0.8 + 0.2 * sin(TIME * 9.0 + fp.x * 1.3 + fp.z * 1.1);
-        // 熏黑斑：越高越重（火往上走），朝下的檐底积烟更黑。
+        // 熏黑斑：越高越重（火往上走），只做克制的烟熏，不发光。
         float soot = n3(VERTEX * 0.45 + vec3(5.0)) * 0.65 + n3(VERTEX * 1.7 + 2.0) * 0.35;
-        float rise = smoothstep(2.0, 18.0, fp.y);
-        float charK = smoothstep(0.62 - 0.30 * rise, 0.80 - 0.25 * rise, soot - 0.12 * NORMAL.y);
-        if (livingWood) {
-            // 树干整体炭化，沿树皮纹路裂开发光的熔岩缝。
-            charK = 0.92;
-            float ridge1 = abs(n3(VERTEX * vec3(0.9, 0.35, 0.9)) - 0.5);
-            float ridge2 = abs(n3(VERTEX * vec3(2.4, 0.9, 2.4) + 9.0) - 0.5);
-            float lava = (1.0 - smoothstep(0.015, 0.05, ridge1)) + 0.6 * (1.0 - smoothstep(0.01, 0.035, ridge2));
-            float swell = smoothstep(0.35, 0.75, n3(VERTEX * 0.25 + vec3(0.0, -TIME * 0.12, 0.0)));
-            lava = clamp(lava, 0.0, 1.0) * mix(0.35, 1.0, swell);
-            vec3 magma = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.55, 0.12), lava * swell);
-            EMISSION += magma * lava * 7.0 * pulse * fire_burn;
-            // 碳块表面的暗红余温
-            EMISSION += vec3(0.35, 0.04, 0.0) * swell * 0.35 * fire_burn;
-        } else {
-            // 木构/瓦面：炭斑边缘一圈余烬缝闪烁。
-            float rim = charK * (1.0 - charK) * 4.0;
-            float seam = 1.0 - smoothstep(0.02, 0.07, abs(n3(VERTEX * 2.2 + 31.0) - 0.5));
-            EMISSION += vec3(1.0, 0.22, 0.03) * (rim * 1.6 + seam * charK * 1.2) * flick * rise * fire_burn;
+        float rise = smoothstep(4.0, 22.0, fp.y);
+        float charK = smoothstep(0.70 - 0.18 * rise, 0.88 - 0.15 * rise, soot - 0.08 * NORMAL.y) * 0.75;
+        // 熔岩裂纹只在中央主干（heartwood_ 体积，tree_surface == 1）的树皮上。
+        if (livingWood && tree_surface < 1.5) {
+            charK = 0.7;
+            float ridge = abs(n3(VERTEX * vec3(0.9, 0.35, 0.9)) - 0.5);
+            float lava = 1.0 - smoothstep(0.012, 0.035, ridge);
+            float swell = smoothstep(0.45, 0.8, n3(VERTEX * 0.25 + vec3(0.0, -TIME * 0.10, 0.0)));
+            float pulse = 0.75 + 0.25 * sin(TIME * 1.8 + fp.y * 0.4 + fp.x * 0.2);
+            lava *= mix(0.25, 1.0, swell);
+            EMISSION += mix(vec3(1.0, 0.18, 0.03), vec3(1.0, 0.45, 0.10), swell) * lava * 2.6 * pulse * fire_burn;
         }
-        vec3 charcoal = mix(vec3(0.022, 0.017, 0.015), vec3(0.06, 0.045, 0.038), n3(VERTEX * 6.0));
+        vec3 charcoal = mix(vec3(0.05, 0.04, 0.035), vec3(0.10, 0.08, 0.065), n3(VERTEX * 6.0));
         float scorchTan = 1.0 - smoothstep(0.0, 0.5, charK);
-        ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.55, 0.42, 0.33), fire_burn * scorchTan * 0.8);
+        ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.78, 0.70, 0.62), fire_burn * scorchTan * 0.5 * rise);
         ALBEDO = mix(ALBEDO, charcoal, charK * fire_burn);
-        // 墙体被火光整体映红（下方火源的反射），不额外开灯。
-        EMISSION += ALBEDO * vec3(1.0, 0.35, 0.08) * 0.35 * (0.6 + 0.4 * flick) * fire_burn;
     }
     float ice = ruins_frost(VERTEX, NORMAL);
     // Frost is evaluated after all derivatives; a zero mask needs no vein sin/pow or PBR mixes.

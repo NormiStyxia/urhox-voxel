@@ -125,6 +125,11 @@ local VIEWS = {
         -- 同机位白天：确认叶冠白天保持高饱和、高明度
         { name = "tree_d_wide", region = "tree", hour = 13, pos = Vector3(-680, 30, -78), look = Vector3(-720, 26, 0) },
     },
+    innshadow = {
+        -- 客栈二楼客房（开局出生点）夜里：诺米站在吊灯下，检查室内点光给角色投影。
+        { name = "inn_room_n", region = "tree", nomi = true, at = Vector3(-719, 20.2, -8), hour = 22,
+            pos = Vector3(-716.2, 22.2, -5.9), look = Vector3(-719.4, 20.3, -8.6) },
+    },
     forge = {
         { name = "house_forge", stage = 3, hour = 15, pos = Vector3(HX - 14.5, HB + 2.6, -1.5), look = Vector3(HX - 19, HB + 1.4, 5.5) },
         { name = "house_forge_n", stage = 3, hour = 21.5, pos = Vector3(HX - 15.5, HB + 2.2, -0.5), look = Vector3(HX - 19, HB + 1.2, 5.5) },

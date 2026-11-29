@@ -228,12 +228,26 @@ function M.Init(scene, treeIslandContext)
             lights[#lights+1] = light
         end
     end
+    -- 叶冠顶面零散冒出的小火苗：每个主叶团顶上一簇，贴着实际叶面高度。
+    local small = cache:GetResource('CascadeParticleSystem', 'Effects/Fire/CrownFlame.effect')
+    if small and cascadeParticle then
+        for i,lobe in ipairs(ctx.lobes or {}) do
+            local spot = {name='Lobe'..i, x=lobe[1], z=lobe[3], y=lobe[2]+lobe[5], crown=true, scale=1}
+            local anchor = root:CreateChild('Fire_' .. spot.name)
+            anchor.position = ctx.origin + Vector3(spot.x, surfaceHeight(ctx, spot), spot.z)
+            anchor.rotation = Quaternion(math.random() * 360, Vector3.UP)
+            local k = 1.2 + (i % 3) * .35
+            local inst = cascadeParticle.SpawnEmitterAttached(small, anchor, Vector3.ZERO,
+                Quaternion(), Vector3(k, k, k), false, CASCADE_POOL_NONE, false)
+            flames[#flames+1] = {anchor=anchor, instance=inst}
+        end
+    end
     -- 叶冠下方一盏大范围红光：把整片树冠底面与客栈屋顶映成火色。
     local glowNode = root:CreateChild('CrownFireGlow')
     glowNode.position = ctx.origin + Vector3(0, 33, -6)
     local glow = glowNode:CreateComponent('Light')
-    glow.lightType, glow.range = LIGHT_POINT, 48
-    glow.color, glow.brightness = Color(1, .28, .08), 1.35
+    glow.lightType, glow.range = LIGHT_POINT, 40
+    glow.color, glow.brightness = Color(1, .38, .12), .8
     glow.affectVolumetricFog, glow.castShadows = false, false
     glow.specularIntensity = .15
     lights[#lights+1] = glow

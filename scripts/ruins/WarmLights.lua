@@ -15,6 +15,7 @@ local P = require('ruins.RuinsPalette').P
 ---@field volumes VoxelVolume[]
 ---@field roomWindows table|nil
 ---@field lightBudget number
+---@field nearShadowCount integer|nil
 ---@field clock number
 ---@field disposed boolean
 ---@field stage integer|nil
