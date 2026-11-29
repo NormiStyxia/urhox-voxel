@@ -42,12 +42,13 @@ local function Stone(x, y, z)
     return P.STONE_D
 end
 -- 苔痕主要沿墙脚、石缝聚集；墙身留出大面积可读的石材。
-local function MossyStone(x, y, z, base)
+local function MossyStone(x, y, z, base, damp)
     local foot = (base ~= nil) and max(0, 1 - max(0, y - base) / 2.2) or 0
+    if foot==0 then return Stone(x,y,z) end
     local courseEdge = min((y * 2) % 1, 1 - (y * 2) % 1)
     local seam = courseEdge < 0.16 and 0.10 or 0
-    local damp = Noise.Value2(x * 0.65, z * 0.65, 3)
-    if foot > 0 and damp + foot * 0.26 + seam > 0.93 then return P.STONE_MOSS end
+    damp = damp or Noise.Value2(x * 0.65, z * 0.65, 3)
+    if damp + foot * 0.26 + seam > 0.93 then return P.STONE_MOSS end
     return Stone(x, y, z)
 end
 local function Marble(x, y, z)
@@ -578,11 +579,11 @@ local function BuildOuterWall(world, onStep)
         local b = Brush.New(world, { origin = Vector3(ca * apothem, 0, sa * apothem), yaw = 90 - math.deg(mid),
             min = { x0, baseY - 1, z0 }, max = { x1, baseY + H + 1.5, z1 }, size = M.DETAIL.wall })
         -- 同一竖列共享地表/角度/风化高度，避免细化后每个体素重复查地形噪声。
-        local r, a, gx, isGate, ground, columnTop, along, pier
+        local r, a, gx, isGate, ground, columnTop, along, pier, damp, x, z
         local function InRing(lx, lz)
             -- 接缝藏在角点，重叠半格避免多边形转角漏光。
             if abs(lx) > (apothem + lz) * tangent + 0.0625 then return false end
-            local x, z = WorldXZ(lx, lz)
+            x, z = WorldXZ(lx, lz)
             r = R + lz
             if abs(r - R) > T * 0.5 + 0.5 then return false end
             a = math.atan(z, x)
@@ -593,11 +594,11 @@ local function BuildOuterWall(world, onStep)
             columnTop = H - 3.5 * max(0, Noise.Value2(a * 5, 3, 51) - 0.5) * 2
             if abs(math.deg(a) - 15) < 12 then columnTop = 0.8 + Noise.Value2(a * 30, 1, 52) * 1.2 end
             along = a * R
+            damp = Noise.Value2(along / 1.5 * .65, 0, 3)
             pier = min(along % 8.0, 8.0 - along % 8.0) < 0.5
             return true
         end
         b:Shape(x0, baseY - 1, z0, x1, baseY + H + 1.5, z1, function(lx, y, lz)
-            local x, z = WorldXZ(lx, lz)
             local ly = y - baseY
             if y < ground - 0.5 then return nil end
             local top = columnTop
@@ -655,7 +656,7 @@ local function BuildOuterWall(world, onStep)
                 return P.STONE_C
             end
             if ly > top - 0.5 or pier then return Stone(along / 1.5, y / 1.5, 0) end
-            return MossyStone(along / 1.5, y / 1.5, 0, baseY / 1.5)
+            return MossyStone(along / 1.5, y / 1.5, 0, baseY / 1.5, damp)
         end, InRing)
         Keep(b:Finish({ masonry = "ring" }))
         if onStep then onStep("wall", seg + 1, segments + 4) end
@@ -667,28 +668,22 @@ local function BuildOuterWall(world, onStep)
         local collapsed = (i == 0)
         local h = collapsed and 7.0 or 14.0
         local b = Brush.New(world, { min = { cx - 4, baseY - 1, cz - 4 }, max = { cx + 4, baseY + h + 6, cz + 4 }, size = M.DETAIL.wall })
-        local ground
+        local ground, d, topY, window, damp
         b:Shape(cx - 4, baseY - 1, cz - 4, cx + 4, baseY + h + 6, cz + 4, function(x, y, z)
-            local dx, dz = x - cx, z - cz
-            local d = sqrt(dx * dx + dz * dz)
             local ly = y - baseY
             if y < ground - 0.5 then return nil end
             local belt = ly > 1.0 and ly < h and (ly % 4.0 > 1.5 and ly % 4.0 < 1.75)
             -- 底座首层 0.625m 高于步高：不留可半踩的窄台（卡脚）。
             local rr = (ly < 0.625) and 3.6 or ((ly < 1.0 or belt) and 3.375 or 3.2)
-            local topY = h
-            if collapsed then topY = h - 4 * Noise.Value2(dx * 0.8, dz * 0.8, 61) end
             if ly < topY then
                 if d > rr then return nil end
                 -- 空心（2.2 内径），底层实心
                 if d < 2.2 and ly > 1.0 then return nil end
                 -- 窗洞
-                local ang = math.atan(dz, dx)
-                local w = (ang / (2 * pi) * 6) % 1
-                if ly % 4.0 > 2.0 and ly % 4.0 < 3.3 and w > 0.42 and w < 0.58 and d > 2.4 then return nil end
+                if ly % 4.0 > 2.0 and ly % 4.0 < 3.3 and window and d > 2.4 then return nil end
                 if belt and d > 3.125 then return P.MARBLE_B end
                 if abs(ly - h + 0.5) < 0.125 then return P.GOLD_DARK end
-                return MossyStone(x, y, z, baseY)
+                return MossyStone(x, y, z, baseY, damp)
             end
             if not collapsed then
                 -- 尖顶：锥形蓝瓦
@@ -703,6 +698,12 @@ local function BuildOuterWall(world, onStep)
         end, function(x, z)
             if (x - cx) ^ 2 + (z - cz) ^ 2 > 3.7 * 3.7 then return false end
             if not Terrain.HasGround(x,z) then return false end
+            local dx,dz=x-cx,z-cz
+            d=sqrt(dx*dx+dz*dz)
+            topY=collapsed and h-4*Noise.Value2(dx*.8,dz*.8,61) or h
+            local w=(math.atan(dz,dx)/(2*pi)*6)%1
+            window=w>.42 and w<.58
+            damp=Noise.Value2(x*.65,z*.65,3)
             ground = Terrain.HeightAt(x, z)
             return true
         end)

@@ -117,15 +117,15 @@ local LEAVES = {
 function Grid:Build(parent, name, palette, material)
     Checkpoint()
     local cells = self.cells
-    for index, c in ipairs(self.order) do
-        local x, y, z = c.x, c.y, c.z
-        if not cells[key(x-1,y,z)] or not cells[key(x+1,y,z)]
-            or not cells[key(x,y-1,z)] or not cells[key(x,y+1,z)]
-            or not cells[key(x,y,z-1)] or not cells[key(x,y,z+1)] then
-            if name=="Leaves" then
+    if name=="Leaves" then
+        for index, c in ipairs(self.order) do
+            local x, y, z = c.x, c.y, c.z
+            if not cells[key(x-1,y,z)] or not cells[key(x+1,y,z)]
+                or not cells[key(x,y-1,z)] or not cells[key(x,y+1,z)]
+                or not cells[key(x,y,z-1)] or not cells[key(x,y,z+1)] then
                 -- 叶簇上方和斜上方的占据格决定遮蔽，量化三级以保留合批能力。
                 local covered=0
-                for _,d in ipairs({2,4,6}) do
+                for d=2,6,2 do
                     if cells[key(x,y+d,z)] then covered=covered+2 end
                     if cells[key(x+2,y+d,z)] then covered=covered+1 end
                     if cells[key(x-2,y+d,z)] then covered=covered+1 end
@@ -134,8 +134,8 @@ function Grid:Build(parent, name, palette, material)
                 end
                 c.ao=255-floor(covered/7)*28
             end
+            if index % 128 == 0 then Checkpoint() end
         end
-        if index % 128 == 0 then Checkpoint() end
     end
     -- 仅输出真正朝外的面，颜色/AO/格点保持不变；不再为每簇复制完整六面盒。
     local quads = SurfaceMesh.Build(self, parent, name, palette, material)
@@ -169,16 +169,18 @@ local function woodPath(target, points, startRadius, endRadius, seed)
         local a = points[k] --[[@as Vector3]]
         local b = points[k+1] --[[@as Vector3]]
         local d = b-a
-        local len2 = d:LengthSquared()
+        local ax,ay,az=a.x,a.y,a.z
+        local vx,vy,vz=d.x,d.y,d.z
+        local len2 = max(.00001,d:LengthSquared())
         local r0 = startRadius+(endRadius-startRadius)*(k-1)/(#points-1)
         local r1 = startRadius+(endRadius-startRadius)*k/(#points-1)
         local bound = max(r0,r1)+s
         for x = floor((min(a.x,b.x)-bound)/s),ceil((max(a.x,b.x)+bound)/s) do
             for z = floor((min(a.z,b.z)-bound)/s),ceil((max(a.z,b.z)+bound)/s) do
                 for y = floor((min(a.y,b.y)-bound)/s),ceil((max(a.y,b.y)+bound)/s) do
-                    local px,py,pz = (x+.5)*s-a.x,(y+.5)*s-a.y,(z+.5)*s-a.z
-                    local t = max(0,min(1,(px*d.x+py*d.y+pz*d.z)/max(.00001,len2)))
-                    local dx,dy,dz = abs(px-d.x*t),abs(py-d.y*t),abs(pz-d.z*t)
+                    local px,py,pz = (x+.5)*s-ax,(y+.5)*s-ay,(z+.5)*s-az
+                    local t = max(0,min(1,(px*vx+py*vy+pz*vz)/len2))
+                    local dx,dy,dz = abs(px-vx*t),abs(py-vy*t),abs(pz-vz*t)
                     local ridge = (Noise.Value2(x*.42+seed,z*.42+floor(y/5)*.13,17)-.5)*s*1.2
                     local r = max(s*.72,r0+(r1-r0)*t+ridge)
                     if max(dx,dy,dz) <= r and dx+dz <= r*1.75 then
@@ -204,18 +206,19 @@ local function crownClump(target,center,radius,seed,bias)
     local s = target.size
     local rx,rz = radius,radius*(.78+Noise.Hash3(seed,3,1)*.24)
     local ry = max(s*1.6,radius*.50)
+    local cx,cy,cz=center.x,center.y,center.z
     local work = 0
-    for y=floor((center.y-ry)/s),floor((center.y+ry)/s) do
-        local height=((y+.5)*s-center.y)/ry
+    for y=floor((cy-ry)/s),floor((center.y+ry)/s) do
+        local height=((y+.5)*s-cy)/ry
         local terrace = 1.0
         if height > .58 then terrace=.56 elseif height > .10 then terrace=.84
         elseif height < -.62 then terrace=.54 elseif height < -.23 then terrace=.85 end
         local shiftX=floor(height*1.5)*s*.55
         local shiftZ=sin(seed+floor(height*3))*s*.6
-        for x=floor((center.x-rx)/s)-1,ceil((center.x+rx)/s)+1 do
-            for z=floor((center.z-rz)/s)-1,ceil((center.z+rz)/s)+1 do
-                local dx=abs(((x+.5)*s-center.x-shiftX)/rx)
-                local dz=abs(((z+.5)*s-center.z-shiftZ)/rz)
+        for x=floor((cx-rx)/s)-1,ceil((cx+rx)/s)+1 do
+            for z=floor((cz-rz)/s)-1,ceil((cz+rz)/s)+1 do
+                local dx=abs(((x+.5)*s-cx-shiftX)/rx)
+                local dz=abs(((z+.5)*s-cz-shiftZ)/rz)
                 local edge=max(dx,dz)+min(dx,dz)*.24
                 local irregular=(Noise.Value2(x*.57+seed,z*.57,seed)-.5)*.25
                 local notch=Noise.Hash3(floor(x/2),floor(y/2),floor(z/2)+seed)

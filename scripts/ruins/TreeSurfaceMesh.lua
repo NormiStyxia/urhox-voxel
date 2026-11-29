@@ -22,6 +22,7 @@ function M.Build(grid, parent, name, palette, material)
     local mesh = node:CreateComponent("CustomGeometry")
     mesh:BeginGeometry(0, TRIANGLE_LIST)
     local quads, covered = 0, 0
+    local colors = {}
     local function key(x, y, z) return x .. ":" .. y .. ":" .. z end
     -- 循环坐标保证 U × V 指向对应轴正方向。
     local function coordinates(axis, p, u, v)
@@ -37,6 +38,9 @@ function M.Build(grid, parent, name, palette, material)
         Checkpoint()
         for _, sign in ipairs({ -1, 1 }) do
             Checkpoint()
+            local normal = axis == 1 and Vector3(sign, 0, 0)
+                or (axis == 2 and Vector3(0, sign, 0) or Vector3(0, 0, sign))
+            local indices = sign > 0 and {1,2,3,1,3,4} or {1,3,2,1,4,3}
             -- 每层只收集真正朝空气的面；相邻实心格即使不同色也不画内部面。
             ---@type table<number, table<number, table<number, integer>>>
             local planes = {}
@@ -118,11 +122,12 @@ function M.Build(grid, parent, name, palette, material)
                             local at = p + (sign > 0 and 1 or 0)
                             local corners = { point(axis, at, u, v), point(axis, at, u + width, v),
                                 point(axis, at, u + width, v + height), point(axis, at, u, v + height) }
-                            local normal = axis == 1 and Vector3(sign, 0, 0)
-                                or (axis == 2 and Vector3(0, sign, 0) or Vector3(0, 0, sign))
-                            local tint = assert(palette[floor(code / 256)])
-                            local color = Color(tint.r, tint.g, tint.b, (code % 256) / 255)
-                            local indices = sign > 0 and { 1, 2, 3, 1, 3, 4 } or { 1, 3, 2, 1, 4, 3 }
+                            local color = colors[code]
+                            if not color then
+                                local tint = assert(palette[floor(code / 256)])
+                                color = Color(tint.r, tint.g, tint.b, (code % 256) / 255)
+                                colors[code] = color
+                            end
                             for _, index in ipairs(indices) do
                                 mesh:DefineVertex(corners[index])
                                 mesh:DefineNormal(normal)

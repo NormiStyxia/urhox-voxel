@@ -425,6 +425,27 @@ local function flux(l)
     return l and l.light.enabled and math.floor(100*l.light.brightness/8+.5) or 0
 end
 
+local function setFlames(self,on)
+    if self.on==on then return end
+    self.on=on
+    for _,l in ipairs(self.lamps) do
+        local live=on and l.shown
+        for _,inst in ipairs(l.fx) do
+            if live then inst:Activate(false) else inst:Deactivate() end
+        end
+        l.node:SetDeepEnabled(live)
+        l.light.enabled=live and l.w>0
+    end
+end
+
+function M:Sleep()
+    setFlames(self,false)
+    if self.haloNode and self.haloLevel~=nil then
+        self.haloNode.enabled=false
+        self.haloLevel=nil
+    end
+end
+
 ---@param dn DayNight
 function M:Update(dt, dn)
     if self.disposed then return end
@@ -445,17 +466,7 @@ function M:Update(dt, dn)
         self.world:SetPaletteEntryPBR(GLASS, .2, 0, .5, Color(1, .66, .32, 1.2 * q))
     end
     local on = k > .01
-    if on ~= self.on then
-        self.on = on
-        for _, l in ipairs(self.lamps) do
-            local live = on and l.shown
-            for _, inst in ipairs(l.fx) do
-                if live then inst:Activate(false) else inst:Deactivate() end
-            end
-            l.node:SetDeepEnabled(live)
-            l.light.enabled = live and l.w > 0
-        end
-    end
+    setFlames(self,on)
     if not on then
         if self.roomWindows then
             for _,group in pairs(self.roomWindows) do

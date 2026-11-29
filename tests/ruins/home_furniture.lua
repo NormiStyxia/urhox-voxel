@@ -10,7 +10,7 @@ Ray=function(origin,direction) return {origin=origin,direction=direction} end
 local noop=function() end
 LINE_LIST=TRIANGLE_LIST
 cache={GetResource=function(_,_,s)return s end}
-Material={new=function()return {SetTechnique=noop,SetShaderParameter=noop} end}
+Material={new=function()return {SetSurfaceShader=function() return false end,SetTechnique=noop,SetShaderParameter=noop} end}
 local scene=Mock.Node('Scene')
 local world={volumes={},SetPaletteEntry=noop,SetPaletteEntryPBR=noop}
 function world:CreateVolume(nx,ny,nz,s,p,q)
@@ -159,6 +159,14 @@ local save=s:ExportLayout()
 s:Destroy();assert(#world.volumes==0)
 s=Placement.New(world,scene,home,ports);s:Restore()
 assert(s.rows[1].x==-5 and s.rows[1].z==-1 and s.objects[1])
+local resident=s.objects[1][1]
+for _=1,5 do s:Restore() end
+assert(s.objects[1][1]==resident,'returning home must reuse the resident furniture')
+disk['home-furniture-v1.json']=original
+s:Restore()
+assert(s.rows[1].x==-2 and s.objects[1][1]~=resident,'an external layout change must still reload')
+disk['home-furniture-v1.json']=save
+s:Restore()
 assert(not s:LoadLayout('{"version":1,"items":[{"id":"no-such-item"}]}') and s:ExportLayout()==save)
 local build=Furniture.Build
 local failNext=true

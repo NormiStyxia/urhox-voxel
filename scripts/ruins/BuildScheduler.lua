@@ -9,6 +9,7 @@ local M = {}
 ---@field error string|nil
 ---@field frames integer
 ---@field maxSlice number
+---@field checkLimit integer
 ---@field checks integer
 ---@type RuinsBuildJob|nil
 local active
@@ -17,7 +18,7 @@ function M.Checkpoint(force)
     if not active or coroutine.running() ~= active.thread then return end
     active.checks = active.checks + 1
     -- 某些 Runtime 的 elapsedTime 只在换帧时刷新；次数上限保证仍会让出执行权。
-    if force or active.checks >= 64 or Time:GetSystemTime() * .001 >= active.deadline then
+    if force or active.checks >= active.checkLimit or Time:GetSystemTime() * .001 >= active.deadline then
         coroutine.yield()
     end
 end
@@ -31,10 +32,11 @@ end
 
 ---@param work fun()
 ---@param budget? number
+---@param checkLimit? integer
 ---@return RuinsBuildJob
-function M.New(work, budget)
+function M.New(work, budget, checkLimit)
     return { thread = coroutine.create(work), deadline = 0.0, budget = budgetOverride or budget or .008,
-        done = false, cancelled = false, frames = 0, maxSlice = 0.0, checks = 0 }
+        done = false, cancelled = false, frames = 0, maxSlice = 0.0, checks = 0, checkLimit = checkLimit or 64 }
 end
 
 ---@param job RuinsBuildJob

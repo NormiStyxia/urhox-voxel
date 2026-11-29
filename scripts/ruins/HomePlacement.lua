@@ -62,13 +62,16 @@ local function encode(rows)
     if #rows==0 then return '{"version":1,"items":[]}' end
     return cjson.encode({version=1,items=rows})
 end
-local function read(path)
+local function read(path,self)
     if not fileSystem:FileExists(path) then return end
     local f=File(path,FILE_READ)
     if not f or not f:IsOpen() then return end
     local raw=f:GetSize()<=MAX_BYTES and f:ReadLine()
     f:Close()
-    if type(raw)=='string' then return Placement.Decode(raw) end
+    if type(raw)=='string' then
+        if not self.visiting and raw==self.savedLayout then return self.rows,raw end
+        return Placement.Decode(raw),raw
+    end
 end
 local function write(raw)
     local f=File(savePath..'.tmp',FILE_WRITE)
@@ -115,7 +118,14 @@ function Placement:Refresh()
     end
 end
 function Placement:Restore()
-    local rows=read(savePath) or read(savePath..'.bak') or {}
+    local rows,raw=read(savePath,self)
+    if not rows then rows,raw=read(savePath..'.bak',self) end
+    if rows==self.rows and self.stage==self.home.GetHouseStage() then
+        self:Exit()
+        return
+    end
+    self.savedLayout=rows and raw
+    rows=rows or {}
     self.rows,self.visiting=rows,false
     self:Refresh()
 end
@@ -351,12 +361,14 @@ function Placement:Place()
     self.rows[i]=copy(r)
     local built,err=pcall(self.Spawn,self,i)
     if not built then self.rows[i]=nil;return false,tostring(err) end
-    local saved,result=pcall(write,self:ExportLayout())
+    local raw=self:ExportLayout()
+    local saved,result=pcall(write,raw)
     if not saved or not result then
         for _,v in ipairs(self.objects[i]) do self.owned[v]=nil end
         Furniture.Remove(self.world,self.objects[i]);self.objects[i],self.rows[i]=nil,nil
         return false,'存盘失败，请重试'
     end
+    self.savedLayout=raw
     self.last=nil
     return true,'已放置 '..Furniture.byId[r.id].name
 end
@@ -368,8 +380,10 @@ function Placement:RemoveTarget()
     local r=i and self.rows[i]
     if not r or (self.ports.player()-self:World(r)):Length()>7 then return false,'请靠近并瞄准家具' end
     table.remove(self.rows,i)
-    local ok,saved=pcall(write,self:ExportLayout())
+    local raw=self:ExportLayout()
+    local ok,saved=pcall(write,raw)
     if not ok or not saved then table.insert(self.rows,i,r);return false,'存盘失败，请重试' end
+    self.savedLayout=raw
     for _,v in ipairs(self.objects[i]) do self.owned[v]=nil end
     Furniture.Remove(self.world,self.objects[i])
     for j=i,#self.rows do

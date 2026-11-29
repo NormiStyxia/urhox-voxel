@@ -66,7 +66,7 @@ function M.SetBurning(enabled)
     if burning == enabled then return end
     burning = enabled
     if run then
-        apply(run, burning)
+        apply(run, burning and not run.sleeping)
         run.ctx.onObjective()
     end
 end
@@ -128,9 +128,14 @@ end
 
 ---@param player Vector3? world-space feet; nil when gameplay is blocked
 ---@param camera Node?
-function M.Update(dt, player, camera)
+function M.Update(dt, player, camera, beyondView)
     local s = run
     if not s or not burning then return end
+    if beyondView then
+        if not s.sleeping then apply(s,false); s.sleeping=true end
+        return
+    end
+    if s.sleeping then apply(s,true); s.sleeping=false end
     local inside = player and s.ctx.contains(player.x, player.z, s.ctx.origin)
     local eye = camera and camera.worldPosition or player
     local visible = inside or (eye and (eye - s.ctx.origin):LengthSquared() < 200 * 200)

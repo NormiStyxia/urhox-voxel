@@ -187,8 +187,8 @@ end
 
 -- 岛底随离岸距离内收，偏心岩体向下垂落；碰撞列和可见壳体均取这里的底高。
 ---@return number
-function M.BottomHeight(x,z)
-    local edge = max(0,M.EdgeDistance(x,z))
+local function BottomAt(x,z,distance,height)
+    local edge = max(0,distance)
     local r = sqrt(x*x+z*z)
     local depth = r < 44 and 16 or 12
     local lobes = 4*math.exp(-((x+19)^2+(z-9)^2)/150)
@@ -199,8 +199,12 @@ function M.BottomHeight(x,z)
     local t = min(1,edge/(r<44 and 12 or 8))
     -- 非零起始斜率让岩面从岸边就开始向内下切，不留下整圈平底亮腰带。
     local taper = t*(.65+.35*t)
-    return min(SurfaceHeight(x,z)-1.0, M.RING_Y-rim
+    return min(height-1.0, M.RING_Y-rim
         - (depth + lobes + Noise.Value2(x*.12,z*.12,91)*2) * taper)
+end
+
+function M.BottomHeight(x,z)
+    return BottomAt(x,z,M.EdgeDistance(x,z),SurfaceHeight(x,z))
 end
 
 -- 仅永久岛面可记录安全点：排除崖缘、台阶、墙顶和活动碎片。
@@ -213,10 +217,7 @@ function M.IsSafeGround(x,y,z)
 end
 
 -- 碰撞层顶面高度（0.5m 量化，略偏向下取：宁可脚陷进草里一点，也不要悬空）
-function M.CollideHeight(x, z, height)
-    if M.home and M.home.Contains(x,z) then return M.Height(x,z) end
-    if M.tree and M.tree.Contains(x,z) then return M.Height(x,z) end
-    if not M.HasGround(x,z) then return M.VOID_Y end
+local function CollisionTop(x,z,h)
     -- 0.5m 粗网格的台阶前沿比石阶偏半格，叠上去会给胶囊两套立面/内部边。
     -- 脚印边界对齐粗网格；地基仍存在，破坏/回溯后不凭空生成上塔的隐藏坡道。
     local d = abs(z)
@@ -224,10 +225,16 @@ function M.CollideHeight(x, z, height)
         and d >= floor(M.STAIR_START / M.CELL) * M.CELL and d < M.STAIR_JOIN then return -1.0 end
     local r2 = x * x + z * z
     if r2 < (M.COURT_R - 0.25) ^ 2 then return -1.0 end -- 龙庭地砖体积自带碰撞
-    local h = height or M.Height(x, z)
     -- 0.5m 量化会把平缓起伏切成单格宽的半米台坎（窄于胶囊直径，反复踏上又滑落 = 卡脚）。
     if M.InBumpy(x, z) then return M.CapHeight(h) end
     return floor(h * 2.0 + 0.3) * 0.5
+end
+
+function M.CollideHeight(x, z, height)
+    if M.home and M.home.Contains(x,z) then return M.Height(x,z) end
+    if M.tree and M.tree.Contains(x,z) then return M.Height(x,z) end
+    if not M.HasGround(x,z) then return M.VOID_Y end
+    return CollisionTop(x,z,height or SurfaceHeight(x,z))
 end
 
 -- 显示层高度（藏在龙庭地砖 / 石阶下面）
@@ -288,11 +295,12 @@ local function BuildCollision(world)
         H[i],C[i],B[i] = {},{},{}
         for k=-1,N do
             local x,z=x0+(i+.5)*c,x0+(k+.5)*c
-            local h=M.Height(x,z)
+            local edge=M.EdgeDistance(x,z)
+            local h=edge>=0 and SurfaceHeight(x,z) or M.VOID_Y
             H[i][k]=h
-            C[i][k]=h~=M.VOID_Y and M.CollideHeight(x,z,h) or M.VOID_Y
+            C[i][k]=h~=M.VOID_Y and CollisionTop(x,z,h) or M.VOID_Y
             if C[i][k]~=M.VOID_Y and M.InBumpy(x,z) then C[i][k]=M.RING_Y end
-            B[i][k]=h~=M.VOID_Y and math.floor(M.BottomHeight(x,z)/c)*c or M.VOID_Y
+            B[i][k]=h~=M.VOID_Y and math.floor(BottomAt(x,z,edge,h)/c)*c or M.VOID_Y
         end
     end
     M.heightMap=H

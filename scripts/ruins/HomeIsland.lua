@@ -375,6 +375,12 @@ function H.UpdateWaterLight(dt,dn,owner)
     end
 end
 
+function H.UpdateAway(dt)
+    if H.warm then H.warm:Sleep() end
+    -- Finish any house stage transition after departure, including its final visibility.
+    if rewindFX then rewindFX:Update(dt) end
+end
+
 function H.Update(dt,feet,dn)
     if landingPerch then landingPerch:Update(dt) end
     if rewindFX then rewindFX:Update(dt) end

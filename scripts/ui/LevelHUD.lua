@@ -5,6 +5,7 @@
 local K=require('ui.HudKit')
 local Draw=require('ui.PixelDraw')
 local CombatHUD=require('ui.CombatHUD')
+local DialogueBox=require('ui.DialogueBox')
 local C=K.C
 local L={}
 
@@ -40,7 +41,10 @@ local PHASE_TINT={['黎明']={255,196,150},['白昼']={255,226,140},['黄昏']={
 local anim={objectiveKey='',objectiveAt=-10,messageAt=-10,messageText='',hideAt=-10,
     hintText='',hintAt=-10,hp=nil,hurtAt=-10,lastHP=nil,bossShown=0.0,clockPhase='',clockFlip=-10}
 local now=0.0
-function L.Tick(dt) now=now+(dt or 0) end
+function L.Tick(dt)
+    now=now+(dt or 0)
+    DialogueBox.Update(dt)
+end
 
 -- ---------------------------------------------------------------- 状态：头像 + 生命 + 体力
 local function Status(vg,S,x,y,k,touch)
@@ -393,6 +397,8 @@ function L.Render(vg,S)
     if S.help and not touch and not selecting and not preview then
         Help(vg,S.helpLines,w-s.right-margin,top+48*k,k)
     end
+    -- 剧情对话栏渲染 (最高层级)
+    DialogueBox.Render(vg)
     K.Finish(vg)
 end
 --- 横幅动画时刻由 RuinsHUD.SetMessage 驱动。

@@ -56,6 +56,8 @@ local CombatHit = require('combat.Hit')
 local Hit = CombatHit
 local CombatAudio = require('combat.CombatAudio')
 local BowArrowTrailFx = require('combat.BowArrowTrailFx')
+local DialogueBox = require('ui.DialogueBox')
+local prologueTriggered = false
 -- Keep failed audio playback from aborting damage/projectile settlement.
 local combatAudioPort={}
 function combatAudioPort.Play(name,opts)
@@ -1556,7 +1558,7 @@ function M.Start(onReady)
         -- 先让加载界面完成至少一帧渲染，避免首个体素阶段遮住进度条。
         coroutine.yield()
         StartSceneNow(onReady)
-    end, 0.009)
+    end, 0.024, 1024) -- Full-screen startup can spend more of each frame building.
     M.startup.node = Node()
     M.startup.receiver = M.startup.node:CreateScriptObject("LuaScriptObject")
     M.startup.receiver:SubscribeToEvent("Update", function()
@@ -1708,7 +1710,7 @@ function Ruins_HandleKeyDown(eventType, eventData)
             if input:GetKeyDown(KEY_SHIFT) then M.ride:Mount()
             else
                 local target=not TouchInput.IsEnabled() and Resources.nearest()
-                if target and target.cacheKey then Resources.interact(target)
+                if type(target)=='table' and target.cacheKey then Resources.interact(target)
                 else M.longnuPanel:Open() end
             end
         end
@@ -1882,7 +1884,7 @@ local function HandleSpells(dt, aim, controls)
         and not sprinting and not (M.placement and M.placement.active) and animPreview_.index==0
         and not M.mounted and not voidInputBlocked and not combatInputBlocked and input.focus and not input.minimized
         and not WeaponWheel.IsBlocked() and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked()
-        and not TouchControls.IsBlocked() and (touch or pointer:IsEnabled() or testInput)
+        and not TouchControls.IsBlocked() and not DialogueBox.IsActive() and (touch or pointer:IsEnabled() or testInput)
     local canUseTime=canInput and CombatState.CanUseTime()
     if canUseTime then
         if Press(KEY_E) then caster_:Cast('freeze',aim) end
@@ -2115,6 +2117,15 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     local dt = eventData["TimeStep"]:GetFloat()
     time_ = time_ + dt
+
+    -- 首次进入场景触发开局第一幕剧情对话与实机演出
+    if not prologueTriggered and time_ >= 0.8 then
+        prologueTriggered = true
+        DialogueBox.Start(DialogueBox.PROLOGUE, function()
+            HUD.SetObjective("【启程 · 异动之源】", "前往客栈阳台乘上巨龙，飞往冒着蓝光的时之遗迹")
+        end)
+    end
+
     Safe('Touch.Update',TouchControls.Update,dt)
     if Follower.open() and not Follower.near() then Follower.close() end
     if travelJob and not WorldMap.IsOpen() then AdvanceIslandTravel(); return end
@@ -2291,12 +2302,18 @@ function Ruins_HandleUpdate(eventType, eventData)
     local night=WarmLights.NightLevel(dn)
     if nomi_.nomi.SetSceneLight then nomi_.nomi:SetSceneLight(1-night) end
     if combatRig_ and combatRig_.SetSceneLight then combatRig_:SetSceneLight(1-night) end
-    if M.warm then
+    -- The islands are spaced along X. Include each island's extent so flight
+    -- can wake distant effects before the camera reaches the island.
+    local eyeX=nomi_:CameraNode().worldPosition.x
+    local far=nomi_:Camera().farClip
+    if M.warm and math.abs(eyeX) <= far+Terrain.HALF then
         -- 篝火点光预算随画质档：高 7 / 中 5 / 低 3（超出的只保留火焰）
         local tier=CombatSettings.GetProfile().quality
         local budget=tier=='low' and 3 or (tier=='medium' and 5 or 7)
         if budget~=M.warm.lightBudget then M.warm:SetLightBudget(budget) end
         M.warm:Update(dt,dn)
+    elseif M.warm then
+        M.warm:Sleep()
     end
     -- 草：诺米 / 龙脚下压开
     local playerFeet=nomi_:Position() -- VoxelCharacterController syncs the root to the foot of the capsule.
@@ -2306,12 +2323,19 @@ function Ruins_HandleUpdate(eventType, eventData)
     if Terrain.home then
         local walking=M.region=='home' and OnFoot() and not voidInputBlocked
         HomeIsland.SetWindowLightingActive(M.region=='home',CombatSettings.GetProfile().quality)
-        HomeIsland.Update(dt,walking and playerFeet or nil,dn)
+        if M.region=='home' or math.abs(eyeX-HomeIsland.x)<=far+48 then
+            HomeIsland.Update(dt,walking and playerFeet or nil,dn)
+        else
+            HomeIsland.UpdateAway(dt)
+        end
     end
+    local treeInRange=false
     if Terrain.tree then
         local exploring=not combatMoves_.dead and not voidInputBlocked and not SettingsMenu.IsBlocked()
             and not ForgePanel.IsOpen() and not Follower.ownsPresentation() and input.focus and not input.minimized
-        Terrain.tree.Burning.Update(dt,exploring and playerFeet or nil,nomi_:CameraNode())
+        treeInRange=M.region=='tree' or math.abs(eyeX-Terrain.tree.x)<=far+80
+            or Terrain.tree.Contains(playerFeet.x,playerFeet.z,Terrain.tree.origin)
+        Terrain.tree.Burning.Update(dt,exploring and playerFeet or nil,nomi_:CameraNode(),not treeInRange)
     end
     if M.region=='tree' then
         local island=M.treeIsland
@@ -2320,13 +2344,18 @@ function Ruins_HandleUpdate(eventType, eventData)
         Terrain.tree.UpdateLight(island,dn)
         Terrain.tree.UpdateLift(island,dt,OnFoot() and not combatMoves_.dead and nomi_ or nil)
         island.warm=island.warm or require('ruins.TreeWarmLayout').Build(scene_,world_,island)
+        if island.flies then island.flies:Update(dn.nightK or 0,time_,playerFeet) end
+    end
+    local treeWarm=M.treeIsland and M.treeIsland.warm
+    if treeWarm and treeInRange then
         -- 大厅与楼阁主光常驻；此额度单独分给街灯与栈道。
         local tier=CombatSettings.GetProfile().quality
         local budget=tier=='low' and 7 or (tier=='medium' and 9 or 12)
-        island.warm:SetFocus(playerFeet)
-        if budget~=island.warm.lightBudget then island.warm:SetLightBudget(budget) end
-        island.warm:Update(dt,dn)
-        if island.flies then island.flies:Update(dn.nightK or 0,time_,playerFeet) end
+        treeWarm:SetFocus(playerFeet)
+        if budget~=treeWarm.lightBudget then treeWarm:SetLightBudget(budget) end
+        treeWarm:Update(dt,dn)
+    elseif treeWarm then
+        treeWarm:Sleep()
     end
     Build.UpdateFloaters(time_, 1.0)
     -- 特效 / 手光
@@ -2638,6 +2667,8 @@ function M.Stop()
     WorldMap.Close(); TouchControls.onMap=nil; TouchControls.onHome,TouchControls.onPlacement=nil,nil
     if travelJob then travelJob:Cancel();travelJob=nil end
     HomeTrees.Stop()
+    prologueTriggered = false
+    DialogueBox.Close()
     if M.treeIsland then
         if M.treeIsland.warm then M.treeIsland.warm:Release(false) end
         if M.treeIsland.flies then M.treeIsland.flies:Dispose() end
