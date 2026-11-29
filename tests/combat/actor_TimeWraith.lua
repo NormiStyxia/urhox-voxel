@@ -156,3 +156,21 @@ for _,interrupt in ipairs({'stagger','reset','sleep','death','destroy'}) do
     assert(echo.root.removed and not enemy.needleEcho)
 end
 print('TimeWraith: three delayed needle silhouettes; five interrupt/teardown paths clean')
+
+for _,interrupt in ipairs({'stagger','reset','sleep','death','destroy'}) do
+    local enemy,_,combat=visuals.newVisual('TimeWraith')
+    enemy.aggro=true; enemy.attackIndex=1; assert(enemy:StartAttack())
+    T.Tick(enemy,field.warning+.2,combat.pos)
+    local fx=enemy.fieldFx
+    assert(fx and fx.root.enabled and fx.rim.node.enabled and fx.motes.node.enabled)
+    if interrupt=='death' then enemy:ApplyHit({kind='arrow',part='hood',dmg=999})
+    elseif interrupt=='reset' then enemy:Reset()
+    elseif interrupt=='sleep' then enemy:SetActive(false)
+    elseif interrupt=='stagger' then enemy:Stagger(.8,false)
+    else enemy:Destroy() end
+    assert(not fx.root or not fx.root.enabled or fx.root.removed)
+    assert(not fx.rim.node.enabled or fx.rim.node.removed)
+    assert(not fx.motes.node.enabled or fx.motes.node.removed)
+    if interrupt~='destroy' then enemy:Destroy() end
+end
+print('TimeWraith: fieldFx explicit node cleanup on stagger, reset, sleep, death and destroy passed')
