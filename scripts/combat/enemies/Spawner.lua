@@ -1,7 +1,7 @@
 local Base=require('combat.enemies.EnemyBase')
 local Beetle=require('combat.enemies.MossBeetle')
 local Sentry=require('combat.enemies.StoneSentry')
-local Beast=require('combat.enemies.StoneBeast')
+local Beast=require('combat.enemies.ColossusBeast')
 local WoodSpirit=require('combat.enemies.actors.WoodSpirit')
 local NestWeaver=require('combat.enemies.actors.NestWeaver')
 local RockColossus=require('combat.enemies.actors.RockColossus')
@@ -18,8 +18,8 @@ local EnemyParticles=require('combat.enemies.EnemyParticles')
 local Spawner={}
 Spawner.__index=Spawner
 local TRAINING_CLASSES={
-    MossBeetle=Beetle, StoneSentry=Sentry, StoneBeast=Beast,
-    moss_beetle=Beetle, stone_sentry=Sentry, stone_beast=Beast,
+    MossBeetle=Beetle, StoneSentry=Sentry, ColossusBeast=Beast,
+    moss_beetle=Beetle, stone_sentry=Sentry, colossus_beast=Beast,
     WoodSpirit=WoodSpirit, NestWeaver=NestWeaver, RockColossus=RockColossus,
     RuinConstruct=RuinConstruct, TimeWraith=TimeWraith,
     wood_spirit=WoodSpirit, nest_weaver=NestWeaver, rock_colossus=RockColossus,
@@ -101,14 +101,15 @@ function Spawner:Init(scene,world,terrain,combat,roster)
         {Beetle,-r*.70,-12,'moss_w1'}, {Beetle,-r*.70-1.5,-14,'moss_w2'}, {Sentry,-r*.70+1.5,-10,'sentry_w'},
         {Beetle,r*.70,-12,'moss_e1'}, {Beetle,r*.70-1.5,-14,'moss_e2'}, {Sentry,r*.70+1.5,-10,'sentry_e'},
     } or {}
-    seeds[#seeds+1]={Beast,10,r*.69,'stone_beast'}
+    seeds[#seeds+1]={Beast,0,0,'colossus_beast'}
     for _,seed in ipairs(seeds) do
         local class,x,z,id=seed[1],seed[2],seed[3],seed[4]
-        local y=self:ValidPosition(x,z,class.Config.radius,class==Beast)
+        -- 中央首领是场景封印物件，不走外围小怪的避让圆。
+        local y=class==Beast and terrain.GroundHeight(x,z) or self:ValidPosition(x,z,class.Config.radius,false)
         if y then
             local enemy=class.New(scene,world,terrain,self.combat,Vector3(x,y,z),id)
-            if not class.Config.ranged then enemy.attackGroup=self.attackGroup end
-            enemy:SetActive(false)
+            if not class.Config.ranged and class~=Beast then enemy.attackGroup=self.attackGroup end
+            enemy:SetActive(class==Beast)
             self.enemies[#self.enemies+1]=enemy
             self.placements[#self.placements+1]={id=id,x=x,y=y,z=z}
             if class==Beast then self.boss=enemy; self:BuildArena(enemy) end
@@ -166,22 +167,17 @@ end
 -- are inserted into the puzzle world. EnemyBase sweeps against these circles.
 function Spawner:BuildArena(boss)
     local x,z=boss.home.x,boss.home.z
-    local offsets={{-2,1},{2,2},{3,-3}}
+    local offsets={{-12,5},{11,8},{-9,-11}}
     for _,o in ipairs(offsets) do
         local px,pz=x+o[1],z+o[2]
-        local y=self:ValidPosition(px,pz,.5,true)
-        if y then
-            self.obstacles[#self.obstacles+1]={x=px,y=y,z=pz,radius=.5,height=2.5}
-            self:ArenaVoxel(px,y,pz,.5,2.5,true)
+        local y=self.terrain.GroundHeight(px,pz)
+        if y and math.abs(y-boss.home.y)<.5 then
+            local obstacle={x=px,y=y,z=pz,radius=.9,height=2.5}
+            self.obstacles[#self.obstacles+1]=obstacle
+            obstacle.volume=self:ArenaVoxel(px,y,pz,.9,2.5,true)
         end
     end
     boss.obstacles=self.obstacles
-    for i=1,20 do
-        local a=i*math.pi*2/20
-        local px,pz=x+math.cos(a)*5.2,z+math.sin(a)*5.2
-        local y=self:ValidPosition(px,pz,.25,true)
-        if y then self:ArenaVoxel(px,y,pz,.25,.3,false) end
-    end
 end
 function Spawner:ArenaVoxel(x,y,z,radius,height,pillar)
     if not self.world then return end
@@ -201,6 +197,7 @@ function Spawner:ArenaVoxel(x,y,z,radius,height,pillar)
     vol.collisionLayer,vol.collisionMask=0,0
     vol:RebuildGeometry()
     self.arenaVolumes[#self.arenaVolumes+1]=vol
+    return vol
 end
 
 function Spawner:SetCombat(combat)

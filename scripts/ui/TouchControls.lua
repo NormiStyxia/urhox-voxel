@@ -141,6 +141,7 @@ function M.CancelActions()
 end
 function M.IsBlocked() return Visibility.CompanionOwnsHUD() or SettingsMenu.IsBlocked() or M.menuOpen or state.blocked == true end
 function M.Hint()
+    if state.bossQTE==true then return '点【回溯】· 逆转巨兽攻势' end
     if current=='combat' then return state.weapon=='bow' and '点按速射 · 按住拉弓并拖动瞄准 · 松手射击' or '点按五连 · 空中下劈 · 按住冲键冲刺' end
     if state.charging then return '拖动瞄准 · 松手释放碎时' end
     if current=='ground' then return '点【起飞】升空 · 摇杆控制方向' end
@@ -176,6 +177,7 @@ local function Visible(b)
     return b.name~='mount' or state.canMount==true
 end
 local function Disabled(b)
+    if b.name=='rewind' and state.bossQTE==true then return false end
     if b.name=='skill' then
         local disabled=state.noSkill
         if disabled==nil then disabled=state.noSpells end
@@ -420,7 +422,8 @@ local function DrawSet(vg,mode,alpha,offset)
         local x,y=Position(b)
         y=y+offset
         local down=mode==current and (Input.Down(b.name) or (b.name=='breath' and state.breathActive))
-        local active=(b.name=='glide' and state.gliding) or (b.name=='dash' and down) or (b.name=='run' and state.sprinting)
+        local qte=b.name=='rewind' and state.bossQTE==true
+        local active=qte or (b.name=='glide' and state.gliding) or (b.name=='dash' and down) or (b.name=='run' and state.sprinting)
         local holding=state.combatCharge and state.combatCharge>0
         local a=(down and 1 or (idle>=6 and not holding and .72 or .95))*alpha
         local cd=(b.name=='skill' and (state.skillLeft or 0)) or (state.cool and state.cool[b.name]) or 0
@@ -428,10 +431,16 @@ local function DrawSet(vg,mode,alpha,offset)
         local charge=b.name=='shatter' and (state.charge or 0) or (b.name=='attack' and (state.combatCharge or 0) or 0)
         local o=btnOpts
         o.main,o.active,o.down,o.disabled=b.main,active,down,Disabled(b)
-        o.cool,o.total,o.charge,o.label=cd,total,charge,b.label
-        o.accent=b.main and nil or ACCENT[b.name]
-        o.gem=ACCENT[b.name] or Kit.C.freeze
+        o.cool,o.total,o.charge,o.label=qte and 0 or cd,total,charge,b.label
+        o.accent=qte and Kit.C.goldHi or (not b.main and ACCENT[b.name] or nil)
+        o.gem=qte and Kit.C.goldHi or ACCENT[b.name] or Kit.C.freeze
+        if qte then a=alpha end
         Kit.RoundButton(vg,x,y,size*.5,b.icon or b.name,a,o)
+        if qte then
+            local glow=.65+.25*math.sin(clock*9)
+            Kit.Ring(vg,x,y,size*.5+3,2,Kit.C.goldHi,glow*alpha)
+            Kit.Glow(vg,x,y,size*.8,Kit.C.goldHi,.3*glow*alpha)
+        end
         if state.readyFlash and (b.name=='shatter' or b.name=='freeze' or b.name=='rewind' or b.name=='skill') then
             Kit.Ring(vg,x,y,size*.5+3,2,Kit.C.goldHi,.9*alpha)
             Kit.Glow(vg,x,y,size*.8,Kit.C.goldHi,.3*alpha)

@@ -46,6 +46,13 @@ local EVENTS = {
     stagger_land = { files = { 'audio/sfx/cmb_stagger_land.mp3' }, db = 0, interval = 0.10 },
     enemy_die = { files = { 'audio/sfx/cmb_enemy_die_1.mp3', 'audio/sfx/cmb_enemy_die_2.mp3' }, db = 0, gains = {0, -6} },
     boss_roar = { files = { 'audio/sfx/cmb_boss_roar.mp3' }, db = 2, priority = 4, interval = 0.20 },
+    colossus_break_seal = { files = { 'audio/sfx/cmb_colossus_break_seal.mp3' }, db = 0, priority = 4, interval = 0.20 },
+    colossus_rumble = { files = { 'audio/sfx/cmb_colossus_rumble.mp3' }, db = -6, priority = 3, interval = 0.30 },
+    colossus_stomp = { files = { 'audio/sfx/cmb_colossus_stomp.mp3' }, db = 1, impact = true, priority = 3, interval = 0.10 },
+    colossus_charge_hit = { files = { 'audio/sfx/cmb_colossus_charge_hit.mp3' }, db = 2, impact = true, priority = 4, interval = 0.10 },
+    colossus_roar = { files = { 'audio/sfx/cmb_boss_roar_climax.mp3' }, db = 2, priority = 4, interval = 0.20 },
+    colossus_slow = { files = { 'audio/sfx/cmb_needle_slow_field.mp3' }, db = -4, priority = 4, interval = 0.15 },
+    colossus_parry = { files = { 'audio/sfx/cmb_parry_rewind_climax.mp3' }, db = 2, impact = true, priority = 4, interval = 0.15 },
     victory = { files = { 'audio/sfx/cmb_victory.mp3' }, db = -4, interval = 0.50 },
 }
 
@@ -53,7 +60,8 @@ local ASSETS, ASSET_LOOPS, ASSET_CUES = {}, {}, {}
 local WARM_ORDER = {'sword_whoosh','hit_heavy','hit_soft','hit_armor','hit_core',
     'armor_break','deflect_stone','rock_burst','bow_draw','bow_fire','arrow_hit','bow_full',
     'blade_draw','blade_sheath','enemy_windup','player_hurt','run_step',
-    'stagger_land','enemy_die','boss_roar','victory'}
+    'stagger_land','enemy_die','boss_roar','colossus_break_seal','colossus_rumble',
+    'colossus_stomp','colossus_charge_hit','colossus_roar','colossus_slow','colossus_parry','victory'}
 for _, cue in ipairs(WARM_ORDER) do
     local definition = EVENTS[cue]
     for _, path in ipairs(definition.files) do

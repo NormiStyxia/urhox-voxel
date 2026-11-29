@@ -8,8 +8,82 @@ local function pulse(t,rise,fall)
     if t<0 or t>=rise+fall then return 0 end
     return t<rise and ease(t/rise) or 1-ease((t-rise)/fall)
 end
+-- Boss offsets are additive world-space metres; distance adds camera pullback,
+-- roll is degrees, flash/blur are [0,1]. bossFov alone is an absolute FOV.
+---@type table<string, {duration:number, trauma:number, vertical:boolean?, push:number?, flash:number?, blur:number?}>
+local BOSS_CUES={
+    break_seal={duration=1.2,trauma=.65,flash=.25,blur=.2},
+    rumble={duration=.9,trauma=.35,vertical=true},
+    stomp={duration=.55,trauma=.8,vertical=true},
+    slam={duration=.75,trauma=1,vertical=true,flash=.15,blur=.2},
+    charge_hit={duration=.3,trauma=.85,push=-.65,flash=.3,blur=.45},
+    roar={duration=2,trauma=.5,blur=.25},
+    slow={duration=.65,trauma=.1,blur=.4},
+    parry={duration=.55,trauma=.55,push=.35,flash=.65,blur=.3},
+}
+local function clearBossOutput(out)
+    out.bossOffset,out.bossDistance,out.bossFov=Vector3.ZERO,0,nil
+    out.bossRoll,out.flash,out.blur=0,0,0
+end
+local function clearBoss(self)
+    self.bossCue,self.bossCueAt=nil,nil
+    self.trauma,self.bossBlend=0.0,0.0
+    clearBossOutput(self.output)
+end
 function A.New()
-    return setmetatable({time=0,bow=0,bowRelease=0,output={focus=Vector3.ZERO,distance=0,fov=0,look=1,cross=0}},A)
+    local self=setmetatable({time=0,bow=0,bowRelease=0,trauma=0.0,bossBlend=0.0,
+        output={focus=Vector3.ZERO,distance=0,fov=0,look=1,cross=0,impact=Vector3.ZERO}},A)
+    clearBossOutput(self.output)
+    return self
+end
+-- Bind the live enemy; nil detaches it and immediately clears boss effects.
+function A:SetBoss(boss)
+    if self.boss==boss then return end
+    clearBoss(self)
+    self.boss=boss
+end
+-- Accept short names and the matching colossus_* audio event names.
+function A:BossCue(name)
+    if type(name)~='string' then return false end
+    name=name:gsub('^colossus_','')
+    if not BOSS_CUES[name] then return false end
+    self.bossCue,self.bossCueAt=name,self.time
+    self.trauma=BOSS_CUES[name].trauma
+    return true
+end
+local function updateBoss(self,dt,out,enabled,shakeEnabled,impactEnabled)
+    if self.boss and self.boss.dead then self.boss=nil;clearBoss(self);return end
+    local framing=enabled and self.boss and self.boss.aggro and 1 or 0
+    self.bossBlend=self.bossBlend+(framing-self.bossBlend)*math.min(1,dt*5)
+    local cue=self.bossCue and BOSS_CUES[self.bossCue]
+    local age=cue and self.time-self.bossCueAt or 0
+    if cue and age>=cue.duration then self.bossCue,self.bossCueAt=nil,nil;cue=nil end
+    self.trauma=cue and cue.trauma*clamp(1-age/cue.duration,0,1) or 0
+    if not enabled then return end
+    out.bossOffset=Vector3(0,.6*self.bossBlend,0)
+    out.bossDistance=2*self.bossBlend
+    if not cue or impactEnabled==false then return end
+    local fade=clamp(1-age/cue.duration,0,1)^2
+    out.flash=(cue.flash or 0)*clamp(1-age/.16,0,1)^2
+    out.blur=(cue.blur or 0)*fade
+    out.bossDistance=out.bossDistance+(cue.push or 0)*pulse(age,.035,cue.duration-.035)
+    if self.bossCue=='roar' then
+        -- Absolute degrees at t=0/.5/1.2/2: 55 -> 47 -> 64 -> 55.
+        if age<.5 then out.bossFov=55-8*ease(age/.5)
+        elseif age<1.2 then out.bossFov=47+17*ease((age-.5)/.7)
+        else out.bossFov=64-9*ease((age-1.2)/.8) end
+    end
+    if shakeEnabled~=false then
+        local amplitude=self.trauma*self.trauma
+        local y=math.sin(age*79)*.18*amplitude
+        if cue.vertical then
+            -- Stomp/slam shake is locked to Y; no lateral shake or roll.
+            out.bossOffset=out.bossOffset+Vector3(0,y,0)
+        else
+            out.bossOffset=out.bossOffset+Vector3(math.sin(age*67)*.1*amplitude,y,math.sin(age*53)*.06*amplitude)
+            out.bossRoll=math.sin(age*47)*1.4*amplitude
+        end
+    end
 end
 function A:Land() self.landAt,self.landFresh=self.time,true end
 function A:Full() self.fullAt=self.time end
