@@ -60,7 +60,9 @@ function HandleUpdate(_, e)
                     tostring(l.light.enabled), l.light.brightness, l.w, tostring(l.light.castShadows), l.light.range, (p - feet):Length()))
             end
         end
-        print("InnShadow: f100 lights on=" .. on)
+        print("InnShadow: f100 lights on=" .. on .. " compute=" .. tostring(graphics:GetComputeShaderSupport())
+            .. " clusterShadows=" .. tostring(renderer:GetClusterLocalShadowsEnabled())
+            .. " maxLights=" .. renderer:GetClusterLocalShadowMaxLights() .. " maxFaces=" .. renderer:GetClusterLocalShadowMaxFaces())
     end
     if not warm.printed then
         warm.printed = true
