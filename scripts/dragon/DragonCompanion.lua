@@ -306,7 +306,7 @@ local function threat(enemy)
 end
 
 -- 只打两类：诺米最近打过的目标；已经在追打诺米、并逼近到身边的敌人。
--- 龙娘自己从不先手，所以只认 aggro 已经被拉起来的敌人。
+-- 斯缇希娅自己从不先手，所以只认 aggro 已经被拉起来的敌人。
 function Companion:PickTarget(player)
     local function valid(e) return active(e) and flat(e.position,player):Length()<ENGAGE_RANGE end
     if self.ports.focus then

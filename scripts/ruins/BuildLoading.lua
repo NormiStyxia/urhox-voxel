@@ -1,7 +1,7 @@
 -- BuildLoading.lua — 探索过场界面（原神风大画幅留空 × 粗颗粒大像素二头身 × 灵蝶行进队）
 -- 1. 小岛在右边：作为旅途目的地，大尺度 3D 浮岛展开，严格避让上方文字，绝不遮挡重叠
 -- 2. 粗像素大色块二头身小人：生图粗像素大颗粒，大色块无杂色，黑线眼眸，与小岛风格完全统一
--- 3. 动态行进：灵蝶在前领路扇翅，头顶跟随百分比，二头身诺米与龙娘踏步跟随向右行进
+-- 3. 动态行进：灵蝶在前领路扇翅，头顶跟随百分比，二头身诺米与斯缇希娅踏步跟随向右行进
 -- 4. 标题文字逐字波浪弹跳：从左到右依次跳起，落回水平线带有向下的缓冲和回弹 (Overshoot)
 -- 5. 适配 16:9 与 20:9 屏幕：上方纯净留白，电脑大屏字号清晰易读，名言诗句严格锁定零抖动
 local UI = require("urhox-libs/UI")
@@ -245,7 +245,7 @@ function LoadingLayer:Render(vg)
     local nomiY = trackY - nomiH + nomiStepY
     Draw.ImagePixels(vg, nomiPath, nomiX, nomiY, 0, 0, nomiW, nomiH)
 
-    -- 龙娘（宽 92，高 144，大色块二头身，面向右侧走步，与诺米等高对齐）
+    -- 斯缇希娅（宽 92，高 144，大色块二头身，面向右侧走步，与诺米等高对齐）
     local longnuW, longnuH = 92, 144
     local longnuStepY = math.floor(math.sin(clock * 7.0 + 1.6) * 2.0 + 0.5)
     local longnuX = nomiX - longnuW - 14

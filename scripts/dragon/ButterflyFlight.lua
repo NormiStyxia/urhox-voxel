@@ -1,4 +1,4 @@
--- 龙娘的蝴蝶：攻击弹、护盾环绕蝶都用诺米特效同一套像素语言（VoxelSprite 硬边方块，
+-- 斯缇希娅的蝴蝶：攻击弹、护盾环绕蝶都用诺米特效同一套像素语言（VoxelSprite 硬边方块，
 -- 四档色阶跳变消散）。蝴蝶本体每帧由一组方块拼出，翅膀像素绕身体中轴翻折来扇动；
 -- 沙粒尾迹、命中爆散、护盾挡击都是 VoxelFX.Motes / Debris。
 -- DrawButterfly 保留旧的三角面画法，只给变身特效（DragonMorphFX）使用。
@@ -543,7 +543,7 @@ function FX:Wards(dt,wards,player,companion)
         local ward=wards[wearer]
         local feet=wearer=='player' and player or companion
         if ward and not barrier.on and ward.charges>0 then
-            -- 开盾：给诺米的蝴蝶从龙娘胸口飞过去，龙娘自己的从身上散开
+            -- 开盾：给诺米的蝴蝶从斯缇希娅胸口飞过去，斯缇希娅自己的从身上散开
             local source=(companion or feet)+Vector3.UP*CHEST
             startBarrier(barrier,source,ward.charges+(ward.flash>0 and 1 or 0),feet,now)
         end
