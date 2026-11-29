@@ -46,7 +46,8 @@ local env=setmetatable({M=M,Follower={visibility=require("ui.HudVisibility")},On
     nomi_={cc={onGround=true},Position=function()return at end},combatMoves_={Cancel=noop},animPreview_={index=0},
     CombatState={Engaged=function()return engaged end,OnEnemyAggro=function()engaged=true end},VoidRewind={IsActive=off},
     WorldMap={IsOpen=off},ForgePanel={IsOpen=off},SettingsMenu={IsBlocked=off,IsOpen=off,IsBagOpen=off},
-    WeaponWheel={IsBlocked=off},Training={near=off,blocked=off},Resources={nearest=off,prompt={Clear=noop}},
+    WeaponWheel={IsBlocked=off},Training={near=off,blocked=off},Furniture={blocked=off,key=off,cancel=noop},
+    OpeningSequence={IsActive=off},DialogueBox={IsActive=off},Resources={nearest=off,prompt={Clear=noop}},
     drag={},caster_={},pointer=pointer,CombatHit={Apply=function()return 42 end}}, {__index=_G})
 local f=assert(io.open('scripts/ruins/RuinsScene.lua'))
 local src=f:read('*a');f:close()
@@ -135,11 +136,11 @@ assert(panel.port.config().summary=='已排除普通石料')
 assert(panel.port.config().groupSummary.basic=='mixed' and panel.port.config().groupSummary.monster=='allow')
 local l,t,k=panel:Metrics()
 local dx,dy,dw,dh=panel:DrawerBounds()
-assert(dx==l and dy==t and dw==350 and dh==448 and dx+dw<=w-48)
+assert(dx==l and dy==0 and dh==h and dx+dw==w and dw>=w*.40 and dw<=w*.52)
 w,h=1280,720
 panel:SyncLayout()
 dx,dy,dw,dh=panel:DrawerBounds()
-assert(dx==653 and dy==24 and dw==525 and dh==672)
+assert(dx==1280-dw and dy==0 and dh==720 and dw>=1280*.42 and dw<=1280*.50)
 w,h=896,504
 panel:SyncLayout()
 local sx,sy=l/2,t+90*k
