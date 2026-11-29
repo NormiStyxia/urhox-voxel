@@ -3,6 +3,7 @@
 local Brush=require('ruins.VoxelBrush')
 local P=require('ruins.RuinsPalette').P
 local metal=require('ruins.WarmLights').PALETTE
+local Data=require('ruins.HomeFurnitureData')
 local F={items={},byId={}}
 local oak,amber,cedar,post,oakZ=150,151,152,157,158
 local iron,brass,coal=metal.IRON,metal.BRASS,metal.EMBER
@@ -16,8 +17,9 @@ function F.Setup(world)
     end
 end
 
-local function recipe(id,name,group,draw)
-    local r={id=id,name=name,group=group,parts={},min={0,0,0},max={0,0,0}}
+local function recipe(id,draw)
+    local item=assert(Data.byId[id])
+    local r={id=id,name=item.name,group=item.group,cost=item.cost,parts={},min={0,0,0},max={0,0,0}}
     local function part(step,kind,material,x,y,z,X,Y,Z,fn)
         local layer=r.parts[step]
         if not layer then
@@ -81,7 +83,7 @@ local function pull(trim,x,y,z)
     trim(brass,x-3,y-1,z-1,x+3,y,z)
 end
 
-recipe('bed_single','单人软垫木床','室内',function(box,trim)
+recipe('bed_single',function(box,trim)
     legs(box,16,32,12,4)
     box(cedar,-16,8,-32,16,12,32)
     box(oak,-12,12,28,12,26,32)
@@ -103,7 +105,7 @@ recipe('bed_single','单人软垫木床','室内',function(box,trim)
     box(linen,-10,18,14,10,22,24)
     trim(linen,-9,22,15,9,23,23)
 end)
-recipe('desk_study','雕花小书桌','室内',function(box,trim)
+recipe('desk_study',function(box,trim)
     rails(box,23,12,24)
     planks(box,-26,-14,24,4,7,52)
     for _,x in ipairs({-21,19}) do
@@ -123,7 +125,7 @@ recipe('desk_study','雕花小书桌','室内',function(box,trim)
     trim(linen,15,28,3,18,29,9)
     trim(P.HOME_CLAY,14,26,1,15,28,10)
 end)
-recipe('chair_wood','靠背木椅','室内',function(box,trim)
+recipe('chair_wood',function(box,trim)
     rails(box,9,9,16)
     planks(box,-10,-10,16,4,5,20)
     for _,x in ipairs({-9,7}) do box(post,x,16,7,x+2,36,11) end
@@ -131,7 +133,7 @@ recipe('chair_wood','靠背木椅','室内',function(box,trim)
     for x=-5,5,5 do trim(amber,x-1,18,8,x+1,32,10) end
     trim(cedar,-10,36,8,10,37,10)
 end)
-recipe('bookshelf','多层木书架','室内',function(box,trim)
+recipe('bookshelf',function(box,trim)
     box(cedar,-22,0,-8,22,4,8)
     for _,x in ipairs({-22,18}) do box(post,x,4,-8,x+4,60,8) end
     box(oak,-18,4,6,18,60,8)
@@ -204,8 +206,8 @@ local function hearth(box,trim,grill)
         trim(154,x+1,tip,z,x+2,tip+2,z+1)
     end
 end
-recipe('fireplace','室内暖火小壁炉','室内',function(b,t) hearth(b,t,false) end)
-recipe('table_dining','原木长桌','室内',function(box,trim)
+recipe('fireplace',function(b,t) hearth(b,t,false) end)
+recipe('table_dining',function(box,trim)
     rails(box,36,14,26)
     planks(box,-40,-16,26,4,8,80)
     box(cedar,-34,8,-2,34,12,2)
@@ -214,13 +216,13 @@ recipe('table_dining','原木长桌','室内',function(box,trim)
         for _,z in ipairs({-14,13}) do trim(brass,x,20,z,x+2,22,z+1) end
     end
 end)
-recipe('stool_round','矮木圆凳','室内',function(box,trim,shape)
+recipe('stool_round',function(box,trim,shape)
     for _,p in ipairs({{-4,-4},{4,-2},{-4,4}}) do box(post,p[1],0,p[2],p[1]+2,12,p[2]+2) end
     disc(shape,1,cedar,.5,.5,6,12,1)
     disc(shape,1,oak,.5,.5,6.5,13,1)
     disc(shape,1,linen,.5,.5,5.5,14,1)
 end)
-recipe('nightstand','烛台床头柜','室内',function(box,trim,shape)
+recipe('nightstand',function(box,trim,shape)
     legs(box,10,8,6,4)
     box(cedar,-10,4,-8,10,23,8)
     box(oak,-12,22,-10,12,24,10)
@@ -230,7 +232,7 @@ recipe('nightstand','烛台床头柜','室内',function(box,trim,shape)
     trim(metal.WAX,0,29,-1,5,36,4)
     trim(155,2,36,1,4,39,3)
 end)
-recipe('weapon_rack','墙面武器挂架','室内',function(box,trim)
+recipe('weapon_rack',function(box,trim)
     for _,y in ipairs({3,18}) do box(oak,-24,y,2,24,y+4,6) end
     for _,x in ipairs({-18,0,18}) do
         box(post,x-2,0,1,x+2,24,5)
@@ -239,7 +241,7 @@ recipe('weapon_rack','墙面武器挂架','室内',function(box,trim)
         trim(brass,x-1,20,0,x+1,22,1)
     end
 end)
-recipe('carpet_weave','编织流苏地毯','室内',function(_,trim,shape)
+recipe('carpet_weave',function(_,trim,shape)
     trim(navy,-24,0,-36,24,1,36)
     shape(1,linen,-23,1,-35,23,2,35,function(x,_,z)
         return math.abs(x)>21 or math.abs(z)>33 or math.floor(math.abs(x)+math.abs(z))%12==5
@@ -249,7 +251,7 @@ recipe('carpet_weave','编织流苏地毯','室内',function(_,trim,shape)
         trim(linen,x,0,36,x+1,1,39)
     end
 end)
-recipe('bench_garden','庭院靠背长椅','室外',function(box,trim)
+recipe('bench_garden',function(box,trim)
     rails(box,27,9,14)
     planks(box,-30,-10,14,4,5,60)
     for _,x in ipairs({-26,22}) do
@@ -260,7 +262,7 @@ recipe('bench_garden','庭院靠背长椅','室外',function(box,trim)
     for _,y in ipairs({23,30}) do box(oak,-30,y,6,30,y+4,8) end
     for _,x in ipairs({-24,24}) do for _,y in ipairs({24,31}) do trim(brass,x,y,5,x+2,y+2,6) end end
 end)
-recipe('stone_well','辘轳石井','室外',function(box,trim,shape)
+recipe('stone_well',function(box,trim,shape)
     for row=0,3 do
         shape(2,ash,-22,row*6,-22,22,row*6+6,22,function(x,y,z)
             local r=x*x+z*z
@@ -281,7 +283,7 @@ recipe('stone_well','辘轳石井','室外',function(box,trim,shape)
     trim(iron,24,44,-1,26,52,1)
     trim(amber,26,44,-1,31,47,2)
 end)
-recipe('pergola','庭院藤架','室外',function(box,trim)
+recipe('pergola',function(box,trim)
     legs(box,42,30,78,6)
     for _,z in ipairs({-32,26}) do box(oak,-48,76,z,48,82,z+6) end
     for x=-42,42,12 do box(oakZ,x-2,82,-38,x+2,86,38) end
@@ -298,7 +300,7 @@ recipe('pergola','庭院藤架','室外',function(box,trim)
         trim(P.LEAF_A,x-3,11+i*6,-34,x+1,14+i*6,-31)
     end
 end)
-recipe('lamppost','铸铁暖光路灯','室外',function(box,trim,shape)
+recipe('lamppost',function(box,trim,shape)
     disc(shape,2,base,0,0,9,0,4)
     disc(shape,2,iron,0,0,7,4,6)
     box(iron,-2,10,-2,2,65,2)
@@ -321,7 +323,7 @@ recipe('lamppost','铸铁暖光路灯','室外',function(box,trim,shape)
     trim(iron,-3,91,-1,3,92,1)
     trim(brass,-1,92,-1,1,95,1)
 end)
-recipe('woodpile','柴垛与劈柴墩','室外',function(box,trim,shape)
+recipe('woodpile',function(box,trim,shape)
     for _,z in ipairs({-10,8}) do box(cedar,-25,0,z,10,4,z+4) end
     for row=0,2 do for j=0,2-row do
         local x,y=-20+row*5+j*10,9+row*8
@@ -332,7 +334,7 @@ recipe('woodpile','柴垛与劈柴墩','室外',function(box,trim,shape)
     disc(shape,1,amber,19,0,9,14,1)
     trim(iron,17,15,-4,19,20,2);trim(cedar,18,19,0,20,21,12)
 end)
-recipe('planter_box','野花石槽','室外',function(box,trim)
+recipe('planter_box',function(box,trim)
     box(base,-22,0,-8,22,4,8)
     box(ash,-24,4,-8,24,14,10)
     box(P.DIRT_B,-22,14,-6,22,16,8)
@@ -360,7 +362,7 @@ recipe('planter_box','野花石槽','室外',function(box,trim)
         trim(P.LEAF_A,x-1,tip-1,-11,x+1,tip+1,-10)
     end
 end)
-recipe('table_parasol','庭院遮阳伞桌','室外',function(box,trim,shape)
+recipe('table_parasol',function(box,trim,shape)
     disc(shape,2,base,0,0,9,0,4)
     box(post,-2,4,-2,2,74,2)
     disc(shape,2,oak,0,0,22,24,4)
@@ -374,7 +376,7 @@ recipe('table_parasol','庭院遮阳伞桌','室外',function(box,trim,shape)
     end
     trim(brass,-2,80,-2,2,84,2)
 end)
-recipe('pier_bollard','岸边跳板与系缆桩','室外',function(box,trim,shape)
+recipe('pier_bollard',function(box,trim,shape)
     legs(box,18,24,6,6)
     planks(box,-20,-27,6,9,6,40)
     disc(shape,2,post,12,16,6,8,28)
@@ -382,8 +384,8 @@ recipe('pier_bollard','岸边跳板与系缆桩','室外',function(box,trim,shap
     for y=22,30,3 do disc(shape,1,linen,12,16,7,y,2,5.8) end
     for _,x in ipairs({-16,14}) do for z=-22,23,12 do trim(iron,x,8,z,x+2,9,z+2) end end
 end)
-recipe('outdoor_grill','户外烹饪灶台','室外',function(b,t) hearth(b,t,true) end)
-recipe('stone_lantern','遗迹符文石灯笼','室外',function(box,trim,shape)
+recipe('outdoor_grill',function(b,t) hearth(b,t,true) end)
+recipe('stone_lantern',function(box,trim,shape)
     disc(shape,2,base,0,0,13,0,4)
     disc(shape,2,cap,0,0,9,4,4)
     box(ash,-4,8,-4,4,24,4);box(cap,-11,24,-11,11,28,11)

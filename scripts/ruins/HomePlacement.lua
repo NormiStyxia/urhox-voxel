@@ -1,12 +1,13 @@
 local Furniture=require('ruins.HomeFurniture')
+local Data=require('ruins.HomeFurnitureData')
+local Store=require('combat.WeaponStore')
 local Upper=require('ruins.HomeHouseUpper').Footprint
 local Perch=require('ruins.DragonLandingPerch')
-local Placement={STEP=.25,LIMIT=128}
+local Placement={STEP=Data.STEP,LIMIT=Data.LIMIT}
 Placement.__index=Placement
 local savePath='home-furniture-v1.json'
 local MAX_BYTES=65536
-local function snap(n) return math.floor(n/Placement.STEP+.5)*Placement.STEP end
-local function finite(x) return type(x)=='number' and x==x and math.abs(x)<math.huge end
+local snap,valid=Data.Snap,Data.Valid
 
 ---@class HomeFurnitureRecord
 ---@field id string
@@ -14,7 +15,6 @@ local function finite(x) return type(x)=='number' and x==x and math.abs(x)<math.
 ---@field y number
 ---@field z number
 ---@field yaw integer
-local function copy(r) return {id=r.id,x=r.x,y=r.y,z=r.z,yaw=r.yaw} end
 local function bounds(r)
     local item=Furniture.byId[r.id]
     local lx,hx=item.min[1],item.max[1]
@@ -30,27 +30,15 @@ local function intersects(a,b)
         and a.y<b.Y-.001 and a.Y>b.y+.001
 end
 
-local function valid(r)
-    return type(r)=='table' and Furniture.byId[r.id] and finite(r.x) and finite(r.y) and finite(r.z)
-        and finite(r.yaw) and r.yaw>=0 and r.yaw<360 and r.yaw%90==0
-        and math.abs(r.x)<=35 and math.abs(r.z)<=28 and r.y>=-.5 and r.y<=14
-        and r.x==snap(r.x) and r.z==snap(r.z)
-end
-
 function Placement.Decode(raw)
     if type(raw)~='string' or #raw>MAX_BYTES then return nil,'布局过大或格式错误' end
     local ok,doc=pcall(cjson.decode,raw)
     if not ok or type(doc)~='table' or doc.version~=1 or type(doc.items)~='table' then return nil,'不支持的布局格式' end
-    local rows,boxes={},{}
-    for k,r in pairs(doc.items) do
-        if type(k)~='number' or k%1~=0 or k<1 or k>Placement.LIMIT or not valid(r) then return nil,'无效的家具记录' end
-        rows[k]=copy(r)
-    end
-    local count=0
-    for _ in pairs(rows) do count=count+1 end
-    for i=1,count do
-        if not rows[i] then return nil,'家具记录缺项' end
-        local b=bounds(rows[i])
+    local rows=Data.CopyLayout(doc.items)
+    if not rows then return nil,'无效的家具记录' end
+    local boxes={}
+    for i,r in ipairs(rows) do
+        local b=bounds(r)
         for _,other in ipairs(boxes) do if intersects(b,other) then return nil,'家具有重叠' end end
         boxes[i]=b
     end
@@ -62,34 +50,32 @@ local function encode(rows)
     if #rows==0 then return '{"version":1,"items":[]}' end
     return cjson.encode({version=1,items=rows})
 end
-local function read(path,self)
-    if not fileSystem:FileExists(path) then return end
-    local f=File(path,FILE_READ)
-    if not f or not f:IsOpen() then return end
-    local raw=f:GetSize()<=MAX_BYTES and f:ReadLine()
-    f:Close()
-    if type(raw)=='string' then
-        if not self.visiting and raw==self.savedLayout then return self.rows,raw end
-        return Placement.Decode(raw),raw
-    end
-end
-local function write(raw)
-    local f=File(savePath..'.tmp',FILE_WRITE)
-    if not f or not f:IsOpen() then return false end
-    local ok=f:WriteLine(raw)
-    f:Close()
-    if not ok then return false end
-    if fileSystem:FileExists(savePath) then
-        if fileSystem:FileExists(savePath..'.bak') and not fileSystem:Delete(savePath..'.bak') then return false end
-        if not fileSystem:Rename(savePath,savePath..'.bak') then return false end
-    end
-    return fileSystem:Rename(savePath..'.tmp',savePath)
+local function readLegacy(path)
+    local f
+    local ok,rows=pcall(function()
+        if not fileSystem:FileExists(path) then return end
+        f=File(path,FILE_READ)
+        if f and f:IsOpen() and f:GetSize()<=MAX_BYTES then return Placement.Decode(f:ReadLine()) end
+    end)
+    if f then pcall(function() f:Close() end) end
+    if ok then return rows end
 end
 
 function Placement.New(world,scene,home,ports)
     Furniture.Setup(world)
     return setmetatable({world=world,scene=scene,home=home,ports=ports,rows={},objects={},owned={},
-        selected=1,yaw=0,clock=0},Placement)
+        yaw=0,clock=0},Placement)
+end
+function Placement:Rig()
+    return self.ports.rig and self.ports.rig()
+end
+function Placement:IsTouch()
+    return self.ports.touch and self.ports.touch()
+end
+function Placement:Stock(id)
+    local rig=self:Rig()
+    local progress=rig and rig.config and rig.config.progress
+    return progress and progress.furniture and progress.furniture[id] or 0
 end
 function Placement:World(r)
     local h=self.home
@@ -103,6 +89,9 @@ end
 function Placement:Spawn(i)
     local r=self.rows[i]
     local object=Furniture.Build(self.world,r.id,self:World(r),r.yaw)
+    self:Track(i,object)
+end
+function Placement:Track(i,object)
     self.objects[i]=object
     for _,v in ipairs(object) do self.owned[v]=i end
 end
@@ -118,19 +107,27 @@ function Placement:Refresh()
     end
 end
 function Placement:Restore()
-    local rows,raw=read(savePath,self)
-    if not rows then rows,raw=read(savePath..'.bak',self) end
-    if rows==self.rows and self.stage==self.home.GetHouseStage() then
+    local rig=self:Rig()
+    local progress=rig and rig.config and rig.config.progress
+    local rows=progress and progress.furnitureLayout
+    self.legacyPending=nil
+    if not rows then
+        rows=readLegacy(savePath) or readLegacy(savePath..'.bak')
+        if rows then
+            local ok,why=Store.MigrateFurniture(rig,rows)
+            if not ok then self.legacyPending=why end
+        end
+    end
+    rows=rows or {}
+    if not self.visiting and self.stage==self.home.GetHouseStage() and Data.SameLayout(rows,self.rows) then
         self:Exit()
         return
     end
-    self.savedLayout=rows and raw
-    rows=rows or {}
-    self.rows,self.visiting=rows,false
+    self.rows,self.visiting=Data.CopyLayout(rows),false
     self:Refresh()
 end
 -- Read-only visiting on a dedicated instance or on the live island. Restore()
--- returns to the owner's disk snapshot. Parsing completes before any mutation.
+-- returns to the owner's progress. Parsing completes before any mutation.
 function Placement:LoadLayout(raw)
     local rows,why=Placement.Decode(raw)
     if not rows then return false,why end
@@ -211,7 +208,8 @@ function Placement:Site(r,live)
             local mount=at+rot*Vector3(x,.42,.16)
             local wall=self.world:RaycastSingle(Ray(mount,back),.16,1)
             if not wall.hit or wall.normal:DotProduct(back)>-.9 or self.owned[wall.volume] then
-                return false,'请将挂架背面对准实体墙，R 调整方向'
+                return false,self:IsTouch() and '请将挂架背面对准实体墙，点击「旋转」调整方向'
+                    or '请将挂架背面对准实体墙，R 调整方向'
             end
         end
     end
@@ -246,8 +244,17 @@ function Placement:Tint(ok)
     else self.material:SetShaderParameter('MatDiffColor',Variant(Color(c.r,c.g,c.b,.49))) end
     self.gridMaterial:SetShaderParameter('MatDiffColor',Variant(Color(c.r,c.g,c.b,.55)))
 end
-function Placement:Enter()
-    if self.visiting or not self.ports.available() then return false end
+function Placement:Enter(id)
+    if self.visiting or not self.ports.available() then return false,'暂时无法布置家具' end
+    id=id or self.selected
+    if self.legacyPending then
+        self:Restore()
+        if self.legacyPending then return false,self.legacyPending end
+    end
+    if id~=nil then
+        local ok,why=self:Select(id)
+        if not ok then return false,why end
+    end
     if self.active then return true end
     self.active=true
     if not self.material then
@@ -273,14 +280,31 @@ function Placement:Exit()
     if self.ghost then Furniture.Remove(self.world,self.ghost) end
     if self.gridNode then self.gridNode:Remove() end
     self.ghost,self.gridNode,self.candidate,self.target,self.last=nil,nil,nil,nil,nil
+    self.selected=nil
 end
 function Placement:Select(id)
-    for i,item in ipairs(Furniture.items) do if item.id==id then self.selected=i;self.last=nil;return true end end
-    return false
+    if id~=nil then
+        if not Furniture.byId[id] then return false,'家具图纸无效' end
+        if self:Stock(id)<=0 then return false,'这件家具尚未制作' end
+    end
+    self.selected,self.last,self.clock=id,nil,0
+    return true
 end
 function Placement:Rotate()
+    if not self.selected then return end
     self.yaw=(self.yaw+90)%360
-    self.last=nil
+    self.last,self.clock=nil,0
+end
+function Placement:Cycle(direction)
+    local current=direction>0 and 0 or 1
+    for i,item in ipairs(Furniture.items) do
+        if item.id==self.selected then current=i;break end
+    end
+    local count=#Furniture.items
+    for step=1,count do
+        local item=Furniture.items[(current-1+direction*step)%count+1]
+        if self:Stock(item.id)>0 then self:Select(item.id);return end
+    end
 end
 function Placement:Grid()
     if self.gridNode then return end
@@ -306,16 +330,24 @@ function Placement:Update(dt)
     local hit=self.ports.aim()
     self.target=hit.hit and self.owned[hit.volume] or nil
     self.candidate=nil
-    local item=Furniture.items[self.selected]
-    local label=('[%d/%d] %s · '):format(self.selected,#Furniture.items,item.name)
-    local hanging=item.id=='weapon_rack'
-    if self.target or not hit.hit or (hanging and math.abs(hit.normal.y)>.12) or (not hanging and hit.normal.y<.85) then
+    local item=Furniture.byId[self.selected]
+    local stock=item and self:Stock(item.id) or 0
+    local label=item and ('%s ×%d · '):format(item.name,stock) or ''
+    local hanging=item and item.id=='weapon_rack'
+    local touch=self:IsTouch()
+    if self.target or stock==0 or not hit.hit
+        or (hanging and math.abs(hit.normal.y)>.12) or (not hanging and hit.normal.y<.85) then
         if self.ghost then for _,v in ipairs(self.ghost) do v:GetNode():SetDeepEnabled(false) end end
         if self.gridNode then self.gridNode.enabled=false end
         self.last=nil
-        local action=self.target and 'Delete 收回 '..Furniture.byId[self.rows[self.target].id].name
-            or (hanging and '将准星对准墙面' or '请将准星对准地面')
-        self.hint=label..action
+        if self.target then
+            local action=touch and '点击「收回」' or 'Delete 收回'
+            self.hint=action..' '..Furniture.byId[self.rows[self.target].id].name
+        elseif stock==0 then
+            self.hint=label..'将准星对准要收回的家具'
+        else
+            self.hint=label..(hanging and '将准星对准墙面' or '请将准星对准地面')
+        end
         return
     end
     local p=hanging and hit.position+hit.normal*.25 or hit.position
@@ -327,7 +359,7 @@ function Placement:Update(dt)
     if not changed then self.candidate=last;return end
     self.last,self.candidate=r,r
     local ok,why=self:Site(r,true)
-    self.hint=label..(why or 'Enter 放置')
+    self.hint=label..(why or (touch and '点击「放置」' or 'Enter 放置'))
     self:Tint(ok)
     local q=self:World(r)
     if self.ghost and (self.ghostId~=r.id or self.ghostYaw~=r.yaw) then
@@ -350,6 +382,9 @@ function Placement:Update(dt)
 end
 function Placement:Place()
     if not self.active or self.visiting then return false end
+    if self.legacyPending then return false,self.legacyPending end
+    if not self.selected then return false,'请先选择要放置的家具' end
+    if self:Stock(self.selected)<=0 then return false,'这件家具尚未制作' end
     self.clock=0
     self:Update(0)
     local r=self.candidate
@@ -357,33 +392,35 @@ function Placement:Place()
     if #self.rows>=Placement.LIMIT then return false,'家具数量已满' end
     local ok,why=self:Site(r,true)
     if not ok then return false,why end
-    local i=#self.rows+1
-    self.rows[i]=copy(r)
-    local built,err=pcall(self.Spawn,self,i)
-    if not built then self.rows[i]=nil;return false,tostring(err) end
-    local raw=self:ExportLayout()
-    local saved,result=pcall(write,raw)
-    if not saved or not result then
-        for _,v in ipairs(self.objects[i]) do self.owned[v]=nil end
-        Furniture.Remove(self.world,self.objects[i]);self.objects[i],self.rows[i]=nil,nil
-        return false,'存盘失败，请重试'
+    -- Build before charging. The scene only adopts the volumes after the
+    -- progress commit; a failed commit discards the staged volumes.
+    local built,object=pcall(Furniture.Build,self.world,r.id,self:World(r),r.yaw)
+    if not built then
+        print('HomePlacement: could not build furniture: '..tostring(object))
+        return false,'家具暂时无法放置'
     end
-    self.savedLayout=raw
-    self.last=nil
+    local saved,message=Store.PlaceFurniture(self:Rig(),r,self.rows)
+    if not saved then
+        Furniture.Remove(self.world,object)
+        return false,message
+    end
+    local i=#self.rows+1
+    self.rows[i]=Data.Copy(r)
+    self:Track(i,object)
+    self.last,self.clock=nil,0
     return true,'已放置 '..Furniture.byId[r.id].name
 end
 function Placement:RemoveTarget()
     if not self.active or self.visiting then return false end
+    if self.legacyPending then return false,self.legacyPending end
     self.clock=0
     self:Update(0)
     local i=self.target
     local r=i and self.rows[i]
     if not r or (self.ports.player()-self:World(r)):Length()>7 then return false,'请靠近并瞄准家具' end
+    local saved,message=Store.ReclaimFurniture(self:Rig(),i,self.rows)
+    if not saved then return false,message end
     table.remove(self.rows,i)
-    local raw=self:ExportLayout()
-    local ok,saved=pcall(write,raw)
-    if not ok or not saved then table.insert(self.rows,i,r);return false,'存盘失败，请重试' end
-    self.savedLayout=raw
     for _,v in ipairs(self.objects[i]) do self.owned[v]=nil end
     Furniture.Remove(self.world,self.objects[i])
     for j=i,#self.rows do
@@ -394,10 +431,8 @@ function Placement:RemoveTarget()
     return true,'已收回 '..Furniture.byId[r.id].name
 end
 function Placement:Key(key,repeated)
-    if key==KEY_U and (self.active or self.ports.available()) then
-        if not repeated then
-            if self.active then self:Exit() else self:Enter() end
-        end
+    if key==KEY_U and self.active then
+        if not repeated then self:Exit() end
         return true
     end
     if not self.active then return false end
@@ -405,8 +440,7 @@ function Placement:Key(key,repeated)
         local ok,message
         if key==KEY_ESCAPE then self:Exit()
         elseif key==KEY_LEFT or key==KEY_RIGHT then
-            self.selected=(self.selected-1+(key==KEY_RIGHT and 1 or -1))%#Furniture.items+1
-            self.last=nil
+            self:Cycle(key==KEY_RIGHT and 1 or -1)
         elseif key==KEY_R then self:Rotate()
         elseif key==KEY_RETURN then ok,message=self:Place()
         elseif key==KEY_DELETE or key==KEY_BACKSPACE then ok,message=self:RemoveTarget() end

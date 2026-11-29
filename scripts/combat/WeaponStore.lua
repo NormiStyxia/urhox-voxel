@@ -1,9 +1,11 @@
 -- File/cjson persistence shared by combat, the forge and the backpack.
 local Catalog = require("combat.WeaponCatalog")
 local Materials = require("combat.MaterialCatalog")
+local Furniture = require("ruins.HomeFurnitureData")
 local Store = {}
 local SAVE_PATH = "weapons-v1.json"
 local MAX_SAVE_BYTES = 16384
+local FURNITURE_SAVE_VERSION = 4
 local MAX_COUNT = 999999
 local REWARD_ORE, REWARD_SAND = 3, 2
 local CLOUD_KEY = 'weapons_v1'
@@ -37,7 +39,7 @@ for _,seal in pairs(imprintById) do
 end
 
 local function Progress(legacy)
-    local progress={ore=legacy and 0 or 3,sand=1,imprintDrops=0,slots={},materials={},trainingClaims={},siteClaims={},treeHarvest={},imprintCaches={},discoveries={}}
+    local progress={ore=legacy and 0 or 3,sand=1,imprintDrops=0,slots={},materials={},trainingClaims={},siteClaims={},treeHarvest={},imprintCaches={},discoveries={},furniture={}}
     for _,class in ipairs(Catalog.Classes) do
         local items=Catalog.Weapons[class]
         local id=items[legacy and #items or 1].id
@@ -89,7 +91,18 @@ local function ReadProgress(source)
     local cursor=source.imprintDrops
     if cursor==nil then cursor=0 end
     if not Integer(cursor,0,#dropOrder-1) then return nil end
-    local result={ore=source.ore,sand=source.sand,imprintDrops=cursor,slots={},materials={},trainingClaims={},siteClaims={},treeHarvest={},imprintCaches={},discoveries={}}
+    local result={ore=source.ore,sand=source.sand,imprintDrops=cursor,slots={},materials={},trainingClaims={},siteClaims={},treeHarvest={},imprintCaches={},discoveries={},furniture={}}
+    if source.furniture~=nil then
+        if type(source.furniture)~='table' then return nil end
+        for id,count in pairs(source.furniture) do
+            if not Furniture.byId[id] or not Integer(count,0,MAX_COUNT) then return nil end
+            if count>0 then result.furniture[id]=count end
+        end
+    end
+    if source.furnitureLayout~=nil then
+        result.furnitureLayout=Furniture.CopyLayout(source.furnitureLayout)
+        if not result.furnitureLayout then return nil end
+    end
     -- Existing v3 saves predate materials. Preserve the equipment even when
     -- an inventory field contains an obsolete or malformed entry.
     if source.discoveries~=nil then
@@ -314,6 +327,92 @@ function Store.Forge(rig,class,action,id,option,random)
     return ok,reason or message
 end
 
+local function FurnitureDraft(rig)
+    if not rig or rig.disposed then return nil,'家具库存暂不可用' end
+    if webSave and webSave.conflict then return nil,'云存档已变化，请重新进入后再操作' end
+    local draft=Store.Normalize(rig.config)
+    if not draft then return nil,'家具存档无效' end
+    return draft
+end
+
+function Store.CraftFurniture(rig,id)
+    local item=Furniture.byId[id]
+    if not item then return false,'家具图纸无效' end
+    local draft,why=FurnitureDraft(rig)
+    if not draft then return false,why end
+    local progress=draft.progress
+    local count=progress.furniture[id] or 0
+    if count>=MAX_COUNT then return false,'家具已达持有上限' end
+    for _,cost in ipairs(item.cost) do
+        local material=Materials.ById[cost.id]
+        if not material or not Integer(cost.count,1,MAX_COUNT) then return false,'家具配方无效' end
+        local stock=Materials.Count(progress,cost.id)
+        if stock<cost.count then return false,material.name..'不足' end
+        local remaining=stock-cost.count
+        if Materials.IsGathered(cost.id) then
+            progress.materials[cost.id]=remaining>0 and remaining or nil
+        else
+            progress[cost.id]=remaining
+        end
+    end
+    progress.furniture[id]=count+1
+    local ok,message=Store.Commit(rig,draft)
+    return ok,message or ('已制作 '..item.name)
+end
+
+-- A present layout (including an empty one after reclaiming everything) is
+-- the durable migration marker. Legacy pieces arrive already placed.
+function Store.MigrateFurniture(rig,rows)
+    local draft,why=FurnitureDraft(rig)
+    if not draft then return false,why end
+    if draft.progress.furnitureLayout then return true end
+    if webSave and not webSave.remoteReady and not webSave.record.base then
+        return false,'云存档尚未读取，请联网后重新进入'
+    end
+    local layout=Furniture.CopyLayout(rows)
+    if not layout then return false,'旧家具布局无效' end
+    draft.progress.furnitureLayout=layout
+    return Store.Commit(rig,draft)
+end
+
+local function EditFurnitureLayout(rig,expected)
+    local draft,why=FurnitureDraft(rig)
+    if not draft then return nil,why end
+    local progress=draft.progress
+    local layout=progress.furnitureLayout or {}
+    if not Furniture.SameLayout(layout,expected) then return nil,'家具布局已变化，请重新进入布置' end
+    progress.furnitureLayout=layout
+    return draft
+end
+
+function Store.PlaceFurniture(rig,record,expected)
+    if not Furniture.Valid(record) then return false,'无效的家具位置' end
+    local draft,why=EditFurnitureLayout(rig,expected)
+    if not draft then return false,why end
+    local progress=draft.progress
+    local layout,id=progress.furnitureLayout,record.id
+    local count=progress.furniture[id] or 0
+    if count==0 then return false,'这件家具尚未制作' end
+    if #layout>=Furniture.LIMIT then return false,'家具数量已满' end
+    layout[#layout+1]=Furniture.Copy(record)
+    progress.furniture[id]=count>1 and count-1 or nil
+    return Store.Commit(rig,draft)
+end
+
+function Store.ReclaimFurniture(rig,index,expected)
+    local draft,why=EditFurnitureLayout(rig,expected)
+    if not draft then return false,why end
+    local progress=draft.progress
+    local layout=progress.furnitureLayout
+    if not Integer(index,1,#layout) then return false,'这里没有可收回的家具' end
+    local id=layout[index].id
+    local count=progress.furniture[id] or 0
+    if count>=MAX_COUNT then return false,'家具已达持有上限' end
+    table.remove(layout,index)
+    progress.furniture[id]=count+1
+    return Store.Commit(rig,draft)
+end
+
 function Store.AddMaterial(rig,id,count,trainingKind,siteKey)
     if not Materials.IsGathered(id) or not Integer(count,1,MAX_COUNT) then
         return false,'材料无效'
@@ -498,13 +597,22 @@ local function Decode(raw)
         local data=cjson.decode(raw)
         if type(data)~='table' then return end
         if data.syncRevision~=nil and not Integer(data.syncRevision,1,MAX_REVISION) then return end
+        if data.version==FURNITURE_SAVE_VERSION then
+            local progress=data.progress
+            if type(progress)~='table' then return end
+            if progress.furnitureLayout~=nil then
+                progress.furnitureLayout=Furniture.UnpackLayout(progress.furnitureLayout)
+                if not progress.furnitureLayout then return end
+            end
+            data.version=3
+        end
         return Store.Normalize(data,true)
     end)
     if ok then return config end
 end
 
--- Only the local journal has this wrapper. Cloud data stays compatible with
--- the shipped v1/v2/v3 readers. Compare the exact bytes read from the service:
+-- Only the local journal has this wrapper. The cloud key and existing saves
+-- are preserved. Compare the exact bytes read from the service:
 -- clocks, inventory counts and the number of offline edits cannot order forks.
 local JOURNAL_LIMIT=MAX_SAVE_BYTES*6+256
 local function DecodeJournal(raw)
@@ -585,6 +693,7 @@ local function GetRemote(state,success,failure)
         if type(values)~='table' then failure();return end
         local raw=values[CLOUD_KEY]
         if raw~=nil and not Decode(raw) then failure();return end
+        state.remoteReady=true
         success(raw)
     end,failure)
 end
@@ -681,6 +790,12 @@ function Store.Save(config)
             Revision(record.base)+1,Revision(record.sending)+1)
         if normalized.syncRevision>MAX_REVISION then return false end
     end
+    local progress=normalized.progress
+    -- Shipped readers reject this version rather than dropping its furniture
+    -- fields and uploading the resulting incomplete progress.
+    if progress.furnitureLayout or next(progress.furniture) then normalized.version=FURNITURE_SAVE_VERSION end
+    if progress.furnitureLayout then progress.furnitureLayout=Furniture.PackLayout(progress.furnitureLayout) end
+    if not next(progress.furniture) then progress.furniture=nil end
     local ok,raw=pcall(cjson.encode,normalized)
     if not ok or #raw>MAX_SAVE_BYTES then return false end
     if not state then return Publish(SAVE_PATH,raw) end

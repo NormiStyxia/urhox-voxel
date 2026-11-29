@@ -126,7 +126,8 @@ FILE_WRITE,FILE_READ=1,2
 local fail=false
 File=function(k,mode)
     return {IsOpen=function()return mode==FILE_WRITE or disk[k]~=nil end,Close=noop,
-        WriteLine=function(_,s) if fail then return false end;disk[k]=s..'\n';return true end,
+        WriteString=function(_,s) if fail then return false end;disk[k]=s;return true end,
+        ReadString=function()return disk[k] end,
         GetSize=function()return #disk[k] end,ReadLine=function()return disk[k]:match('^[^\r\n]*') end}
 end
 local stage=0
@@ -135,38 +136,51 @@ local aim={hit=true,position=Vector3(718.11,6,1.11),normal=Vector3.UP}
 local player=Vector3(718,6,-3)
 local ports={aim=function()return aim end,available=function()return true end,player=function()return player end,
     occupants=function()return player,{} end,say=noop}
+local Store=require('combat.WeaponStore')
+local rig={config=Store.Default()}
+ports.rig=function()return rig end
+local touch=false
+ports.touch=function()return touch end
 local s=Placement.New(world,scene,home,ports)
-s:Restore();assert(s:Enter())
-assert(s.candidate.x==-2 and s.candidate.z==1)
-assert(s.hint=='[1/20] 单人软垫木床 · Enter 放置')
-assert(s:Select('desk_study'));s:Update(1)
-assert(s.hint=='[2/20] 雕花小书桌 · Enter 放置')
-assert(s:Select('stone_lantern'));aim.hit=false;s:Update(1)
-assert(s.hint=='[20/20] 遗迹符文石灯笼 · 请将准星对准地面');aim.hit=true
-assert(s:Select('chair_wood'));s:Rotate()
-assert(s:Place())
+s:Restore()
+assert(not s:Enter('chair_wood'))
+assert(not Store.CraftFurniture(rig,'chair_wood'))
+rig.config.progress.materials.timber=4
+fail=true
+assert(not Store.CraftFurniture(rig,'chair_wood') and rig.config.progress.materials.timber==4)
+fail=false
+assert(Store.CraftFurniture(rig,'chair_wood') and Store.CraftFurniture(rig,'chair_wood'))
+assert(rig.config.progress.furniture.chair_wood==2 and not rig.config.progress.materials.timber)
+assert(s:Enter('chair_wood') and s.candidate.x==-2 and s.candidate.z==1)
+assert(s.hint:find('Enter 放置',1,true))
+aim.hit=false;s:Update(1)
+assert(not s.candidate and s.hint:find('请将准星对准地面',1,true))
+touch=true;aim.hit=true;s:Update(1)
+assert(s.hint:find('点击「放置」',1,true))
+s:Rotate()
+assert(s:Place() and rig.config.progress.furniture.chair_wood==1)
 local original=s:ExportLayout()
 local first=s.rows[1]
 assert(first.id=='chair_wood' and first.yaw==90 and not s:Place())
 aim.position=Vector3(715,6,-1)
 world.hole=true;assert(not s:Place())
-world.hole=false;fail=true;assert(not s:Place() and #s.rows==1);fail=false
-assert(s:Place() and #s.rows==2)
+world.hole=false;fail=true;assert(not s:Place() and #s.rows==1 and rig.config.progress.furniture.chair_wood==1);fail=false
+assert(s:Place() and #s.rows==2 and not rig.config.progress.furniture.chair_wood)
 aim.volume=s.objects[1][1]
-fail=true;assert(not s:RemoveTarget() and #s.rows==2);fail=false
-assert(s:RemoveTarget() and #s.rows==1)
+fail=true;assert(not s:RemoveTarget() and #s.rows==2 and not rig.config.progress.furniture.chair_wood);fail=false
+assert(s:RemoveTarget() and #s.rows==1 and rig.config.progress.furniture.chair_wood==1)
 local save=s:ExportLayout()
 s:Destroy();assert(#world.volumes==0)
+rig.config=Store.Load()
 s=Placement.New(world,scene,home,ports);s:Restore()
 assert(s.rows[1].x==-5 and s.rows[1].z==-1 and s.objects[1])
+assert(rig.config.progress.furniture.chair_wood==1)
 local resident=s.objects[1][1]
 for _=1,5 do s:Restore() end
 assert(s.objects[1][1]==resident,'returning home must reuse the resident furniture')
 disk['home-furniture-v1.json']=original
 s:Restore()
-assert(s.rows[1].x==-2 and s.objects[1][1]~=resident,'an external layout change must still reload')
-disk['home-furniture-v1.json']=save
-s:Restore()
+assert(s.rows[1].x==-5 and s.objects[1][1]==resident,'an old layout must not grant migrated furniture twice')
 assert(not s:LoadLayout('{"version":1,"items":[{"id":"no-such-item"}]}') and s:ExportLayout()==save)
 local build=Furniture.Build
 local failNext=true

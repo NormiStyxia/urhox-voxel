@@ -57,7 +57,8 @@ local function HealthTrail(moves)
 end
 function Layer:Update(dt)
     Level.Tick(dt)
-    if not Visibility.CompanionOwnsHUD() and input:GetKeyPress(KEY_H) and not Touch.IsEnabled() then help=not help end
+    if not (M.inputBlocked and M.inputBlocked()) and not Visibility.CompanionOwnsHUD()
+        and input:GetKeyPress(KEY_H) and not Touch.IsEnabled() then help=not help end
 end
 local function HelpMode()
     return CombatHUD.Active() and 'combat' or (CombatHUD.Mounted() and 'mounted'
@@ -123,7 +124,7 @@ function M.HelpLines(mode)
     if M.helpLines then return M.helpLines[mode] or M.helpLines.explore end
     M.helpLines={
     combat= {'WASD 移动 · Space 跳跃','左键五连/蓄力','剑 Q 重击 · 弓右键强射 · Shift 冲刺','Tab 切武器 / 长按轮盘 · 1/2/3 直选','E 冻结 · R 回溯 · Q 武技','G 锻造（脱战后）· H 隐藏说明'},
-    home= {'WASD 移动 · Space 跳跃','U 摆放家具 · R 旋转 · ← → 选家具','瞄准房屋施放回溯 · 逐层修复','G 锻造 · M 地图','Esc 释放鼠标 · H 隐藏说明'},
+    home= {'WASD 移动 · Space 跳跃','U 家具制作目录','瞄准房屋施放回溯 · 逐层修复','G 锻造 · M 地图','Esc 释放鼠标 · H 隐藏说明'},
     tree= {'WASD 移动 · Space 跳跃','走到水车旁按 F 乘吊篮','吊篮可前往水榭 / 客房 / 茶楼','M 地图 · Esc 释放鼠标 · H 隐藏说明'},
     mounted= {'WASD 移动 · 左键/1 持续吐息','Space 起飞/上升 · C 下降','Shift 冲刺 · G 滑翔 · L 降落','B 大招 · F 下龙（着陆后）','Z 远景 · Esc 释放鼠标','H 隐藏说明'},
     explore= {'WASD 移动 · Space 跳跃','按住 Shift 冲刺（耗体力）','左键蓄力碎时 · E 冻结 · R 回溯','Tab 切换 / 长按轮盘 · Q 武技 · G 锻造 · B 背包 · F 上龙','Z 远景','Esc 释放鼠标 · H 隐藏说明'}
@@ -133,6 +134,7 @@ end
 function M.SetHeat(alpha) S.heat=alpha end
 function M.SetClock(t) clockText=t or '' end
 function M.SetHelpVisible(v) help=v==true end
+function M.SetInputBlocker(reader) M.inputBlocked=reader end
 --- 本帧布局快照（验收测试读取）：statusRight/statusBottom/questBottom/clockLeft，及 questLines。
 function M.Layout() return S.layout end
 --- 骑乘状态读取器（PC 底栏切换为骑龙技能）：返回 {mounted,airborne,gliding,breath}。

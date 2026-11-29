@@ -80,32 +80,41 @@ local ESC_MENU_ITEMS = {
     {id='bag',icon='sheath_s',title='随身行囊',desc='材料道具背包'},
     {id='farview',icon='farview_s',title='远景广角',desc='风景广角机位'},
     {id='settings',icon='menu_s',title='系统设置',desc='画质·灵敏度·布局'},
-    {id='home',icon='home_s',title='家园布置',desc='摆放·旋转·收回家具'},
+    {id='home',icon='home_s',title='家园布置',desc='制作·摆放·收回'},
 }
 -- 家具摆放模式的底部工具条（仅家园岛、摆放中显示）
 local PLACE_BAR={
-    {id='prev',label='上一件'},
-    {id='next',label='下一件'},
     {id='rotate',label='旋转'},
     {id='place',label='放置',main=true},
     {id='remove',label='收回'},
+    {id='catalog',label='制作目录'},
     {id='exit',label='退出'},
 }
 local function PlaceBarLayout()
-    local bw,bh,gap=48,44,6
-    local total=#PLACE_BAR*bw+(#PLACE_BAR-1)*gap
-    local x0=Draw.Snap((width-total)/2)
-    local y0=Draw.Snap(height-safe.bottom-bh-14)
-    return x0,y0,bw,bh,gap
+    local span=width-safe.left-safe.right
+    local gap,bh=8,52
+    local cols=span>=352 and #PLACE_BAR or 3
+    local bw=math.min(80,math.floor((span-24-(cols-1)*gap)/cols))
+    local rows=math.ceil(#PLACE_BAR/cols)
+    local cx=Draw.Snap(safe.left+span/2)
+    local y0=Draw.Snap(height-safe.bottom-14-rows*bh-(rows-1)*gap)
+    return cx,y0,bw,bh,gap,cols
+end
+local function PlaceBarButton(i,cx,y0,bw,bh,gap,cols)
+    local row=math.floor((i-1)/cols)
+    local count=math.min(cols,#PLACE_BAR-row*cols)
+    local x0=Draw.Snap(cx-(count*bw+(count-1)*gap)/2)
+    return x0+(i-1)%cols*(bw+gap),y0+row*(bh+gap)
 end
 local function PlaceBarHit(x,y)
-    local x0,y0,bw,bh,gap=PlaceBarLayout()
-    if y<y0-22 or y>y0+bh then return nil end
-    for i,b in ipairs(PLACE_BAR) do
-        local bx=x0+(i-1)*(bw+gap)
-        if x>=bx and x<bx+bw then return b.id end
+    local cx,y0,bw,bh,gap,cols=PlaceBarLayout()
+    for i,button in ipairs(PLACE_BAR) do
+        local bx,by=PlaceBarButton(i,cx,y0,bw,bh,gap,cols)
+        if x>=bx and x<bx+bw and y>=by and y<by+bh then return button.id end
     end
-    return nil
+end
+local function PlaceBarDisabled(act)
+    return (act=='place' or act=='rotate') and not state.canPlace
 end
 local function LayoutScale()
     local layout = Settings.GetTouchLayout and Settings.GetTouchLayout() or 'standard'
@@ -234,6 +243,7 @@ local function GetEscMenuLayout()
 end
 function M.BeginTouch(id,x,y)
     Input.OnTouch(); M.Sync()
+    if state.furnitureBlocked then return end
     Settings.TouchDetected()
     if WorldMap.IsOpen() then
         owners[id]={kind='map'};WorldMap.Down(id,x,y,'touch');return
@@ -274,21 +284,20 @@ function M.BeginTouch(id,x,y)
         elseif hitCard=='settings' then
             SettingsMenu.Open()
         elseif hitCard=='home' then
-            if M.onHome then M.onHome() end
+            owners[id]={kind='homeMenu',x=x,y=y}
         end
         return
     end
     if state.placing then
         local act=PlaceBarHit(x,y)
         if act then
-            owners[id]={kind='retired'}
-            if M.onPlacement then M.onPlacement(act) end
+            owners[id]={kind=PlaceBarDisabled(act) and 'retired' or 'placementButton',action=act}
             return
         end
     end
-    local target=M.onGatherHit and M.onGatherHit(x,y)
+    local target=not state.placing and M.onGatherHit and M.onGatherHit(x,y)
     if target then owners[id]={kind='gather',target=target.id}; return end
-    for i,b in ipairs(TopButtons()) do
+    for i,b in ipairs(state.placing and EMPTY or TopButtons()) do
         if Hit(b,x,y,true,i) then
             if b.name=='worldMap' and M.onMap then
                 owners[id]={kind='mapButton',x=x,y=y,button=b,index=i}
@@ -327,7 +336,7 @@ function M.MoveTouch(id,x,y)
     idle=0
     if o.kind=='map' then
         if WorldMap.IsOpen() then WorldMap.Move(id,x,y) end
-    elseif o.kind=='mapButton' then
+    elseif o.kind=='mapButton' or o.kind=='homeMenu' then
         if WorldMap.TouchMoved(x-o.x,y-o.y) then o.kind='retired' end
     elseif o.kind=='joy' then JoyMove(x,y)
     elseif o.kind=='look' then Input.AddLook(x-o.x,y-o.y); o.x,o.y=x,y
@@ -360,6 +369,13 @@ function M.EndTouch(id,x,y)
         if x and y and M.onMap and not WorldMap.IsOpen() and not M.IsBlocked()
             and not WorldMap.TouchMoved(x-o.x,y-o.y) and Hit(o.button,x,y,true,o.index) then
             M.onMap()
+        end
+    elseif o.kind=='homeMenu' then
+        if x and y and M.onHome and not M.IsBlocked() and not WorldMap.TouchMoved(x-o.x,y-o.y) then M.onHome() end
+    elseif o.kind=='placementButton' then
+        if x and y and M.onPlacement and state.placing and not M.IsBlocked()
+            and PlaceBarHit(x,y)==o.action and not PlaceBarDisabled(o.action) then
+            M.onPlacement(o.action)
         end
     elseif o.kind=='joy' then
         releasedJoy,releasedFrame=joy,frame
@@ -451,6 +467,10 @@ local function RenderControls(self,vg)
     else
         local gx=math.ceil((safe.left+20)/2)*2+64
         local gy=math.floor((height-safe.bottom-148)/2)*2+64
+        if state.placing and width-safe.left-safe.right<500 then
+            local _,barTop=PlaceBarLayout()
+            gy=math.min(gy,barTop-jr-10)
+        end
         if releasedJoy and frame-releasedFrame<6 then
             local t=(frame-releasedFrame)/6
             Kit.Joystick(vg,releasedJoy.x,releasedJoy.y,jr,releasedJoy.x,releasedJoy.y,(1-t)*.8,false,false)
@@ -459,15 +479,16 @@ local function RenderControls(self,vg)
     end
     if state.placing then
         Kit.Finish(vg)
-        local x0,y0,bw,bh,gap=PlaceBarLayout()
+        local cx,y0,bw,bh,gap,cols=PlaceBarLayout()
         local ink,paper,green,light={49,62,68},{244,241,228},{46,82,75},{250,244,222}
-        Draw.Text(vg,state.placeHint or '',width/2,y0-12,10,light,NVG_ALIGN_CENTER)
+        Draw.Text(vg,state.placeHint or '',cx,y0-12,12,light,NVG_ALIGN_CENTER)
         for i,b in ipairs(PLACE_BAR) do
-            local bx=x0+(i-1)*(bw+gap)
-            Draw.Rect(vg,bx,y0,bw,bh,{137,151,143},.95)
-            Draw.Rect(vg,bx+1,y0+1,bw-2,bh-2,b.main and green or paper,.95)
-            local fg=b.main and light or ink
-            Draw.Text(vg,b.label,bx+bw/2,y0+bh/2,11,fg,NVG_ALIGN_CENTER)
+            local bx,by=PlaceBarButton(i,cx,y0,bw,bh,gap,cols)
+            local enabled=not PlaceBarDisabled(b.id)
+            local primary=b.main and enabled
+            Draw.Rect(vg,bx,by,bw,bh,{137,151,143},.95)
+            Draw.Rect(vg,bx+1,by+1,bw-2,bh-2,primary and green or paper,.95)
+            Draw.Text(vg,b.label,bx+bw/2,by+bh/2,12,primary and light or ink,NVG_ALIGN_CENTER,enabled and 1 or .48)
         end
         Kit.Begin(vg)
     else
@@ -475,7 +496,7 @@ local function RenderControls(self,vg)
     local a=transition<2 and 0 or math.min(1,(transition-1)/3)
     if a>0 then DrawSet(vg,current,a,transition<4 and (4-transition)*2 or 0) end
     end
-    for i,b in ipairs(TopButtons()) do
+    for i,b in ipairs(state.placing and EMPTY or TopButtons()) do
         local x,y=Position(b,true,i)
         local down=Input.Down(b.name) or (buttons[b.name]~=nil)
         TopNav(vg,b,x,y,math.min(.95,alpha+.05),down)

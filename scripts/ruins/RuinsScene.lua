@@ -147,6 +147,10 @@ M.WEAPON_SKILL_COOLDOWN=4
 M.startup = {scheduler=require("ruins.BuildScheduler"), loading=require("ruins.BuildLoading")} --[[@as RuinsStartupState]]
 local Resources={world=require('ruins.RuinsResources'),prompt=require('ui.MaterialPrompt'),catalog=require('combat.MaterialCatalog'),weapons=require('combat.WeaponCatalog'),cachePrompts={}}
 local Follower={visibility=require('ui.HudVisibility')}
+local Furniture={panel=require('ui.FurniturePanel')}
+function Furniture.blocked()
+    return Furniture.releaseFrame~=nil or Furniture.panel.IsOpen()
+end
 function Follower.open() return M.longnuPanel and M.longnuPanel.open end
 local function OnFoot() return not M.ride or M.ride.mode=='free' end
 
@@ -352,7 +356,8 @@ local function SetupLighting()
 end
 
 local function GameplayInputAllowed()
-    return not (M.placement and M.placement.active) and not Follower.ownsPresentation() and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked() and not voidInputBlocked
+    return not Furniture.blocked() and not (M.placement and M.placement.active)
+        and not Follower.ownsPresentation() and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked() and not voidInputBlocked
         and not TouchControls.IsBlocked() and input.focus and not input.minimized
         and (TouchInput.IsEnabled() or pointer:IsEnabled() or M.fake~=nil)
 end
@@ -604,7 +609,7 @@ local function CombatHasAggro()
     return false
 end
 local function CanOpenForge()
-    if Follower.ownsPresentation() then return false end
+    if Furniture.blocked() or (M.placement and M.placement.active) or Follower.ownsPresentation() then return false end
     if WorldMap.IsOpen() or not nomi_ or not OnFoot() or CombatState.Engaged()
         or combatMoves_.dead or voidInputBlocked or SettingsMenu.IsBlocked() or animPreview_.index>0 then return false end
     local p=nomi_:Position()
@@ -642,14 +647,14 @@ function Resources.available()
         and input.focus and not input.minimized and not voidInputBlocked and not VoidRewind.IsActive()
         and not Follower.ownsPresentation() and animPreview_.index==0
         and not WorldMap.IsOpen() and not ForgePanel.IsOpen() and not WeaponWheel.IsBlocked()
-        and not SettingsMenu.IsBlocked() and not TouchControls.menuOpen
+        and not Furniture.blocked() and not SettingsMenu.IsBlocked() and not TouchControls.menuOpen
 end
 
 function Resources.liftAction()
     if M.region~='tree' or not M.treeIsland or not OnFoot() or not nomi_.cc.onGround
         or not input.focus or input.minimized or voidInputBlocked or combatMoves_.dead
         or WorldMap.IsOpen() or ForgePanel.IsOpen() or SettingsMenu.IsBlocked() or WeaponWheel.IsBlocked()
-        or Follower.ownsPresentation() or TouchControls.menuOpen or animPreview_.index~=0 then return end
+        or Furniture.blocked() or Follower.ownsPresentation() or TouchControls.menuOpen or animPreview_.index~=0 then return end
     return Terrain.tree.LiftAction(M.treeIsland,nomi_:Position())
 end
 
@@ -746,7 +751,7 @@ function Follower.available()
         and OnFoot() and nomi_.cc.onGround and not combatMoves_.dead and not CombatState.Engaged()
         and not voidInputBlocked and not VoidRewind.IsActive() and animPreview_.index==0
         and not WorldMap.IsOpen() and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen()
-        and not WeaponWheel.IsBlocked() and not TouchControls.menuOpen
+        and not Furniture.blocked() and not WeaponWheel.IsBlocked() and not TouchControls.menuOpen
         and not Follower.visibility.ForgeHidden('CompanionDrawer')
         and not (M.placement and M.placement.active)
 end
@@ -763,7 +768,7 @@ end
 function Follower.syncPresentation()
     local covered=Follower.ownsPresentation()
     if combatRig_ then combatRig_:SetPresentationHidden(covered) end
-    pointer:SetBlocked(covered or voidInputBlocked or WorldMap.IsOpen() or SettingsMenu.IsBlocked()
+    pointer:SetBlocked(covered or Furniture.blocked() or voidInputBlocked or WorldMap.IsOpen() or SettingsMenu.IsBlocked()
         or ForgePanel.IsOpen() or WeaponWheel.IsBlocked())
     if covered and not TouchInput.IsEnabled() then input:SetMouseMode(MM_ABSOLUTE)
     elseif not covered and not pointer.blocked then
@@ -916,7 +921,7 @@ local function StartCombat()
             if Follower.ownsPresentation() then return false end
             local clip=combatMoves_.clip
             return OnFoot() and not combatMoves_.dead
-                and not voidInputBlocked and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked()
+                and not voidInputBlocked and not Furniture.blocked() and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked()
                 and input.focus and not input.minimized and animPreview_.index==0
                 and clip~='getup' and clip~='knockdown' and clip~='death'
                 and not (clip and clip:find('hit_',1,true))
@@ -931,7 +936,7 @@ local function StartCombat()
         releaseInput=function()
             combatInputBlocked=true; drag.buttons=0
             TouchControls.Cancel()
-            pointer:SetBlocked(SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or voidInputBlocked)
+            pointer:SetBlocked(Furniture.blocked() or SettingsMenu.IsBlocked() or ForgePanel.IsOpen() or voidInputBlocked)
             pointer.attackArmed,pointer.skipLook=false,true
             if input.focus and not input.minimized then pointer:Resume() end
         end})
@@ -1000,12 +1005,14 @@ local function StartCombat()
         DamageCompanion=function(info) if M.companion then M.companion:Protect('companion',info) end end,
         DamagePlayer=function(info)
             Follower.close()
+            Furniture.cancel()
             if ForgePanel.IsOpen() then ForgePanel.Close(true) end
             if SettingsMenu.IsBagOpen() then SettingsMenu.Close() end
             return CombatHit.Apply(combatMoves_,info)
         end,
         OnEnemyAggro=function(id)
             Follower.close()
+            Furniture.cancel()
             if ForgePanel.IsOpen() then ForgePanel.Close(true) end
             if SettingsMenu.IsBagOpen() then SettingsMenu.Close() end
             if animPreview_.index==0 then CombatState.OnEnemyAggro(id) end
@@ -1025,11 +1032,122 @@ local function StartCombat()
         CombatAudio.SetQuality(combatLowQuality_ and 'low' or 'mid')
     end)
 end
+
+function Furniture.available()
+    return M.region=='home' and M.placement~=nil and not M.placement.visiting and combatRig_~=nil
+        and OnFoot() and not combatMoves_.dead and not CombatState.Engaged()
+        and not M.leaveArena and not M.waitArenaRelease and not travelJob
+        and not voidInputBlocked and not VoidRewind.IsActive() and input.focus and not input.minimized
+        and not OpeningSequence.IsActive() and not DialogueBox.IsActive() and animPreview_.index==0
+        and not WorldMap.IsOpen() and not Follower.ownsPresentation() and not ForgePanel.IsOpen()
+        and not SettingsMenu.IsBlocked() and not WeaponWheel.IsBlocked() and not TouchControls.menuOpen
+end
+
+function Furniture.release()
+    -- Keep world input blocked through the pointer or keyboard event that closed the panel.
+    if Furniture.releaseFrame==true then return end
+    Furniture.releaseFrame=true
+    drag.buttons=0
+    TouchControls.Cancel()
+    pointer:SetBlocked(true)
+end
+
+function Furniture.exitPlacement()
+    if M.placement and M.placement.active then M.placement:Exit() end
+end
+
+function Furniture.cancel()
+    if Furniture.panel.IsOpen() then Furniture.panel.Close(true) end
+    Furniture.exitPlacement()
+end
+
+function Furniture.canPlace()
+    local id=M.placement and M.placement.selected
+    local stock=combatRig_ and combatRig_.config.progress.furniture
+    return id~=nil and stock~=nil and (stock[id] or 0)>0
+end
+
+function Furniture.place(id)
+    -- The panel releases its handlers before invoking this callback.
+    Furniture.release()
+    local placement=M.placement
+    if not Furniture.available() or not nomi_.cc.onGround then return false,'请在家园地面开始布置' end
+    return placement:Enter(id)
+end
+
+function Furniture.open()
+    if Furniture.blocked() then return end
+    if M.region~='home' then
+        CombatHUD.Say('回到家园小岛后才能布置家具',1.6)
+        return
+    end
+    if not Furniture.available() or not nomi_.cc.onGround then
+        CombatHUD.Say('请脱离警戒、回到地面后打开制作目录',1.6)
+        return
+    end
+    Furniture.resumePointer,Furniture.restoreLock=pointer:IsEnabled(),mouseLocked
+    Furniture.exitPlacement()
+    TouchControls.Cancel()
+    drag.buttons=0
+    pointer:SetBlocked(true)
+    nomi_.vel=Vector3.ZERO
+    nomi_.cc.desiredVelocity=Vector3.ZERO
+    caster_.charging,caster_.charge,caster_.castAnim=false,0,0
+    Furniture.panel.Open({rig=combatRig_,place=Furniture.place,close=Furniture.release,available=Furniture.available})
+    if not Furniture.panel.IsOpen() then Furniture.release() end
+    TouchControls.Sync()
+end
+
+Furniture.releaseKeys={KEY_W,KEY_A,KEY_S,KEY_D,KEY_SHIFT,KEY_SPACE,KEY_1,KEY_2,KEY_3,KEY_P,
+    KEY_E,KEY_R,KEY_Q,KEY_F,KEY_TAB,KEY_C,KEY_B,KEY_G,KEY_L,KEY_M,KEY_U,KEY_Z,KEY_H,KEY_F8,KEY_F10,
+    KEY_ESCAPE,KEY_RETURN,KEY_KP_ENTER,KEY_DELETE,KEY_BACKSPACE,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN}
+
+function Furniture.update()
+    if Furniture.panel.IsOpen() then
+        if not Furniture.available() or not nomi_.cc.onGround then Furniture.cancel() end
+        return
+    end
+    if Furniture.releaseFrame==nil then return end
+    if Furniture.releaseFrame then Furniture.releaseFrame=false; return end
+    if input.numTouches>0 or input:GetMouseButtonDown(MOUSEB_LEFT) or input:GetMouseButtonDown(MOUSEB_RIGHT)
+        or input:GetMouseButtonDown(MOUSEB_MIDDLE) then return end
+    for _,key in ipairs(Furniture.releaseKeys) do
+        if input:GetKeyDown(key) or input:GetKeyPress(key) then return end
+    end
+    Furniture.releaseFrame=nil
+    pointer:SetBlocked(voidInputBlocked or SettingsMenu.IsBlocked() or WorldMap.IsOpen() or ForgePanel.IsOpen()
+        or Follower.ownsPresentation() or WeaponWheel.IsBlocked() or DialogueBox.IsActive())
+    if (Furniture.resumePointer or (M.placement and M.placement.active)) and not TouchInput.IsEnabled() then
+        pointer:Resume()
+        if Furniture.restoreLock and not isWeb and pointer:IsEnabled() then input:SetMouseMode(MM_RELATIVE) end
+    end
+    Furniture.resumePointer,Furniture.restoreLock=nil,nil
+end
+
+function Furniture.key(key,repeated)
+    if key==KEY_U then
+        if not repeated then Furniture.open() end
+        return true
+    end
+    local placement=M.placement
+    if not placement or not placement.active then return false end
+    if key==KEY_ESCAPE then
+        if not repeated then Furniture.exitPlacement() end
+    elseif key==KEY_DELETE or key==KEY_BACKSPACE then
+        placement:Key(key,repeated)
+    elseif key==KEY_R or key==KEY_RETURN then
+        if Furniture.canPlace() then placement:Key(key,repeated)
+        elseif key==KEY_RETURN and not repeated then CombatHUD.Say('打开制作目录选择可用家具',1.6) end
+    end
+    return true
+end
+
 local function TravelToRegion(region)
     if not OnFoot() then return false,'先下龙，再启程' end
     if CombatState.Engaged() or combatMoves_.dead then return false,'脱离战斗后可启程' end
     if voidInputBlocked or not nomi_.cc.onGround then return false,'请先回到地面' end
     if travelJob then return false,'正在展开小岛…' end
+    Furniture.cancel()
     local destination,yaw
     if region=='home' then
         if not Terrain.home then
@@ -1120,12 +1238,9 @@ local function TravelToRegion(region)
     if region=='home' then
         if not M.placement then
             M.placement=require('ruins.HomePlacement').New(world_,scene_,HomeIsland,{
-                available=function()
-                    return M.region=='home' and OnFoot() and not combatMoves_.dead and not CombatState.Engaged()
-                        and not voidInputBlocked and input.focus and not input.minimized
-                        and not WorldMap.IsOpen() and not Follower.ownsPresentation() and not ForgePanel.IsOpen()
-                        and not SettingsMenu.IsBlocked() and not WeaponWheel.IsBlocked()
-                end,
+                available=Furniture.available,
+                rig=function() return combatRig_ end,
+                touch=TouchInput.IsEnabled,
                 occupants=function()
                     local player,others=HomeIsland.GetHouseOccupants()
                     if M.companion and M.companion.position then
@@ -1142,7 +1257,7 @@ local function TravelToRegion(region)
             })
         end
         M.placement:Restore()
-    elseif M.placement then M.placement:Exit() end
+    end
     M.dayNight:SetInnAmbient(region=="tree")
     RefreshObjective()
     TouchControls.Cancel()
@@ -1182,7 +1297,7 @@ local function AdvanceIslandTravel()
 end
 M.TravelToRegion=TravelToRegion -- 验证脚本直达区域
 local function OpenWorldMap()
-    if Follower.ownsPresentation() then return end
+    if Furniture.blocked() or (M.placement and M.placement.active) or Follower.ownsPresentation() then return end
     if voidInputBlocked or combatMoves_.dead or SettingsMenu.IsBlocked() or ForgePanel.IsOpen()
         or WeaponWheel.IsBlocked() or animPreview_.index>0 then return end
     if weaponGesture_ then weaponGesture_:ForceClose('map') end
@@ -1195,7 +1310,7 @@ local function OpenWorldMap()
         M.region=='tree' and Terrain.tree.IsBurning() and M.treeIsland.fireClue and 'home' or nil)
 end
 local function CanOpenWeaponBag()
-    if M.leaveArena then return false end
+    if M.leaveArena or Furniture.blocked() or (M.placement and M.placement.active) then return false end
     return OnFoot() and not Follower.ownsPresentation() and nomi_.cc.onGround and not combatMoves_.dead
         and input.focus and not input.minimized
         and not CombatState.Engaged() and not voidInputBlocked
@@ -1210,7 +1325,9 @@ local function AttachTouchControls()
         local ride,ctrl=M.ride,M.ctrl
         touchState.mounted,touchState.mounting=not OnFoot(),ride and ride.mode=="mounting"
         touchState.airborne,touchState.gliding=ctrl and ctrl.loco.airborne,ctrl and ctrl.state=="GLIDE"
-        touchState.blocked=Follower.ownsPresentation() or voidInputBlocked or ForgePanel.IsOpen() or WeaponWheel.IsBlocked() or WorldMap.IsOpen()
+        touchState.furnitureBlocked=Furniture.blocked()
+        touchState.blocked=touchState.furnitureBlocked or Follower.ownsPresentation() or voidInputBlocked
+            or ForgePanel.IsOpen() or WeaponWheel.IsBlocked() or WorldMap.IsOpen()
         touchState.breathActive=M.stream and M.stream.active
         touchState.skillLeft=math.max(0,(M.weaponSkillReadyAt or 0)-time_)
         touchState.noSpells=not CombatState.CanUseTime()
@@ -1225,9 +1342,10 @@ local function AttachTouchControls()
         touchState.charge=caster_.charging and caster_.charge or 0
         touchState.placing=M.region=='home' and M.placement~=nil and M.placement.active==true
         touchState.placeHint=touchState.placing and M.placement.hint or nil
+        touchState.canPlace=touchState.placing and Furniture.canPlace()
         return touchState
     end,function(on)
-        pointer:Release("touch-mode")
+        if not Furniture.blocked() then pointer:Release("touch-mode") end
         drag.buttons=0
         caster_.charging,caster_.charge=false,0
     end,function()
@@ -1239,18 +1357,16 @@ local function AttachTouchControls()
         if M.stream then M.stream:Stop(true) end
     end)
     TouchControls.onMap=OpenWorldMap
-    -- ESC 菜单「家园布置」：进入家具摆放；触屏底部工具条映射到键盘同款操作。
-    TouchControls.onHome=function()
-        if M.region~='home' or not M.placement then CombatHUD.Say('回到家园小岛后才能布置家具',1.6);return end
-        if M.placement.active then return end
-        if not M.placement:Enter() then CombatHUD.Say('请脱离警戒、回到地面后再布置家具',1.6) end
-    end
-    local placeKeys={prev=KEY_LEFT,next=KEY_RIGHT,rotate=KEY_R,place=KEY_RETURN,remove=KEY_DELETE,exit=KEY_ESCAPE}
+    TouchControls.onHome=Furniture.open
+    local placeKeys={catalog=KEY_U,rotate=KEY_R,place=KEY_RETURN,remove=KEY_DELETE,exit=KEY_ESCAPE}
     TouchControls.onPlacement=function(act)
         local key=placeKeys[act]
-        if key and M.placement and M.placement.active then M.placement:Key(key,false) end
+        if key and not Furniture.blocked() and M.placement and M.placement.active then
+            Furniture.key(key,false)
+        end
     end
     local rideHUD={}
+    HUD.SetInputBlocker(Furniture.blocked)
     HUD.SetRideState(function()
         local ctrl=M.ctrl
         rideHUD.mounted=not OnFoot()
@@ -1276,7 +1392,8 @@ local function AttachTouchControls()
         if M.leaveArena then return end
         if blocked then resumePointer,restoreLock=pointer:IsEnabled(),mouseLocked end
         if blocked and weaponGesture_ then weaponGesture_:ForceClose('settings') end
-        pointer:SetBlocked(blocked or voidInputBlocked or WorldMap.IsOpen() or ForgePanel.IsOpen() or Follower.ownsPresentation() or WeaponWheel.IsBlocked())
+        pointer:SetBlocked(blocked or Furniture.blocked() or voidInputBlocked or WorldMap.IsOpen()
+            or ForgePanel.IsOpen() or Follower.ownsPresentation() or WeaponWheel.IsBlocked())
         if not blocked and resumePointer and not pointer.blocked then
             pointer:Resume()
             if restoreLock and pointer:IsEnabled() and not isWeb and not TouchInput.IsEnabled() then input:SetMouseMode(MM_RELATIVE) end
@@ -1517,6 +1634,7 @@ local function StartSceneNow(onReady)
             or nomi_.cc:GetLinearVelocity().y>=-.1) then return false end
         if not VoidRewind.Start(ReturnUnderBlack,FinishVoidReturn) then return false end
         if SettingsMenu.IsOpen() then SettingsMenu.Close() end
+        Furniture.cancel()
         voidInputBlocked=true
         if weaponGesture_ then weaponGesture_:ForceClose('void') end
         TouchControls.Cancel()
@@ -1552,7 +1670,7 @@ local function StartSceneNow(onReady)
                 available=function()
                     return OnFoot() and not voidInputBlocked and not travelJob and not VoidRewind.IsActive()
                         and not combatMoves_.dead and not CombatState.Engaged() and not Follower.ownsPresentation()
-                        and not ForgePanel.IsOpen() and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked()
+                        and not Furniture.blocked() and not ForgePanel.IsOpen() and not WorldMap.IsOpen() and not WeaponWheel.IsBlocked()
                         and not (M.placement and M.placement.active)
                         end,
                 blockInput=function(transfer)
@@ -1623,7 +1741,7 @@ end -- startup closure scope
 ---@param eventType string
 ---@param eventData MouseButtonDownEventData
 function Ruins_HandleMouseDown(eventType, eventData)
-    if M.leaveArena or M.waitArenaRelease then return end
+    if M.leaveArena or M.waitArenaRelease or Furniture.blocked() then return end
     -- 开场标题幕与黑屏序幕优先推进
     if OpeningSequence.IsActive() then
         if eventData:GetInt('Button') == MOUSEB_LEFT then
@@ -1670,7 +1788,7 @@ end
 ---@param eventType string
 ---@param eventData MouseMoveEventData
 function Ruins_HandleMouseMove(eventType, eventData)
-    if M.leaveArena or M.waitArenaRelease then return end
+    if M.leaveArena or M.waitArenaRelease or Furniture.blocked() then return end
     if Follower.open() then
         if not TouchInput.IsEnabled() then
             local k=PixelDraw.PixelToHUD()
@@ -1706,7 +1824,7 @@ end
 ---@param eventType string
 ---@param eventData MouseButtonUpEventData
 function Ruins_HandleMouseUp(eventType, eventData)
-    if M.leaveArena or M.waitArenaRelease then return end
+    if M.leaveArena or M.waitArenaRelease or Furniture.blocked() then return end
     if DialogueBox.IsActive() then return end
     if Follower.open() then
         if not TouchInput.IsEnabled() and eventData:GetInt('Button')==MOUSEB_LEFT then
@@ -1745,7 +1863,7 @@ end
 ---@param eventType string
 ---@param eventData KeyDownEventData
 function Ruins_HandleKeyDown(eventType, eventData)
-    if M.leaveArena or M.waitArenaRelease then return end
+    if M.leaveArena or M.waitArenaRelease or Furniture.blocked() then return end
     local mapKey=eventData:GetInt('Key')
     local repeated=eventData:GetBool('Repeat')
     -- 开场标题幕与黑屏序幕按键推进
@@ -1773,7 +1891,7 @@ function Ruins_HandleKeyDown(eventType, eventData)
         if Follower.open() then M.longnuPanel:Key(mapKey,repeated) end
         return
     end
-    if M.placement and M.placement:Key(mapKey,repeated) then return end
+    if M.placement and M.placement.active and Furniture.key(mapKey,repeated) then return end
     if mapKey==KEY_F and M.longnuPanel and Follower.near() then
         if not repeated then
             if input:GetKeyDown(KEY_SHIFT) then M.ride:Mount()
@@ -1802,6 +1920,7 @@ function Ruins_HandleKeyDown(eventType, eventData)
     end
     if weaponGesture_ and WeaponWheel.IsBlocked() and eventData:GetInt("Key")~=KEY_F10 then return end
     if ForgePanel.IsOpen() then return end -- ForgePanel owns Escape and its release latch.
+    if mapKey==KEY_U and M.region=='home' then Furniture.key(mapKey,repeated); return end
     local menuKey=eventData:GetInt("Key")
     if development and menuKey==KEY_F8 and M.region=='tree' and not repeated then
         Terrain.tree.SetBurning(not Terrain.tree.IsBurning())
@@ -1834,6 +1953,8 @@ function Ruins_HandleInputFocus(eventType, eventData)
     if M.leaveArena or M.waitArenaRelease then return end
     if not eventData:GetBool("Focus") or eventData:GetBool("Minimized") then
         if SettingsMenu.IsOpen() then SettingsMenu.Close() end
+        Furniture.cancel()
+        Furniture.resumePointer,Furniture.restoreLock=nil,nil
         Follower.close()
         Resources.prompt.Clear()
         if WorldMap.IsOpen() then WorldMap.CancelPointers() end
@@ -1847,12 +1968,12 @@ end
 
 -- M.fake / M.fakePress：自动化测试注入按键（正常游戏为 nil）
 local function Down(k)
-    if Follower.ownsPresentation() then return false end
+    if Furniture.blocked() or Follower.ownsPresentation() then return false end
     if M.fake ~= nil and M.fake[k] ~= nil then return M.fake[k] end
     return input:GetKeyDown(k) or TouchInput.KeyDown(k)
 end
 local function Press(k)
-    if Follower.ownsPresentation() then return false end
+    if Furniture.blocked() or Follower.ownsPresentation() then return false end
     if M.fakePress ~= nil and M.fakePress[k] then M.fakePress[k] = nil return true end
     return input:GetKeyPress(k) or TouchInput.KeyPress(k)
 end
@@ -2011,7 +2132,7 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
         if foot_ then foot_:Cancel('mounted') end
         return
     end
-    if Follower.ownsPresentation() then
+    if Furniture.blocked() or Follower.ownsPresentation() then
         caster_.charging,caster_.charge=false,0
         nomi_:SetPlayerTimeScale(1,dt)
         nomi_:Move(dt,0,0,false,false,false,{scale=0,motion=Vector3.ZERO,playerTimeScale=1})
@@ -2025,6 +2146,12 @@ function Ruins_HandleSceneUpdate(eventType, eventData)
     local r = (Down(KEY_D) and 1 or 0) - (Down(KEY_A) and 1 or 0)
     local tf,tr=TouchInput.MoveAxis()
     f,r=Clamp(f+tf,-1,1),Clamp(r+tr,-1,1)
+    if M.placement and M.placement.active then
+        local canMove=Furniture.available() and (TouchInput.IsEnabled() or pointer:IsEnabled())
+        nomi_:Move(dt,canMove and f or 0,canMove and r or 0,false,false,false,
+            {baseSpeed=4.2,jumpAllowed=false,playerTimeScale=playerTimeScale})
+        return
+    end
     if animPreview_.index>0 then
         caster_.charging,caster_.charge=false,0
         if foot_ then foot_:Cancel('preview') end
@@ -2187,6 +2314,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     time_ = time_ + dt
 
+    Furniture.update()
     Safe('Touch.Update',TouchControls.Update,dt)
     if Follower.open() and not Follower.near() then Follower.close() end
     if travelJob and not WorldMap.IsOpen() then AdvanceIslandTravel(); return end
@@ -2217,13 +2345,15 @@ function Ruins_HandleUpdate(eventType, eventData)
     end
     if not TouchInput.IsEnabled() then pointer:Update(input:GetMouseButtonDown(MOUSEB_LEFT)) end
     local tx,ty=TouchInput.ConsumeLook()
-    if TouchInput.IsEnabled() and not WeaponWheel.IsBlocked() and not voidInputBlocked and not TouchControls.IsBlocked() then
+    if TouchInput.IsEnabled() and not Furniture.blocked() and not WeaponWheel.IsBlocked()
+        and not voidInputBlocked and not TouchControls.IsBlocked() then
         local sens = CombatSettings.GetSensitivityScale() or 0.22
         nomi_:Look(tx*sens,ty*(sens*0.85),combatLookScale_)
     end
     if not WeaponWheel.IsBlocked() and not voidInputBlocked and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen() and Press(KEY_Z) then farView = not farView end
     if not WeaponWheel.IsBlocked() and not Down(KEY_TAB)
-        and not voidInputBlocked and not TouchInput.IsEnabled() and mouseLocked and pointer:CanLook(false) then
+        and not Furniture.blocked() and not voidInputBlocked and not TouchInput.IsEnabled()
+        and mouseLocked and pointer:CanLook(false) then
         local mm = input.mouseMove
         if animPreview_.index>0 then
             animPreview_.orbit=Clamp((animPreview_.orbit or 0)+mm.x*.12,-25,25)
@@ -2471,7 +2601,7 @@ function Ruins_HandleUpdate(eventType, eventData)
         HUD.SetHint(h)
     end
     Safe('Touch.Sync',TouchControls.Sync)
-    HUD.SetCrossVisible(true)
+    HUD.SetCrossVisible(not Furniture.blocked())
 end
 
 local function UpdateBaseCamera(dt)
@@ -2640,13 +2770,16 @@ end
 function Ruins_HandlePostUpdate(eventType, eventData)
     if M.leaveArena or M.waitArenaRelease then return end
     local dt = eventData["TimeStep"]:GetFloat()
-    nomi_:BeginQueryScope()
-    Safe('Camera.Base',UpdateBaseCamera,dt)
-    nomi_:EndQueryScope()
+    local furnitureBlocked=Furniture.blocked()
+    if not furnitureBlocked then
+        nomi_:BeginQueryScope()
+        Safe('Camera.Base',UpdateBaseCamera,dt)
+        nomi_:EndQueryScope()
+    end
     local cn=nomi_:CameraNode()
     if Commands then Commands.Draw(M) end
     if combatMoves_ then SwingPerf.Invalidate() end
-    if combatMoves_ then Safe('Camera.Combat',UpdateCombatCamera,dt,cn) end
+    if combatMoves_ and not furnitureBlocked then Safe('Camera.Combat',UpdateCombatCamera,dt,cn) end
     Follower.updateCamera(dt)
     HomeTrees.UpdateView(cn.worldPosition,nomi_:Position()+Vector3(0,1.25,0),
         not ForgeShowroom.Active() and not WorldMap.IsOpen(),M.treeIsland and M.treeIsland.leaves)
@@ -2660,9 +2793,9 @@ function Ruins_HandlePostUpdate(eventType, eventData)
     local aim=not M.mounted and UpdateAim() or {hit=false,far=nomi_:HandPos()+nomi_.node.worldDirection*60}
     if M.region=='home' and M.placement then
         M.placement:Update(dt)
-        if M.placement.active then
+        if M.placement.active and not furnitureBlocked then
             HUD.SetTarget(TouchInput.IsEnabled() and '◇ 家具摆放 · 用底部工具条操作'
-                or (M.placement.hint or '')..'　← → 选家具　R 旋转　U 退出')
+                or (M.placement.hint or '')..(Furniture.canPlace() and '　R 旋转' or '')..'　U 制作目录　Esc 退出')
         end
     end
     Safe('Puzzles.Presentation',Puzzles.UpdatePresentation,dt)
@@ -2683,6 +2816,7 @@ end
 -- The active scene owns all gameplay input, including global engine events.
 function M.SuspendForArena(leave)
     if not development then return false end
+    Furniture.cancel()
     M.leaveArena=leave
     TouchControls.arenaSuspended=true
     TouchControls.Cancel()
@@ -2692,7 +2826,7 @@ end
 
 function M.ResumeFromArena()
     M.leaveArena=nil
-    pointer:SetBlocked(SettingsMenu.IsBlocked())
+    pointer:SetBlocked(Furniture.blocked() or SettingsMenu.IsBlocked())
     M.waitArenaRelease=true
     combatInputBlocked=true
 end
@@ -2704,6 +2838,9 @@ function M.Stop()
     TouchControls.arenaSuspended=nil
     M.BindSceneCommands=nil
     if Commands then Commands.Unbind(M); Commands=nil end
+    Furniture.cancel()
+    Furniture.releaseFrame,Furniture.resumePointer,Furniture.restoreLock=nil,nil,nil
+    HUD.SetInputBlocker(nil)
     if M.placement then M.placement:Destroy(); M.placement=nil end
     Follower.close()
     Follower.visibility.SetCompanionVisibility(nil)
