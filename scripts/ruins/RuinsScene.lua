@@ -1610,6 +1610,13 @@ end -- startup closure scope
 ---@param eventData MouseButtonDownEventData
 function Ruins_HandleMouseDown(eventType, eventData)
     if M.leaveArena or M.waitArenaRelease then return end
+    -- 剧情对话优先响应推进
+    if DialogueBox.IsActive() then
+        if eventData:GetInt('Button') == MOUSEB_LEFT then
+            DialogueBox.Advance()
+        end
+        return
+    end
     if Follower.open() then
         if not TouchInput.IsEnabled() and eventData:GetInt('Button')==MOUSEB_LEFT then
             local k=PixelDraw.PixelToHUD()
@@ -1679,6 +1686,7 @@ end
 ---@param eventData MouseButtonUpEventData
 function Ruins_HandleMouseUp(eventType, eventData)
     if M.leaveArena or M.waitArenaRelease then return end
+    if DialogueBox.IsActive() then return end
     if Follower.open() then
         if not TouchInput.IsEnabled() and eventData:GetInt('Button')==MOUSEB_LEFT then
             local k=PixelDraw.PixelToHUD()
@@ -1719,6 +1727,13 @@ function Ruins_HandleKeyDown(eventType, eventData)
     if M.leaveArena or M.waitArenaRelease then return end
     local mapKey=eventData:GetInt('Key')
     local repeated=eventData:GetBool('Repeat')
+    -- 剧情对话按键推进 (空格/回车/E/F)
+    if DialogueBox.IsActive() then
+        if not repeated and (mapKey == KEY_SPACE or mapKey == KEY_RETURN or mapKey == KEY_E or mapKey == KEY_F) then
+            DialogueBox.Advance()
+        end
+        return
+    end
     if SettingsMenu.IsBlocked() then
         if SettingsMenu.IsOpen() then
             if not repeated and (mapKey==KEY_F10 or (mapKey==KEY_B and SettingsMenu.IsBagOpen())) then SettingsMenu.Close()
@@ -2147,8 +2162,10 @@ function Ruins_HandleUpdate(eventType, eventData)
     -- 首次进入场景触发开局第一幕剧情对话与实机演出
     if not prologueTriggered and time_ >= 0.8 then
         prologueTriggered = true
+        pointer:SetBlocked(true) -- 对话期间屏蔽鼠标锁定与干扰提示
         DialogueBox.Start(DialogueBox.PROLOGUE, function()
             prologueDone = true
+            pointer:SetBlocked(false) -- 对话结束恢复正常玩法鼠标锁定
             RefreshObjective()
         end)
     end
