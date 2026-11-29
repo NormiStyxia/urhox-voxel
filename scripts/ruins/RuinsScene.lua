@@ -58,6 +58,8 @@ local CombatAudio = require('combat.CombatAudio')
 local BowArrowTrailFx = require('combat.BowArrowTrailFx')
 local DialogueBox = require('ui.DialogueBox')
 local OpeningSequence = require('ui.OpeningSequence')
+local MusicManager = require('ruins.MusicManager')
+local lastMusicRegion_ = nil
 local prologueTriggered = false
 local prologueDone = false
 local openingWarmupFrames = 0
@@ -829,6 +831,12 @@ local bowAssistScale,bowAssistTarget=1,nil
 local function StartCombat()
     CombatAudio.New(scene_)
     combatAudioWarmup_ = 0
+    if MusicManager then
+        MusicManager.Init(scene_)
+        local startTrack = (M.region == 'tree') and 'tree' or ((M.region == 'home') and 'home' or 'ruins')
+        lastMusicRegion_ = M.region
+        MusicManager.Play(startTrack, 2.0)
+    end
     combatCamera_=CombatCamera.New()
     combatAnim_=CombatAnim.New(nomi_.nomi,nomi_.node,{bowRig=combatRig_})
     clothInertia_=ClothInertia.New(nomi_.nomi)
@@ -2433,6 +2441,19 @@ function Ruins_HandleUpdate(eventType, eventData)
         and PlayerTimeScale(nomi_:Position()) or 1
     Safe('Audio.Listener',CombatAudio.SetListenerPosition,nomi_:Position())
     Safe('Audio.Update',UpdateCombatAudio,dt,audioScale)
+    if MusicManager then
+        MusicManager.Update(dt)
+        if M.region ~= lastMusicRegion_ then
+            lastMusicRegion_ = M.region
+            local reg = M.region or 'ruins'
+            MusicManager.SetScene(reg)
+        end
+        if CombatState and CombatState.InCombat() then
+            MusicManager.EnterCombat()
+        else
+            MusicManager.LeaveCombat()
+        end
+    end
     if travelJob and not WorldMap.IsOpen() then AdvanceIslandTravel(); return end
     if WorldMap.IsOpen() then
         if voidInputBlocked or combatMoves_.dead then WorldMap.Close()
@@ -3029,6 +3050,9 @@ function M.Stop()
     Safe('Audio.TimeField',CombatAudio.SetTimeField,1)
     CombatAudio.Dispose()
     combatAudioWarmup_ = nil
+    if MusicManager then
+        MusicManager.Dispose()
+    end
     combatCamera_,combatCameraFrame_=nil,nil
     for key in pairs(aimTextCache) do aimTextCache[key]=nil end
     for key in pairs(combatHUDData) do combatHUDData[key]=nil end
