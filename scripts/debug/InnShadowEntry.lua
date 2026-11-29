@@ -30,6 +30,11 @@ function Start()
         for _, l in ipairs(warm.lamps) do l.nearShadow = false end
     end
     warm.nearShadowCount = 2
+    if useShadow then
+        renderer:SetClusterLocalShadowsEnabled(true)
+        renderer:SetClusterLocalShadowMaxLights(4)
+        renderer:SetClusterLocalShadowMaxFaces(24)
+    end
     local o = Island.origin
     feet = Vector3(o.x + 1.9, o.y + Island.GUEST_Y + .05, o.z - 8.6)
     local nomi = scene:CreateChild("Nomi")
