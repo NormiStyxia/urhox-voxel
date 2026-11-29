@@ -1,4 +1,4 @@
-#\!/usr/bin/env python3
+#!/usr/bin/env python3
 """Offline three-view preview for the pure-Lua voxel boss models (exposed cube faces, painter's order).
 
     python3 tests/boss/boss_preview.py <model> <out.png> [name:yaw:pitch ...]
@@ -77,7 +77,7 @@ def load(model):
     st = data.stance
     torso = Xf().about(rot_x(-st.pitch), (0, 0, st.pivotZ))
     torso.t = torso.t + np.array([0, st.rearY, 0])
-    if model \!= 'beast':
+    if model != 'beast':
         torso = Xf(t=(0, data.dormantY, 0))
     grids, crystals = [], []
     for entry in data.parts.values():
@@ -146,9 +146,11 @@ def render(grids, crystals, yaw, pitch):
             quads.append(cam[:, :, :2]); depth.append(cam[:, :, 2].mean(axis=1)); cols.append(rgb)
     for s, xf in crystals:
         sock = Xf(t=(s.x, s.y, s.z)).about(rot_y(s.yaw) @ rot_x(s.tilt), (0, 0, 0))
-        for (ox, oz, k, hs, lean) in ((0, 0, 1, 1, 0), (s.radius * 1.1, s.radius * .5, .6, .58, 11)):
+        for (ox, oz, k, hs, lean) in ((0, 0, 1, 1, 0), (s.radius * 1.15, s.radius * .45, .62, .58, 12),
+                                      (-s.radius * .95, s.radius * .7, .5, .40, -14)):
             h, r = s.length * hs, s.radius * k
-            local = Xf(t=(ox, 0, oz))
+            c, sn = math.cos(math.radians(lean)), math.sin(math.radians(lean))
+            local = Xf(np.array([[c, -sn, 0], [sn, c, 0], [0, 0, 1]]), (ox, 0, oz))
             ring = [(math.cos(math.radians(a)) * r, math.sin(math.radians(a)) * r) for a in range(0, 360, 60)]
             polys = []
             for i in range(6):
@@ -156,8 +158,7 @@ def render(grids, crystals, yaw, pitch):
                 polys.append([(a[0] * .9, 0, a[1] * .9), (b[0] * .9, 0, b[1] * .9), (b[0], h * .72, b[1]), (a[0], h * .72, a[1])])
                 polys.append([(a[0], h * .72, a[1]), (b[0], h * .72, b[1]), (0, h, 0), (0, h, 0)])
             for poly in polys:
-                p = np.array(poly, float) + local.t
-                world = xf.apply(sock.apply(p))
+                world = xf.apply(sock.apply(local.apply(np.array(poly, float))))
                 n = np.cross(world[1] - world[0], world[2] - world[0])
                 n = n / (np.linalg.norm(n) + 1e-9)
                 if n @ to_camera < 0:
