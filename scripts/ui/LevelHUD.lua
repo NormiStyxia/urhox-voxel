@@ -381,13 +381,14 @@ function L.Render(vg,S)
         local cw=Clock(vg,S.clock,rx,cy+(touch and 5 or 0),k*(touch and .92 or 1),1)
         S.layout.clockLeft=rx-cw
     end
-    if S.crossVisible and not selecting then Crosshair(vg,w,h,S) end
+    local hideHUD = DialogueBox.IsActive() or OpeningSequence.IsActive()
+    if S.crossVisible and not selecting and not hideHUD then Crosshair(vg,w,h,S) end
     local hintY=h-s.bottom-150*k
-    if not selecting and not preview and not touch then
+    if not selecting and not preview and not touch and not hideHUD then
         local barTop=SkillBar(vg,S,w,h,s,k)
         hintY=barTop-38*k
     end
-    if not selecting and not preview then
+    if not selecting and not preview and not hideHUD then
         local shown=S.hint
         if touch then
             HintBar(vg,shown,w*.5,s.top+(CombatHUD.HasBoss() and 92 or 46)*k,k,true,1,S.hintInk)
