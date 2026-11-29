@@ -2332,13 +2332,14 @@ local function UpdateBaseCamera(dt)
         end
     else
         local mode = farView and "far" or ((caster_.charging or caster_.castAnim > 0) and "aim" or "normal")
-        if CombatState.Engaged() and not farView then
+        -- 拉弓时不管有没有敌人警戒，都进越肩瞄准镜头。
+        local drawing=combatMoves_.clip=='bow_draw' or combatMoves_.clip=='bow_hold'
+        if (CombatState.Engaged() or drawing) and not farView then
             local target=M.combat.aimed or combatMoves_.target
             if target and (target.dead or target.active==false) then target=nil end
             local boss=false
             for _,enemy in ipairs(CombatEnemies()) do if enemy.boss and enemy.aggro and not enemy.dead then boss=true; target=target or enemy end end
             local focus=target and not target.dead and target.position or nil
-            local drawing=combatMoves_.clip=='bow_draw' or combatMoves_.clip=='bow_hold'
             if drawing then focus=nil end -- keep the reticle ray stable while aiming
             nomi_:SetCombatCamera(focus,boss,drawing,false) -- charge envelope owns zoom, avoid double FOV
             mode='combat'
@@ -2356,7 +2357,7 @@ local function UpdateCombatCamera(dt,cn)
             local offset=combatMoves_:ShakeOffset(cn.worldRight,cn.worldUp)+(action.impact or Vector3.ZERO)
             local impactLength=offset:Length()
             if impactLength>.03 then offset=offset*(.03/impactLength) end
-            local footCamera=CombatState.Engaged() or (not Down(KEY_Z) and not caster_.charging
+            local footCamera=CombatState.Engaged() or (combatCamera_.bow or 0)>0 or (not Down(KEY_Z) and not caster_.charging
                 and ((foot_ and foot_.weight>0) or (combatCamera_.sprint or 0)>0))
             if footCamera then offset=offset+action.focus-cn.worldDirection*action.distance end
             if footCamera or offset:LengthSquared()>0 then nomi_:ApplyCombatOffset(offset) end
@@ -2431,7 +2432,7 @@ local function UpdateCombatHUD(cn,dt)
         end
         local aimed=hits[1] and (not wall or hits[1].t<wall) and hits[1].enemy or nil
         M.combat.aimed=aimed
-        combatLookScale_=CombatState.Engaged() and combatCameraFrame_ and combatCameraFrame_.look or 1
+        combatLookScale_=(CombatState.Engaged() or drawing) and combatCameraFrame_ and combatCameraFrame_.look or 1
         local assisted=false
         local budget=math.max(0,16-SwingPerf.rangeRays)
         local launch=drawing and combatRig_:GetHit().origin or nil

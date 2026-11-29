@@ -12,6 +12,9 @@ P.DRAG=-20*math.log(.99)
 local EMPTY={}
 local function clamp(x,a,b) return math.max(a,math.min(b,x)) end
 function P.Power(u) u=clamp(u or 0,0,1);return (u*u+2*u)/3 end
+-- 出手速度有下限：弱蓄/速射的箭也平直好瞄；伤害仍按蓄力（damageScale 把多出来的速度折回去）。
+P.SPEED_FLOOR=.5
+function P.Speed(u) return 60*math.max(P.SPEED_FLOOR,P.Power(u)) end
 -- Shared by flight and the centre-trajectory predictor (no random draw here).
 function P.Integrate(pos,vel,dt)
     local a=math.exp(-P.DRAG*dt)
@@ -19,7 +22,7 @@ function P.Integrate(pos,vel,dt)
     return pos+vel*k+Vector3(0,-20*(dt-k)/P.DRAG,0),vel*a+Vector3(0,-20*k,0)
 end
 local function damage(p,speed)
-    return p.attack*1.5*clamp(speed/p.fullSpeed,.1,1.05)*(p.critical and 1.2 or 1)
+    return p.attack*1.5*clamp(speed/p.fullSpeed*(p.damageScale or 1),.1,1.05)*(p.critical and 1.2 or 1)
 end
 function P.New(opts)
     local self=setmetatable({opts=opts or {},pool={},serial=0},P)
@@ -41,9 +44,10 @@ function P:Fire(origin,dir,charge,stats,tip,modelId)
     local p=slot
     local full=charge>=1
     local fullSpeed=60*(stats.speedScale or 1)
-    local speed=power*fullSpeed
+    local speed=math.max(P.SPEED_FLOOR,power)*fullSpeed
     local random=self.opts.random or math.random
-    local spread=stats.skill and 0 or 1-.7*charge
+    -- 满弓指哪打哪；越早松手越散。
+    local spread=stats.skill and 0 or .8*(1-charge)
     local yaw,pitch=(random()-random())*spread,(random()-random())*spread
     local rotated=Quaternion(pitch,yaw,0)*dir:Normalized()
     local direction=Vector3(rotated.x,rotated.y,rotated.z):Normalized()
@@ -51,6 +55,7 @@ function P:Fire(origin,dir,charge,stats,tip,modelId)
     p.active,p.serial,p.pos,p.vel=true,self.serial,origin,direction*speed
     p.distance,p.range,p.embedded,p.age=0,64,false,0
     p.elapsed,p.accumulator,p.fullSpeed,p.attack,p.power=0,0,fullSpeed,stats.attack or 8,power
+    p.damageScale=power/math.max(P.SPEED_FLOOR,power)
     p.critical,p.renderPos,p.previousPos=full,origin,origin
     p.drawU,p.impactSpeed=charge,nil
     p.historyCount,p.historyWrite=0,0
@@ -246,7 +251,7 @@ function P.Predict(p,origin,dir,u,stats,now,low,budget,cast,enemies)
     if not p.working and now>=p.nextAt then
         p.valid,p.working=false,P.Power(u)>=.1
         p.origin,p.direction,p.u,p.pos=origin,dir,u,origin
-        p.vel=dir*(60*P.Power(u))
+        p.vel=dir*P.Speed(u)
         p.elapsed,p.distance,p.count=0,0,0
         p.range,p.limit=64,low and 12 or 24
         p.nextAt=now+(low and .2 or 1/15)

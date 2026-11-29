@@ -243,7 +243,7 @@ function C:Play(id,fadeIn,entryFrom)
             if self.rig.ThrustWindup then self.rig:ThrustWindup() end
         end
     elseif id=='bow_draw' then
-        self.bowFullAt=nil
+        self.bowFullAt,self.quickRelease=nil,false
         self:StopDrawSound(); self.drawSound=self:Sound('bow_draw')
     elseif id=='bow_release' then self:StopDrawSound() end
     self.clipStartedAt=self.age
@@ -285,7 +285,7 @@ function C:Cancel(reason,keepProtection)
     self.pendingFire=nil
     self.drawElapsed,self.power=0,0
     self.trailUntil=0
-    self.autoFire,self.pendingReleased=false,false
+    self.autoFire,self.pendingReleased,self.quickRelease=false,false,false
     if not keepProtection then self.protection={} end
     self.drawFullReached,self.fireCrystal,self.fireCharge,self.fullCharged=false,false,nil,false
     self.hitOpen,self.hitPending,self.cancelOpen=false,false,false
@@ -431,6 +431,9 @@ end
 local STOP_GAP=1.0
 -- Bow Q: a near-instant draw that looses a piercing bolt.
 C.SKILL_DRAW=.40
+-- 普通拉弓：满弓用时；点按（没拉到 QUICK_CHARGE 就松手）不取消，拉到这个程度自动放出一支速射箭。
+C.DRAW_TIME=.75
+C.QUICK_CHARGE=.35
 C.SKILL_PIERCE=99
 C.SKILL_SPEED=1.6
 function C:LimitLunge(id)
@@ -473,8 +476,10 @@ function C:LimitThrust(total)
 end
 function C:Release()
     if self.clip=='bow_hold' or self.clip=='bow_draw' then
+        if self.charge<C.QUICK_CHARGE and not self.autoFire then self.quickRelease=true;return end
+        self.quickRelease=false
         local power=(self.charge*self.charge+2*self.charge)/3
-        if power<.1 or not self:WeaponInHand() then
+        if not self:WeaponInHand() then
             self:Cancel('weak-release');return
         end
         self.fireCharge=self.charge
@@ -794,13 +799,19 @@ function C:Update(dt,controls)
             self.bufferAt,self.bufferUntil=self.age,self.age+BUFFER
             self.holdSource='attack'
         end
+        -- 射完还按着（或在放箭动作里就按下了）：不用抬手重按，直接接下一次拉弓。
+        if attack and self.lastAttack and not self.clip and not self.buffer and self.state.GetWeapon()=='bow' then
+            self.buffer,self.bufferAt,self.bufferUntil,self.holdSource='hold',self.age,self.age+BUFFER,'attack'
+        end
         self:ConsumeBuffer(controls.axis)
+        -- 触屏一帧内按下又抬起：没有后续的松手边沿，直接按速射处理，否则会一直拉着不放。
+        if controls.attackTap and not attack and self.clip=='bow_draw' and not self.autoFire then self.quickRelease=true end
         if self.clip=='bow_hold' or self.clip=='bow_draw' then
             -- The draw clock shares the slowed animation clock, so full
             -- draw, release, and the emitted arrow remain phase-aligned.
             self.drawElapsed=self.drawElapsed+dt*playerTimeScale
             -- Fixed full-draw time, not a per-weapon stat. Q (autoFire) draws in a snap.
-            local drawDuration=self.autoFire and C.SKILL_DRAW or 1
+            local drawDuration=self.autoFire and C.SKILL_DRAW or C.DRAW_TIME
             self.charge=self.drawElapsed+1e-9>=drawDuration and 1 or self.drawElapsed/drawDuration
             self.power=(self.charge*self.charge+2*self.charge)/3
             self.anim:SetParam('p',self.charge)
@@ -810,6 +821,11 @@ function C:Update(dt,controls)
             end
         end
         if self.autoFire and self.drawFullReached and self.clip=='bow_hold' and self.charge>=1 then self:Release() end
+        -- 速射排队中又按住：改回正常蓄力；否则拉到速射线就放。
+        if self.quickRelease then
+            if attack or not (self.clip=='bow_hold' or self.clip=='bow_draw') then self.quickRelease=false
+            elseif self.charge>=C.QUICK_CHARGE then self:Release() end
+        end
         if self.lastAttack and not attack and not self.autoFire then self:Release() end
     end
     Perf.Context(self.swingSerial,self.combo,self.clip)

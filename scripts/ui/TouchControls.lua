@@ -106,8 +106,8 @@ function M.CancelActions()
 end
 function M.IsBlocked() return Visibility.CompanionOwnsHUD() or SettingsMenu.IsBlocked() or M.menuOpen or state.blocked == true end
 function M.Hint()
-    if current=='combat' then return state.weapon=='bow' and '按住拉弓 · 松手射击 · 按住冲键冲刺' or '点按五连 · 空中下劈 · 按住冲键冲刺' end
-    if state.charging then return '松手释放碎时' end
+    if current=='combat' then return state.weapon=='bow' and '点按速射 · 按住拉弓并拖动瞄准 · 松手射击' or '点按五连 · 空中下劈 · 按住冲键冲刺' end
+    if state.charging then return '拖动瞄准 · 松手释放碎时' end
     if current=='ground' then return '点【起飞】升空 · 摇杆控制方向' end
     if current=='air' then return '按住【上升】/【下降】· 点【滑翔】省力' end
     if state.canMount then return '靠近龙，点【上龙】' end
@@ -172,6 +172,11 @@ local function Hit(b,x,y,top,index)
     local szScale=LayoutScale()
     local r=((b.size or 64)*szScale)*0.5
     return (x-bx)^2+(y-by)^2<=r*r
+end
+-- 按住即蓄力/拉弓的键：手指按住后可以拖出按钮，拖动量直接转镜头；另一根手指仍可同时转。
+local function AimDrag(name)
+    if current=='combat' then return state.weapon=='bow' and (name=='attack' or name=='heavy') end
+    return current=='foot' and name=='shatter'
 end
 local function JoyMove(x,y)
     if not joy then return end
@@ -286,7 +291,7 @@ function M.MoveTouch(id,x,y)
         if WorldMap.TouchMoved(x-o.x,y-o.y) then o.kind='retired' end
     elseif o.kind=='joy' then JoyMove(x,y)
     elseif o.kind=='look' then Input.AddLook(x-o.x,y-o.y); o.x,o.y=x,y
-    elseif o.kind=='button' and o.name=='attack' and current=='combat' and state.weapon=='bow' then
+    elseif o.kind=='button' and AimDrag(o.name) then
         -- The attack finger remains captured outside the button. It can aim and
         -- release while an independent third finger simultaneously looks.
         if o.x then
