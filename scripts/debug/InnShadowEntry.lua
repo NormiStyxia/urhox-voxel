@@ -50,7 +50,7 @@ function HandleUpdate(_, e)
     warm:Update(e["TimeStep"]:GetFloat(), dn)
     if noLights then for _, l in ipairs(warm.lamps) do l.light.enabled = false end end
     local fr = (warm.fr or 0) + 1; warm.fr = fr
-    if fr == 100 then
+    if fr == 20 then
         local on = 0
         for _, l in ipairs(warm.lamps) do
             if l.light.enabled and l.light.brightness > 0 then on = on + 1 end
