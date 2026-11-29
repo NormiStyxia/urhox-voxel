@@ -9,6 +9,21 @@ local bowPoint={visible=false,x=0,y=0}
 local Moves=require('combat.CombatMoves')
 local EMPTY={}
 local data=EMPTY
+local bossIntro={enemy=nil,at=-10}
+local function IsColossus(enemy)
+    return enemy.kind=='colossus_beast' or enemy.id=='colossus_beast'
+        or (enemy.config and enemy.config.kind=='colossus_beast')
+end
+local function CurrentBoss()
+    local fallback
+    for _,enemy in ipairs(data.enemies or EMPTY) do
+        if not enemy.dead then
+            if IsColossus(enemy) and enemy.active~=false then return enemy end
+            if enemy.boss and enemy.aggro then fallback=fallback or enemy end
+        end
+    end
+    return fallback
+end
 local debugLines={}
 local debugText
 local feedbackDebug,feedbackMetrics='',{}
@@ -48,6 +63,7 @@ function H.HealthTrail(record,hp,now)
 end
 function H.Set(value)
     data=value or EMPTY
+    if not CurrentBoss() then bossIntro.enemy,bossIntro.at=nil,-10 end
     bowPoint.visible=false
     if not value then trails=setmetatable({}, {__mode="k"}); enemyScreen.visible=false;enemyScreen.enemy=nil;debugText=nil;for i=#debugLines,1,-1 do debugLines[i]=nil end;return end
     if debugText~=data.debug then
@@ -143,6 +159,13 @@ end
 function H.Mounted() return data.mounted==true end
 -- Only RuinsHUD renders this text: combat and pointer hints share one slot.
 function H.Hint()
+    local boss=CurrentBoss()
+    if boss and IsColossus(boss) then
+        local qte=boss.qte
+        if qte and qte.success then return '回溯成功',nil end
+        if qte and qte.active then return TouchInput.IsEnabled() and '点【回溯】· 逆转巨兽攻势' or '按 R 回溯 · 逆转巨兽攻势',nil end
+        if boss.hint and boss.hint~='' then return boss.hint,nil end
+    end
     local moves=data.moves
     if moves and moves.bowFailedUntil and moves.age<moves.bowFailedUntil then return '未发出' end
     if moves and (moves.clip=='bow_draw' or moves.clip=='bow_hold') then
@@ -153,16 +176,55 @@ function H.Hint()
     if moves and moves.cancelUntil and moves.age<moves.cancelUntil then return '已取消拉弓' end
     if noticeUntil>GetTime():GetElapsedTime() then return notice,noticeRarity end
 end
-function H.HasBoss()
-    for _,enemy in ipairs(data.enemies or EMPTY) do if enemy.boss and enemy.aggro and not enemy.dead then return true end end
-    return false
-end
+function H.HasBoss() return CurrentBoss()~=nil end
 function H.Preview() return data.preview==true end
 --- 玩家战斗数据（LevelHUD 的状态区读血量与体力）。
 function H.Moves() return data.moves end
 local Kit=require('ui.HudKit')
 local K=Kit.C
-local bossIntro={enemy=nil,at=-10}
+local FORELEGS={'foreleg_l','foreleg_r'}
+local function RenderColossus(vg,boss,cx,by,bw,h,k,intro,isTouch)
+    Kit.Text(vg,'阶段 '..tostring(boss.phase or 1),cx,by+28*k,10*k,K.goldHi,NVG_ALIGN_CENTER,intro,'serif',1.5,1)
+    local aw=math.min(142*k,bw*.36)
+    for i,id in ipairs(FORELEGS) do
+        local part=boss.parts and boss.parts[id]
+        local x=cx+(i==1 and -1 or 1)*(aw*.5+24*k)-aw*.5
+        local fraction=part and math.max(0,math.min(1,(part.armor or 0)/math.max(1,part.maxArmor or 1))) or 0
+        local broken=part and (part.broken or fraction<=0)
+        local name=(i==1 and '左前足' or '右前足')..' · '..(part and (broken and '破甲' or string.format('%d%%',math.ceil(fraction*100))) or '—')
+        Kit.Text(vg,name,x+aw*.5,by+44*k,10*k,broken and K.goldHi or K.freeze,NVG_ALIGN_CENTER,intro,'sans',1.2)
+        Kit.SlantBar(vg,x,by+53*k,aw,4*k,fraction,nil,K.freeze,K.poiseDeep,intro,2*k)
+        Kit.Gem(vg,x-7*k,by+55*k,3*k,broken and K.goldHi or K.freeze,intro)
+    end
+    if boss.hint and boss.hint~='' then
+        -- Keep long encounter hints inside the same safe width as the boss bar.
+        nvgSave(vg);nvgIntersectScissor(vg,cx-bw*.5,by+62*k,bw,22*k)
+        Kit.Text(vg,tostring(boss.hint),cx,by+72*k,11*k,K.ivory,NVG_ALIGN_CENTER,intro,'sans',1.5)
+        nvgRestore(vg)
+    end
+    local qte=boss.qte
+    if not qte or (not qte.active and not qte.success) then return end
+    -- progress: normalized [0,1]; window: open boolean or seconds (>0=open).
+    -- The encounter owns timing and success; this panel never handles input.
+    local progress=math.max(0,math.min(1,tonumber(qte.progress) or 0))
+    local window=qte.window
+    local open=window==true or (type(window)=='number' and window>0)
+    local success=qte.success==true
+    local accent=(open or success) and K.goldHi or K.freeze
+    local qw=math.min(320*k,bw)
+    local qy=math.max(by+109*k,h*.58)
+    Kit.Band(vg,cx,qy-23*k,qw*.5+20*k,80*k,.85)
+    Kit.Ornament(vg,cx,qy-20*k,qw*.5,.85,K.gold,24*k)
+    Kit.Text(vg,success and '回溯成功' or '时隙回溯',cx,qy,17*k,accent,NVG_ALIGN_CENTER,1,'serif',2,2*k)
+    local hint=success and '巨兽攻势已逆转' or (isTouch and '点【回溯】' or '按 R 回溯')
+    if not success then
+        if type(window)=='number' then hint=hint..string.format(' · 窗口 %.2fs',math.max(0,window))
+        elseif window~=nil then hint=hint..(open and ' · 反击窗口' or ' · 等待时机') end
+    end
+    Kit.Text(vg,hint,cx,qy+22*k,12*k,K.ivory,NVG_ALIGN_CENTER,1,'sans',1.5)
+    Kit.SlantBar(vg,cx-qw*.5,qy+38*k,qw,6*k,success and 1 or progress,nil,accent,open and K.goldDeep or K.poiseDeep,1,3*k)
+    Kit.Gem(vg,cx-qw*.5+qw*(success and 1 or progress),qy+41*k,4*k,accent,1)
+end
 function H.Render(vg,w,h,s,objective)
     if Visibility.Hidden('CombatHUD') then return end
     if not data.moves then return end
@@ -215,7 +277,8 @@ function H.Render(vg,w,h,s,objective)
             index=index+1
         end end
     end
-    for _,boss in ipairs(data.enemies or EMPTY) do if boss.boss and boss.aggro and not boss.dead then
+    local boss=CurrentBoss()
+    if boss then
         if bossIntro.enemy~=boss then bossIntro.enemy,bossIntro.at=boss,now end
         local intro=Kit.EaseOut((now-bossIntro.at)/.7)
         -- 首领条居中，宽度避开左上状态区与右上时钟；放不下时整体下移到状态区下方。
@@ -246,8 +309,8 @@ function H.Render(vg,w,h,s,objective)
         Kit.SlantBar(vg,x0+half*.25,by+barH+4*k,half*1.5,3.5*k,pr,nil,K.poise,K.poiseDeep,.95*intro,0)
         local pct=string.format('%d%%',math.max(0,math.ceil(boss.hp/boss.maxHP*100)))
         Kit.Text(vg,pct,x0+half*2+18*k,by+barH*.5+1,10.5*k,K.ivory,NVG_ALIGN_LEFT,.95*intro,'latin',1.5)
-        break
-    end end
+        if IsColossus(boss) then RenderColossus(vg,boss,cx,by,bw,h,k,intro,isTouch) end
+    end
     local partNotice=moves.partNotice --[[@as {part:string,untilTime:number}|nil]]
     if partNotice and now<partNotice.untilTime then
         local t=1-(partNotice.untilTime-now)/1.2

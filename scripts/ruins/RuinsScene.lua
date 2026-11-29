@@ -73,7 +73,8 @@ end
 local combatAudioWarmup_ = nil
 -- Queue once after startup settles; resource work stays in Audio.Update's
 -- per-engine-frame budget, on real time even during hitstop/menu/preview.
-local function UpdateCombatAudio(realDt)
+local function UpdateCombatAudio(realDt,playerScale)
+    CombatAudio.SetTimeField(playerScale or 1)
     if combatAudioWarmup_ ~= nil then
         combatAudioWarmup_ = combatAudioWarmup_ + realDt
         if combatAudioWarmup_ >= 2 then
@@ -182,7 +183,7 @@ function M.startup.SpawnPoint()
     return Vector3(0, Terrain.RING_Y + 0.1, -64.0)
 end
 M.SPAWN = M.startup.SpawnPoint()
-M.DRAGON_POS = Vector3(0, 0.5, 4.0)  -- 祭坛中心（台面 y=0.5）
+M.DRAGON_POS = Vector3(0, Terrain.RING_Y, 35.0) -- 北阶梯顶端之外的平坦内环（阶梯止于 z=33.5）
 M.DRAGON_YAW = 180.0                 -- 头朝南（面向入口阶梯）
 
 ---@type Scene
@@ -245,7 +246,9 @@ local OBJECTIVES = {
     bridge = { "修复断桥", "桥体残片悬在裂隙中。站在岸边，瞄准带金色符脉的悬空桥片，按 R 施放「回溯」。" },
     key = { "取得时之钥", "时之碑被封印了。西侧塔台顶上有「时之钥」：打碎悬石，趁碎块下落时按 E「冻结」，踩着碎块爬上塔台。" },
     steles = { "复原四座时之碑", "带着时之钥回到内环，对倒塌的时之碑按 R 施放「回溯」。（%d / 4）" },
-    awake = { "遗迹看守者已苏醒", "巨龙认可了你。走近它按 F 骑乘，Space 起飞。时之物件仍可以随意碎时 / 冻结 / 回溯。" },
+    awake = { "调查中央圣像", "对准中央圣像的封印施放「碎时」。战斗中按 R 回溯弹反或碎岩；巨龙在北侧内环等候。" },
+    colossus = { "中央圣像 · 巨兽苏醒", "避开重踏与冲撞，抓住提示按 R「回溯」弹反，或回溯碎岩。" },
+    victory = { "中央圣像 · 封印解除", "圣像巨兽已被击败。继续复原遗迹；解锁巨龙后可前往北侧内环骑乘。" },
 }
 
 local function RefreshObjective()
@@ -272,7 +275,10 @@ local function RefreshObjective()
         return
     end
     HUD.SetSite("时之遗迹")
-    local o = OBJECTIVES[stage_]
+    local boss=combatEnemies_ and combatEnemies_.boss
+    local objectiveStage=boss and boss.dead and 'victory'
+        or (boss and not boss.dormant and boss.aggro and 'colossus') or stage_
+    local o = OBJECTIVES[objectiveStage]
     if o == nil then return end
     local n = 0
     for i = 1, 4 do if Puzzles.steps["stele" .. i] then n = n + 1 end end
@@ -425,6 +431,7 @@ local function SetupDragon()
     -- 沉睡：趴伏 + 闭眼（动画控制器没有睡眠状态，用暂停在待机第一帧并降低身体）
     M.dragonAwake,M.roared,M.spread,M.settled=false,false,false,false
     M.wakeT,M.sleepK=0,1
+    M.dragonWorld:SetCourtHidden(M.region=='ruins')
     print("RuinsScene: dragon ready (" .. M.variant .. ")")
 end
 
@@ -474,7 +481,8 @@ local function WakeDragon()
     M.dragonAwake = true
     M.wakeT = 0
     M.ride.locked = false
-    Banner("遗迹看守者 · 苏醒", 4.0)
+    M.dragonWorld:SetCourtHidden(false)
+    Banner("巨龙已在北侧内环显现 · 中央圣像的封印仍待解除", 4.0)
     print("RuinsScene: dragon awakening")
 end
 
@@ -512,19 +520,25 @@ local function CombatEnemies()
     return combatEnemies_ and combatEnemies_:GetEnemies() or emptyEnemies
 end
 
--- Query only active enemy-owned fields.  The returned value is consumed by the
--- player controller and combat clock, never by UI, camera, enemy AI, or world
--- time.  Multiple fields compose by taking the strongest local slowdown.
+-- The boss owns its QTE real clock; callers scale only local simulation.
+local function WorldTimeScale()
+    local boss=combatEnemies_ and combatEnemies_.boss
+    if not boss or boss.dead or not boss.GetWorldTimeScale then return 1 end
+    return Clamp(tonumber(boss:GetWorldTimeScale()) or 1,.2,1)
+end
+
+-- Enemy fields compose by strongest local slowdown, then the boss world scale.
+-- Only player movement/combat consumes this value; input and QTE keep real dt.
 local function PlayerTimeScale(position)
     local scale=1
     for _,enemy in ipairs(CombatEnemies()) do
         if enemy and enemy.active~=false and not enemy.dead and type(enemy.GetPlayerTimeScale)=='function' then
             local candidate=enemy:GetPlayerTimeScale(position)
-            if type(candidate)=='number' and candidate<candidate then candidate=1 end
+            if type(candidate)=='number' and candidate~=candidate then candidate=1 end
             if type(candidate)=='number' then scale=math.min(scale,math.max(.5,math.min(1,candidate))) end
         end
     end
-    return scale
+    return scale*WorldTimeScale()
 end
 
 -- Independent ray safeguard: even a misconfigured native layer cannot let the
@@ -1000,7 +1014,36 @@ local function StartCombat()
                 end
             end
         end})
+    ---@type table<string,string>
+    local bossSounds={break_seal='colossus_break_seal',rumble='colossus_rumble',rise='colossus_rumble',
+        stomp='colossus_stomp',slam='colossus_stomp',charge_hit='colossus_charge_hit',
+        roar='colossus_roar',slow='colossus_slow',parry='colossus_parry'}
+    ---@type table<string,string>
+    local bossCueNames={T0='break_seal',stomp_active='stomp',slam_impact='slam',
+        charge_crash='charge_hit',spear='slow',spear_parry='parry'}
     combatEnemies_=EnemySpawner.NewMainline(scene_,world_,Terrain,{
+        BossCue=function(name,boss)
+            -- Attack names mark telegraphs; impact feedback belongs to contact cues.
+            if name=='stomp' or name=='slam' then return end
+            name=bossCueNames[name] or name
+            combatCamera_:BossCue(name)
+            local sound=bossSounds[name]
+            if sound then combatAudioPort.Play(sound,{pos=boss.position}) end
+            local frames=(name=='parry' or name=='charge_hit' or name=='slam') and 8
+                or (name=='break_seal' or name=='stomp') and 4 or 0
+            if frames>0 then
+                combatMoves_.hitstop=math.max(combatMoves_.hitstop,frames/60)
+                boss.hitStop=math.max(boss.hitStop or 0,frames/60)
+            end
+            if name=='break_seal' then
+                RefreshObjective()
+                Banner('中央圣像 · 封印破碎，巨兽正在苏醒',4)
+            elseif name=='victory' then
+                RefreshObjective()
+                Banner('中央圣像 · 巨兽已被击败',6)
+                CombatHUD.Say('巨兽已被击败 · 时之遗迹重归宁静',6)
+            end
+        end,
         PlayerPos=function() return nomi_:Position() end,
         CompanionPos=function() return M.companion and M.companion.mode==3 and M.companion.position end,
         DamageCompanion=function(info) if M.companion then M.companion:Protect('companion',info) end end,
@@ -1023,8 +1066,11 @@ local function StartCombat()
             combatMoves_.target=enemy
             if ForgePanel.IsOpen() then ForgePanel.Close(true) end
             local _,message=WeaponStore.RewardKill(combatRig_)
-            CombatHUD.Say(message,2.5)
+            CombatHUD.Say(enemy.boss and ('中央圣像 · 巨兽已被击败\n'..(message or '')) or message,enemy.boss and 6 or 2.5)
+            if enemy.boss then RefreshObjective() end
         end})
+    combatCamera_:SetBoss(combatEnemies_.boss)
+    M.bossScreenFX=require('combat.ColossusScreenFX').New(nomi_:CameraNode(),nomi_:Camera())
     M.combat={state=CombatState,moves=combatMoves_,enemies=combatEnemies_,anim=combatAnim_,arrows=combatArrows_}
     combatParticles_=combatEnemies_:GetParticlePool()
     CombatSettings.RegisterQuality('combat-presentation',function(profile)
@@ -1220,7 +1266,7 @@ local function TravelToRegion(region)
     if M.ride then
         M.ride.pos=destination
         M.ride.vy,M.ride.speed=0,0
-        M.ride.locked=not M.dragonAwake and region~='home'
+        M.ride.locked=not M.dragonAwake and region=='ruins'
     end
     if M.ctrl then
         local nest=region=='home' and HomeIsland.DragonLandingPosition()
@@ -1236,6 +1282,7 @@ local function TravelToRegion(region)
     end
     combatArrows_:Clear()
     M.region=region
+    if M.dragonWorld then M.dragonWorld:SetCourtHidden(region=='ruins' and not M.dragonAwake) end
     if region=='home' then
         if not M.placement then
             M.placement=require('ruins.HomePlacement').New(world_,scene_,HomeIsland,{
@@ -1337,6 +1384,8 @@ local function AttachTouchControls()
         touchState.readyFlash,touchState.aggro=CombatState.ReadyFlash(),CombatState.Engaged()
         touchState.unifiedSelection=true
         touchState.combat,touchState.weapon=CombatState.InCombat(),CombatState.GetWeapon()
+        local boss=combatEnemies_ and combatEnemies_.boss
+        touchState.bossQTE=boss~=nil and not boss.dead and boss.qte~=nil and boss.qte.active==true
         touchState.combatCharge=combatMoves_ and combatMoves_.charge or 0
         touchState.sprinting=foot_ and foot_:IsSprinting()
         touchState.canMount=ride~=nil and not M.companion.morph.active and not ride.locked and ride.mode=="free" and ride.onGround and ride:NearDragon()<3.6
@@ -1478,7 +1527,7 @@ local function StartSceneNow(onReady)
     M.startup.loading.Set("terrain", 0.18, "地形完成，正在生成遗迹结构…")
     ---@type table<string, number[]>
     local ranges = {
-        court={.18,.20}, altar={.20,.22}, colonnade={.22,.25}, fallen={.25,.27},
+        court={.18,.22}, colonnade={.22,.25}, fallen={.25,.27},
         dome={.27,.29}, steles={.29,.31}, parapet={.31,.33}, stairs={.33,.36},
         wall={.36,.60}, hall={.60,.63}, aqueduct={.63,.66},
         vegetation={.66,.94}, floaters={.94,.96},
@@ -2044,21 +2093,27 @@ end
 -- 当前瞄准目标（时之物件）
 local aimTextCache={}
 local AIM_STATE_NAMES={WHOLE="完整",SHATTERED="破碎中",FROZEN="已碎",REWIND="回溯中"}
-local enemyAimHits,enemyAimPool,enemyAimShapes={},{},{}
+local enemyAimHits,enemyAimPool={},{}
 local function UpdateAim(presentation)
     local aim = nomi_:Aim(60.0)
-    if CombatState.InCombat() or CombatState.GetSelection()=='time' then
-        local cam=nomi_:CameraNode()
-        local a,b=cam.worldPosition,cam.worldPosition+cam.worldDirection*60
-        local enemyHits=Hit.QueryZone(CombatEnemies(),{origin=a,source=a,forward=cam.worldDirection,
-            radius=1.2,angle=40,low=-1.2,high=2.8},enemyAimHits,enemyAimPool,nil,enemyAimShapes)
-        local enemy=enemyHits[1] and enemyHits[1].enemy or nil
-        aim.enemy=enemy
-        if enemy and enemyHits[1] then
-            aim.hit=true;aim.pos=enemyHits[1].pos;aim.normal=enemyHits[1].normal
+    aim.enemy,aim.part=nil,nil
+    local cam=nomi_:CameraNode()
+    local a,b=cam.worldPosition,cam.worldPosition+cam.worldDirection*60
+    local enemyHits=CombatHit.Query(CombatEnemies(),a,b,0,nil,enemyAimHits,enemyAimPool)
+    local contact=enemyHits[1]
+    if contact then
+        local wall=CombatCast(a,b)
+        if not wall or contact.t<wall then
+            aim.enemy,aim.part=contact.enemy,contact.shape.id
+            aim.hit,aim.pos,aim.distance=true,contact.pos,contact.t*60
+            local normal=contact.pos-contact.shape.center
+            aim.normal=normal:LengthSquared()>.000001 and normal:Normalized() or -cam.worldDirection
+            aim.origin,aim.dir=a,cam.worldDirection
+            aim.volume,aim.volumeId,aim.object,aim.voxel,aim.material,aim.paletteDomain=nil,nil,nil,nil,nil,nil
+            aim.breakable,aim.assisted=false,false
         end
     end
-    if aim.hit then aim.object = aim.object or Puzzles.FindByVolume(aim.volume) end
+    if aim.hit and not aim.enemy then aim.object = aim.object or Puzzles.FindByVolume(aim.volume) end
     aim.house = M.region=="home" and aim.hit and not aim.enemy and not aim.object and HomeIsland.IsHouseVolume(aim.volume)
     M.aim = aim
     if presentation==false then return aim end
@@ -2084,7 +2139,11 @@ local function UpdateAim(presentation)
     end -- opt-in aim diagnostics
     local gateAimed = obj == nil and aim.hit and aim.breakable and aim.volume == Puzzles.gateRubble
     M.gateHoverTarget = gateAimed and 1 or 0
-    if obj ~= nil then
+    if aim.enemy and aim.enemy.boss and aim.part=='seal' then
+        HUD.SetTarget('◇ 中央圣像 · 左键碎时解除封印',true)
+    elseif aim.enemy and aim.enemy.boss then
+        HUD.SetTarget(aim.part and aim.part:find('stone_',1,true)==1 and '◇ 碎岩 · R 回溯' or '◇ 圣像巨兽',true)
+    elseif obj ~= nil then
         obj.hoverTarget = 1
         -- 蓄力碎时或物件完整（只能碎）时为红；已碎可回溯时为黄
         local rewindable = obj.canRewind and (obj.state == "SHATTERED" or obj.state == "FROZEN")
@@ -2113,6 +2172,24 @@ end
 local function HandleSpells(dt, aim, controls)
     local touch=TouchInput.IsEnabled()
     local testInput=M.fake~=nil or M.fakePress~=nil
+    -- Rewind counters consume a fresh R edge before loadout/busy/cooldown gates.
+    -- Menu/death/focus/placement gates still apply, including touch input.
+    local rewindPressed=Press(KEY_R)
+    if rewindPressed then
+        if M.rewindInputFrame==time.frameNumber then rewindPressed=false
+        else M.rewindInputFrame=time.frameNumber end
+    end
+    local boss=combatEnemies_ and combatEnemies_.boss
+    local canRewind=GameplayInputAllowed() and not controls.selecting and OnFoot()
+        and not (combatMoves_ and combatMoves_.dead) and animPreview_.index==0
+        and not ForgePanel.IsOpen() and not SettingsMenu.IsBlocked()
+        and not OpeningSequence.IsActive() and not DialogueBox.IsActive()
+    if rewindPressed and canRewind and boss and not boss.dead and boss.TryRewind
+        and boss:TryRewind(nomi_:Position()) then
+        caster_.charging,caster_.charge=false,0
+        controls.skillAccepted,controls.jump=true,false
+        return
+    end
     local sprinting=foot_ and foot_:IsSprinting()
     if sprinting then
         caster_.castAnim=0
@@ -2126,7 +2203,7 @@ local function HandleSpells(dt, aim, controls)
     local canUseTime=canInput and CombatState.CanUseTime()
     if canUseTime then
         if Press(KEY_E) then caster_:Cast('freeze',aim) end
-        if Press(KEY_R) then caster_:Cast('rewind',aim) end
+        if rewindPressed then caster_:Cast('rewind',aim) end
     end
     local armed=CombatState.InCombat()
     local accepted=false
@@ -2372,6 +2449,13 @@ function Ruins_HandleUpdate(eventType, eventData)
     Furniture.update()
     Safe('Touch.Update',TouchControls.Update,dt)
     if Follower.open() and not Follower.near() then Follower.close() end
+    local audioScale=OnFoot() and GameplayInputAllowed() and not travelJob
+        and not combatMoves_.dead and animPreview_.index==0
+        and not SettingsMenu.IsBlocked() and not ForgePanel.IsOpen()
+        and not OpeningSequence.IsActive() and not DialogueBox.IsActive()
+        and PlayerTimeScale(nomi_:Position()) or 1
+    Safe('Audio.Listener',CombatAudio.SetListenerPosition,nomi_:Position())
+    Safe('Audio.Update',UpdateCombatAudio,dt,audioScale)
     if travelJob and not WorldMap.IsOpen() then AdvanceIslandTravel(); return end
     if WorldMap.IsOpen() then
         if voidInputBlocked or combatMoves_.dead then WorldMap.Close()
@@ -2424,7 +2508,6 @@ function Ruins_HandleUpdate(eventType, eventData)
     -- touch mount edge before DragonRide consumes it.
     Safe('Combat.MountState',CombatState.SetMounted,not OnFoot())
     Safe('Combat.State',CombatState.Update,dt)
-    Safe('Audio.Listener',CombatAudio.SetListenerPosition,nomi_:Position()); Safe('Audio.Update',UpdateCombatAudio,dt)
     local combatAllowed=OnFoot() and GameplayInputAllowed()
     if animPreview_.index>0 and not Safe('Debug.Preview',Commands.Update,M,dt,combatAllowed) then
         Commands.StopPreview(M)
@@ -2451,10 +2534,10 @@ function Ruins_HandleUpdate(eventType, eventData)
             Safe('Dragon.CompanionIdle',M.companion.ports.pose,M.companion.position,M.companion.heading,0,false,dt)
         end
     end
-    if combatArrows_ then Safe('Arrows.Update',combatArrows_.Update,combatArrows_,dt) end
+    if combatArrows_ then Safe('Arrows.Update',combatArrows_.Update,combatArrows_,dt*WorldTimeScale()) end
     if bowArrowTrailFx_ then Safe('ArrowTrail.Update',BowArrowTrailFx.Update,bowArrowTrailFx_,dt) end
     if combatParticles_ then Safe('Particles.Update',combatParticles_.UpdateOwner,combatParticles_,hitParticleOwner_,dt) end
-    if M.rig and not (M.companion and M.companion.position) then
+    if M.rig and not M.dragonHidden and not (M.companion and M.companion.position) then
         local ctrl=M.ctrl
         Safe('Dragon.Pose',UpdateDragonPose,dt)
         if M.ride.mode=="mounted" then
@@ -2565,7 +2648,7 @@ function Ruins_HandleUpdate(eventType, eventData)
     local playerFeet=nomi_:Position() -- VoxelCharacterController syncs the root to the foot of the capsule.
     Terrain.SetInteractor(0, playerFeet, 0.6)
     if M.companion and M.companion.position then Terrain.SetInteractor(1,M.companion.position,.5)
-    elseif M.rig then Terrain.SetInteractor(1,M.rig.root.worldPosition,(M.rig.size or 1)*2.2) end
+    elseif M.rig then Terrain.SetInteractor(1,M.rig.root.worldPosition,M.dragonHidden and 0 or (M.rig.size or 1)*2.2) end
     if Terrain.home then
         local walking=M.region=='home' and OnFoot() and not voidInputBlocked
         HomeIsland.SetWindowLightingActive(M.region=='home',CombatSettings.GetProfile().quality)
@@ -2602,10 +2685,14 @@ function Ruins_HandleUpdate(eventType, eventData)
         treeWarm:SetFocus(playerFeet)
         if budget~=treeWarm.lightBudget then treeWarm:SetLightBudget(budget) end
         treeWarm:Update(dt,dn)
-        -- Web / 手机没有点光阴影：室内灯下给诺米补一张贴地软影。
+        -- Web / 手机没有点光阴影：把诺米从最近的室内灯投到地板上，补出人形影子。
         local island=M.treeIsland
-        island.contactShadow=island.contactShadow or require('ruins.ContactShadow').New(scene_)
-        island.contactShadow:Update(treeWarm:NearShadowLamps(),playerFeet,OnFoot() and nomi_.cc.onGround==true)
+        if island.contactShadow==nil then
+            island.contactShadow=require('ruins.ContactShadow').New(nomi_.bodyMeshes) or false
+        end
+        if island.contactShadow then
+            island.contactShadow:Update(treeWarm:NearShadowLamps(),playerFeet,OnFoot() and nomi_.cc.onGround==true)
+        end
     elseif treeWarm then
         treeWarm:Sleep()
         if M.treeIsland.contactShadow then M.treeIsland.contactShadow:Hide() end
@@ -2700,7 +2787,10 @@ local function UpdateBaseCamera(dt)
 end
 
 local function UpdateCombatCamera(dt,cn)
-        if ForgeShowroom and ForgeShowroom.Active() then return end
+        if ForgeShowroom and ForgeShowroom.Active() then
+            if M.bossScreenFX then M.bossScreenFX:Update({},combatEnemies_.boss) end
+            return
+        end
         combatCameraFrame_=combatCamera_:Update(dt,combatMoves_,CombatState.GetSetting('cameraFov'),CombatState.GetSetting('cameraShake'),not combatLowQuality_)
         if OnFoot() and animPreview_.index==0 then
             local action=combatCameraFrame_
@@ -2710,6 +2800,8 @@ local function UpdateCombatCamera(dt,cn)
             local footCamera=CombatState.Engaged() or (combatCamera_.bow or 0)>0 or (not Down(KEY_Z) and not caster_.charging
                 and ((foot_ and foot_.weight>0) or (combatCamera_.sprint or 0)>0))
             if footCamera then offset=offset+action.focus-cn.worldDirection*action.distance end
+            -- Boss framing is authored in metres; only weapon micro-shake is capped above.
+            offset=offset+(action.bossOffset or Vector3.ZERO)-cn.worldDirection*(action.bossDistance or 0)
             if footCamera or offset:LengthSquared()>0 then nomi_:ApplyCombatOffset(offset) end
             if footCamera then
                 -- The base library resets fov each frame. Merge impacts by maximum,
@@ -2717,6 +2809,13 @@ local function UpdateCombatCamera(dt,cn)
                 local impact=not combatLowQuality_ and combatMoves_:FovOffset() or 0
                 nomi_:Camera().fov=nomi_:Camera().fov+math.min(0,action.fov)+math.max(0,action.fov,impact)
             end
+            if action.bossFov~=nil then nomi_:Camera().fov=action.bossFov end
+            if action.bossRoll and action.bossRoll~=0 then
+                cn.rotation=cn.rotation*Quaternion(action.bossRoll,Vector3.FORWARD)
+            end
+        end
+        if M.bossScreenFX then
+            M.bossScreenFX:Update(OnFoot() and animPreview_.index==0 and combatCameraFrame_ or {},combatEnemies_.boss)
         end
 end
 
@@ -2880,6 +2979,8 @@ function M.SuspendForArena(leave)
     if not development then return false end
     Furniture.cancel()
     M.leaveArena=leave
+    Safe('Audio.TimeField',CombatAudio.SetTimeField,1)
+    if M.bossScreenFX then M.bossScreenFX:Update({},combatEnemies_.boss) end
     TouchControls.arenaSuspended=true
     TouchControls.Cancel()
     drag.buttons=0
@@ -2888,6 +2989,7 @@ end
 
 function M.ResumeFromArena()
     M.leaveArena=nil
+    Safe('Audio.TimeField',CombatAudio.SetTimeField,1)
     pointer:SetBlocked(Furniture.blocked() or SettingsMenu.IsBlocked())
     M.waitArenaRelease=true
     combatInputBlocked=true
@@ -2896,6 +2998,9 @@ end
 function M.Stop()
     if M.leaveArena then M.leaveArena() end
     M.waitArenaRelease=nil
+    M.rewindInputFrame=nil
+    M.dragonHidden=nil
+    if M.bossScreenFX then M.bossScreenFX:Destroy(); M.bossScreenFX=nil end
     M.settingsLayer=nil
     TouchControls.arenaSuspended=nil
     M.BindSceneCommands=nil
@@ -2943,6 +3048,7 @@ function M.Stop()
     PerformanceHUD.Stop()
     CombatState.Stop()
     CombatSettings.RegisterQuality('combat-presentation',nil)
+    Safe('Audio.TimeField',CombatAudio.SetTimeField,1)
     CombatAudio.Dispose()
     combatAudioWarmup_ = nil
     combatCamera_,combatCameraFrame_=nil,nil

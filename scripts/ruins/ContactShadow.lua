@@ -1,96 +1,99 @@
--- ContactShadow.lua — 室内吊灯下的角色软影（所有平台可用的兜底）。
+-- ContactShadow.lua — 室内吊灯下的角色投影（所有平台可用）。
 --
 -- 点光阴影走引擎的局部光阴影图集，Web / 手机默认关闭（也依赖计算着色器），
--- 屋里只有吊灯照明时角色就完全没有影子。这里给离角色最近的 1~2 盏室内灯
--- 各画一张贴地的拉长暗斑，方向背离灯、长度随水平距离增加、强度跟灯的亮度走。
+-- 屋里只靠吊灯照明时角色就完全没有影子。这里把诺米身体的每块网格复制一份
+-- StaticModel（共享顶点数据，挂在同一骨骼下，自动跟着动画动），用 PlanarShadow
+-- 材质从离角色最近的室内灯位置投到地板平面，得到真实人形的影子。
 -- 引擎真的能画点光阴影时自动停用，避免双重影子。
+---@class ContactShadow
+---@field casters { drawable: StaticModel, source: CustomGeometry }[]
+---@field material Material
+---@field strength number
+---@field floorY number|nil
 local M = {}
 M.__index = M
 
-local MAX = 2
+local SHADER = 'Shaders/BLGL/PlanarShadow.shader'
 
----@param scene Scene
-function M.New(scene)
-    local self = setmetatable({}, M)
-    self.node = scene:CreateChild('ContactShadow')
-    self.node.temporary = true
-    self.quads = {}
+---@param meshes CustomGeometry[] 角色身体网格（NomiController.bodyMeshes）
+---@return ContactShadow|nil
+function M.New(meshes)
+    ---@type ContactShadow
+    local self = setmetatable({ casters = {}, strength = -1.0 }, M)
     local m = Material:new()
-    assert(m:SetSurfaceShader('Shaders/BLGL/ContactShadow.shader'), 'ContactShadow shader')
-    m:SetShaderParameter('shadow_strength', Variant(1.0))
-    self.material = m
-    for i = 1, MAX do
-        local n = self.node:CreateChild('Blob' .. i)
-        local g = n:CreateComponent('CustomGeometry')
-        g.castShadows, g.occluder, g.occludee = false, false, false
-        g:SetDynamic(true)
-        self.quads[i] = { node = n, geometry = g, alpha = -1.0 }
-        self:Shape(i, 1.0)
-        n.enabled = false
+    if not m:SetSurfaceShader(SHADER) then
+        print('ContactShadow: shader unavailable, indoor shadow disabled')
+        return nil
     end
+    -- 在不透明物体之后画，地板深度已在，影子被家具挡住的部分自然消失。
+    m.renderOrder = 200
+    self.material = m
+    for _, g in ipairs(meshes) do
+        local model = Model:new()
+        if g:FillModel(model) then
+            local node = g:GetNode()
+            local caster = node:CreateComponent('StaticModel')
+            caster:SetModel(model)
+            caster:SetMaterial(m)
+            caster.castShadows, caster.occluder, caster.occludee = false, false, false
+            caster.enabled = false
+            -- 原包围盒只罩住身体，投到地上的影子会伸出去：放大避免被剔除。
+            local bb = model.boundingBox
+            local pad = Vector3(3, 3, 3)
+            model.boundingBox = BoundingBox(bb.min - pad, bb.max + pad)
+            self.casters[#self.casters + 1] = { drawable = caster, source = g }
+        end
+    end
+    print(('ContactShadow: %d body parts'):format(#self.casters))
     return self
 end
 
--- 单位尺寸的地面四边形：x 横向 ±.5，z 从 -.2（脚后）到 1（影子末端）；浓度写在顶点 alpha。
-function M:Shape(i, alpha)
-    local q = self.quads[i]
-    local a = math.floor(alpha * 32 + .5) / 32
-    if q.alpha == a then return end
-    q.alpha = a
-    local g = q.geometry
-    g:BeginGeometry(0, TRIANGLE_LIST)
-    local corners = { { -.5, -.2, 0, 0 }, { .5, -.2, 1, 0 }, { .5, 1, 1, 1 }, { -.5, 1, 0, 1 } }
-    for _, k in ipairs({ 1, 2, 3, 1, 3, 4 }) do
-        local c = corners[k]
-        g:DefineVertex(Vector3(c[1], 0, c[2]))
-        g:DefineNormal(Vector3.UP)
-        g:DefineTexCoord(Vector2(c[3], (c[2] + .2) / 1.2))
-        g:DefineColor(Color(1, 1, 1, a))
-    end
-    g:Commit()
-    g:SetMaterial(self.material)
-end
-
--- 引擎能渲染局部光阴影（桌面 + 计算着色器 + 图集开启）时，点光自己会投影。
+-- 引擎能渲染局部光阴影（计算着色器 + 图集开启）时，点光自己会投影。
 function M.EngineHasPointShadows()
     return graphics:GetComputeShaderSupport() and renderer:GetClusterLocalShadowsEnabled()
+end
+
+-- 每帧跟随原网格的开关（战斗 / 同伴镜头会临时隐藏身体网格）。
+---@param visible boolean
+function M:SetVisible(visible)
+    for _, c in ipairs(self.casters) do
+        local on = visible and c.source.enabled
+        if c.drawable.enabled ~= on then c.drawable.enabled = on end
+    end
 end
 
 ---@param lamps table[] WarmLights:NearShadowLamps() 的结果（按距离排序）
 ---@param feet Vector3 角色脚底世界坐标
 ---@param grounded boolean
 function M:Update(lamps, feet, grounded)
-    local active = grounded and not M.EngineHasPointShadows()
-    for i, q in ipairs(self.quads) do
-        local l = active and lamps[i] or nil
-        local level = l and l.light.enabled and l.light.brightness / math.max(l.brightness, .01) or 0
-        if l and level > .02 then
-            local lp = l.node.worldPosition
-            local dx, dz = feet.x - lp.x, feet.z - lp.z
-            local h = math.sqrt(dx * dx + dz * dz)
-            local drop = math.max(lp.y - feet.y, .6)
-            -- 灯在头顶时影子是脚下一团，越偏越长；两盏灯时第二盏淡一些。
-            local len = .55 + math.min(1.6, 1.0 * h / drop * 1.2)
-            local width = .62 - .12 * math.min(1, h / 3)
-            local fade = 1 - math.min(1, h / l.light.range) ^ 2
-            self:Shape(i, math.min(1, level) * fade * (i == 1 and .62 or .40))
-            local yaw = h > .05 and math.deg(math.atan(dx, dz)) or 0
-            q.node.worldPosition = Vector3(feet.x, feet.y + .025, feet.z)
-            q.node.worldRotation = Quaternion(yaw, Vector3.UP)
-            q.node.scale = Vector3(width, 1, len)
-            q.node.enabled = true
-        else
-            q.node.enabled = false
-        end
+    local l = lamps[1]
+    local level = l and l.light.enabled and l.light.brightness / math.max(l.brightness, .01) or 0
+    if not grounded or not l or level <= .02 or M.EngineHasPointShadows() then
+        self:SetVisible(false)
+        return
     end
+    local lp = l.node.worldPosition + Vector3(0, l.def.lift or 0, 0)
+    local dx, dz = feet.x - lp.x, feet.z - lp.z
+    local fade = 1 - math.min(1, math.sqrt(dx * dx + dz * dz) / l.light.range) ^ 2
+    local strength = math.floor(math.min(1, level) * fade * .62 * 32 + .5) / 32
+    local m = self.material
+    m:SetShaderParameter('light_pos', Variant(Vector4(lp.x, lp.y, lp.z, 0)))
+    if strength ~= self.strength or feet.y ~= self.floorY then
+        self.strength, self.floorY = strength, feet.y
+        m:SetShaderParameter('floor_y', Variant(Vector4(feet.y, strength, 0, 0)))
+    end
+    self:SetVisible(strength > 0)
 end
 
 function M:Hide()
-    for _, q in ipairs(self.quads) do q.node.enabled = false end
+    self:SetVisible(false)
 end
 
 function M:Dispose()
-    if self.node then self.node:Remove(); self.node = nil end
+    for _, c in ipairs(self.casters) do
+        if c.drawable then c.drawable:Remove() end
+    end
+    self.casters = {}
 end
 
 return M

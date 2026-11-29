@@ -87,6 +87,19 @@ function D:CancelVisuals()
     self.docking = false
 end
 
+-- Hidden court dragons keep their ride/companion ports but own no visible body.
+function D:SetCourtHidden(hidden)
+    local host=self.host
+    host.dragonHidden=hidden==true
+    if hidden then
+        host.rig.root:SetDeepEnabled(false)
+        host.ctrl.input.move,host.ctrl.input.turn=0,0
+        if host.stream then host.stream:Stop(true) end
+    elseif not (host.companion and (host.companion.position or host.companion.pending or host.companion.morph.active)) then
+        host.rig.root:ResetDeepEnabled()
+    end
+end
+
 function D:Dock(nest, yaw)
     local companion = self.host.companion
     -- Direct travel to an already available region can finish before geometry.
@@ -95,7 +108,7 @@ function D:Dock(nest, yaw)
         companion:Appear(nest, yaw)
         self.docking = true
     else
-        if companion.pending then self.host.rig.root:ResetDeepEnabled() end
+        if companion.pending and not self.host.dragonHidden then self.host.rig.root:ResetDeepEnabled() end
         companion:Withdraw()
     end
 end
@@ -289,7 +302,7 @@ function D:BindCompanion(scene,ports)
         root:SetDeepEnabled(visible)
         if visible then
             if host.rig.root.enabled then host.rig.root:SetDeepEnabled(false) end
-        else host.rig.root:ResetDeepEnabled() end
+        elseif not host.dragonHidden then host.rig.root:ResetDeepEnabled() end
         if visible and host.stream then host.stream:Stop(true) end
     end
     ports.hand=function() return palm.worldPosition end
@@ -411,6 +424,7 @@ function D:DismountPoint()
     return nil,'旁边没有安全落脚点，移动到开阔地再下龙'
 end
 function D:PushPlayer()
+    if self.host.dragonHidden then return end
     local companion=self.host.companion
     if self.host.ride.mode~='free' or (companion and (companion.pending or companion.position or companion.morph.active)) then return end
     local p=self.nomi:Position(); local start=p; local rig=self.host.rig

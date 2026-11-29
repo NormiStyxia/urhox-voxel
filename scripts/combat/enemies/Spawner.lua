@@ -158,7 +158,11 @@ function Spawner:SpawnTraining(modelName,spawnPosition)
     enemy:SetActive(true)
     self.enemies[#self.enemies+1]=enemy
     self.placements[#self.placements+1]={id=id,x=spawnPosition.x,y=spawnPosition.y,z=spawnPosition.z,model=cfg.model}
-    if enemy.boss then self.boss=enemy; enemy.obstacles=self.obstacles end
+    if enemy.boss then
+        self.boss=enemy
+        enemy.obstacles=self.obstacles
+        enemy:Wake()
+    end
     self.trainingEnemy=enemy
     return enemy
 end
@@ -209,12 +213,10 @@ function Spawner:EnableModelEncounters()
     if self.modelEncounterEnabled then return 0 end
     self.modelEncounterEnabled = true
     local seeds = {
-        -- Keep each encounter outside the living boss's 18m exclusion
-        -- circle.  These authored points were sampled against the real
-        -- RuinsTerrain, including footprint probes and puzzle clearances.
+        -- 小怪留在中央首领场外；生成前仍由 ValidPosition 检查地形与谜题净空。
         {WoodSpirit, -22, 8, 'wood_spirit_w'},
         {NestWeaver, 23, 7, 'nest_weaver_e'},
-        {RockColossus, 0, -16, 'rock_colossus_n'},
+        {RockColossus, 18, -28, 'rock_colossus_n'},
         {RuinConstruct, -13, 24, 'ruin_construct_w'},
         {TimeWraith, 30, 7, 'time_wraith_e'},
     }
@@ -250,11 +252,12 @@ function Spawner:Update(dt,playerPos)
     if not target then return end
     for i=1,Spawner.MAX_ACTIVE do self.nearest[i]=false; self.distances[i]=math.huge end
     local boss=self.boss
+    local worldScale=boss and boss.GetWorldTimeScale and boss:GetWorldTimeScale() or 1
     local firstMinorSlot=1
     if boss and not boss.dead then
         local distance=d2(target.x,target.z,boss.position.x,boss.position.z)
-        if distance<=Spawner.ACTIVE_DISTANCE^2 and (d2(target.x,target.z,boss.home.x,boss.home.z)<=Spawner.ARENA_DISTANCE^2
-            or (boss.aggro and distance<=boss.config.leash^2)) then
+        if boss.dormant or ((boss.awakening or 0)>0 and boss.awakening<3.5) or (distance<=Spawner.ACTIVE_DISTANCE^2 and (d2(target.x,target.z,boss.home.x,boss.home.z)<=Spawner.ARENA_DISTANCE^2
+            or (boss.aggro and distance<=boss.config.leash^2))) then
             self.nearest[1]=boss
             firstMinorSlot=2
         end
@@ -291,7 +294,7 @@ function Spawner:Update(dt,playerPos)
             enemy:Update(dt,target) -- death visuals only, no AI or position queries
         elseif enemy.selected then
             if not enemy.active then enemy:SetActive(true) end
-            enemy:Update(dt,target)
+            enemy:Update(enemy==boss and dt or dt*worldScale,target)
             self.activeCount,self.aiUpdates=self.activeCount+1,self.aiUpdates+1
         elseif enemy.active then
             enemy.aggro=false; enemy:SetActive(false)
@@ -302,7 +305,10 @@ end
 
 -- Reset survivors on player respawn; defeated actors remain defeated for this session.
 function Spawner:Reset()
-    for _,enemy in ipairs(self.enemies) do enemy:Reset(); enemy:SetActive(false) end
+    for _,enemy in ipairs(self.enemies) do
+        enemy:Reset()
+        enemy:SetActive(enemy.boss and not enemy.dead)
+    end
 end
 -- Read-only reused snapshot. Faces/draw submissions are conservative estimates;
 -- rebuildCpuMs measures synchronous construction CPU time, not GPU work or Web FPS.

@@ -38,7 +38,7 @@ function A.New()
 end
 -- Bind the live enemy; nil detaches it and immediately clears boss effects.
 function A:SetBoss(boss)
-    if self.boss==boss then return end
+    if boss~=nil and self.boss==boss then return end
     clearBoss(self)
     self.boss=boss
 end
@@ -90,12 +90,19 @@ function A:Full() self.fullAt=self.time end
 function A:Cancel()
     self.landAt,self.fullAt=nil,nil
     self.landFresh=false;self.sprint=0
+    self.boss=nil;clearBoss(self)
+    self.bow,self.bowRelease,self.bowReleasedAt,self.bowDrawing=0,0,nil,false
+    local out=self.output
+    out.focus,out.impact,out.distance,out.fov,out.look,out.cross=Vector3.ZERO,Vector3.ZERO,0,0,1,0
 end
 function A:Update(dt,moves,enabled,shakeEnabled,impactEnabled)
-    self.time=self.time+math.max(0,dt)
+    dt=math.max(0,dt)
+    self.time=self.time+dt
     if self.landFresh then self.landAt,self.landFresh=self.time,false end
     local out=self.output
     out.focus,out.distance,out.fov,out.cross,out.impact=Vector3.ZERO,0,0,0,Vector3.ZERO
+    clearBossOutput(out)
+    updateBoss(self,dt,out,enabled,shakeEnabled,impactEnabled)
     local drawing=moves.clip=='bow_draw' or moves.clip=='bow_hold'
     if drawing then
         self.bow=clamp(moves.charge or 0,0,1)^2
