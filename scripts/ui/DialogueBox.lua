@@ -13,6 +13,8 @@
 local K = require('ui.HudKit')
 local Draw = require('ui.PixelDraw')
 local Glass = require('ui.Glass')
+local touchOK, TouchInput = pcall(require, 'ui.TouchInput')
+if not touchOK then TouchInput = nil end
 local C = K.C
 
 local function utf8Sub(str, n)
@@ -200,7 +202,8 @@ function M.Render(vg)
     loadImages(vg)
 
     local w, h, s = Draw.Metrics()
-    local k = K.Scale(w, h, false)
+    local isMobile = (TouchInput and TouchInput.IsEnabled and TouchInput.IsEnabled()) or (h < 540)
+    local k = K.Scale(w, h, isMobile)
     local curLine = state.script and state.script[state.index]
     if not curLine then return end
 
@@ -210,7 +213,7 @@ function M.Render(vg)
     -- ================================================================
     -- 1. 角色立绘：严格等比计算，底边 100% 贴死屏幕底边 (bottom: 0px)
     -- ================================================================
-    local portraitH = math.floor(430 * k)
+    local portraitH = isMobile and math.min(math.floor(h * 0.78), math.floor(310 * k)) or math.floor(430 * k)
     local portraitY = h - portraitH + math.floor(slideY * 0.5)
 
     -- 严格按已裁剪原图的真实比例计算宽度 (诺米 718:1024, 斯缇希娅 766:983)
@@ -249,11 +252,13 @@ function M.Render(vg)
     if isNomiSpeaking then
         -- 诺米在左侧说话：底板从诺米右侧展开，左深右浅渐变！
         boxX = nomiX + nomiW - 10 * k
-        boxW = math.min(740 * k, w - s.right - boxX - 20 * k)
+        local rightLimit = isMobile and (stixiaX - 6 * k) or (w - s.right - 20 * k)
+        boxW = math.min(740 * k, math.max(240 * k, rightLimit - boxX))
         isLeftAlign = true
     else
         -- 斯缇希娅在右侧说话：底板向左展开，右深左浅渐变！
-        local maxW = math.min(740 * k, stixiaX + 10 * k - (s.left + 20 * k))
+        local leftLimit = isMobile and (nomiX + nomiW + 6 * k) or (s.left + 20 * k)
+        local maxW = math.min(740 * k, math.max(240 * k, stixiaX + 10 * k - leftLimit))
         boxX = stixiaX + 10 * k - maxW
         boxW = maxW
         isLeftAlign = false
@@ -305,22 +310,23 @@ function M.Render(vg)
 
     -- 冰蓝时间宝石
     K.Gem(vg, nameX, nameY, 4 * k, C.freeze, alpha)
-    -- 姓名文字 (游戏规范金色 #E8C070)
-    K.Text(vg, curLine.speaker, nameX + 10 * k, nameY, 15 * k, C.gold, NVG_ALIGN_LEFT, alpha, 'serif', 1.2)
+    -- 姓名文字 (游戏规范金色 #E8C070，手机端放大字号)
+    local speakerSize = (isMobile and 17.5 or 15) * k
+    K.Text(vg, curLine.speaker, nameX + 10 * k, nameY, speakerSize, C.gold, NVG_ALIGN_LEFT, alpha, 'serif', 1.2)
 
     -- ================================================================
     -- 4. 对话正文：游戏规范象牙白 #F6F0E2 逐字显示 (绝不与立绘重叠！)
     -- ================================================================
     local displayedText = utf8Sub(curLine.text, state.charIndex)
     local textX = isLeftAlign and (boxX + 22 * k) or (boxX + 32 * k)
-    local textY = boxY + 48 * k
-    local textMaxW = boxW - 55 * k
-    local fontSize = 17 * k
-    local lineH = fontSize * 1.6
+    local textY = boxY + (isMobile and 50 or 48) * k
+    local textMaxW = boxW - (isMobile and 44 or 55) * k
+    local fontSize = (isMobile and 19.5 or 17) * k
+    local lineH = fontSize * (isMobile and 1.52 or 1.6)
 
-    local wrapped = K.Wrap(vg, displayedText, fontSize, 'sans', textMaxW)
+    local wrapped = K.Wrap(vg, displayedText, fontSize, 'serif', textMaxW)
     for i, lineStr in ipairs(wrapped) do
-        K.Text(vg, lineStr, textX, textY + (i - 0.5) * lineH, fontSize, C.ivory, NVG_ALIGN_LEFT, alpha, 'sans', 1.2)
+        K.Text(vg, lineStr, textX, textY + (i - 0.5) * lineH, fontSize, C.ivory, NVG_ALIGN_LEFT, alpha, 'serif', 1.2)
     end
 
     -- ================================================================
@@ -332,7 +338,7 @@ function M.Render(vg)
         local curX = isLeftAlign and (boxX + boxW - 35 * k) or (boxX + boxW - 25 * k)
         local curY = boxY + boxH - 18 * k
         K.Diamond(vg, curX, curY, 4 * k, C.gold, alpha * pulse)
-        K.Text(vg, "点击继续", curX - 8 * k, curY, 11 * k, C.gold, NVG_ALIGN_RIGHT, alpha * pulse, 'sans', 1.0)
+        K.Text(vg, "点击继续", curX - 8 * k, curY, (isMobile and 13 or 11) * k, C.gold, NVG_ALIGN_RIGHT, alpha * pulse, 'serif', 1.0)
     end
 end
 

@@ -3,6 +3,8 @@ const fs = require('fs');
 const bgB64 = "data:image/png;base64," + fs.readFileSync("assets/ui/opening/title_black_gold.png").toString("base64");
 const ringB64 = "data:image/png;base64," + fs.readFileSync("assets/ui/rewind/rewind_ring.png").toString("base64");
 const dialB64 = "data:image/png;base64," + fs.readFileSync("assets/ui/rewind/rewind_dial.png").toString("base64");
+const hourB64 = "data:image/png;base64," + fs.readFileSync("assets/ui/rewind/rewind_hand_hour.png").toString("base64");
+const minB64 = "data:image/png;base64," + fs.readFileSync("assets/ui/rewind/rewind_hand_minute.png").toString("base64");
 const sparkB64 = "data:image/png;base64," + fs.readFileSync("assets/ui/rewind/rewind_spark.png").toString("base64");
 const serifB64 = "data:font/ttf;base64," + fs.readFileSync("assets/Fonts/HudSerif-Bold.ttf").toString("base64");
 const cinzelB64 = "data:font/ttf;base64," + fs.readFileSync("assets/Fonts/HudCinzel-Bold.ttf").toString("base64");
@@ -12,7 +14,7 @@ const html = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>时隙 · 黑金开场画面与衬线体粒子显影预览</title>
+<title>时隙 · 黑金开场画面、衬线诗句与时钟加载环预览</title>
 <style>
   @font-face {
     font-family: 'HudSerif';
@@ -28,15 +30,12 @@ const html = `<!DOCTYPE html>
     width: 100vw;
     height: 100vh;
     overflow: hidden;
-    display: flex;
-    justify-content: center;
-    align-items: center;
   }
   canvas {
     width: 100vw;
     height: 100vh;
     display: block;
-    cursor: none;
+    cursor: pointer;
   }
 </style>
 </head>
@@ -54,27 +53,42 @@ function loadImg(src) {
 const imgBg = loadImg("${bgB64}");
 const imgRing = loadImg("${ringB64}");
 const imgDial = loadImg("${dialB64}");
+const imgHour = loadImg("${hourB64}");
+const imgMin = loadImg("${minB64}");
 const imgSpark = loadImg("${sparkB64}");
 
 const QUOTES = [
-  { lines: ["大时钟碎裂的那天，长河停止了奔流。"], hold: 2.0 },
-  { lines: ["每一座孤岛，都成为被永恒定格的切片。"], hold: 2.0 },
-  { lines: ["神火在远方永恒焚烧，伪神在祭坛长眠。"], hold: 2.0 },
-  { lines: ["醒来吧……诺米。", "敲碎停滞的假象，让世界的钟摆再次跳动。"], hold: 2.6, gold: true }
+  { lines: ["大时钟碎裂的那天，长河停止了奔流。"], hold: 1.9 },
+  { lines: ["每一座孤岛，都成为被永恒定格的切片。"], hold: 1.9 },
+  { lines: ["神火在远方永恒焚烧，伪神在祭坛长眠。"], hold: 1.9 },
+  { lines: ["醒来吧……诺米。", "敲碎停滞的假象，让世界的钟摆再次跳动。"], hold: 2.2, gold: true }
+];
+
+const LOADING_TIPS = [
+  { pc: ["“ 巨木遮云，山脚客栈檐下的灯火总在黄昏准时亮起…… ”"], mobile: ["“ 巨木遮云，山脚客栈檐下的灯火", "总在黄昏准时亮起…… ”"] },
+  { pc: ["“ 风停在断裂的表盘上，这里的时间早已不再流向明天。 ”"], mobile: ["“ 风停在断裂的表盘上，", "这里的时间早已不再流向明天。 ”"] },
+  { pc: ["“ 唯有铭刻「时之印记」的古石与机关，方能回应碎时与回溯之力。 ”"], mobile: ["“ 唯有铭刻「时之印记」的古石与机关，", "方能回应碎时与回溯之力。 ”"] },
+  { pc: ["“ 回溯的水痕还没干透，残柱底下不知谁留了一炉锻造的余温。 ”"], mobile: ["“ 回溯的水痕还没干透，", "残柱底下不知谁留了一炉锻造的余温。 ”"] },
+  { pc: ["“ 穿越云海航道飞往异岛时，静止与流动的昼夜将在雾中交汇。 ”"], mobile: ["“ 穿越云海航道飞往异岛时，", "静止与流动的昼夜将在雾中交汇。 ”"] },
+  { pc: ["“ 时针已经锈蚀，但日晷深处依然跳动着不息的回音。 ”"], mobile: ["“ 时针已经锈蚀，", "但日晷深处依然跳动着不息的回音。 ”"] }
 ];
 
 const params = new URLSearchParams(location.search);
-let mode = params.get('mode') || 'title'; // title | title_exit | cold_open
+let mode = params.get('mode') || 'title'; // title | title_exit | cold_open | loading
 let quoteIdx = parseInt(params.get('q') || '0', 10);
-let quotePhase = params.get('phase') || 'fade_in'; // fade_in | hold | fade_out
+let quotePhase = params.get('phase') || 'fade_in';
 let phaseTimer = parseFloat(params.get('t') || '0');
+let progress = parseFloat(params.get('p') || '0.68');
+let tipIdx = parseInt(params.get('tip') || '0', 10);
+let tipTimer = 1.2;
+let tipSwitching = false;
 let frozen = params.get('freeze') === '1';
 
 let mx = 0, my = 0, targetMx = 0, targetMy = 0;
-let cursorX = window.innerWidth * 0.44, cursorY = window.innerHeight * 0.48;
+let cursorX = -100, cursorY = -100;
 let exitTimer = 0;
-let clickX = window.innerWidth * 0.44, clickY = window.innerHeight * 0.48;
-let hoverBtn = false;
+let clickX = 400, clickY = 300;
+let rippleT = 1.0;
 
 window.addEventListener('mousemove', e => {
   cursorX = e.clientX;
@@ -86,6 +100,7 @@ window.addEventListener('mousemove', e => {
 window.addEventListener('mousedown', e => {
   clickX = e.clientX;
   clickY = e.clientY;
+  rippleT = 0;
   if (mode === 'title') {
     mode = 'title_exit';
     exitTimer = 0;
@@ -94,6 +109,9 @@ window.addEventListener('mousedown', e => {
       quotePhase = 'fade_out';
       phaseTimer = 0;
     }
+  } else if (mode === 'loading') {
+    tipSwitching = true;
+    tipTimer = 0;
   }
 });
 
@@ -132,6 +150,7 @@ function drawDiamond(cx, cy, r, color, alpha) {
 }
 
 function drawOrnament(cx, cy, halfW, gap, alpha) {
+  if (halfW <= gap) return;
   ctx.save();
   for (const side of [-1, 1]) {
     const x0 = cx + side * gap;
@@ -141,7 +160,7 @@ function drawOrnament(cx, cy, halfW, gap, alpha) {
     g.addColorStop(1, 'rgba(232,184,111,0)');
     ctx.fillStyle = g;
     ctx.fillRect(Math.min(x0, x1), cy - 0.5, Math.abs(x1 - x0), 1.1);
-    if (gap > 0) drawDiamond(x0 + side * 4, cy, 2.6, '#E8B86F', alpha * 0.9);
+    if (gap > 0) drawDiamond(x0 + side * 4, cy, 2.5, '#E8B86F', alpha * 0.9);
   }
   ctx.restore();
 }
@@ -159,6 +178,54 @@ function drawChamferRect(x, y, w, h, cut) {
   ctx.closePath();
 }
 
+function drawBlackGoldScene(w, h, k, masterA) {
+  const imgAspect = 1536 / 864;
+  let artW, artH, artX, artY;
+  if (w / h >= imgAspect) {
+    artH = h;
+    artW = h * imgAspect;
+    artX = (w - artW) * 0.5;
+    artY = 0;
+  } else {
+    artW = w;
+    artH = w / imgAspect;
+    artX = 0;
+    artY = h - artH;
+  }
+  const bgPx = -mx * 6 * k;
+  const bgPy = -my * 4 * k;
+  if (imgBg.complete && imgBg.naturalWidth) {
+    ctx.save();
+    ctx.globalAlpha = masterA;
+    ctx.drawImage(imgBg, artX + bgPx, artY + bgPy, artW, artH);
+    ctx.restore();
+  }
+  const horizonY = artY + bgPy + artH * 0.9045;
+  ctx.save();
+  ctx.strokeStyle = \`rgba(232,184,111,\${0.88 * masterA})\`;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.lineTo(w, horizonY);
+  ctx.stroke();
+  ctx.restore();
+
+  // Pendulum glint
+  drawRotatedImage(imgSpark, artX + bgPx + artW * 0.1565, artY + bgPy + artH * 0.123, 22 * k, 0, (0.35 + 0.35 * Math.sin(clock * 2.1)) * masterA);
+
+  // Rising golden motes
+  for (let i = 1; i <= 24; i++) {
+    const life = (i * 0.618034 + clock * (0.042 + (i % 3) * 0.012)) % 1;
+    const onRight = (i % 3 === 0);
+    const normX = onRight ? 0.60 + ((i * 0.371) % 0.34) : 0.06 + ((i * 0.293) % 0.46);
+    const baseY = onRight ? 0.88 : 0.84;
+    const sx = artX + bgPx + artW * normX + Math.sin(clock * 0.9 + i * 1.7) * 8 * k;
+    const sy = artY + bgPy + artH * (baseY - life * 0.55);
+    drawRotatedImage(imgSpark, sx, sy, (8 + (i % 4) * 3) * k, clock * 0.3 + i, Math.sin(life * Math.PI) * 0.62 * masterA);
+  }
+  return { artX, artY, artW, artH, fgPx: mx * 5 * k, fgPy: my * 3 * k };
+}
+
 let last = performance.now();
 let clock = 2.4;
 
@@ -167,361 +234,294 @@ function frame(now) {
   const dt = frozen ? 0 : Math.min(0.05, (now - last) / 1000);
   last = now;
   clock += dt;
+  if (rippleT < 1) rippleT = Math.min(1, rippleT + dt * 1.8);
 
   mx += (targetMx - mx) * Math.min(1, dt * 5);
   my += (targetMy - my) * Math.min(1, dt * 5);
 
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const k = Math.max(0.85, Math.min(1.45, Math.min(w / 1280, h / 720)));
+  const isMobile = h < 560;
+  // PC scale untouched; Mobile uses phone-friendly scale so text is big & legible!
+  const k = isMobile
+    ? clamp(Math.min(w / 844, h / 390), 0.92, 1.30)
+    : clamp(Math.min(w / 1280, h / 720), 0.85, 1.55);
+  const tk = isMobile ? k * 1.06 : k; // Extra typography legibility boost on mobile
 
-  // Base obsidian fill (#060504 matches artwork background seamlessly)
   ctx.fillStyle = '#060504';
   ctx.fillRect(0, 0, w, h);
 
   if (mode === 'title' || mode === 'title_exit') {
     if (mode === 'title_exit') {
       exitTimer += dt;
-      if (exitTimer >= 0.8) {
+      if (exitTimer >= 0.78) {
         mode = 'cold_open';
         quoteIdx = 0;
         quotePhase = 'fade_in';
         phaseTimer = 0;
       }
     }
-    const exitP = mode === 'title_exit' ? clamp(exitTimer / 0.8, 0, 1) : 0;
+    const exitP = mode === 'title_exit' ? clamp(exitTimer / 0.78, 0, 1) : 0;
     const masterA = 1 - exitP * exitP;
-
-    // Fit 1536x864 artwork
-    const imgAspect = 1536 / 864;
-    let artW, artH, artX, artY;
-    if (w / h >= imgAspect) {
-      artH = h;
-      artW = h * imgAspect;
-      artX = (w - artW) * 0.5;
-      artY = 0;
-    } else {
-      artW = w;
-      artH = w / imgAspect;
-      artX = 0;
-      artY = h - artH;
-    }
-
-    const bgPx = -mx * 6 * k;
-    const bgPy = -my * 4 * k;
-    const fgPx = mx * 5 * k;
-    const fgPy = my * 3 * k;
-
-    if (imgBg.complete && imgBg.naturalWidth) {
-      ctx.save();
-      ctx.globalAlpha = masterA;
-      ctx.drawImage(imgBg, artX + bgPx, artY + bgPy, artW, artH);
-      ctx.restore();
-    }
-
-    // Extend seamless horizon line across ultrawide viewports
-    const horizonY = artY + bgPy + artH * 0.9045;
-    ctx.save();
-    ctx.strokeStyle = \`rgba(232,184,111,\${0.88 * masterA})\`;
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    ctx.lineTo(w, horizonY);
-    ctx.stroke();
-    ctx.restore();
-
-    // Dynamic rotating astrolabe ring subtle overlay at upper-left clock
-    const ulX = artX + bgPx + artW * 0.156;
-    const ulY = artY + bgPy + artH * 0.015;
     const spinBoost = exitP * 1.8;
-    drawRotatedImage(imgRing, ulX, ulY, artH * 0.56, clock * 0.04 + spinBoost, 0.22 * masterA);
 
-    // Floating golden dust sparks rising from ruins & characters
-    for (let i = 1; i <= 26; i++) {
-      const life = (i * 0.618034 + clock * (0.045 + (i % 3) * 0.012)) % 1;
-      const zoneRight = (i % 3 === 0);
-      const normX = zoneRight
-        ? 0.60 + ((i * 0.371) % 0.34)
-        : 0.06 + ((i * 0.293) % 0.46);
-      const baseNormY = zoneRight ? 0.88 : 0.84;
-      const sx = artX + bgPx + artW * normX + Math.sin(clock * 0.9 + i * 1.7) * 8 * k;
-      const sy = artY + bgPy + artH * (baseNormY - life * 0.55);
-      const sa = Math.sin(life * Math.PI) * 0.65 * masterA;
-      drawRotatedImage(imgSpark, sx, sy, (8 + (i % 4) * 3) * k, clock * 0.3 + i, sa);
-    }
+    const { artX, artY, artW, artH, fgPx, fgPy } = drawBlackGoldScene(w, h, isMobile ? k * 0.75 : k, masterA);
+    const tx = artX + artW * 0.435 + fgPx;
+    const ty = artY + artH * (isMobile ? 0.25 : 0.31) + fgPy - exitP * 16 * k;
 
-    // Twinkling sky stars
-    const stars = [[0.208, 0.273, 18], [0.056, 0.296, 14], [0.348, 0.036, 14], [0.928, 0.181, 20]];
-    for (let i = 0; i < stars.length; i++) {
-      const [nx, ny, sz] = stars[i];
-      const pulse = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(clock * 2.2 + i * 1.9));
-      drawRotatedImage(imgSpark, artX + bgPx + artW * nx, artY + bgPy + artH * ny, sz * k, 0, pulse * masterA);
-    }
+    const ringScale = isMobile ? k * 0.74 : k;
+    drawRotatedImage(imgRing, tx, ty - 6 * ringScale, 250 * ringScale, -clock * 0.035 - spinBoost, 0.20 * masterA);
+    drawRotatedImage(imgDial, tx, ty - 6 * ringScale, 186 * ringScale, clock * 0.02 + spinBoost * 0.6, 0.12 * masterA);
 
-    // ================================================================
-    // Editorial Center-Upper Title Emblem (in pure dark sky negative space)
-    // ================================================================
-    const tx = artX + artW * 0.44 + fgPx;
-    const ty = artY + artH * 0.31 + fgPy - exitP * 18 * k;
-
-    // Subtle rotating astrolabe halo behind title
-    drawRotatedImage(imgRing, tx, ty - 6 * k, 250 * k, -clock * 0.035 - spinBoost, 0.18 * masterA);
-    drawRotatedImage(imgDial, tx, ty - 6 * k, 186 * k, clock * 0.02 + spinBoost * 0.6, 0.11 * masterA);
-
-    // Soft obsidian radial scrim inside the ring so title characters have 100% clean contrast
-    const scrim = ctx.createRadialGradient(tx, ty, 12 * k, tx, ty, 108 * k);
+    const scrim = ctx.createRadialGradient(tx, ty, 12 * ringScale, tx, ty, 108 * ringScale);
     scrim.addColorStop(0, \`rgba(6,5,4,\${0.92 * masterA})\`);
     scrim.addColorStop(0.65, \`rgba(6,5,4,\${0.68 * masterA})\`);
     scrim.addColorStop(1, 'rgba(6,5,4,0)');
     ctx.fillStyle = scrim;
-    ctx.beginPath();
-    ctx.arc(tx, ty, 108 * k, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(tx, ty, 108 * ringScale, 0, Math.PI * 2); ctx.fill();
 
-    // Warm golden ambient aura behind title
-    const aura = ctx.createRadialGradient(tx, ty - 8 * k, 4 * k, tx, ty - 8 * k, 95 * k);
-    aura.addColorStop(0, \`rgba(232,184,111,\${0.16 * masterA})\`);
-    aura.addColorStop(1, 'rgba(232,184,111,0)');
-    ctx.fillStyle = aura;
-    ctx.beginPath();
-    ctx.arc(tx, ty - 8 * k, 95 * k, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Vertical Rift Needle & 4-point Star between 时 and 隙
+    // Rift needle
     ctx.save();
-    const needleGrad = ctx.createLinearGradient(tx, ty - 52 * k, tx, ty + 34 * k);
+    const needleGrad = ctx.createLinearGradient(tx, ty - 46 * ringScale, tx, ty + 30 * ringScale);
     needleGrad.addColorStop(0, 'rgba(248,222,168,0)');
     needleGrad.addColorStop(0.5, \`rgba(248,222,168,\${0.75 * masterA})\`);
     needleGrad.addColorStop(1, 'rgba(248,222,168,0)');
     ctx.strokeStyle = needleGrad;
     ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(tx, ty - 52 * k);
-    ctx.lineTo(tx, ty + 34 * k);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tx, ty - 46 * ringScale); ctx.lineTo(tx, ty + 30 * ringScale); ctx.stroke();
     ctx.restore();
-    drawRotatedImage(imgSpark, tx, ty - 10 * k, 24 * k, 0, (0.65 + 0.25 * Math.sin(clock * 2.4)) * masterA);
+    drawRotatedImage(imgSpark, tx, ty - 8 * ringScale, 22 * ringScale, 0, 0.8 * masterA);
 
-    // Main Serif Title: 时   隙
+    const titleSize = Math.round((isMobile ? 46 : 58) * k);
+    const titleGap = (isMobile ? 44 : 56) * k;
     ctx.save();
-    const titleSize = Math.round(58 * k);
     ctx.font = \`700 \${titleSize}px 'HudSerif', serif\`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    // Blurred golden halo pass
-    ctx.shadowColor = 'rgba(232,184,111,0.55)';
-    ctx.shadowBlur = 18 * k + exitP * 24 * k;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(232,184,111,0.55)'; ctx.shadowBlur = 16 * k;
     ctx.fillStyle = \`rgba(248,222,168,\${masterA})\`;
-    ctx.fillText('时', tx - 56 * k, ty - 10 * k);
-    ctx.fillText('隙', tx + 56 * k, ty - 10 * k);
-    ctx.shadowBlur = 0;
+    ctx.fillText('时', tx - titleGap, ty - 8 * ringScale);
+    ctx.fillText('隙', tx + titleGap, ty - 8 * ringScale);
     ctx.restore();
 
-    // Cinzel Subtitle + Ornaments
-    const subY = ty + 42 * k;
-    drawOrnament(tx, subY, 155 * k, 82 * k, 0.78 * masterA);
+    const subY = ty + (isMobile ? 31 : 42) * k;
+    drawOrnament(tx, subY, (isMobile ? 132 : 155) * k, (isMobile ? 74 : 80) * k, 0.78 * masterA);
     ctx.save();
-    ctx.font = \`700 \${Math.round(11.5 * k)}px 'HudCinzel', serif\`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = \`rgba(232,184,111,\${0.88 * masterA})\`;
+    ctx.font = \`700 \${Math.round((isMobile ? 11.5 : 11.5) * tk)}px 'HudCinzel', serif\`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = \`rgba(232,184,111,\${0.90 * masterA})\`;
     ctx.fillText('C H R O N O   R I F T', tx, subY);
     ctx.restore();
 
-    // Poetic Serif Tagline (NO sans-serif!)
-    const tagY = ty + 76 * k;
     ctx.save();
-    ctx.font = \`700 \${Math.round(14.5 * k)}px 'HudSerif', serif\`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = \`rgba(242,232,210,\${0.86 * masterA})\`;
-    ctx.fillText('时间定格在毁灭前夜，直到她敲碎了伪神的圣像', tx, tagY);
+    const tagSize = Math.round((isMobile ? 15 : 14.5) * tk);
+    ctx.font = \`700 \${tagSize}px 'HudSerif', serif\`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = \`rgba(242,232,210,\${0.90 * masterA})\`;
+    if (isMobile) {
+      ctx.fillText('时间定格在毁灭前夜', tx, subY + 26 * k);
+      ctx.fillText('直到她敲碎了伪神的圣像', tx, subY + 48 * k);
+    } else {
+      ctx.fillText('时间定格在毁灭前夜，直到她敲碎了伪神的圣像', tx, ty + 76 * k);
+    }
     ctx.restore();
 
-    // Interactive Black-Gold Filigree CTA Plaque
-    const btnW = 208 * k, btnH = 38 * k;
-    const btnX = tx - btnW * 0.5, btnY = ty + 114 * k;
-    hoverBtn = cursorX >= btnX && cursorX <= btnX + btnW && cursorY >= btnY && cursorY <= btnY + btnH;
-    const breathe = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(clock * 2.6));
-    const btnGlow = hoverBtn ? 1.0 : breathe;
-
+    const btnW = (isMobile ? 196 : 208) * k, btnH = (isMobile ? 38 : 38) * k;
+    const btnX = tx - btnW * 0.5;
+    const btnY = isMobile ? (subY + 70 * k) : (ty + 114 * k);
     ctx.save();
     drawChamferRect(btnX, btnY, btnW, btnH, 7 * k);
-    ctx.fillStyle = \`rgba(12,10,8,\${0.78 * masterA})\`;
-    ctx.fill();
-    ctx.strokeStyle = \`rgba(232,184,111,\${(0.45 + 0.45 * btnGlow) * masterA})\`;
-    ctx.lineWidth = hoverBtn ? 1.5 : 1.1;
-    ctx.stroke();
-
-    drawChamferRect(btnX + 3.5 * k, btnY + 3.5 * k, btnW - 7 * k, btnH - 7 * k, 4.5 * k);
-    ctx.strokeStyle = \`rgba(232,184,111,\${0.22 * masterA})\`;
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-
-    drawDiamond(btnX + 18 * k, btnY + btnH * 0.5, 3.2 * k, '#F8DEA8', btnGlow * masterA);
-    drawDiamond(btnX + btnW - 18 * k, btnY + btnH * 0.5, 3.2 * k, '#F8DEA8', btnGlow * masterA);
-
-    ctx.font = \`700 \${Math.round(14 * k)}px 'HudSerif', serif\`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = \`rgba(248,222,168,\${(0.82 + 0.18 * btnGlow) * masterA})\`;
+    ctx.fillStyle = \`rgba(12,10,8,\${0.82 * masterA})\`; ctx.fill();
+    ctx.strokeStyle = \`rgba(232,184,111,\${0.82 * masterA})\`; ctx.lineWidth = 1.2; ctx.stroke();
+    drawDiamond(btnX + 18 * k, btnY + btnH * 0.5, 3.2 * k, '#F8DEA8', 0.9 * masterA);
+    drawDiamond(btnX + btnW - 18 * k, btnY + btnH * 0.5, 3.2 * k, '#F8DEA8', 0.9 * masterA);
+    ctx.font = \`700 \${Math.round((isMobile ? 15.5 : 14) * tk)}px 'HudSerif', serif\`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = \`rgba(248,222,168,\${masterA})\`;
     ctx.fillText('开 启 旅 途', tx, btnY + btnH * 0.5 + 0.5);
     ctx.restore();
-
-    // Click Shockwave Ripple during title_exit
-    if (exitP > 0) {
-      ctx.save();
-      ctx.strokeStyle = \`rgba(248,222,168,\${(1 - exitP) * 0.75})\`;
-      ctx.lineWidth = 2 * (1 - exitP);
-      ctx.beginPath();
-      ctx.arc(clickX, clickY, exitP * 320 * k, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
   } else if (mode === 'cold_open') {
-    // ================================================================
-    // Cold Open Mystery Verses: Pure Serif + Per-Char Appear & Dissolve VFX
-    // ================================================================
     const q = QUOTES[quoteIdx];
     phaseTimer += dt;
     const totalChars = q.lines.reduce((s, l) => s + Array.from(l).length, 0);
-    const inDur = totalChars * 0.042 + 0.58;
-    const outDur = totalChars * 0.026 + 0.56;
-
+    const inDur = totalChars * 0.042 + 0.56;
+    const outDur = totalChars * 0.026 + 0.54;
     if (!frozen) {
-      if (quotePhase === 'fade_in' && phaseTimer >= inDur) {
-        quotePhase = 'hold';
-        phaseTimer = 0;
-      } else if (quotePhase === 'hold' && phaseTimer >= q.hold) {
-        quotePhase = 'fade_out';
-        phaseTimer = 0;
-      } else if (quotePhase === 'fade_out' && phaseTimer >= outDur) {
-        quoteIdx = (quoteIdx + 1) % QUOTES.length;
-        quotePhase = 'fade_in';
-        phaseTimer = 0;
+      if (quotePhase === 'fade_in' && phaseTimer >= inDur) { quotePhase = 'hold'; phaseTimer = 0; }
+      else if (quotePhase === 'hold' && phaseTimer >= q.hold) { quotePhase = 'fade_out'; phaseTimer = 0; }
+      else if (quotePhase === 'fade_out' && phaseTimer >= outDur) {
+        if (quoteIdx < QUOTES.length - 1) { quoteIdx++; quotePhase = 'fade_in'; phaseTimer = 0; }
+        else { mode = 'loading'; tipTimer = 0; }
       }
     }
-
     const cx = w * 0.5, cy = h * 0.5;
-    // Ghostly rotating astrolabe watermark in the abyss
-    const wmSize = Math.min(w, h) * 0.68;
+    const wmSize = Math.min(w, h) * (isMobile ? 0.82 : 0.68);
     drawRotatedImage(imgRing, cx, cy, wmSize, -clock * 0.025, 0.065);
     drawRotatedImage(imgDial, cx, cy, wmSize * 0.72, clock * 0.015, 0.045);
 
-    // Subtle rising golden embers in background
-    for (let i = 1; i <= 14; i++) {
-      const life = (i * 0.618034 + clock * 0.04) % 1;
-      const sx = cx + Math.sin(i * 2.39996) * w * 0.36;
-      const sy = cy + (0.5 - life) * h * 0.68;
-      drawRotatedImage(imgSpark, sx, sy, 9 * k, 0, Math.sin(life * Math.PI) * 0.32);
-    }
-
-    const fontSize = Math.round((q.gold ? 22 : 20) * k);
+    const fontSize = Math.round((isMobile ? (q.gold ? 24 : 22) : (q.gold ? 22 : 20)) * tk);
+    const lineH = fontSize * 1.95;
+    const startY = cy - (q.lines.length - 1) * lineH * 0.5 - 6 * k;
+    ctx.save();
     ctx.font = \`700 \${fontSize}px 'HudSerif', serif\`;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'center';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = q.gold ? '#F8DEA8' : '#F2E8D2';
+    q.lines.forEach((l, li) => ctx.fillText(l, cx, startY + li * lineH));
+    ctx.restore();
 
-    const lineH = fontSize * 2.05;
-    const startY = cy - (q.lines.length - 1) * lineH * 0.5 - 8 * k;
-    const tracking = 2.5 * k;
-
-    let globalCharIdx = 0;
-    for (let li = 0; li < q.lines.length; li++) {
-      const chars = Array.from(q.lines[li]);
-      const widths = chars.map(ch => ctx.measureText(ch).width);
-      const totalW = widths.reduce((a, b) => a + b, 0) + Math.max(0, chars.length - 1) * tracking;
-      let curX = cx - totalW * 0.5;
-      const baseLineY = startY + li * lineH;
-
-      for (let ci = 0; ci < chars.length; ci++) {
-        const ch = chars[ci];
-        const cw = widths[ci];
-        const charCx = curX + cw * 0.5;
-        curX += cw + tracking;
-        globalCharIdx++;
-
-        let crispA = 1, glowA = 0, dy = 0, sparkA = 0;
-        if (quotePhase === 'fade_in') {
-          const u = clamp((phaseTimer - (globalCharIdx - 1) * 0.042) / 0.56, 0, 1);
-          const ease = 1 - Math.pow(1 - u, 3);
-          crispA = ease * ease;
-          glowA = Math.sin(u * Math.PI) * 0.85;
-          dy = (1 - ease) * 11 * k;
-          if (u > 0.12 && u < 0.52) {
-            sparkA = Math.sin((u - 0.12) / 0.40 * Math.PI) * 0.72;
-          }
-        } else if (quotePhase === 'hold') {
-          crispA = 1;
-          glowA = q.gold ? (0.25 + 0.15 * Math.sin(clock * 2.5)) : 0.12;
-          dy = 0;
-        } else if (quotePhase === 'fade_out') {
-          const u = clamp((phaseTimer - (globalCharIdx - 1) * 0.026) / 0.54, 0, 1);
-          const ease = u * u * (3 - 2 * u);
-          crispA = Math.pow(Math.max(0, 1 - u * 1.4), 1.6);
-          glowA = Math.sin(u * Math.PI) * 0.80;
-          dy = -ease * 14 * k;
-          if (u > 0.1 && u < 0.85 && (globalCharIdx % 2 === 0)) {
-            const spX = charCx + Math.sin(globalCharIdx * 3.1 + u * 5) * 7 * k;
-            const spY = baseLineY + dy - u * 18 * k;
-            drawRotatedImage(imgSpark, spX, spY, 12 * k, u * 2, Math.sin((u - 0.1) / 0.75 * Math.PI) * 0.65);
-          }
-        }
-
-        if (glowA > 0.01) {
-          ctx.save();
-          ctx.font = \`700 \${fontSize}px 'HudSerif', serif\`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.shadowColor = 'rgba(248,222,168,0.95)';
-          ctx.shadowBlur = 14 * k;
-          ctx.fillStyle = \`rgba(248,222,168,\${glowA * 0.65})\`;
-          ctx.fillText(ch, charCx, baseLineY + dy);
-          ctx.restore();
-        }
-        if (crispA > 0.005) {
-          ctx.save();
-          ctx.font = \`700 \${fontSize}px 'HudSerif', serif\`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = q.gold
-            ? \`rgba(248,222,168,\${crispA})\`
-            : \`rgba(242,232,210,\${crispA})\`;
-          ctx.fillText(ch, charCx, baseLineY + dy);
-          ctx.restore();
-        }
-        if (sparkA > 0.02) {
-          drawRotatedImage(imgSpark, charCx, baseLineY + dy - 2 * k, 20 * k, 0, sparkA);
-        }
+    const progY = h - (isMobile ? 28 : 44) * k;
+    for (let i = 0; i < QUOTES.length; i++) {
+      const px = cx + (i - (QUOTES.length - 1) * 0.5) * 18 * k;
+      drawDiamond(px, progY, (i === quoteIdx ? 4.0 : 2.5) * k, i === quoteIdx ? '#F8DEA8' : '#8C7348', i === quoteIdx ? 0.92 : 0.35);
+    }
+    ctx.save();
+    ctx.font = \`700 \${Math.round((isMobile ? 14 : 12) * tk)}px 'HudSerif', serif\`;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(232,184,111,0.65)';
+    ctx.fillText('轻触继续', w - (isMobile ? 28 : 56) * k, progY);
+    ctx.restore();
+  } else if (mode === 'loading') {
+    // ================================================================
+    // Step 3: Black-Gold Illustration + Roman Clock Circular Loading Ring
+    //         + Progress Bar + Click-to-Switch Poetic Lore Tips!
+    // ================================================================
+    if (!frozen) {
+      progress = (progress + dt * 0.08) % 1.0;
+      tipTimer += dt;
+      if (tipSwitching && tipTimer >= 0.32) {
+        tipSwitching = false;
+        tipIdx = (tipIdx + 1) % LOADING_TIPS.length;
+        tipTimer = 0;
+      } else if (!tipSwitching && tipTimer >= 5.5) {
+        tipSwitching = true;
+        tipTimer = 0;
       }
     }
 
-    // Ornament divider beneath text
-    let ornScale = 1;
-    if (quotePhase === 'fade_in') ornScale = clamp(phaseTimer / 0.9, 0, 1);
-    else if (quotePhase === 'fade_out') ornScale = clamp(1 - phaseTimer / 0.5, 0, 1);
-    const ornY = startY + q.lines.length * lineH + 10 * k;
-    drawOrnament(cx, ornY, 140 * k * ornScale, 12 * k, 0.55 * ornScale);
-    drawDiamond(cx, ornY, 3 * k, '#E8B86F', 0.75 * ornScale);
+    const { artX, artY, artW, artH, fgPx, fgPy } = drawBlackGoldScene(w, h, isMobile ? k * 0.75 : k, 1.0);
+    const tx = artX + artW * 0.432 + fgPx;
+    const ringScale = isMobile ? k * 0.68 : k;
+    const ringCy = artY + artH * (isMobile ? 0.23 : 0.27) + fgPy;
 
-    // Bottom 4 verse progress diamonds
-    const progY = h - 46 * k;
-    for (let i = 0; i < QUOTES.length; i++) {
-      const px = cx + (i - (QUOTES.length - 1) * 0.5) * 18 * k;
-      const active = i === quoteIdx;
-      drawDiamond(px, progY, (active ? 3.8 : 2.4) * k, active ? '#F8DEA8' : '#8C7348', active ? 0.9 : 0.35);
+    // 1. Roman Clock Circular Loading Ring
+    const outerSz = 170 * ringScale;
+    const dialSz = 128 * ringScale;
+    const arcR = 66 * ringScale;
+
+    // Obsidian soft scrim behind clock & text so everything is razor-legible
+    const scrim = ctx.createRadialGradient(tx, ringCy + 35 * ringScale, 15 * ringScale, tx, ringCy + 35 * ringScale, 185 * ringScale);
+    scrim.addColorStop(0, 'rgba(6,5,4,0.92)');
+    scrim.addColorStop(0.7, 'rgba(6,5,4,0.68)');
+    scrim.addColorStop(1, 'rgba(6,5,4,0)');
+    ctx.fillStyle = scrim;
+    ctx.beginPath(); ctx.arc(tx, ringCy + 35 * ringScale, 185 * ringScale, 0, Math.PI * 2); ctx.fill();
+
+    drawRotatedImage(imgRing, tx, ringCy, outerSz, clock * 0.06, 0.32);
+    drawRotatedImage(imgDial, tx, ringCy, dialSz, 0, 0.52);
+
+    // Clock Hands sweeping with progress!
+    const TAU = Math.PI * 2;
+    drawRotatedImage(imgHour, tx, ringCy, dialSz * 0.92, progress * TAU, 0.72);
+    drawRotatedImage(imgMin, tx, ringCy, dialSz * 0.96, progress * TAU * 4 + clock * 0.6, 0.85);
+
+    // Circular Progress Arc + Leading Starlight Spark
+    ctx.save();
+    ctx.strokeStyle = 'rgba(232,184,111,0.20)';
+    ctx.lineWidth = 2.0 * ringScale;
+    ctx.beginPath(); ctx.arc(tx, ringCy, arcR, 0, TAU); ctx.stroke();
+
+    const startAng = -Math.PI * 0.5;
+    const endAng = startAng + clamp(progress, 0.01, 1) * TAU;
+    ctx.shadowColor = 'rgba(248,222,168,0.75)';
+    ctx.shadowBlur = 8 * ringScale;
+    ctx.strokeStyle = '#F8DEA8';
+    ctx.lineWidth = 2.8 * ringScale;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(tx, ringCy, arcR, startAng, endAng); ctx.stroke();
+    ctx.restore();
+
+    const tipX = tx + Math.cos(endAng) * arcR;
+    const tipY = ringCy + Math.sin(endAng) * arcR;
+    drawRotatedImage(imgSpark, tipX, tipY, 22 * ringScale, clock * 1.2, 0.95);
+
+    // Percentage Badge right below outer ring
+    const pctText = Math.round(progress * 100) + '%';
+    const pctY = ringCy + outerSz * 0.5 + (isMobile ? 9 : 12) * ringScale;
+    ctx.save();
+    ctx.font = \`700 \${Math.round((isMobile ? 14.5 : 15) * tk)}px 'HudCinzel', serif\`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#F8DEA8';
+    ctx.shadowColor = '#060504'; ctx.shadowBlur = 6;
+    ctx.fillText(pctText, tx, pctY);
+    ctx.restore();
+
+    // 2. Stage Status + Sleek Black-Gold Progress Bar
+    const statusY = pctY + (isMobile ? 19 : 24) * k;
+    ctx.save();
+    ctx.font = \`700 \${Math.round((isMobile ? 13.5 : 13.5) * tk)}px 'HudSerif', serif\`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(232,184,111,0.92)';
+    ctx.fillText('正在构筑时间切片 · 生成遗迹与客栈结构……', tx, statusY);
+    ctx.restore();
+
+    const barW = (isMobile ? 220 : 290) * k;
+    const barH = Math.max(3, 4 * ringScale);
+    const barX = tx - barW * 0.5;
+    const barY = statusY + (isMobile ? 13 : 17) * k;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(20,16,12,0.9)';
+    ctx.strokeStyle = 'rgba(232,184,111,0.40)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.strokeRect(barX, barY, barW, barH);
+
+    const fillW = barW * clamp(progress, 0, 1);
+    if (fillW > 1) {
+      const bg = ctx.createLinearGradient(barX, barY, barX + fillW, barY);
+      bg.addColorStop(0, 'rgba(196,146,72,0.85)');
+      bg.addColorStop(1, '#F8DEA8');
+      ctx.fillStyle = bg;
+      ctx.fillRect(barX, barY, fillW, barH);
+      drawRotatedImage(imgSpark, barX + fillW, barY + barH * 0.5, 16 * ringScale, 0, 0.9);
     }
+    drawDiamond(barX - 6 * k, barY + barH * 0.5, 2.8 * ringScale, '#E8B86F', 0.85);
+    drawDiamond(barX + barW + 6 * k, barY + barH * 0.5, 2.8 * ringScale, '#E8B86F', 0.85);
+    ctx.restore();
+
+    // 3. Poetic Lore / Gameplay Tip (Click to switch!)
+    let tipAlpha = 1;
+    if (tipSwitching) tipAlpha = clamp(1 - tipTimer / 0.30, 0, 1);
+    else tipAlpha = clamp(tipTimer / 0.45, 0, 1);
+
+    const tipEntry = LOADING_TIPS[tipIdx];
+    const tipLines = isMobile ? tipEntry.mobile : tipEntry.pc;
+    const tipFontSize = Math.round((isMobile ? 14.5 : 15.5) * tk);
+    const tipLineH = tipFontSize * 1.48;
+    const tipStartY = barY + (isMobile ? 20 : 30) * k;
+    ctx.save();
+    ctx.font = \`700 \${tipFontSize}px 'HudSerif', serif\`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = \`rgba(242,232,210,\${0.92 * tipAlpha})\`;
+    ctx.shadowColor = '#060504'; ctx.shadowBlur = 6;
+    tipLines.forEach((lineStr, i) => ctx.fillText(lineStr, tx, tipStartY + i * tipLineH));
+    ctx.restore();
+
+    const switchHintY = tipStartY + (tipLines.length - 1) * tipLineH + (isMobile ? 20 : 26) * k;
+    ctx.save();
+    ctx.font = \`700 \${Math.round((isMobile ? 12 : 12) * tk)}px 'HudSerif', serif\`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = \`rgba(232,184,111,\${0.55 + 0.25 * Math.sin(clock * 2.4)})\`;
+    ctx.fillText('◆  轻触画面 · 切换旅途小贴士  ◆', tx, switchHintY);
+    ctx.restore();
   }
 
-  // Custom Astrolabe Golden Cursor
-  ctx.save();
-  ctx.strokeStyle = 'rgba(248,222,168,0.45)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(cursorX, cursorY, 9, 0, Math.PI * 2);
-  ctx.stroke();
-  drawDiamond(cursorX, cursorY, 2.2, '#F8DEA8', 0.85);
-  ctx.restore();
+  if (rippleT < 1) {
+    ctx.save();
+    ctx.strokeStyle = \`rgba(248,222,168,\${(1 - rippleT) * 0.65})\`;
+    ctx.lineWidth = 1.6 * (1 - rippleT);
+    ctx.beginPath(); ctx.arc(clickX, clickY, rippleT * 140, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
 }
 requestAnimationFrame(frame);
 </script>

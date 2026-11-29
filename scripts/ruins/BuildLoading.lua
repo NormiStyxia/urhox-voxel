@@ -384,6 +384,7 @@ function M.Set(stage, progress, message)
     currentStage = stage or currentStage
     currentMessage = message or stage or currentMessage
     progressValue = math.max(progressValue, math.max(0, math.min(1, progress)))
+    OpeningSequence.SetProgress(progressValue, currentMessage)
     if message and not isError then
         if message:find("神木") and targetRegion ~= "tree" then
             M.SetRegion("tree")
