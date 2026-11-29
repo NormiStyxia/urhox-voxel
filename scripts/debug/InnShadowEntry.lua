@@ -27,15 +27,15 @@ function Start()
     end
     warm.nearShadowCount = 2
     local o = Island.origin
-    feet = Vector3(o.x + 1.0, o.y + Island.GUEST_Y + .05, o.z - 8)
+    feet = Vector3(o.x + 1.9, o.y + Island.GUEST_Y + .05, o.z - 8.6)
     local nomi = scene:CreateChild("Nomi")
     nomi.worldPosition = feet
-    nomi.rotation = Quaternion(200, Vector3.UP)
+    nomi.rotation = Quaternion(150, Vector3.UP)
     BlockCharacter.CreateVoxel(nomi, require("game.NomiVoxelDataElbow"), BlockCharacter.SLENDER)
     warm:SetFocus(feet)
     warm:SetLightBudget(12)
     local cam = scene:CreateChild("Camera")
-    cam.worldPosition = feet + Vector3(2.6, 2.3, 3.2)
+    cam.worldPosition = feet + Vector3(-1.6, 1.7, 2.6)
     cam:LookAt(feet + Vector3(0, .7, 0))
     local c = cam:CreateComponent("Camera")
     c.fov = 55
