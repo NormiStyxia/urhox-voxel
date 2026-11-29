@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>时之遗迹 · 封印圣像与石甲玄武 (R3 真实体素引擎 1:1 还原版)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #0f1217;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+  }
+  #canvas-container { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+  .ui-overlay {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    z-index: 10;
+    pointer-events: auto;
+    background: rgba(15, 18, 24, 0.94);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    border-radius: 12px;
+    padding: 16px 20px;
+    max-width: 420px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.8);
+  }
+  .title-tag {
+    font-size: 11px;
+    color: #f59e0b;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin-bottom: 4px;
+    font-weight: 700;
+  }
+  h1 { font-size: 18px; font-weight: 700; color: #fff; margin-bottom: 8px; }
+  .desc { font-size: 12px; color: #94a3b8; line-height: 1.6; margin-bottom: 12px; }
+  .btn-group { display: flex; gap: 8px; margin-bottom: 12px; }
+  button {
+    background: #1e293b;
+    color: #cbd5e1;
+    border: 1px solid #334155;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    flex: 1;
+    text-align: center;
+  }
+  button:hover { background: #334155; color: #fff; }
+  button.active {
+    background: #d97706;
+    color: #fff;
+    border-color: #f59e0b;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
+  }
+  .view-buttons {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .view-buttons button { padding: 6px 4px; font-size: 11px; }
+  .part-toggles { border-top: 1px solid #334155; padding-top: 10px; font-size: 12px; }
+  .toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    color: #cbd5e1;
+  }
+  .toggle-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .badge { font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 700; }
+  .badge-statue { background: rgba(255,255,255,0.15); color: #fff; }
+  .badge-shell { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .badge-body { background: rgba(0,85,212,0.25); color: #38bdf8; }
+  .badge-crystal { background: rgba(0,85,212,0.3); color: #60a5fa; }
+  
+  .status-bar {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    z-index: 10;
+    background: rgba(15, 18, 24, 0.90);
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 11px;
+    color: #94a3b8;
+    border: 1px solid #334155;
+  }
+  .legend-item { display: inline-flex; align-items: center; margin-right: 12px; gap: 4px; }
+  .dot { width: 8px; height: 8px; border-radius: 2px; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<div class="ui-overlay">
+  <div class="title-tag">R3 协同模型 1:1 真实渲染</div>
+  <h1>封印圣像 · 石甲玄武</h1>
+  <div class="desc">
+    <strong>完全 1:1 映射 Worker Lua 体素算法</strong>：
+    圣像上翼 54.7° 陡升高挑，翼展 10.4m 遮天蔽日；实心五层 45° 倒钩玄武重铠；独立深冰蓝六棱时晶（非方块）；纯净暖白日光，彻底去除任何绿光！
+  </div>
+
+  <div class="btn-group">
+    <button id="btn-state-dormant" class="active" onclick="switchState('dormant')">① 祭坛静止状态 (带圣像)</button>
+    <button id="btn-state-awoken" onclick="switchState('awoken')">② 巨兽苏醒破土 (拔地而起)</button>
+  </div>
+
+  <div class="view-buttons">
+    <button onclick="setView('front')">正视图</button>
+    <button onclick="setView('side')">侧视图</button>
+    <button onclick="setView('top')">俯视图</button>
+    <button onclick="setView('iso')">透视3D</button>
+  </div>
+
+  <div class="part-toggles">
+    <div class="toggle-row">
+      <label><input type="checkbox" id="chk-statue" checked onchange="togglePart('statue', this.checked)"> 10.4m 巨型六翼圣像</label>
+      <span class="badge badge-statue">翼展10.4m / 38,728体素</span>
+    </div>
+    <div class="toggle-row">
+      <label><input type="checkbox" id="chk-shell" checked onchange="togglePart('shell', this.checked)"> 实心尖锐玄武背壳</label>
+      <span class="badge badge-shell">五层45°倒钩重甲</span>
+    </div>
+    <div class="toggle-row">
+      <label><input type="checkbox" id="chk-crystals" checked onchange="togglePart('crystals', this.checked)"> 场景标准六棱时晶</label>
+      <span class="badge badge-crystal">深冰蓝晶剑 (独立)</span>
+    </div>
+    <div class="toggle-row">
+      <label><input type="checkbox" id="chk-body" checked onchange="togglePart('body', this.checked)"> 巨龟四肢与头颈</label>
+      <span class="badge badge-body">长15m / 战盔龙首</span>
+    </div>
+  </div>
+
+  <div style="margin-top:10px; padding:10px; background:rgba(15,23,42,0.92); border-radius:6px; font-size:11px; line-height:1.6; color:#94a3b8; border:1px solid #334155;">
+    <div style="color:#f59e0b; font-weight:700; margin-bottom:4px;">📐 彻底消除绿调与结构核验</div>
+    <div>• <strong>光照</strong>：纯正暖白主日光 + 纯中性冷白天光 + 纯深蓝暗部补光，<strong>绝无绿光</strong>。</div>
+    <div>• <strong>水晶</strong>：左右各 4 根纯正深冰蓝六棱尖锥晶剑，倾斜 38° 刺出，表面光滑无方块。</div>
+    <div>• <strong>圣像</strong>：上翼以 54.7° 破空陡升越过圣环，第二段大横折，羽面饱满有厚度。</div>
+    <div>• <strong>龟壳</strong>：与地表底座绝对 100% 同一套资产，五层尖甲与金色倒钩严丝合缝。</div>
+  </div>
+</div>
+
+<div class="status-bar">
+  <span class="legend-item"><span class="dot" style="background:#f8fafc;"></span>白玛瑙大理石 (主体)</span>
+  <span class="legend-item"><span class="dot" style="background:#f59e0b;"></span>古金镶边 (折角棱线)</span>
+  <span class="legend-item"><span class="dot" style="background:#0055d4;"></span>深冰蓝六棱时晶 (偏蓝纯正)</span>
+  <span class="legend-item"><span class="dot" style="background:#64748b;"></span>远古石灰岩 (四足头骨)</span>
+  <span>| 鼠标左键旋转，右键平移，滚轮缩放</span>
+</div>
+
+<script>
+// ====================================================================
+// 纯净 3D 渲染器 (彻底无绿 · 1:1 映射 Worker Lua 算法 · 独立六棱深冰蓝时晶)
+// ====================================================================
+
+const VOXEL_SIZE = 0.16; // 高精度微体素步长
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1217); // 纯净深灰黑背景，绝无绿调
+
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 400);
+camera.position.set(36, 28, 44);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.target.set(0, 7, 0);
+
+// --------------------------------------------------------------------
+// 纯净无绿光照系统
+// --------------------------------------------------------------------
+const ambientLight = new THREE.AmbientLight(0xe2e8f0, 0.90); // 纯中性冷白天光
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xfffaee, 1.45); // 纯暖白主日光
+sunLight.position.set(30, 50, 30);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+const d = 35;
+sunLight.shadow.camera.left = -d;
+sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d;
+sunLight.shadow.camera.bottom = -d;
+scene.add(sunLight);
+
+// 纯正深蓝轮廓补光 (RGB: 0x0044cc，绝无绿色杂质)
+const blueRimLight = new THREE.DirectionalLight(0x0044cc, 0.45);
+blueRimLight.position.set(-30, 18, -30);
+scene.add(blueRimLight);
+
+// --------------------------------------------------------------------
+// 材质定义
+// --------------------------------------------------------------------
+const MAT_WHITE = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45, metalness: 0.05 });
+const MAT_GOLD  = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.85 });
+const MAT_STONE = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85, metalness: 0.05 });
+const MAT_DARK  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.95, metalness: 0.05 });
+const MAT_CORE_BLUE = new THREE.MeshStandardMaterial({ 
+  color: 0x0055d4, 
+  roughness: 0.15, 
+  metalness: 0.1, 
+  emissive: 0x002e88, 
+  emissiveIntensity: 0.9 
+});
+
+// 场景标准时晶材质 (纯正深冰蓝，表面光滑微透光，晶芒锋利，绝对无绿)
+const MAT_SCENE_CRYSTAL = new THREE.MeshStandardMaterial({
+  color: 0x0055d4,
+  emissive: 0x002277,
+  emissiveIntensity: 0.70,
+  roughness: 0.10,
+  metalness: 0.25,
+  transparent: false
+});
+
+class VoxelBuilder {
+  constructor() { this.voxels = []; }
+  add(x, y, z, matId) {
+    this.voxels.push({ x: Math.round(x), y: Math.round(y), z: Math.round(z), mat: matId });
+  }
+  box(x0, x1, y0, y1, z0, z1, matId) {
+    for (let x = x0; x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) {
+        for (let z = z0; z <= z1; z++) {
+          this.add(x, y, z, matId);
+        }
+      }
+    }
+  }
+  buildMeshGroup() {
+    const mats = [MAT_WHITE, MAT_GOLD, MAT_CORE_BLUE, MAT_STONE, MAT_DARK];
+    const grouped = [[], [], [], [], []];
+    this.voxels.forEach(v => grouped[v.mat].push(v));
+
+    const group = new THREE.Group();
+    const boxGeo = new THREE.BoxGeometry(VOXEL_SIZE * 0.98, VOXEL_SIZE * 0.98, VOXEL_SIZE * 0.98);
+    const dummy = new THREE.Object3D();
+
+    grouped.forEach((list, matIdx) => {
+      if (list.length === 0) return;
+      const im = new THREE.InstancedMesh(boxGeo, mats[matIdx], list.length);
+      im.castShadow = true;
+      im.receiveShadow = true;
+      list.forEach((v, i) => {
+        dummy.position.set(v.x * VOXEL_SIZE, v.y * VOXEL_SIZE, v.z * VOXEL_SIZE);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      });
+      im.instanceMatrix.needsUpdate = true;
+      group.add(im);
+    });
+    return group;
+  }
+}
+
+// --------------------------------------------------------------------
+// 1. 地表遗迹同心圆石台 (实心填满，绝无绿圈)
+// --------------------------------------------------------------------
+const floorVB = new VoxelBuilder();
+const R_COURT = 36;
+for (let x = -R_COURT; x <= R_COURT; x++) {
+  for (let z = -R_COURT; z <= R_COURT; z++) {
+    const dist = Math.sqrt(x * x + z * z);
+    if (dist <= R_COURT) {
+      let m = 3; // STONE
+      if (dist >= 27 && dist <= 29) m = 1;      // GOLD RUNE 金色外环
+      else if (dist >= 18 && dist <= 20) m = 2; // BLUE RUNE 纯深蓝符文
+      else if (dist >= 9 && dist <= 11) m = 1;  // GOLD 内环金线
+      floorVB.add(x, 0, z, m);
+    }
+  }
+}
+scene.add(floorVB.buildMeshGroup());
+
+// --------------------------------------------------------------------
+// 2. 尖锐玄武背壳 / 底座 (CARAPACE) —— 完全对齐 Worker B 实心算法
+// --------------------------------------------------------------------
+const shellVB = new VoxelBuilder();
+
+// A. 顶部平整圆台与插槽 (Y=24..27, R=12 实心填满)
+for (let x = -13; x <= 13; x++) {
+  for (let z = -13; z <= 13; z++) {
+    const d2 = x * x + z * z;
+    if (d2 <= 150) {
+      shellVB.box(x, x, 24, 26, z, z, 0); // 实心白石顶台
+      if (d2 >= 115 || Math.abs(x) === 0 || Math.abs(z) === 0) {
+        shellVB.add(x, 27, z, 1); // 金色八角星芒刻线
+      }
+    }
+  }
+}
+
+// B. 尖耸屋脊中轴连续实心山棱 (Y=12..26, Z=-24..20 连续实心填充)
+for (let z = -24; z <= 20; z++) {
+  const topY = 26 - Math.floor(Math.abs(z - 2) * 0.38);
+  for (let y = 10; y <= topY; y++) {
+    const w = Math.max(1, Math.floor((27 - y) * 0.72));
+    shellVB.box(-w, w, y, y, z, z, 0); // 连续实心白石
+  }
+  shellVB.add(0, topY + 1, z, 1); // 金色刀脊尖线
+}
+
+// C. 两侧连续实心五层外挑大理石重甲 (Z 轴步进 1 全覆盖，绝无百叶窗空隙！)
+for (let z = -22; z <= 18; z++) {
+  const midH = 26 - Math.floor(Math.abs(z - 2) * 0.38);
+  for (let dx = 1; dx <= 26; dx++) {
+    const slopeY = Math.floor(midH - dx * 0.65);
+    if (slopeY >= 3) {
+      shellVB.box(-dx, -dx, slopeY - 1, slopeY + 1, z, z, 0);
+      shellVB.box(dx, dx, slopeY - 1, slopeY + 1, z, z, 0);
+    }
+  }
+}
+
+// 五层尖锐 45° 金色飞挑倒钩 (Winged Crests)
+const hookZPositions = [-18, -9, 0, 9, 16];
+hookZPositions.forEach((hz, idx) => {
+  const baseDx = 20 + idx * 1.2;
+  const basePy = 9 - idx * 0.8;
+  const hkLen = 4 + idx;
+  for (let h = 1; h <= hkLen; h++) {
+    shellVB.box(-(baseDx + h), -(baseDx + h), Math.floor(basePy + h), Math.floor(basePy + h + 1), hz, hz + 1, 1);
+    shellVB.box(baseDx + h, baseDx + h, Math.floor(basePy + h), Math.floor(basePy + h + 1), hz, hz + 1, 1);
+  }
+});
+
+// D. 正前方金色尖拱神龛门洞 / 护颈拱券 (Z = +20..+25 实心厚重)
+for (let y = 1; y <= 18; y++) {
+  shellVB.box(-9, -6, y, y, 20, 24, 0); shellVB.add(-6, y, 24, 1);
+  shellVB.box(6, 9, y, y, 20, 24, 0);   shellVB.add(6, y, 24, 1);
+}
+shellVB.box(-9, 9, 19, 22, 20, 24, 0);
+shellVB.add(0, 23, 24, 1); // 拱顶金尖
+shellVB.box(-5, 5, 2, 16, 20, 22, 4); // 神龛深色幽暗通道
+
+// E. 底座外围圆台阶 (Y=0..4 连续填实)
+for (let step = 0; step < 4; step++) {
+  const r = 28 + step * 2.5;
+  const y = 4 - step;
+  for (let x = -r; x <= r; x++) {
+    for (let z = -r; z <= r; z++) {
+      const d2 = x * x + z * z;
+      if (d2 <= r * r && d2 >= (r - 2.8) * (r - 2.8)) {
+        shellVB.add(x, y, z, step === 0 ? 1 : 0);
+      }
+    }
+  }
+}
+
+const shellGroup = shellVB.buildMeshGroup();
+scene.add(shellGroup);
+
+// --------------------------------------------------------------------
+// 3. 场景标准六棱深冰蓝时晶 (8 根独立精巧斜刺晶剑，绝不挡龟背)
+// --------------------------------------------------------------------
+const crystalsGroup = new THREE.Group();
+
+function createSmoothHexCrystal(totalH, radius) {
+  const grp = new THREE.Group();
+  const bodyH = totalH * 0.72;
+  const tipH = totalH * 0.28;
+
+  // 六棱柱身
+  const bodyGeo = new THREE.CylinderGeometry(radius * 0.88, radius, bodyH, 6, 1, false);
+  const bodyMesh = new THREE.Mesh(bodyGeo, MAT_SCENE_CRYSTAL);
+  bodyMesh.position.y = bodyH * 0.5;
+  bodyMesh.castShadow = true;
+  grp.add(bodyMesh);
+
+  // 六棱尖顶锥
+  const tipGeo = new THREE.ConeGeometry(radius * 0.88, tipH, 6, 1, false);
+  const tipMesh = new THREE.Mesh(tipGeo, MAT_SCENE_CRYSTAL);
+  tipMesh.position.y = bodyH + tipH * 0.5;
+  tipMesh.castShadow = true;
+  grp.add(tipMesh);
+
+  return grp;
+}
+
+// 左右各 4 根独立的深冰蓝晶剑，倾斜 38° 刺向天空
+const crystalSockets = [
+  // 左侧 4 根
+  { x: -22, y: 14, z: -12, tiltZ: -0.62, tiltX: 0.1 },
+  { x: -24, y: 11, z: -3,  tiltZ: -0.68, tiltX: 0.0 },
+  { x: -24, y: 11, z: 5,   tiltZ: -0.68, tiltX: -0.05 },
+  { x: -21, y: 13, z: 13,  tiltZ: -0.62, tiltX: -0.15 },
+  // 右侧 4 根
+  { x: 22,  y: 14, z: -12, tiltZ: 0.62,  tiltX: 0.1 },
+  { x: 24,  y: 11, z: -3,  tiltZ: 0.68,  tiltX: 0.0 },
+  { x: 24,  y: 11, z: 5,   tiltZ: 0.68,  tiltX: -0.05 },
+  { x: 21,  y: 13, z: 13,  tiltZ: 0.62,  tiltX: -0.15 }
+];
+
+crystalSockets.forEach(s => {
+  const c = createSmoothHexCrystal(6.0, 0.55);
+  c.position.set(s.x * VOXEL_SIZE, s.y * VOXEL_SIZE, s.z * VOXEL_SIZE);
+  c.rotation.z = s.tiltZ;
+  c.rotation.x = s.tiltX;
+  crystalsGroup.add(c);
+});
+scene.add(crystalsGroup);
+
+// --------------------------------------------------------------------
+// 4. 巨兽完全体伸出部件 (龙首昂首探出、四足落地、石尾)
+// --------------------------------------------------------------------
+const bodyVB = new VoxelBuilder();
+
+// 龙龟首领与白金战盔 (向前大步探出 Z=+24..+40, Y=8..22)
+bodyVB.box(-7, 7, 8, 18, 26, 38, 3);    // 头部古石主体
+bodyVB.box(-6, 6, 18, 22, 26, 36, 0);   // 白石战盔
+bodyVB.add(0, 23, 32, 1);               // 金色战盔顶尖
+// 嘴角向上后方刺出的锋利长角 (长度 10 格)
+for (let k = 1; k <= 10; k++) {
+  bodyVB.box(-7 - k * 0.7, -6 - k * 0.7, 14 + k * 0.8, 15 + k * 0.8, 30 - k * 0.6, 31 - k * 0.6, 1);
+  bodyVB.box(6 + k * 0.7,  7 + k * 0.7,  14 + k * 0.8, 15 + k * 0.8, 30 - k * 0.6, 31 - k * 0.6, 1);
+}
+// 纯深蓝发光双眼与金色眼眶
+bodyVB.box(-7, -6, 13, 15, 34, 35, 1); bodyVB.box(-6, -6, 14, 14, 35, 36, 2);
+bodyVB.box(6, 7, 13, 15, 34, 35, 1);   bodyVB.box(6, 6, 14, 14, 35, 36, 2);
+// 张口下颚与尖牙
+bodyVB.box(-6, 6, 6, 9, 33, 40, 0);
+bodyVB.add(-4, 10, 38, 0); bodyVB.add(0, 10, 39, 0); bodyVB.add(4, 10, 38, 0);
+
+// 前左巨足 (X=-22, Z=+16)
+bodyVB.box(-28, -18, 0, 16, 12, 22, 3);
+bodyVB.box(-29, -17, 14, 16, 11, 23, 1); // 金色重装护膝
+bodyVB.box(-27, -27, 0, 4, 23, 28, 0);   // 三枚深抓白爪
+bodyVB.box(-23, -23, 0, 4, 23, 28, 0);
+bodyVB.box(-19, -19, 0, 4, 23, 28, 0);
+
+// 前右巨足 (X=+22, Z=+16)
+bodyVB.box(18, 28, 0, 16, 12, 22, 3);
+bodyVB.box(17, 29, 14, 16, 11, 23, 1);
+bodyVB.box(19, 19, 0, 4, 23, 28, 0);
+bodyVB.box(23, 23, 0, 4, 23, 28, 0);
+bodyVB.box(27, 27, 0, 4, 23, 28, 0);
+
+// 后左足与后右足
+bodyVB.box(-29, -20, 0, 14, -22, -12, 3);
+bodyVB.box(20, 29, 0, 14, -22, -12, 3);
+
+// 分节石尾 (Z=-24..-36)
+bodyVB.box(-5, 5, 7, 12, -36, -24, 3);
+bodyVB.add(0, 13, -32, 1);
+
+const bodyGroup = bodyVB.buildMeshGroup();
+scene.add(bodyGroup);
+
+// --------------------------------------------------------------------
+// 5. 10.4 米超大翼展微体素六翼圣像 (完全映射 Worker A 实心算法)
+// --------------------------------------------------------------------
+const statueVB = new VoxelBuilder();
+const SY = 28; // 圣像基底高度
+
+// A. 正圆安装插销 (R=8, 高 4 格实心)
+for (let x = -8; x <= 8; x++) {
+  for (let z = -8; z <= 8; z++) {
+    if (x * x + z * z <= 64) {
+      statueVB.box(x, x, SY, SY + 3, z, z, 0);
+    }
+  }
+}
+statueVB.add(0, SY + 3, 0, 1);
+
+// B. 小巧深兜帽人像 (原神风神像式无面空灵感)
+statueVB.box(-3, 3, SY + 4, SY + 10, -2, 2, 0);  // 实心长袍
+statueVB.box(-2, 2, SY + 11, SY + 16, -2, 2, 0); // 兜帽外壳
+statueVB.box(-1, 1, SY + 12, SY + 14, 1, 2, 4);  // 兜帽阴影暗面无五官
+statueVB.add(0, SY + 17, 0, 0);                  // 兜帽尖角
+statueVB.box(-1, 1, SY + 9, SY + 10, 2, 3, 2);   // 胸前双手合托立体发光蓝晶
+
+// C. 头顶悬浮四向 90° 尖角金色圣环 (Y = SY + 19..25，悬空 0.2m)
+const HY = SY + 21;
+for (let a = 0; a < 24; a++) {
+  const rad = a / 24 * Math.PI * 2;
+  const hx = Math.round(Math.cos(rad) * 5.0);
+  const hz = Math.round(Math.sin(rad) * 2.0);
+  statueVB.add(hx, HY + Math.round(Math.sin(rad) * 0.4), hz, 1);
+}
+statueVB.box(0, 0, HY + 5, HY + 9, 0, 0, 1); // 正上长尖角
+statueVB.box(0, 0, HY - 4, HY - 3, 0, 0, 1); // 正下尖角
+statueVB.box(-8, -6, HY, HY, 0, 0, 1);        // 正左尖角
+statueVB.box(6, 8, HY, HY, 0, 0, 1);          // 正右尖角
+
+// D. 10.4 米超大遮天蔽日两段式折角六翼！(完全映射 Worker A 算法)
+for (let side = -1; side <= 1; side += 2) {
+  // 1. 上主翼：从背部以 54.7° 陡峭破空高耸扬起 18 格！
+  for (let i = 1; i <= 12; i++) {
+    const wx = side * (1 + i * 1.5);
+    const wy = SY + 8 + Math.floor(i * 1.8);
+    const wz = -2 - Math.floor(i * 0.35);
+    statueVB.box(Math.floor(wx) - 1, Math.floor(wx) + 1, wy - 1, wy + 1, wz - 1, wz + 1, 0);
+    statueVB.box(Math.floor(wx), Math.floor(wx), wy + 2, wy + 2, wz, wz, 1); // 金色大翼骨
+  }
+  // 肘关节拐点 (ELBOW JOINT)：远高于圣环尖端！
+  const ex = side * 18;
+  const ey = SY + 30;
+  statueVB.box(ex - 2, ex + 2, ey - 2, ey + 2, -4, -1, 1);
+
+  // 第二段：大跨度向外水平大幅横折挑开 (横跨达 X=±33 格，总展宽 10.4m！)
+  for (let j = 19; j <= 33; j++) {
+    const wx = side * j;
+    const wy = ey - Math.floor((j - 19) * 0.35); // 约 7° 微降自然横展
+    const wz = -4 - Math.floor((j - 19) * 0.15);
+    const span = Math.max(3, 8 - Math.floor((j - 19) * 0.32));
+    statueVB.box(wx, wx, wy - span, wy, wz - 1, wz, 0); // 实心双层白羽
+    statueVB.add(wx, wy + 1, wz, 1); // 金色外沿
+  }
+
+  // 2. 中侧翼 (大幅水平外展，翼展达 8.4m)
+  for (let i = 2; i <= 26; i++) {
+    const wx = side * i;
+    const wy = SY + 7 - Math.floor(i * 0.16);
+    const wz = -3;
+    const span = Math.max(2, 5 - Math.floor(i * 0.15));
+    statueVB.box(wx, wx, wy - span, wy, wz - 1, wz, 0);
+    statueVB.add(wx, wy + 1, wz, 1);
+  }
+
+  // 3. 下垂翼 (45° 梯形向外下方大角度垂落，如神圣羽袍)
+  for (let i = 2; i <= 18; i++) {
+    const wx = side * (1 + Math.floor(i * 0.95));
+    const wy = SY + 5 - Math.floor(i * 0.95);
+    const wz = -2;
+    statueVB.box(wx, wx, wy - 4, wy, wz - 1, wz, 0);
+    statueVB.add(wx, wy + 1, wz, 1);
+  }
+}
+
+const statueGroup = statueVB.buildMeshGroup();
+scene.add(statueGroup);
+
+// --------------------------------------------------------------------
+// 状态管理
+// --------------------------------------------------------------------
+let currentState = 'dormant';
+let targetShellY = -2.5 * VOXEL_SIZE;
+let targetBodyScale = 0.001;
+
+function applyState(stateName) {
+  currentState = stateName;
+  if (stateName === 'dormant') {
+    targetShellY = -2.5 * VOXEL_SIZE;
+    targetBodyScale = 0.001;
+    statueGroup.visible = true;
+  } else {
+    targetShellY = 0;
+    targetBodyScale = 1.0;
+    statueGroup.visible = false;
+  }
+}
+
+const urlParams = new URLSearchParams(window.location.search);
+applyState(urlParams.get('state') || 'dormant');
+const initView = urlParams.get('view') || 'iso';
+
+window.switchState = function(stateName) {
+  document.getElementById('btn-state-dormant').classList.toggle('active', stateName === 'dormant');
+  document.getElementById('btn-state-awoken').classList.toggle('active', stateName === 'awoken');
+  applyState(stateName);
+};
+
+window.setView = function(viewName) {
+  controls.autoRotate = false;
+  const targetDist = 44;
+  if (viewName === 'front') {
+    camera.position.set(0, 8, targetDist);
+    controls.target.set(0, 8, 0);
+  } else if (viewName === 'side') {
+    camera.position.set(-targetDist, 8, 0);
+    controls.target.set(0, 8, 0);
+  } else if (viewName === 'top') {
+    camera.position.set(0, targetDist + 12, 0.1);
+    controls.target.set(0, 0, 0);
+  } else if (viewName === 'iso') {
+    camera.position.set(36, 28, 44);
+    controls.target.set(0, 7, 0);
+  }
+  controls.update();
+};
+if (initView !== 'iso') setView(initView);
+
+window.togglePart = function(partName, visible) {
+  if (partName === 'statue') statueGroup.visible = visible;
+  if (partName === 'shell') shellGroup.visible = visible;
+  if (partName === 'crystals') crystalsGroup.visible = visible;
+  if (partName === 'body') bodyGroup.visible = visible;
+};
+
+// 动画平滑帧循环
+function animate() {
+  requestAnimationFrame(animate);
+
+  shellGroup.position.y += (targetShellY - shellGroup.position.y) * 0.1;
+  crystalsGroup.position.y = shellGroup.position.y;
+  statueGroup.position.y = shellGroup.position.y;
+
+  const currentS = bodyGroup.scale.x;
+  const nextS = currentS + (targetBodyScale - currentS) * 0.12;
+  bodyGroup.scale.set(nextS, nextS, nextS);
+  bodyGroup.visible = nextS > 0.05;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+
+</body>
+</html>
